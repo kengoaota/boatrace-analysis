@@ -1,0 +1,57 @@
+name: BOAT RACE intraday collection
+
+on:
+  schedule:
+    - cron: '7,22,37,52 0-14,22-23 * * *' # 07:07–23:52 JST
+  workflow_dispatch:
+    inputs:
+      venue:
+        description: 'Venue code 1–24. Leave blank for all venues.'
+        type: string
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: boatrace-live
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install HTML parser
+        run: python3 -m venv "$RUNNER_TEMP/boat-venv" && "$RUNNER_TEMP/boat-venv/bin/pip" install beautifulsoup4==4.13.5
+      - name: Collect and publish race-day observations
+        env:
+          VENUE: ${{ inputs.venue }}
+        run: |
+          set -euo pipefail
+          data_dir="$RUNNER_TEMP/boatrace-live"
+          if git show-ref --verify --quiet refs/remotes/origin/boatrace-live; then
+            git worktree add --detach "$data_dir" origin/boatrace-live
+          else
+            git worktree add --detach "$data_dir" HEAD
+            git -C "$data_dir" switch --orphan boatrace-live
+          fi
+
+          args=("$data_dir/live")
+          if [[ -n "$VENUE" ]]; then
+            args+=(--venue "$VENUE")
+          fi
+          result=0
+          "$RUNNER_TEMP/boat-venv/bin/python" collect_live.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY" || result=$?
+
+          git -C "$data_dir" add --all
+          if ! git -C "$data_dir" diff --cached --quiet; then
+            git -C "$data_dir" -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m 'Collect intraday BOAT RACE data'
+            git -C "$data_dir" push origin HEAD:refs/heads/boatrace-live
+          fi
+          exit "$result"
