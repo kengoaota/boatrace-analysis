@@ -1,0 +1,59 @@
+name: BOAT RACE daily collection
+
+on:
+  schedule:
+    - cron: '0 21 * * *' # 06:00 JST the following day
+  workflow_dispatch:
+    inputs:
+      race_date:
+        description: 'Race date (YYYY-MM-DD JST). Blank checks the previous three days.'
+        type: string
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: boatrace-data
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install LZH reader
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+      - name: Collect and publish verified archives
+        env:
+          RACE_DATE: ${{ inputs.race_date }}
+        run: |
+          set -euo pipefail
+          data_dir="$RUNNER_TEMP/boatrace-data"
+          if git show-ref --verify --quiet refs/remotes/origin/boatrace-data; then
+            git worktree add --detach "$data_dir" origin/boatrace-data
+          else
+            git worktree add --detach "$data_dir" HEAD
+            git -C "$data_dir" switch --orphan boatrace-data
+          fi
+
+          args=("$data_dir/raw")
+          if [[ -n "$RACE_DATE" ]]; then
+            args+=(--date "$RACE_DATE")
+          fi
+          result=0
+          python3 collect.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY" || result=$?
+
+          git -C "$data_dir" add --all
+          if ! git -C "$data_dir" diff --cached --quiet; then
+            git -C "$data_dir" -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m 'Collect official BOAT RACE archives'
+            git -C "$data_dir" push origin HEAD:refs/heads/boatrace-data
+          fi
+          exit "$result"
