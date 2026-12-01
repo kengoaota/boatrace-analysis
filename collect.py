@@ -58,11 +58,21 @@ def collect(root: Path, day: date) -> str:
             if destination.exists():
                 path = destination / filename
             else:
-                subprocess.run(
-                    ["curl", "--fail", "--silent", "--show-error", "--location",
+                response = subprocess.run(
+                    ["curl", "--fail-with-body", "--silent", "--show-error", "--location",
                      "--retry", "2", "--retry-max-time", "65", "--max-time", "25",
-                     "--output", str(path), url], check=True, timeout=100,
+                     "--output", str(path), "--write-out", "%{http_code}", url],
+                    capture_output=True, text=True, timeout=100,
                 )
+                if response.returncode:
+                    detail = ""
+                    if path.exists() and response.stdout in {"403", "429"}:
+                        with path.open("rb") as body:
+                            detail = " ".join(body.read(280).decode("utf-8", errors="replace").split())
+                    raise ValueError(
+                        f"{kind} download failed at {url} (HTTP {response.stdout or 'unknown'}; "
+                        f"curl exit {response.returncode}). {detail or response.stderr.strip()}"
+                    )
             files[kind] = {
                 "filename": filename, "source": url,
                 "sha256": sha256(path.read_bytes()).hexdigest(),
