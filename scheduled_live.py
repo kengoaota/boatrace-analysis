@@ -93,7 +93,7 @@ def schedule(root, day, previous):
     return found
 
 
-def collect_slot(root, day, key, row, slot, deadline, planned):
+def collect_slot(root, day, key, row, slot, deadline, planned, page_pool=None):
     revision = deadline.strftime('%H%M')
     path = root/'timed'/key/f'{revision}-{slot:02}.json'
     if path.exists():
@@ -115,12 +115,22 @@ def collect_slot(root, day, key, row, slot, deadline, planned):
         if prior.get('status') != 'saved':
             page_types = (*page_types,'racelist')
     attempts = previous.get('attempts',[])
-    for page in page_types:
-        if pages.get(page, {}).get('status') != 'saved' and datetime.now(JST) < deadline:
-            observation = fetch_page(day, row['venue'], row['race'], page, deadline, planned)
-            pages[page] = observation
-            attempts.append({k:v for k,v in observation.items()
-                             if k not in {'odds','tables','preview'}})
+    pending = [page for page in page_types
+               if pages.get(page, {}).get('status') != 'saved' and datetime.now(JST) < deadline]
+    def fetch(page):
+        # A queued request must not start after the slot window.
+        if datetime.now(JST) > planned+WINDOW or datetime.now(JST) >= deadline:
+            return {'page':page,'status':'missing','reason':'slot request window elapsed'}
+        return fetch_page(day,row['venue'],row['race'],page,deadline,planned)
+    if page_pool is None:
+        observations = [(page,fetch(page)) for page in pending]
+    else:
+        futures = {page_pool.submit(fetch,page):page for page in pending}
+        observations = [(futures[f],f.result()) for f in as_completed(futures)]
+    for page,observation in observations:
+        pages[page] = observation
+        attempts.append({k:v for k,v in observation.items()
+                         if k not in {'odds','tables','preview'}})
     status = 'complete' if all(pages.get(k, {}).get('status') == 'saved' for k in SLOTS[slot]) else 'partial'
     record = {'slot': slot, 'deadline': stamp(deadline), 'planned_at': stamp(planned),
               'status': status, 'pages': pages, 'attempts': attempts}
@@ -221,7 +231,7 @@ def main():
     finished = set()
     accounted = set()
     results_pending = {}
-    with ThreadPoolExecutor(max_workers=6) as threads, ThreadPoolExecutor(max_workers=2) as results_pool:
+    with ThreadPoolExecutor(max_workers=6) as threads, ThreadPoolExecutor(max_workers=2) as results_pool, ThreadPoolExecutor(max_workers=6) as page_pool:
         while True:
             now = datetime.now(JST)
             if now >= refresh:
@@ -230,8 +240,10 @@ def main():
                     errors.pop('schedule', None)
                 except (OSError, ValueError) as exc:
                     errors['schedule'] = str(exc)
-                refresh = now + timedelta(seconds=80)
+                refresh = datetime.now(JST) + timedelta(seconds=80)
+            now = datetime.now(JST)
             tasks = []
+            due = []
             for key, row in active.items():
                 if args.venue and row['venue'] != args.venue:
                     continue
@@ -253,7 +265,7 @@ def main():
                                 continue
                             if now > planned + WINDOW:
                                 accounted.add((key, cutoff, slot))
-                            tasks.append((key, slot, threads.submit(collect_slot, root, day, key, row, slot, deadline, planned)))
+                            due.append((key,slot,row,deadline,planned))
                 if (row['status'] == 'result_posted' and key not in finished
                         and not args.morning and len(results_pending)<4):
                     if not (root/'results'/f'{key}.json').exists() or any(
@@ -261,6 +273,14 @@ def main():
                     ):
                         results_pending[results_pool.submit(save_result, root, day, key, row)] = key
                     finished.add(key)
+            # Prioritize current 8-minute forecasts, then other live snapshots;
+            # mark expired slots without spending network worker capacity.
+            for key,slot,row,deadline,planned in sorted(due,key=lambda x:(x[1]!=8,x[4])):
+                if datetime.now(JST)>planned+WINDOW:
+                    collect_slot(root,day,key,row,slot,deadline,planned)
+                    accounted.add((key,row['deadline_jst'],slot))
+                    continue
+                tasks.append((key,slot,threads.submit(collect_slot,root,day,key,row,slot,deadline,planned,page_pool)))
             for future,key in list(results_pending.items()):
                 if future.done():
                     try:
@@ -282,9 +302,15 @@ def main():
                     # Publish after all concurrent writers have finished.
                     publish_day(root, only_key=key)
                     urgent = urgent or slot == 8
+            if urgent:
+                # All snapshot writers have finished. Publish predictions before
+                # the more expensive full-day settlement and audit.
+                publish_day(root,summary_only=True)
+                if command := os.environ.get('BOATRACE_PUBLISH'):
+                    subprocess.run(shlex.split(command),check=True)
             if tasks or now >= publish_at:
                 publish_day(root)
-            if urgent or now >= publish_at or now >= end:
+            if now >= publish_at or now >= end:
                 from model.runtime import audit
                 from model.score_day import write_day
                 write_day(root)

@@ -292,7 +292,7 @@ def write_hold(output, key, cutoff, now, reason):
         write_json(path,payload)
 
 
-def publish_day(root, only_key=None):
+def publish_day(root, only_key=None, summary_only=False):
     day=datetime.fromisoformat(root.name).date()
     now=datetime.now(JST)
     races=read(root/'schedule.json',{}).get('races',{})
@@ -300,7 +300,7 @@ def publish_day(root, only_key=None):
     if through and through>=day.strftime('%Y%m%d'):
         return
     for key,row in sorted(races.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
-        if only_key is not None and key != only_key:
+        if summary_only or (only_key is not None and key != only_key):
             continue
         now=datetime.now(JST)
         cutoff=row.get('deadline_jst')
@@ -312,6 +312,10 @@ def publish_day(root, only_key=None):
         revision=cutoff.strftime('%H%M')
         output=root/'prediction_timed'/key
         if (output/f'formal-{revision}.json').exists():
+            continue
+        # Already-saved morning forecast does not need full inference again
+        # until the first odds observation is due.
+        if (output/'morning.json').is_file() and now < cutoff-timedelta(minutes=15):
             continue
         records=[read(root/'timed'/key/f'{revision}-{slot:02}.json',{}) for slot in (8,10,15,20)]
         archived=read(root/'morning_entries'/f'{key}.json',{})
