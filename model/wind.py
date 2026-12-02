@@ -53,3 +53,25 @@ def model_weather(root, venue, race, preview):
     if not isinstance(sector,int) or not 0<=sector<=7:
         return None, 'physical_wind_direction_not_calibrated'
     return (speed,wave,sector*math.pi/4), 'verified_archive_wind_sector'
+
+def reference_weather(root, venue, race, preview):
+    """Keep observed speed/waves; use no directional effect in the official model.
+    Do not invent north or any other direction. Retain the arrow/verified sector
+    as metadata only; unavailable direction cannot stop inference.
+    """
+    if race==1:
+        return (0,0,None), 'opening_race_training_default', None
+    if not preview or f'{race-1}R時点' not in (preview.get('weather_source_label') or ''):
+        return None, 'previous_race_weather_missing', None
+    met=preview.get('weather',{})
+    speed,wave=met.get('wind_m_s'),met.get('wave_cm')
+    if speed is None or wave is None:
+        return None, 'wind_speed_or_wave_missing', None
+    try:
+        physical,status=model_weather(root,venue,race,preview)
+    except (OSError,ValueError,TypeError,KeyError):
+        physical,status=None,'wind_calibration_unreadable'
+    reference={'raw_code':met.get('wind_direction_css'),
+               'sector_radians':physical[2] if physical and speed else None,
+               'status':status,'role':'reference_only'}
+    return (speed,wave,None), 'direction_reference_only', reference

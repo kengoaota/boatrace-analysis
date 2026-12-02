@@ -31,6 +31,7 @@ def add_metrics(rows):
 def score_day(root):
     buckets=defaultdict(list)
     per_race=[]
+    policy_buckets=defaultdict(list)
     schedule=read(root/'schedule.json',{}).get('races',{})
     for file in sorted((root/'results').glob('*.json')):
         key=file.stem
@@ -45,20 +46,25 @@ def score_day(root):
                 continue
             if datetime.fromisoformat(p['calculated_at'])>=datetime.fromisoformat(p['cutoff']):
                 continue
+            policy=p.get('feature_policy','v0.3-original')
             settlement={'venue':p['venue'],'race':p['race'],'slot':slot,'cutoff':p['cutoff'],
+                        'feature_policy':policy,
                         'result_confirmed_at':official.get('fetched_at'),
                         'result_status':official.get('status'),'experts':{}}
             for expert in EXPERTS:
                 ticket=p['experts'][expert]
                 buckets[slot,expert,p['venue']].append((p['cutoff'],ticket,official))
                 buckets[slot,expert,'all'].append((p['cutoff'],ticket,official))
+                policy_buckets[policy,slot,expert,p['venue']].append((p['cutoff'],ticket,official))
+                policy_buckets[policy,slot,expert,'all'].append((p['cutoff'],ticket,official))
                 amount,hit=evaluate_ticket(ticket,official)
                 cost=ticket.get('stake_yen',0)
                 settlement['experts'][expert]={'decision':ticket['decision'],'combination':ticket.get('combination'),
                                                 'stake':cost,'return':amount,'profit':amount-cost,'hit':hit}
             per_race.append(settlement)
     values={f'{slot}/{expert}/{venue}':add_metrics(rows) for (slot,expert,venue),rows in buckets.items()}
-    return {'date':root.name,'metrics':values,'races':per_race,'status':'forward outcomes only'}
+    policies={f'{policy}/{slot}/{expert}/{venue}':add_metrics(rows) for (policy,slot,expert,venue),rows in policy_buckets.items()}
+    return {'date':root.name,'metrics':values,'metrics_by_feature_policy':policies,'races':per_race,'status':'forward outcomes only'}
 
 
 def write_day(root):

@@ -13,7 +13,7 @@ import numpy as np
 
 from collect_live import JST, stamp, write_json
 from .history import load_history
-from .wind import model_weather
+from .wind import reference_weather
 
 DIR = Path(__file__).parent
 COMBOS = list(combinations(range(1, 7), 3))
@@ -87,8 +87,10 @@ def features(boats, venue, history, preview=None, weather=None):
         return ba,ex_only,None
     speed,wave,angle=weather
     lanes=np.linspace(-1,1,6)
-    full=np.column_stack((ba,extra,lanes*speed/5,lanes*wave/5,
-                          lanes*speed/5*np.sin(angle),lanes*speed/5*np.cos(angle)))
+    # Neutral direction means both directional features are zero, not north.
+    sin_term = np.zeros(6) if angle is None else lanes*speed/5*np.sin(angle)
+    cos_term = np.zeros(6) if angle is None else lanes*speed/5*np.cos(angle)
+    full=np.column_stack((ba,extra,lanes*speed/5,lanes*wave/5,sin_term,cos_term))
     return ba,ex_only,full
 
 
@@ -204,8 +206,8 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
     default=2 if rule and rule['type']=='base' else 3
     preview=next((r['pages']['beforeinfo']['preview'] for r in records
                   if r.get('pages',{}).get('beforeinfo',{}).get('status')=='saved'),None)
-    # The K archive learned physical sectors; conversion is independently paired.
-    weather,weather_status=model_weather(root,venue,race,preview)
+    # Wind direction is reference metadata; speed and wave are still inputs.
+    weather,weather_status,wind_reference=reference_weather(root,venue,race,preview)
     ba,ex,full=features(boat_data(entry),venue,history,preview,weather)
     late=choices.get(venue,'base_global').split('_')[-1]
     mix=float(late) if late!='global' else 0.0
@@ -251,6 +253,8 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
         'venue':venue,'race':race,'cutoff':stamp(cutoff),'calculated_at':stamp(now),
         'model':'v0.3','model_policy':'fixed, E_soft_combo shadow (independent holdout pending)',
         'weather_input_status':weather_status,
+        'wind_direction_reference':wind_reference,
+        'feature_policy':'v0.3-direction-neutral-v1',
         'source_slot':selected.get('slot') if selected else None,
         'data_timestamps': {p: selected['pages'][p]['fetched_at'] for p in ('odds3f','odds3t')} if selected else {},
         'model_history_through': history_state(os.environ.get('BOATRACE_RAW'))[0],
@@ -282,7 +286,7 @@ def write_hold(output, key, cutoff, now, reason):
         return
     venue,race=map(int,key.split('-'))
     payload={'venue':venue,'race':race,'cutoff':stamp(cutoff),'calculated_at':stamp(now),
-             'model':'v0.3','quality':'reference','source_slot':None,'source_odds':None,
+             'model':'v0.3','feature_policy':'v0.3-direction-neutral-v1','quality':'reference','source_slot':None,'source_odds':None,
              'adaptive_weights':{},'display':{'decision':'hold','reason':reason}}
     if previous.get('display')!=payload['display']:
         write_json(path,payload)
@@ -349,7 +353,7 @@ def publish_day(root, only_key=None):
         forecast=read(output/f'formal-{deadline}.json') or read(output/f'reference-{deadline}.json')
         am=read(output/'morning.json')
         latest.append({**row,'key':key,'morning':am, 'prediction': ({
-            k:forecast[k] for k in ('cutoff','calculated_at','quality','display','source_slot','source_odds','adaptive_weights')
+            k:forecast.get(k) for k in ('cutoff','calculated_at','quality','display','source_slot','source_odds','adaptive_weights','feature_policy','weather_input_status','wind_direction_reference')
         } if forecast else None)})
     payload={'date':root.name,'model':'v0.3','feature_history_through':through,
              'races':sorted(latest,key=lambda r:(r.get('deadline_jst') or '99:99',r['key']))}
