@@ -6,7 +6,9 @@ invented values. Preserve source times separately from official cutoff.
 """
 import datetime as dt
 import gzip, hashlib, json, pathlib, subprocess, sys, time
-import urllib.error, urllib.parse, urllib.request, urllib.robotparser
+import urllib.error, urllib.parse, urllib.robotparser
+import requests
+from requests.adapters import HTTPAdapter
 
 HOST='https://kyoteiodds.com'
 AGENT='HistoricalOddsResearch/1.0'
@@ -17,17 +19,26 @@ LAST=0.0
 MIN_INTERVAL=0.0
 REQUESTS=0
 BATCH_SUPPORTED=None
+SAVE_BATCH=3
+SESSION=requests.Session()
+SESSION.headers.update({'User-Agent':AGENT,'Referer':HOST+'/'})
+SESSION.mount('https://',HTTPAdapter(pool_connections=1,pool_maxsize=1,max_retries=0,pool_block=True))
 def fetch(url,accept='application/json'):
     global LAST, REQUESTS
     REQUESTS+=1
     remaining=MIN_INTERVAL-(time.monotonic()-LAST)
     if remaining>0:time.sleep(remaining)
-    req=urllib.request.Request(url,headers={'User-Agent':AGENT,'Accept':accept,'Referer':HOST+'/'})
     try:
-        with urllib.request.urlopen(req,timeout=30) as r:
-            raw=r.read(10_000_001)
-            if len(raw)>10_000_000:raise RuntimeError('Response too large; stop')
-            return raw
+        with SESSION.get(url,headers={'Accept':accept},timeout=(10,30),stream=True,allow_redirects=False) as r:
+            if r.status_code!=200:
+                raise urllib.error.HTTPError(url,r.status_code,r.reason,r.headers,None)
+            chunks=[]
+            size=0
+            for chunk in r.iter_content(chunk_size=65536):
+                size+=len(chunk)
+                if size>10_000_000:raise RuntimeError('Response too large; stop')
+                chunks.append(chunk)
+            return b''.join(chunks)
     finally:
         LAST=time.monotonic()
 
@@ -131,24 +142,39 @@ def run_day(day):
     partial=ROOT/'partial'/day
     partial.mkdir(parents=True,exist_ok=True)
     checkpoints=[]
-    for track in tracks:
-        v=TRACKS[track]
-        cp=partial/(f'{v:02}.json.gz')
-        if cp.exists():
-            payload=json.loads(gzip.decompress(cp.read_bytes()))
-            if payload['date']!=day or payload['venue']!=v:raise RuntimeError('Invalid venue checkpoint')
-            subset=payload['races']
-        else:
-            subset=get_venue(day,track)
-            cp.write_bytes(gzip.compress(json.dumps({'date':day,'venue':v,'races':subset},ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
-            checkpoint_commit([cp],f'Checkpoint historical odds {day} venue {v:02}')
-        checkpoints.append(cp)
-        if any(r['date']!=day or r['venue']!=v for r in subset):raise RuntimeError('Race identity mismatch')
-        found={r['race'] for r in subset}
-        if len(found)!=len(subset) or not found<=set(range(1,13)):raise RuntimeError('Invalid race identity')
-        races.extend(subset)
-        missing.extend([v,no] for no in range(1,13) if no not in found)
-        print('CHECKPOINT',day,track,len(subset),'/12',flush=True)
+    pending=[]
+    try:
+        for track in tracks:
+            v=TRACKS[track]
+            cp=partial/(f'{v:02}.json.gz')
+            if cp.exists():
+                payload=json.loads(gzip.decompress(cp.read_bytes()))
+                if payload['date']!=day or payload['venue']!=v:raise RuntimeError('Invalid venue checkpoint')
+                subset=payload['races']
+            else:
+                subset=get_venue(day,track)
+            if any(r['date']!=day or r['venue']!=v for r in subset):raise RuntimeError('Race identity mismatch')
+            found={r['race'] for r in subset}
+            if len(found)!=len(subset) or not found<=set(range(1,13)):raise RuntimeError('Invalid race identity')
+            if not cp.exists():
+                tmp=cp.with_suffix('.tmp')
+                tmp.write_bytes(gzip.compress(json.dumps({'date':day,'venue':v,'races':subset},ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
+                tmp.replace(cp)
+                pending.append(cp)
+            checkpoints.append(cp)
+            races.extend(subset)
+            missing.extend([v,no] for no in range(1,13) if no not in found)
+            print('CHECKPOINT',day,track,len(subset),'/12',flush=True)
+            if len(pending)>=SAVE_BATCH:
+                checkpoint_commit(pending,f'Checkpoint historical odds {day} ({len(pending)} venues)')
+                pending.clear()
+    except (requests.RequestException,urllib.error.URLError,RuntimeError,ValueError):
+        if pending:
+            checkpoint_commit(pending,f'Preserve completed venues before stop {day}')
+        raise
+    if pending:
+        checkpoint_commit(pending,f'Checkpoint historical odds {day} ({len(pending)} venues)')
+        pending.clear()
 
     meta={'source':HOST,'date':day,'venues':tracks,'requested_races':len(tracks)*12,'saved_races':len(races),'missing_races':missing,
           'retrieved_at_utc':dt.datetime.now(dt.timezone.utc).isoformat(),

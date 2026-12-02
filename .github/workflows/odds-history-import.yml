@@ -30,11 +30,13 @@ jobs:
         with:
           ref: odds-history-import
           fetch-depth: 1
+      - name: Install HTTP client
+        run: python3 -m pip install 'requests>=2.32,<3'
       - name: Configure venue checkpoint commits
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-      - name: Import using public pagination and resumable venue checkpoints
+      - name: Import using one persistent connection and batched checkpoints
         env:
           START: ${{ matrix.start }}
           END: ${{ matrix.end }}
