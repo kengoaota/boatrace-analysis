@@ -19,6 +19,6 @@ jobs:
           cat odds-source-probe.json >> "$GITHUB_STEP_SUMMARY"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add odds-source-probe.json
+          git add odds-source-probe.json odds-source-sample/
           git commit -m 'Record public odds source connectivity and form metadata' || exit 0
           git push origin HEAD:odds-source-probe
