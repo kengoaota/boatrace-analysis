@@ -1,0 +1,24 @@
+name: Murao odds availability probe
+on:
+  push:
+    branches: [odds-source-probe]
+    paths:
+      - '.github/workflows/odds-source-probe.yml'
+      - 'scripts/probe_murao.py'
+permissions:
+  contents: write
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/probe_murao.py
+      - name: Save diagnostic metadata only
+        run: |
+          cat odds-source-probe.json >> "$GITHUB_STEP_SUMMARY"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add odds-source-probe.json
+          git commit -m 'Record public odds source connectivity and form metadata' || exit 0
+          git push origin HEAD:odds-source-probe
