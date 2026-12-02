@@ -48,5 +48,13 @@ for f in (root/'snapshots').glob('*.json'):
         if datetime.fromisoformat(o['fetched_at'])>=datetime.fromisoformat(root.name+'T'+x['deadline_jst']+':00+09:00'):continue
         pre[f"{x['venue']:02}-{x['race']:02}"]=favorite(o['pairs'])
 out={'date':root.name,'input_commit':'0f24e0695b44f8d38ad55d3f0da81f87e5d6096e','result_files':len(list((root/'results').glob('*.json'))),'eligible_results':len(result),'baseline':baseline,'closing_favorite':summarize('3連複',lambda k,r:closing[k],closing),'closing_fixed123':summarize('3連複',lambda k,r:'1-2-3',closing),'predeadline_2f_favorite':summarize('2連複',lambda k,r:pre[k],pre),'predeadline_2f_fixed12':summarize('2連複',lambda k,r:'1-2',pre),'predeadline_selected':pre,'warning':'Closing odds comparison is retrospective only; not a pre-deadline model. No training on same-day outcomes. Exclude refunds and missing results.'}
+out['by_venue']={}
+names=['桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村']
+schedule=json.loads((root/'schedule.json').read_text())['races']
+for code in sorted({k[:2] for k in schedule}):
+    keys=[k for k in result if k.startswith(code+'-')]
+    ck=[k for k in closing if k.startswith(code+'-')]
+    pk=[k for k in pre if k.startswith(code+'-')]
+    out['by_venue'][code]={'name':names[int(code)-1],'scheduled':sum(k.startswith(code+'-') for k in schedule),'eligible':len(keys),'baseline':{kind+' '+ticket:summarize(kind,lambda k,r,t=ticket:t,keys) for kind,ticket in [('単勝','1'),('2連複','1-2'),('2連単','1-2'),('3連複','1-2-3'),('3連単','1-2-3')]},'closing_favorite':summarize('3連複',lambda k,r:closing[k],ck),'predeadline_2f_favorite':summarize('2連複',lambda k,r:pre[k],pk)}
 Path('day-backtest-20261202.json').write_text(json.dumps(out,ensure_ascii=False,indent=2))
 print(json.dumps(out,ensure_ascii=False))
