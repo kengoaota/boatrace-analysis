@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Read pinned saved results
         run: |
-          git fetch --depth=1 origin 0f24e0695b44f8d38ad55d3f0da81f87e5d6096e
+          git fetch --depth=1 origin 90f8b9f83ac1a88c0555507eb882b60c5e5ee173
           git worktree add --detach "$RUNNER_TEMP/live" FETCH_HEAD
           python3 scripts/day_backtest_20261202.py "$RUNNER_TEMP/live/live/2026-12-02"
       - name: Save backtest only
