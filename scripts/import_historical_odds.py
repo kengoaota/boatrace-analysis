@@ -14,8 +14,11 @@ ROOT=pathlib.Path('historical-odds')
 EXPECTED={'tanpuku':6,'huku':6,'wide':15,'umaren':15,'umatan':30,'trio':20,'tierce':120}
 TRACKS={'桐生':1,'戸田':2,'江戸川':3,'平和島':4,'多摩川':5,'浜名湖':6,'蒲郡':7,'常滑':8,'津':9,'三国':10,'びわこ':11,'住之江':12,'尼崎':13,'鳴門':14,'丸亀':15,'児島':16,'宮島':17,'徳山':18,'下関':19,'若松':20,'芦屋':21,'福岡':22,'唐津':23,'大村':24}
 LAST=0.0
+REQUESTS=0
+BATCH_SUPPORTED=None
 def fetch(url,accept='application/json'):
-    global LAST
+    global LAST, REQUESTS
+    REQUESTS+=1
     time.sleep(max(0,4-(time.monotonic()-LAST)))
     req=urllib.request.Request(url,headers={'User-Agent':AGENT,'Accept':accept,'Referer':HOST+'/'})
     try:
@@ -47,27 +50,63 @@ def clean(v):
     if not isinstance(v,dict):return {}
     return {str(k):x for k,x in v.items() if isinstance(x,(int,float,str,list)) and not isinstance(x,bool)}
 
-def get_race(day,track,no):
-    p=dict(race_kind='br',race_date=day,race_track=track,race_no=no,page=1,display_times=24,date_limit=4)
-    d=data(p)
-    for r in d.get('br_info',{}).get('race_info') or []:
-        ri=r.get('race_info',{})
-        if str(ri.get('race_date'))!=day or ri.get('track')!=track or str(ri.get('race'))!=str(no):continue
-        oi=r.get('odds_info',{})
-        series={}
-        for k,n in EXPECTED.items():
-            ts=(oi.get('time_odds_times') or {}).get(k,[])
-            os=(oi.get('time_pops') or {}).get(k,[])
-            if not isinstance(ts,list) or not isinstance(os,list) or len(ts)!=len(os):
-                series[k]={'status':'missing_or_misaligned','expected':n,'observations':[]}
-                continue
-            observations=[]
-            for label,v in zip(ts,os):
-                values=clean(v)
-                observations.append({'time':label,'final':label=='最終','odds':values,'count':len(values)})
-            series[k]={'expected':n,'observations':observations,'status':'present' if observations else 'missing'}
-        return {'date':day,'venue':TRACKS[track],'race':no,'source_race_time':ri.get('race_time'),'series':series}
-    return None
+def parse_race(r,day,track):
+    ri=r.get('race_info',{})
+    if str(ri.get('race_date'))!=day or ri.get('track')!=track:return None
+    try:no=int(ri.get('race'))
+    except (ValueError,TypeError):return None
+    if not 1<=no<=12:return None
+    oi=r.get('odds_info',{})
+    series={}
+    for k,n in EXPECTED.items():
+        ts=(oi.get('time_odds_times') or {}).get(k,[])
+        os=(oi.get('time_pops') or {}).get(k,[])
+        if not isinstance(ts,list) or not isinstance(os,list) or len(ts)!=len(os):
+            series[k]={'status':'missing_or_misaligned','expected':n,'observations':[]}
+            continue
+        observations=[]
+        for label,v in zip(ts,os):
+            values=clean(v)
+            observations.append({'time':label,'final':label=='最終','odds':values,'count':len(values)})
+        series[k]={'expected':n,'observations':observations,'status':'present' if observations else 'missing'}
+    return {'date':day,'venue':TRACKS[track],'race':no,'source_race_time':ri.get('race_time'),'series':series}
+
+def request_races(day,track,page=1,no=None):
+    params=dict(race_kind='br',race_date=day,race_track=track,page=page,display_times=24,date_limit=4)
+    if no is not None:params['race_no']=no
+    d=data(params)
+    races={}
+    for item in d.get('br_info',{}).get('race_info') or []:
+        r=parse_race(item,day,track)
+        if r and any(x['observations'] for x in r['series'].values()):
+            races[r['race']]=r
+    return races
+
+def get_venue(day,track):
+    global BATCH_SUPPORTED
+    result={}
+    before=REQUESTS
+    if BATCH_SUPPORTED is not False:
+        result.update(request_races(day,track))
+        BATCH_SUPPORTED=len(result)>1
+        if BATCH_SUPPORTED:
+            for page in range(2,13):
+                if len(result)==12:break
+                new=request_races(day,track,page)
+                if not (set(new)-set(result)):break
+                result.update(new)
+        print('BATCH',day,track,'supported',BATCH_SUPPORTED,'races',len(result),flush=True)
+    for no in range(1,13):
+        if no not in result:
+            r=request_races(day,track,no=no)
+            if no in r:result[no]=r[no]
+    print('VENUE',day,track,len(result),'/12','requests',REQUESTS-before,flush=True)
+    return [result[k] for k in sorted(result)]
+
+def checkpoint_commit(paths,message):
+    subprocess.run(['git','add','--']+[str(x) for x in paths],check=True)
+    subprocess.run(['git','commit','-m',message],check=True)
+    subprocess.run(['git','push','origin','HEAD:odds-history-import'],check=True)
 
 def run_day(day):
     ROOT.mkdir(exist_ok=True)
@@ -85,11 +124,28 @@ def run_day(day):
     tracks=bi.get('track_info')
     if not isinstance(tracks,list) or any(t not in TRACKS for t in tracks):raise RuntimeError('Unexpected venue list')
     races=[];missing=[]
+    partial=ROOT/'partial'/day
+    partial.mkdir(parents=True,exist_ok=True)
+    checkpoints=[]
     for track in tracks:
-        for no in range(1,13):
-            r=get_race(day,track,no)
-            if r is None:missing.append([TRACKS[track],no])
-            else:races.append(r)
+        v=TRACKS[track]
+        cp=partial/(f'{v:02}.json.gz')
+        if cp.exists():
+            payload=json.loads(gzip.decompress(cp.read_bytes()))
+            if payload['date']!=day or payload['venue']!=v:raise RuntimeError('Invalid venue checkpoint')
+            subset=payload['races']
+        else:
+            subset=get_venue(day,track)
+            cp.write_bytes(gzip.compress(json.dumps({'date':day,'venue':v,'races':subset},ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
+            checkpoint_commit([cp],f'Checkpoint historical odds {day} venue {v:02}')
+        checkpoints.append(cp)
+        if any(r['date']!=day or r['venue']!=v for r in subset):raise RuntimeError('Race identity mismatch')
+        found={r['race'] for r in subset}
+        if len(found)!=len(subset) or not found<=set(range(1,13)):raise RuntimeError('Invalid race identity')
+        races.extend(subset)
+        missing.extend([v,no] for no in range(1,13) if no not in found)
+        print('CHECKPOINT',day,track,len(subset),'/12',flush=True)
+
     meta={'source':HOST,'date':day,'venues':tracks,'requested_races':len(tracks)*12,'saved_races':len(races),'missing_races':missing,
           'retrieved_at_utc':dt.datetime.now(dt.timezone.utc).isoformat(),
           'limitations':'max 24 reported time points; 3-trifecta may be top 50 only; final is not pre-race; source race_time not verified cutoff; no imputation'}
@@ -100,9 +156,8 @@ def run_day(day):
     meta['coverage']={k:{'observations':sum(len(r['series'][k]['observations']) for r in races),
                           'complete_observations':sum(o['count']==EXPECTED[k] for r in races for o in r['series'][k]['observations'])} for k in EXPECTED}
     manifest.write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf-8')
-    subprocess.run(['git','add',str(gz),str(manifest)],check=True)
-    subprocess.run(['git','commit','-m','Archive one-time historical odds '+day],check=True)
-    subprocess.run(['git','push','origin','HEAD:odds-history-import'],check=True)
+    for cp in checkpoints:cp.unlink()
+    checkpoint_commit([gz,manifest]+checkpoints,'Archive one-time historical odds '+day)
     print(day,meta['saved_races'],'/',meta['requested_races'],flush=True)
 
 start,end=map(dt.date.fromisoformat,sys.argv[1:])

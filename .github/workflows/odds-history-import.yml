@@ -9,7 +9,7 @@ permissions:
   contents: write
 concurrency:
   group: one-time-historical-odds-import
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   import:
     runs-on: ubuntu-latest
@@ -30,11 +30,11 @@ jobs:
         with:
           ref: odds-history-import
           fetch-depth: 1
-      - name: Configure daily checkpoint commits
+      - name: Configure venue checkpoint commits
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-      - name: Import numerical odds with conservative request spacing
+      - name: Import using public pagination and resumable venue checkpoints
         env:
           START: ${{ matrix.start }}
           END: ${{ matrix.end }}
