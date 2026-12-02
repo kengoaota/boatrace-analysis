@@ -1,0 +1,27 @@
+name: Recover December 2 official race results
+on:
+  push:
+    branches: [recover-results-20261202]
+    paths:
+      - '.github/workflows/recover-results-20261202.yml'
+      - 'scripts/recover_results_20261202.py'
+permissions:
+  contents: write
+concurrency:
+  group: boatrace-live
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install beautifulsoup4 numpy
+      - name: Recover missing official results only
+        run: |
+          git fetch --depth=1 origin refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
+          git worktree add --detach "$RUNNER_TEMP/live" origin/boatrace-live
+          code=0
+          python3 scripts/recover_results_20261202.py "$RUNNER_TEMP/live/live" || code=$?
+          bash scripts/publish-live.sh "$RUNNER_TEMP/live"
+          exit "$code"
