@@ -4,7 +4,7 @@ from html.parser import HTMLParser
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError,URLError
 
-URL='https://kyotei.murao111.net/oddses'
+URL='https://kyoteiodds.com/'
 class Inspect(HTMLParser):
     def __init__(self):
         super().__init__()
