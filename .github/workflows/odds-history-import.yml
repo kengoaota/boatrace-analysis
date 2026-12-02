@@ -1,0 +1,41 @@
+name: One-time historical odds import
+on:
+  push:
+    branches: [odds-history-import]
+    paths:
+      - '.github/workflows/odds-history-import.yml'
+      - 'scripts/import_historical_odds.py'
+permissions:
+  contents: write
+concurrency:
+  group: one-time-historical-odds-import
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        include:
+          - { start: '2026-09-01', end: '2026-09-16' }
+          - { start: '2026-09-17', end: '2026-10-02' }
+          - { start: '2026-10-03', end: '2026-10-18' }
+          - { start: '2026-10-19', end: '2026-11-03' }
+          - { start: '2026-11-04', end: '2026-11-19' }
+          - { start: '2026-11-20', end: '2026-12-02' }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: odds-history-import
+          fetch-depth: 1
+      - name: Configure daily checkpoint commits
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Import numerical odds with conservative request spacing
+        env:
+          START: ${{ matrix.start }}
+          END: ${{ matrix.end }}
+        run: python3 scripts/import_historical_odds.py "$START" "$END"
