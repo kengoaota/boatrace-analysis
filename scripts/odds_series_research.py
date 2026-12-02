@@ -3,14 +3,18 @@ import datetime as dt, gzip, hashlib, json, re, subprocess
 from pathlib import Path
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
-from itertools import combinations
+from itertools import combinations, permutations
 import numpy as np
 from scipy.optimize import minimize
 from model.archives import text,program,results,validate,VENUES
-from model.runtime import probabilities,KEYS
 DATES=[dt.date(2026,9,1)+dt.timedelta(days=i) for i in range(93)]
 C=list(combinations(range(1,7),3)); KEY=['-'.join(map(str,c)) for c in C]
-assert list(KEYS)==KEY
+ORDERS=np.array(list(permutations(range(6),3)))
+I,J,K=ORDERS.T
+GROUP=np.eye(20)[[C.index(tuple(sorted(x+1))) for x in ORDERS]]
+def probabilities(x,weights):
+ s=np.exp(np.clip(x@weights.T,-30,30));p=s[:,0]/s[:,0].sum()
+ return (p[I]*s[J,1]/(s[:,1].sum()-s[I,1])*s[K,2]/(s[:,2].sum()-s[I,2]-s[J,2]))@GROUP
 W=dict(np.load('model/v03_weights.npz'))
 ROOT=Path('official_replay');ROOT.mkdir(exist_ok=True)
 def fetch(job):
@@ -132,7 +136,7 @@ ncross=np.array([x[10] for x in rows]);gap=np.array([x[11] for x in rows]);n=len
 base=np.log(np.maximum(q,1e-12));lm=np.log(market);ch=np.clip(ch,-2,2);cross_delta=np.clip(cross_delta,-2,2)
 train=day<'2026-10-01';select=(day>='2026-10-01')&(day<'2026-11-01');test=(day>='2026-11-01')&(day<'2026-12-01');extra=day>='2026-12-01'
 # G1 is an explicitly labeled v0.3 A + complete 3f market proxy, not exact C/D.
-F={'G1_level':np.stack([base,lm],2),'G3_change':np.stack([base,lm,ch],2),'G4_cross':np.stack([base,lm,ch,cross_delta],2),'G5_disagreement':np.stack([base,lm,ch,base-lm],2)}
+F={'G1_level':np.stack([base,lm],2),'G3_change':np.stack([base,lm,ch],2),'G4_cross':np.stack([base,lm,ch,cross_delta],2),'G5_disagreement':np.stack([base,lm,ch,np.clip(base-lm,-.7,.7)],2)}
 def fit(L,m,prior=None):
  def loss(w):
   pp=norm(L[m]@w);return -np.log(np.maximum(pp[np.arange(m.sum()),y[m]],1e-12)).sum()+ (0 if prior is None else 100*np.sum((w-prior)**2))
