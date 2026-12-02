@@ -13,6 +13,7 @@ import numpy as np
 
 from collect_live import JST, stamp, write_json
 from .history import load_history
+from .wind import model_weather
 
 DIR = Path(__file__).parent
 COMBOS = list(combinations(range(1, 7), 3))
@@ -203,13 +204,8 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
     default=2 if rule and rule['type']=='base' else 3
     preview=next((r['pages']['beforeinfo']['preview'] for r in records
                   if r.get('pages',{}).get('beforeinfo',{}).get('status')=='saved'),None)
-    # The K-archive model learned physical wind direction, not screen-relative CSS.
-    # Train-time fallback, replicated only for the opening race with no previous race.
-    weather=(0,0,0) if race==1 else None
-    if preview and preview.get('weather_source_label','') and f'{race-1}R時点' in preview['weather_source_label']:
-        met=preview['weather']
-        if met.get('wind_m_s')==0 and 'wave_cm' in met:
-            weather=(0,met['wave_cm'],0)
+    # The K archive learned physical sectors; conversion is independently paired.
+    weather,weather_status=model_weather(root,venue,race,preview)
     ba,ex,full=features(boat_data(entry),venue,history,preview,weather)
     late=choices.get(venue,'base_global').split('_')[-1]
     mix=float(late) if late!='global' else 0.0
@@ -254,6 +250,7 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
     record={
         'venue':venue,'race':race,'cutoff':stamp(cutoff),'calculated_at':stamp(now),
         'model':'v0.3','model_policy':'fixed, E_soft_combo shadow (independent holdout pending)',
+        'weather_input_status':weather_status,
         'source_slot':selected.get('slot') if selected else None,
         'data_timestamps': {p: selected['pages'][p]['fetched_at'] for p in ('odds3f','odds3t')} if selected else {},
         'model_history_through': history_state(os.environ.get('BOATRACE_RAW'))[0],
@@ -268,7 +265,8 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
     if not formal:
         record['display']=dict(expert['fixed'],decision='hold',
                                reason=('8-minute data missing or late' if p['fixed'] is not None
-                                       else 'venue rule or required model inputs missing'))
+                                       else (weather_status if rule and rule['type']=='full' and weather is None
+                                             else 'venue rule or required model inputs missing')))
         record['display'].pop('stake_yen',None)
     return record
 
