@@ -1,7 +1,7 @@
-name: Historical odds series research
+name: Full period retrospective proxy research
 on:
   push:
-    branches: [odds-series-research-20261203]
+    branches: [full-period-research-20261203]
     paths: ['scripts/odds_series_research.py', '.github/workflows/odds-series-research.yml']
 permissions:
   contents: write
@@ -20,6 +20,6 @@ jobs:
       - run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add odds-series-research-report.json
+          git add full-period-research-report.json
           git commit -m 'Publish historical odds research replay'
-          git push origin HEAD:odds-series-research-20261203
+          git push origin HEAD:full-period-research-20261203

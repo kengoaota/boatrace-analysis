@@ -181,20 +181,79 @@ def metric(stake,ret,mask):
  return dict(n=N,hits=H,stake=S,return_yen=R,profit=R-S,roi=100*R/S if S else None,hit_rate=100*H/N if N else None,trimmed5_roi=100*(R-np.sort(p)[-5:].sum())/S if S else None,drawdown=int((np.maximum.accumulate(cum)-cum).max()),positive_days=int((daily>0).sum()))
 def ticket(p,rat,cap,threshold):
  ev=np.where((p>=.06)&(od<=cap)&(od>=1.1),p*od*rat,-1);j=ev.argmax(1);s=100*(ev[i,j]>=threshold);return s,(s>0)*(j==y)*pay
-out={}
+# Freeze the rules on October. The 93 days are scanned, September is
+# calibration only; October is selection, November/December retrospective holdout.
+# This is a reduced-market proxy, NOT the original four-expert C/D replay.
+def choose_ticket(p,rat,cap,threshold):
+ ev=np.where((p>=.06)&(od<=cap)&(od>=1.1),p*od*rat,-1)
+ j=ev.argmax(1)
+ return np.where(ev[i,j]>=threshold,j,-1)
+def score_ticket(j,mask):
+ s=100*(j>=0);ret=(j==y)*pay
+ return metric(s,ret,mask)
+def mask_agree(a,b):return np.where((a>=0)&(a==b),a,-1)
+def fallback(a,b):return np.where(a>=0,a,b)
+def votes(a,b,c):
+ return np.where((a>=0)&((a==b)|(a==c)),a,np.where((b>=0)&(b==c),b,-1))
+out={};tickets={};rules={}
 for name,p in pred.items():
  rat=ratio if name in ('G6_payout','G8_combined') else np.ones_like(od)
  candidates=[]
  for cap in (8,15,30):
   for threshold in (1.0,1.1,1.2):
-   s,ret=ticket(p,rat,cap,threshold);a=metric(s,ret,select)
+   j=choose_ticket(p,rat,cap,threshold);a=score_ticket(j,select)
    if a['n']>=100:candidates.append((a['trimmed5_roi'],cap,threshold))
  if not candidates:continue
  _,cap,t=max(candidates)
- s,ret=ticket(p,rat,cap,t)
- out[name]={'cap':cap,'threshold':t,'oct':metric(s,ret,select),'nov':metric(s,ret,test),'dec':metric(s,ret,extra),'venues':{VENUES[j-1]:metric(s,ret,test&(v==j)) for j in range(1,25)},'weeks':{str(w):metric(s,ret,test&(day>=str(w))&(day<str(w+np.timedelta64(7,'D')))) for w in np.arange(np.datetime64('2026-11-01'),np.datetime64('2026-12-01'),np.timedelta64(7,'D'))}}
-j=market.argmax(1);s=np.full(n,100);ret=(j==y)*pay
-out['market_favorite']={'nov':metric(s,ret,test)}
-report={'audit':dict(audit),'period_counts':{'sep':int(train.sum()),'oct':int(select.sum()),'nov':int(test.sum()),'dec':int(extra.sum()),'cross_any':int((ncross>0).sum())},'limitations':['official scheduled cutoff, not proven actual cutoff','no exact v0.3 C/D because 3t truncated','A probability uses fixed odds-base weights and 50% venue shrinkage; August warm-up only','cross features use available complete 5 auxiliary markets, missing treated as neutral; 3t omitted','not fully independent from all previous research','dynamic G2/G7 weight based on retrospective outcome availability proxy, not exact E_soft_combo','only two available complete pre-cutoff 3f observations, at least 8 minutes before scheduled cutoff'], 'models':out}
-Path('odds-series-research-report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
-print(json.dumps({'audit':report['audit'],'period_counts':report['period_counts'],'models':{k:z['nov'] for k,z in out.items()}},ensure_ascii=False))
+ tickets[name]=choose_ticket(p,rat,cap,t);rules[name]={'cap':cap,'threshold':t}
+f=tickets['G1_level'];e=tickets['G2_dynamic'];tr=tickets['G7_trailing'];co=tickets['G8_combined'];cross_t=tickets['G4_cross'];change_t=tickets['G3_change'];payout_t=tickets['G6_payout']
+# H labels with _proxy are adaptations of H1-H11 to incomplete historical markets.
+H={'H1_proxy_agree':mask_agree(f,e),'H2_proxy_fixed_priority':fallback(f,e),'H3_proxy_vote':votes(e,tr,co),'H4_proxy_fixed_confirmed':np.where((f>=0)&((f==e)|(f==tr)|(f==co)),f,-1),'H5_proxy_dynamic_confirmed':np.where((e>=0)&((e==f)|(e==tr)),e,-1)}
+# H6 venue choice: freeze using October, shrink noisy venue scores.
+local=f.copy();choices={}
+for vv in range(1,25):
+ m=select&(v==vv);pool={**tickets,**H}
+ scored=[]
+ for k,j in pool.items():
+  a=score_ticket(j,m);nn=a['n']
+  if nn>=15:scored.append(((a['trimmed5_roi']*nn+80*30)/(nn+30),k))
+ k=max(scored)[1] if scored else 'G1_level'
+ local[v==vv]=pool[k][v==vv];choices[str(vv)]=k
+H['H6_proxy_venue']=local
+h2=H['H2_proxy_fixed_priority']
+H['H7_proxy_change_confirmed']=mask_agree(h2,change_t)
+H['H8_proxy_cross_confirmed']=mask_agree(h2,cross_t)
+H['H9_proxy_payout_confirmed']=mask_agree(h2,payout_t)
+# Local dynamic only where October results favored it, at least 15 purchases.
+h10=f.copy()
+for vv in range(1,25):
+ m=select&(v==vv)
+ a,b=score_ticket(f,m),score_ticket(e,m)
+ if min(a['n'],b['n'])>=15 and b['trimmed5_roi']>a['trimmed5_roi']:h10[v==vv]=e[v==vv]
+H['H10_proxy_venue_dynamic']=h10
+H['H11_proxy_probability_agreement']=np.where((h2>=0)&(q.argmax(1)==h2),h2,-1)
+tickets.update(H)
+tickets['market_favorite']=market.argmax(1)
+tickets['fixed123']=np.zeros(n,dtype=int)
+# Walk-forward selection from already scored prior dates, frozen candidate rules.
+# October is selection, so this applies only after October.
+wf=np.full(n,-1,dtype=int);wf_choice={}
+pool={k:j for k,j in tickets.items() if k not in ('market_favorite','fixed123')}
+for dd in sorted(set(day[test|extra])):
+ m=(day<dd)&(day>='2026-10-01')
+ z=day==dd;rank=[]
+ for k,j in pool.items():
+  a=score_ticket(j,m)
+  if a['n']>=100:rank.append((a['trimmed5_roi'],k))
+ k=max(rank)[1] if rank else 'G1_level'
+ wf[z]=pool[k][z];wf_choice[dd]=k
+tickets['WF_proxy']=wf
+for name,j in tickets.items():
+ periods={'sep_calibration_in_sample':train,'oct_selection':select,'nov':test,'dec':extra,'nov_dec':test|extra,'oct_dec_includes_selection':select|test|extra}
+ if name=='WF_proxy':periods={k:m for k,m in periods.items() if k in ('nov','dec','nov_dec')}
+ out[name]={k:score_ticket(j,m) for k,m in periods.items()}
+ out[name]['venues']={VENUES[vv-1]:score_ticket(j,(test|extra)&(v==vv)) for vv in range(1,25)}
+ out[name]['weeks']={str(w):score_ticket(j,(test|extra)&(day>=str(w))&(day<str(w+np.timedelta64(7,'D')))) for w in np.arange(np.datetime64('2026-11-01'),np.datetime64('2026-12-03'),np.timedelta64(7,'D'))}
+report={'audit':dict(audit),'period_counts':{'sep':int(train.sum()),'oct':int(select.sum()),'nov':int(test.sum()),'dec':int(extra.sum()),'cross_any':int((ncross>0).sum())},'limitations':['93-day scan, no exact C/D or original E_soft_combo due to truncated 3t; H proxy rules not original H1-H11','only races with two complete 3f observations','scheduled cutoff not actual; same-day lag-two outcome availability proxy','September calibration; October selection; November-December retrospective test; previous research already used these dates','no exhibition model in this proxy','WF adapts strategy only using prior dates, not refitting probabilities'], 'rules':rules,'venue_choices':choices,'walkforward_choices':wf_choice,'models':out}
+Path('full-period-research-report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+print(json.dumps({'audit':report['audit'],'period_counts':report['period_counts'],'models':{k:z['nov_dec'] for k,z in out.items()}},ensure_ascii=False))
