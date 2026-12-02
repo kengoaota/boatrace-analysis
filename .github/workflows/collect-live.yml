@@ -77,10 +77,11 @@ jobs:
             MODE=monitor
             [[ "$SCHEDULE" != '0 21 * * *' ]] || MODE=morning
           fi
-          if [[ "$EVENT" == push ]]; then MODE=once; fi
+          if [[ "$EVENT" == push ]]; then MODE=monitor; fi
           case "$MODE" in
             morning) args+=(--morning --recover-days 3) ;;
-            monitor) args+=(--minutes 30 --economy) ;;
+            monitor)
+              if [[ "$EVENT" == push ]]; then args+=(--minutes 15 --economy); else args+=(--minutes 30 --economy); fi ;;
             legacy)
               result=0
               "$python" collect_live.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY" || result=$?
