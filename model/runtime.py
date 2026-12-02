@@ -1,0 +1,352 @@
+"""Inference with the original v0.3 weights and one-ticket venue rules."""
+from datetime import datetime, timedelta
+from functools import lru_cache
+from itertools import combinations, permutations
+import json
+from math import log
+import os
+from pathlib import Path
+import re
+import unicodedata
+
+import numpy as np
+
+from collect_live import JST, stamp, write_json
+from .history import load_history
+
+DIR = Path(__file__).parent
+COMBOS = list(combinations(range(1, 7), 3))
+KEYS = ['-'.join(map(str, group)) for group in COMBOS]
+ORDERS = list(permutations(range(1, 7), 3))
+I, J, K = np.array(ORDERS).T-1
+GROUP = np.eye(20)[[COMBOS.index(tuple(sorted(order))) for order in ORDERS]]
+BASE_FINISH = (2.1, 3.1, 3.25, 3.5, 4.0, 4.55)
+EXPERTS = ('A', 'B', 'C', 'D', 'E', 'fixed')
+
+
+def read(path, default=None):
+    return json.loads(path.read_text()) if path.is_file() else default
+
+
+@lru_cache(maxsize=1)
+def assets():
+    with np.load(DIR/'v03_weights.npz') as weights:
+        w = dict(weights)
+    return w, read(DIR/'v03_odds_coeff.json'), {
+        venue: item for venue, item in enumerate(read(DIR/'v03_odds_results.json'), 1)
+    }, {int(item['v']): item['choice'] for item in read(DIR/'v03_results.json') if item['period']=='late'}
+
+
+def boat_data(entry):
+    boats = {}
+    for row in entry.get('tables', [[]])[0]:
+        if len(row) < 8 or not re.fullmatch('[1-6]', unicodedata.normalize('NFKC',row[0])):
+            continue
+        match = re.match(r'\s*(\d{4})\s*/\s*([AB][12])\b', row[2])
+        if not match:
+            continue
+        try:
+            n, local = (float(row[col].split()[0]) for col in (4, 5))
+            motor, hull = (float(row[col].split()[1]) for col in (6, 7))
+        except (IndexError, ValueError):
+            continue
+        boats[int(row[0])] = (int(match[1]), match[2], n, local, motor, hull)
+    return boats
+
+
+def features(boats, venue, history, preview=None, weather=None):
+    if set(boats) != set(range(1, 7)):
+        raise ValueError('six registered boats with official entry stats required')
+    base, extra = [], []
+    ex = np.array([b['exhibition_time'] for b in sorted(preview['boats'],key=lambda b:b['boat'])]) if preview else None
+    for i in range(1, 7):
+        rider, grade, n, local, motor, hull = boats[i]
+        h = history.get((venue,rider), ())
+        ln = len(h)
+        ss = [st for _,_,_,st in h if st is not None and 0<=st<=.6]
+        lane = (i-3.5)/2.5
+        m = (motor-35)/15 if motor else 0
+        base.append([*np.eye(6)[i-1], n-5, np.clip((local or n)-n,-3,3), m,
+                     (hull-35)/15 if hull else 0, (sum(ss)-len(ss)*.17)/(8+len(ss))*10,
+                     sum(BASE_FINISH[b-1]-f for b,f,_,_ in h)/(8+ln),
+                     grade=='A1',grade=='A2',grade=='B1',lane*(n-5),lane*m,
+                     (sum(f<=3 for _,f,_,_ in h)-.5*ln)/(8+ln),ln/20])
+        if ex is not None:
+            t=ex[i-1]
+            d=(t-ex.mean())*10
+            rank=((ex<t).sum()+.5*((ex==t).sum()-1))/5
+            shift=sum(c-b for b,_,c,_ in h)/(8+ln)
+            outside=sum(c<b for b,_,c,_ in h)/(8+ln)
+            extra.append([d,rank,d*lane,d*(n-5),shift,outside])
+    ba=np.array(base)
+    if not extra:
+        return ba,None,None
+    ex_only=np.column_stack((ba,np.array(extra)[:,:4]))
+    if weather is None:
+        return ba,ex_only,None
+    speed,wave,angle=weather
+    lanes=np.linspace(-1,1,6)
+    full=np.column_stack((ba,extra,lanes*speed/5,lanes*wave/5,
+                          lanes*speed/5*np.sin(angle),lanes*speed/5*np.cos(angle)))
+    return ba,ex_only,full
+
+
+def probabilities(x, weights):
+    s=np.exp(np.clip(x@weights.T,-30,30))
+    p=s[:,0]/s[:,0].sum()
+    return (p[I]*s[J,1]/(s[:,1].sum()-s[I,1]) *
+            s[K,2]/(s[:,2].sum()-s[I,2]-s[J,2]))@GROUP
+
+
+def normalization(x):
+    x=np.exp(x-np.max(x))
+    return x/x.sum()
+
+
+def market_inputs(pair):
+    f,t=pair
+    odds=np.array([f['odds'].get(k) or np.nan for k in KEYS])
+    ordered=np.array([t['odds'].get('-'.join(map(str,c))) or np.nan for c in ORDERS])
+    if not np.isfinite(odds).all() or not np.isfinite(ordered).all():
+        raise ValueError('one or more odds are unavailable')
+    market=1/odds
+    market/=market.sum()
+    p3=(1/ordered)@GROUP
+    p3/=p3.sum()
+    gap=f['seconds_to_deadline']
+    correction=np.column_stack((np.ones(20),np.log(odds),np.full(20,gap/600),np.log(market/p3)))
+    return odds,market,p3,correction
+
+
+def choose(prob, odds, ratio, rule):
+    if prob is None or odds is None or rule is None:
+        return {'decision':'hold','reason':'validated venue rule or pre-deadline inputs missing'}
+    ev=np.where((1.1<=odds)&(odds<=rule['cap'])&(prob>=.06),prob*odds*ratio,-1)
+    j=int(ev.argmax())
+    if ev[j]<rule['cutoff']:
+        return {'decision':'skip','reason':'venue probability, odds or return threshold unmet'}
+    return {'decision':'buy','combination':KEYS[j],'probability':float(prob[j]),
+            'observed_odds':float(odds[j]),'estimated_paying_odds':float(odds[j]*ratio[j]),
+            'expected_return':float(ev[j]),'stake_yen':100}
+
+
+def winning(result):
+    for table in result.get('tables', []):
+        for row in table:
+            if len(row)>=3 and row[0]=='3連複':
+                numbers=re.findall('[1-6]',row[1])
+                paid=re.sub(r'[^0-9]','',row[2])
+                if len(numbers)==3 and paid:
+                    return '-'.join(sorted(numbers)),int(paid)
+    return None
+
+
+def evaluate_ticket(ticket, result):
+    stake=ticket.get('stake_yen',0)
+    if not stake:
+        return 0,0
+    combo=ticket['combination']
+    for table in result.get('tables', []):
+        if table and table[0] == ['返還']:
+            refunded = set(re.findall('[1-6]', ' '.join(c for row in table[1:] for c in row)))
+            if refunded.intersection(combo.split('-')):
+                return stake,0
+    if result.get('status')=='cancelled':
+        return stake,0
+    match=winning(result)
+    return (match[1],1) if match and combo==match[0] else (0,0)
+
+
+def adaptation(root, key, fixed, now):
+    venue,race=map(int,key.split('-'))
+    day=datetime.fromisoformat(root.name).date()
+    prior=np.eye(4)[fixed]
+    impacts=[]
+    counts={'today':0,'seven_days':0}
+    for age in range(8):
+        old=root.parent/(day-timedelta(days=age)).isoformat()
+        for path in sorted((old/'prediction_timed').glob(f'{venue:02}-*/formal-*.json')):
+            past=read(path)
+            r=int(past['race'])
+            if age==0 and r>race-2:
+                continue
+            final=read(old/'results'/f'{venue:02}-{r:02}.json',{})
+            match=winning(final)
+            available=final.get('fetched_at')
+            if not match or not available or datetime.fromisoformat(available)>now:
+                continue
+            if not all(past.get('probabilities',{}).get(k) is not None for k in EXPERTS[:4]):
+                continue
+            counts['today' if age==0 else 'seven_days']+=1
+            p=np.array([past['probabilities'][k] for k in EXPERTS[:4]])
+            j=KEYS.index(match[0])
+            net=np.array([min(evaluate_ticket(past['experts'][k],final)[0]/100,5)-1
+                          if past['experts'][k]['decision']=='buy' else 0 for k in EXPERTS[:4]])
+            logs=np.log(np.maximum(p[:,j],1e-12))
+            score=logs-logs[fixed]+.25*(net-net[fixed])
+            if age==0:
+                impacts.append(score)
+    if len(impacts)<3:
+        return prior,counts
+    score=np.sum(impacts,axis=0)/(len(impacts)+4)
+    weights=.5*prior+.5*normalization(5*score) if np.max(score)>.05 else prior
+    return weights,counts
+
+
+def make_prediction(root, key, entry, records, cutoff, history, now, prediction_slot=8):
+    venue,race=map(int,key.split('-'))
+    w, coeff, rules, choices=assets()
+    rule=rules.get(venue,{}).get('mixed')
+    default=2 if rule and rule['type']=='base' else 3
+    preview=next((r['pages']['beforeinfo']['preview'] for r in records
+                  if r.get('pages',{}).get('beforeinfo',{}).get('status')=='saved'),None)
+    # The K-archive model learned physical wind direction, not screen-relative CSS.
+    # Train-time fallback, replicated only for the opening race with no previous race.
+    weather=(0,0,0) if race==1 else None
+    if preview and preview.get('weather_source_label','') and f'{race-1}R時点' in preview['weather_source_label']:
+        met=preview['weather']
+        if met.get('wind_m_s')==0 and 'wave_cm' in met:
+            weather=(0,met['wave_cm'],0)
+    ba,ex,full=features(boat_data(entry),venue,history,preview,weather)
+    late=choices.get(venue,'base_global').split('_')[-1]
+    mix=float(late) if late!='global' else 0.0
+    morning=(1-mix)*probabilities(ba,w['late_base_global'])+mix*probabilities(ba,w[f'late_base_{venue}'])
+    jj=int(morning.argmax())
+    probs_A=probabilities(ba,w['odds_base_global'])
+    probs_B=probabilities(full,w['odds_full_global']) if full is not None else None
+    probs_B_ref=probabilities(ex,w[f'late_exhibition_{venue}']) if ex is not None else None
+    p={'A':probs_A,'B':probs_B,'C':None,'D':None}
+    odds=ratio=None
+    selected=None
+    for record in records:
+        pages=record.get('pages',{})
+        pair=[pages.get(k,{}) for k in ('odds3f','odds3t')]
+        if record.get('publisher_skew_seconds',999)>120 or not all(x.get('status')=='saved' for x in pair):
+            continue
+        if not all(datetime.fromisoformat(x['fetched_at'])<cutoff for x in pair):
+            continue
+        try:
+            odds,market,p3,correction=market_inputs(pair)
+        except ValueError:
+            continue
+        selected=record
+        if rule:
+            co=coeff['venue'][str(venue)]
+            ratio=np.clip(correction@np.array(coeff['global_payout'] if rule['adj']=='global' else co['payout']),.25,1.5)
+            for expert, original, family in [('C',probs_A,'base'),('D',probs_B,'full')]:
+                if original is not None:
+                    beta=coeff['global_weights'][family] if rule['kind']=='global' else co[family]
+                    p[expert]=normalization(np.log(np.maximum(np.column_stack((original,market,p3)),1e-12))@np.array(beta))
+        break
+    weights,counts=adaptation(root,key,default,now)
+    all_experts=all(prob is not None for prob in p.values())
+    p['fixed']=p[EXPERTS[default]] if rule else None
+    p['E']=weights@np.stack([p[k] for k in EXPERTS[:4]]) if all_experts else None
+    expert={k:choose(prob,odds,ratio,rule) for k,prob in p.items()}
+    formal=bool(selected and selected.get('slot')==prediction_slot and all(
+        0<=selected['pages'][page].get('delay_seconds',999)<=55 for page in ('odds3f','odds3t')
+    ) and datetime.fromisoformat(selected['planned_at']) <= now
+       <= datetime.fromisoformat(selected['planned_at'])+timedelta(seconds=90)
+       and p['fixed'] is not None)
+    record={
+        'venue':venue,'race':race,'cutoff':stamp(cutoff),'calculated_at':stamp(now),
+        'model':'v0.3','model_policy':'fixed, E_soft_combo shadow (independent holdout pending)',
+        'source_slot':selected.get('slot') if selected else None,
+        'data_timestamps': {p: selected['pages'][p]['fetched_at'] for p in ('odds3f','odds3t')} if selected else {},
+        'model_history_through': history_state(os.environ.get('BOATRACE_RAW'))[0],
+        'source_odds':selected['pages']['odds3f']['fetched_at'] if selected else None,
+        'morning_candidate':{'combination':KEYS[jj],'probability':float(morning[jj])},
+        'display':expert['fixed'],'quality':'formal' if formal else 'reference',
+        'probabilities':{k:a.tolist() if a is not None else None for k,a in p.items()},
+        'exhibition_reference':None if probs_B_ref is None else KEYS[int(probs_B_ref.argmax())],
+        'experts':expert,'adaptive_weights':dict(zip(EXPERTS[:4],weights.tolist())),
+        'adaptive_observations':counts,'venue_rule':rule and {k:rule[k] for k in ('type','kind','adj','cap','cutoff')},
+    }
+    if not formal:
+        record['display']=dict(expert['fixed'],decision='hold',
+                               reason=('8-minute data missing or late' if p['fixed'] is not None
+                                       else 'venue rule or required model inputs missing'))
+        record['display'].pop('stake_yen',None)
+    return record
+
+
+def publish_day(root):
+    day=datetime.fromisoformat(root.name).date()
+    now=datetime.now(JST)
+    races=read(root/'schedule.json',{}).get('races',{})
+    through,history=history_state(os.environ.get('BOATRACE_RAW'))
+    if through and through>=day.strftime('%Y%m%d'):
+        return
+    for key,row in sorted(races.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
+        cutoff=row.get('deadline_jst')
+        if not cutoff or row['status']!='scheduled':
+            continue
+        cutoff=datetime.fromisoformat(f'{day}T{cutoff}:00+09:00')
+        if now>=cutoff:
+            continue
+        revision=cutoff.strftime('%H%M')
+        output=root/'prediction_timed'/key
+        if (output/f'formal-{revision}.json').exists():
+            continue
+        records=[read(root/'timed'/key/f'{revision}-{slot:02}.json',{}) for slot in (8,10,15,20)]
+        archived=read(root/'morning_entries'/f'{key}.json',{})
+        entry=archived if archived.get('status')=='saved' else records[-1].get('pages',{}).get('racelist',{})
+        if entry.get('status')!='saved':
+            entry=records[0].get('pages',{}).get('racelist',{})
+        if entry.get('status')!='saved':
+            continue
+        try:
+            prediction=make_prediction(root,key,entry,records,cutoff,history,now)
+        except ValueError:
+            continue
+        morning_path=output/'morning.json'
+        if not morning_path.exists() and entry is archived:
+            write_json(morning_path, {k:prediction[k] for k in ('venue','race','cutoff','calculated_at','model','morning_candidate')})
+        for test_slot in (15,10):
+            file = output/f'audit-{revision}-{test_slot}.json'
+            quote = records[(8,10,15,20).index(test_slot)]
+            if not file.exists() and quote.get('publisher_skew_seconds') is not None:
+                sample = make_prediction(root,key,entry,[quote,records[-1]],cutoff,history,now,test_slot)
+                if sample['quality']=='formal':
+                    write_json(file,sample)
+        if now>=cutoff-timedelta(minutes=8):
+            path=output/f"{prediction['quality']}-{revision}.json"
+            previous=read(path,{})
+            if not previous or (prediction['quality']=='reference' and
+                                previous.get('source_odds')!=prediction.get('source_odds')):
+                write_json(path,prediction)
+    latest=[]
+    for key,row in races.items():
+        deadline=(row.get('deadline_jst') or '').replace(':','')
+        output=root/'prediction_timed'/key
+        forecast=read(output/f'formal-{deadline}.json') or read(output/f'reference-{deadline}.json')
+        am=read(output/'morning.json')
+        latest.append({**row,'key':key,'morning':am, 'prediction': ({
+            k:forecast[k] for k in ('cutoff','calculated_at','quality','display','source_slot','source_odds','adaptive_weights')
+        } if forecast else None)})
+    payload={'date':root.name,'model':'v0.3','feature_history_through':through,
+             'races':sorted(latest,key=lambda r:(r.get('deadline_jst') or '99:99',r['key']))}
+    if read(root/'predictions_latest.json')!=payload:
+        write_json(root/'predictions_latest.json',payload)
+
+
+@lru_cache(maxsize=1)
+def history_state(raw):
+    return load_history(raw)
+
+
+def audit(root, races, issues):
+    now=datetime.now(JST)
+    totals={str(n):{} for n in (20,15,10,8)}
+    for key,row in races.items():
+        cutoff=row.get('deadline_jst')
+        if not cutoff:
+            continue
+        deadline=datetime.fromisoformat(f'{root.name}T{cutoff}:00+09:00')
+        for n in (20,15,10,8):
+            path=root/'timed'/key/f'{cutoff.replace(":","")}-{n:02}.json'
+            status=read(path,{}).get('status','pending' if now<deadline-timedelta(minutes=n) else 'missing')
+            stats=totals[str(n)]
+            stats[status]=stats.get(status,0)+1
+    return {'date':root.name,'race_count':len(races),'slots':totals,'issues':issues,
+            'results_saved':len(list((root/'results').glob('*.json')))}

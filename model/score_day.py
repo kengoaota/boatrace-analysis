@@ -1,0 +1,68 @@
+"""Forward score observed predictions; final prices are never model inputs."""
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+
+from collect_live import write_json
+from .runtime import EXPERTS, evaluate_ticket, read
+
+
+def add_metrics(rows):
+    if not rows:
+        return {'evaluated':0,'bets':0,'hits':0,'skips':0,'holds':0,'stake':0,'return':0,'profit':0,'roi':None,'drawdown':0}
+    bets=hits=skips=holds=stake=paid=peak=dd=0
+    for _,ticket,result in sorted(rows,key=lambda r:r[0]):
+        cost=ticket.get('stake_yen',0)
+        revenue,hit=evaluate_ticket(ticket,result)
+        stake+=cost
+        paid+=revenue
+        bets+=bool(cost)
+        skips+=ticket.get('decision')=='skip'
+        holds+=ticket.get('decision')=='hold'
+        hits+=hit
+        profit=paid-stake
+        peak=max(peak,profit)
+        dd=max(dd,peak-profit)
+    return {'evaluated':len(rows),'bets':bets,'hits':hits,'hit_rate':hits/bets if bets else None,
+            'skips':skips,'holds':holds,'stake':stake,'return':paid,'profit':paid-stake,
+            'roi':paid/stake if stake else None,'drawdown':dd}
+
+
+def score_day(root):
+    buckets=defaultdict(list)
+    per_race=[]
+    schedule=read(root/'schedule.json',{}).get('races',{})
+    for file in sorted((root/'results').glob('*.json')):
+        key=file.stem
+        cutoff=schedule.get(key,{}).get('deadline_jst')
+        if not cutoff:
+            continue
+        hhmm=cutoff.replace(':','')
+        official=read(file)
+        for slot, name in [(15,f'audit-{hhmm}-15'),(10,f'audit-{hhmm}-10'),(8,f'formal-{hhmm}')]:
+            p=read(root/'prediction_timed'/key/f'{name}.json')
+            if not p or p['quality']!='formal' or p['source_slot']!=slot:
+                continue
+            if datetime.fromisoformat(p['calculated_at'])>=datetime.fromisoformat(p['cutoff']):
+                continue
+            settlement={'venue':p['venue'],'race':p['race'],'slot':slot,'cutoff':p['cutoff'],
+                        'result_confirmed_at':official.get('fetched_at'),
+                        'result_status':official.get('status'),'experts':{}}
+            for expert in EXPERTS:
+                ticket=p['experts'][expert]
+                buckets[slot,expert,p['venue']].append((p['cutoff'],ticket,official))
+                buckets[slot,expert,'all'].append((p['cutoff'],ticket,official))
+                amount,hit=evaluate_ticket(ticket,official)
+                cost=ticket.get('stake_yen',0)
+                settlement['experts'][expert]={'decision':ticket['decision'],'combination':ticket.get('combination'),
+                                                'stake':cost,'return':amount,'profit':amount-cost,'hit':hit}
+            per_race.append(settlement)
+    values={f'{slot}/{expert}/{venue}':add_metrics(rows) for (slot,expert,venue),rows in buckets.items()}
+    return {'date':root.name,'metrics':values,'races':per_race,'status':'forward outcomes only'}
+
+
+def write_day(root):
+    path=root/'backtest_day.json'
+    update=score_day(root)
+    if read(path)!=update:
+        write_json(path,update)
