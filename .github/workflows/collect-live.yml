@@ -43,6 +43,9 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/boat-venv"
           "$RUNNER_TEMP/boat-venv/bin/pip" install beautifulsoup4==4.13.5 numpy==2.2.6
+      - name: Verify economy monitor guard
+        run: |
+          "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_economy.py
       - name: Probe official sites without persisting data
         if: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[run-live]')) || inputs.probe == true }}
         run: |
@@ -77,7 +80,7 @@ jobs:
           if [[ "$EVENT" == push ]]; then MODE=once; fi
           case "$MODE" in
             morning) args+=(--morning --recover-days 3) ;;
-            monitor) args+=(--minutes 30) ;;
+            monitor) args+=(--minutes 30 --economy) ;;
             legacy)
               result=0
               "$python" collect_live.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY" || result=$?

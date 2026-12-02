@@ -79,7 +79,7 @@ def schedule(root, day, previous):
         key = race_key(venue, race)
         old = previous.get(key, {})
         # The official payout index switches completed races from clock to payout.
-        deadline = row.get('deadline_jst', old.get('deadline_jst'))
+        deadline = row.get('deadline_jst') or old.get('deadline_jst')
         found[key] = dict(row, deadline_jst=deadline,
                           start_jst=None, start_status='official source only exposes betting cutoff',
                           status='result_posted' if row.get('result_posted') else 'scheduled')
@@ -180,12 +180,32 @@ def recover_past(destination, today, days):
             subprocess.run(shlex.split(command),check=True)
 
 
+def has_window_work(active, day, now, end, venue=None):
+    """Conservative idle guard: keep watching any race whose first slot
+    could enter this window, including five minutes of schedule-change margin.
+    Unresolved recent results and unknown cutoff times keep the monitor alive.
+    """
+    for row in active.values():
+        if venue and row['venue'] != venue:
+            continue
+        if row.get('status') != 'scheduled':
+            continue
+        cutoff = row.get('deadline_jst')
+        if not cutoff:
+            return True
+        deadline = clock_at(day, cutoff)
+        if deadline >= now-timedelta(minutes=15) and deadline-timedelta(minutes=max(SLOTS)) <= end+timedelta(minutes=5):
+            return True
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('destination', type=Path)
     parser.add_argument('--venue', type=int, choices=range(1, 25))
     parser.add_argument('--minutes', type=int, default=0, choices=range(0, 31))
     parser.add_argument('--morning', action='store_true')
+    parser.add_argument('--economy', action='store_true', help='exit idle monitor windows after checking official schedule and saving results')
     parser.add_argument('--recover-days', type=int, default=0, choices=range(8))
     parser.add_argument('--date', type=date.fromisoformat)
     args = parser.parse_args()
@@ -264,8 +284,19 @@ def main():
                 if command := os.environ.get('BOATRACE_PUBLISH'):
                     subprocess.run(shlex.split(command), check=True)
                 publish_at = datetime.now(JST)+timedelta(seconds=45)
-            if datetime.now(JST) >= end:
+            now_after = datetime.now(JST)
+            if now_after >= end:
                 break
+            if args.economy and not args.morning and 'schedule' not in errors:
+                backlog = any(
+                    row.get('status') == 'result_posted' and key not in finished
+                    and (not args.venue or row['venue'] == args.venue)
+                    for key, row in active.items()
+                )
+                if not backlog and not results_pending and not has_window_work(
+                        active, day, now_after, end, args.venue):
+                    print(f'Economy: no eligible work in this window; leaving {max(0, (end-now_after).total_seconds()):.0f} seconds unused', flush=True)
+                    break
             sleep(3)
     for future,key in results_pending.items():
         try:
