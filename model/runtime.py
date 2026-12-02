@@ -123,11 +123,14 @@ def choose(prob, odds, ratio, rule):
         return {'decision':'hold','reason':'validated venue rule or pre-deadline inputs missing'}
     ev=np.where((1.1<=odds)&(odds<=rule['cap'])&(prob>=.06),prob*odds*ratio,-1)
     j=int(ev.argmax())
+    if ev[j]<0:
+        return {'decision':'skip','reason':'venue probability or odds threshold unmet'}
+    candidate={'combination':KEYS[j],'probability':float(prob[j]),
+               'observed_odds':float(odds[j]),'estimated_paying_odds':float(odds[j]*ratio[j]),
+               'expected_return':float(ev[j])}
     if ev[j]<rule['cutoff']:
-        return {'decision':'skip','reason':'venue probability, odds or return threshold unmet'}
-    return {'decision':'buy','combination':KEYS[j],'probability':float(prob[j]),
-            'observed_odds':float(odds[j]),'estimated_paying_odds':float(odds[j]*ratio[j]),
-            'expected_return':float(ev[j]),'stake_yen':100}
+        return dict(candidate,decision='skip',reason='venue return threshold unmet')
+    return dict(candidate,decision='buy',stake_yen=100)
 
 
 def winning(result):
@@ -270,7 +273,24 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
     return record
 
 
-def publish_day(root):
+def write_hold(output, key, cutoff, now, reason):
+    revision=cutoff.strftime('%H%M')
+    if (output/f'formal-{revision}.json').exists():
+        return
+    path=output/f'reference-{revision}.json'
+    previous=read(path,{})
+    # Preserve a reference calculation that already contains a candidate.
+    if previous.get('display',{}).get('combination'):
+        return
+    venue,race=map(int,key.split('-'))
+    payload={'venue':venue,'race':race,'cutoff':stamp(cutoff),'calculated_at':stamp(now),
+             'model':'v0.3','quality':'reference','source_slot':None,'source_odds':None,
+             'adaptive_weights':{},'display':{'decision':'hold','reason':reason}}
+    if previous.get('display')!=payload['display']:
+        write_json(path,payload)
+
+
+def publish_day(root, only_key=None):
     day=datetime.fromisoformat(root.name).date()
     now=datetime.now(JST)
     races=read(root/'schedule.json',{}).get('races',{})
@@ -278,6 +298,9 @@ def publish_day(root):
     if through and through>=day.strftime('%Y%m%d'):
         return
     for key,row in sorted(races.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
+        if only_key is not None and key != only_key:
+            continue
+        now=datetime.now(JST)
         cutoff=row.get('deadline_jst')
         if not cutoff or row['status']!='scheduled':
             continue
@@ -294,10 +317,14 @@ def publish_day(root):
         if entry.get('status')!='saved':
             entry=records[0].get('pages',{}).get('racelist',{})
         if entry.get('status')!='saved':
+            if now>=cutoff-timedelta(minutes=8):
+                write_hold(output,key,cutoff,now,'official entry data missing')
             continue
         try:
             prediction=make_prediction(root,key,entry,records,cutoff,history,now)
-        except ValueError:
+        except ValueError as exc:
+            if now>=cutoff-timedelta(minutes=8):
+                write_hold(output,key,cutoff,now,str(exc))
             continue
         morning_path=output/'morning.json'
         if not morning_path.exists() and entry is archived:
@@ -315,6 +342,8 @@ def publish_day(root):
             if not previous or (prediction['quality']=='reference' and
                                 previous.get('source_odds')!=prediction.get('source_odds')):
                 write_json(path,prediction)
+    if only_key is not None:
+        return
     latest=[]
     for key,row in races.items():
         deadline=(row.get('deadline_jst') or '').replace(':','')

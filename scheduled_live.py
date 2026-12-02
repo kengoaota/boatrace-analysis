@@ -1,6 +1,6 @@
 """Collect nationwide observations around the published betting cutoff."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, time, timedelta
 import json
 import os
@@ -242,7 +242,7 @@ def main():
                     if read(path, {}).get('status') != 'saved':
                         def entry(p=path, r=row, d=deadline):
                             write_json(p, fetch_page(day, r['venue'], r['race'], 'racelist', d))
-                        tasks.append((key, threads.submit(entry)))
+                        tasks.append((key, None, threads.submit(entry)))
                 if row['status'] == 'scheduled' and deadline and not args.morning:
                     for slot in SLOTS:
                         planned = deadline-timedelta(minutes=slot)
@@ -253,7 +253,7 @@ def main():
                                 continue
                             if now > planned + WINDOW:
                                 accounted.add((key, cutoff, slot))
-                            tasks.append((key, threads.submit(collect_slot, root, day, key, row, slot, deadline, planned)))
+                            tasks.append((key, slot, threads.submit(collect_slot, root, day, key, row, slot, deadline, planned)))
                 if (row['status'] == 'result_posted' and key not in finished
                         and not args.morning and len(results_pending)<4):
                     if not (root/'results'/f'{key}.json').exists() or any(
@@ -268,15 +268,23 @@ def main():
                     except (OSError, ValueError) as exc:
                         errors[key] = str(exc)
                     del results_pending[future]
-            for key, future in tasks:
+            from model.runtime import publish_day
+            completed_slots = {future: (key, slot) for key, slot, future in tasks}
+            urgent = False
+            for future in as_completed(completed_slots):
+                key, slot = completed_slots[future]
                 try:
                     future.result()
                 except (OSError, ValueError) as exc:
                     errors[key] = str(exc)
+                if slot in (8, 10, 15):
+                    # Compute as soon as this race's snapshot is available.
+                    # Publish after all concurrent writers have finished.
+                    publish_day(root, only_key=key)
+                    urgent = urgent or slot == 8
             if tasks or now >= publish_at:
-                from model.runtime import publish_day
                 publish_day(root)
-            if now >= publish_at or now >= end:
+            if urgent or now >= publish_at or now >= end:
                 from model.runtime import audit
                 from model.score_day import write_day
                 write_day(root)
