@@ -14,12 +14,14 @@ ROOT=pathlib.Path('historical-odds')
 EXPECTED={'tanpuku':6,'huku':6,'wide':15,'umaren':15,'umatan':30,'trio':20,'tierce':120}
 TRACKS={'桐生':1,'戸田':2,'江戸川':3,'平和島':4,'多摩川':5,'浜名湖':6,'蒲郡':7,'常滑':8,'津':9,'三国':10,'びわこ':11,'住之江':12,'尼崎':13,'鳴門':14,'丸亀':15,'児島':16,'宮島':17,'徳山':18,'下関':19,'若松':20,'芦屋':21,'福岡':22,'唐津':23,'大村':24}
 LAST=0.0
+MIN_INTERVAL=0.0
 REQUESTS=0
 BATCH_SUPPORTED=None
 def fetch(url,accept='application/json'):
     global LAST, REQUESTS
     REQUESTS+=1
-    time.sleep(max(0,4-(time.monotonic()-LAST)))
+    remaining=MIN_INTERVAL-(time.monotonic()-LAST)
+    if remaining>0:time.sleep(remaining)
     req=urllib.request.Request(url,headers={'User-Agent':AGENT,'Accept':accept,'Referer':HOST+'/'})
     try:
         with urllib.request.urlopen(req,timeout=30) as r:
@@ -37,11 +39,13 @@ except urllib.error.HTTPError as e:
     if e.code!=404:raise
     rp.parse([])
 delay=rp.crawl_delay(AGENT) or rp.crawl_delay('*') or 0
+rate=rp.request_rate(AGENT) or rp.request_rate('*')
+MIN_INTERVAL=max(float(delay),rate.seconds/rate.requests if rate and rate.requests>0 else 0.0)
+print('Site-required interval seconds:',MIN_INTERVAL,flush=True)
 
 def data(params):
     url=HOST+'/odds?'+urllib.parse.urlencode(params)
     if not rp.can_fetch(AGENT,url):raise RuntimeError('robots.txt prohibits requested path; stop')
-    if delay>4:time.sleep(delay-4)
     # Any refusal, throttling, or network error stops the import.
     return json.loads(fetch(url))
 
