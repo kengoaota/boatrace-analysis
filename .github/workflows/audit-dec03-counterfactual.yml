@@ -1,0 +1,123 @@
+name: Dec 3 pre-deadline counterfactual audit
+on:
+  pull_request:
+    paths: ['.github/workflows/audit-dec03-counterfactual.yml']
+permissions:
+  contents: read
+concurrency:
+  group: audit-dec03-counterfactual
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install audit runtime
+        run: python3 -m pip install numpy==2.2.6 beautifulsoup4==4.13.5
+      - name: Reproduce prior-day model, then settle only frozen pre-deadline inputs
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin e8ed4b4244c87f8478c26649b10407eda9cebcaa fa0d89f7d3a8938b016013ac47758167c2659ceb 23f4c6ab18f7349b5464a5845e059be300713c4f
+          mkdir -p "$RUNNER_TEMP/audit-raw" "$RUNNER_TEMP/audit-live"
+          git archive fa0d89f7d3a8938b016013ac47758167c2659ceb raw | tar -xf - -C "$RUNNER_TEMP/audit-raw"
+          git archive 23f4c6ab18f7349b5464a5845e059be300713c4f raw | tar -xf - -C "$RUNNER_TEMP/audit-raw"
+          git archive e8ed4b4244c87f8478c26649b10407eda9cebcaa live/2026-12-03 | tar -xf - -C "$RUNNER_TEMP/audit-live"
+          python3 - "$RUNNER_TEMP/audit-raw/raw" "$RUNNER_TEMP/audit-live/live/2026-12-03" <<'PY'
+          from datetime import date,datetime,timedelta
+          from pathlib import Path
+          from collections import Counter,defaultdict
+          import json,sys,math
+          from model.venue_research import replay,methods,monthly_comparison,applicable,stamp_time,gate,NAMES,KEYS
+          from model.runtime import boat_data,winning,read
+          day=date(2026,12,3); root=Path(sys.argv[2])
+          state,error=replay(sys.argv[1],day)
+          assert state is not None,error
+          plan=read(root/'research_venue_plan_v2.json')
+          assert plan['verified_replay']
+          choices={v:methods(state,v,day) for v in range(1,25)}
+          assert all(choices[v]['selected']==plan['venues'][str(v)]['selected'] and choices[v]['venue_gate']==plan['venues'][str(v)]['venue_gate'] for v in choices), 'replay differs from locked choice'
+          races=read(root/'schedule.json')['races']
+          counts=Counter(); entries=[]; meta=[]
+          for key,row in sorted(races.items()):
+              counts['scheduled_total']+=1
+              v,r=map(int,key.split('-')); p=choices[v]; chosen=p['selected']
+              deadline=row.get('deadline_jst')
+              if not deadline: counts['unknown_deadline']+=1; continue
+              cutoff=datetime.fromisoformat(f'{day}T{deadline}:00+09:00')
+              if not p['venue_gate'] or not applicable(chosen,r):
+                  counts['outside_venue_or_scope']+=1; continue
+              counts['scope_eligible']+=1
+              sources=[('morning',read(root/'morning_entries'/f'{key}.json',{})),('recovery',read(root/'recovery_entries'/f'{key}.json',{}))]
+              for slot in (20,8):
+                  rec=read(root/'timed'/key/f'{cutoff:%H%M}-{slot:02}.json',{})
+                  sources.append((str(slot),rec.get('pages',{}).get('racelist',{})))
+              found=None
+              for source,entry in sources:
+                  at=stamp_time(entry.get('fetched_at'))
+                  if entry.get('status')!='saved' or not at or at>=cutoff: continue
+                  boats=boat_data(entry)
+                  if set(boats)!=set(range(1,7)): continue
+                  if found is None or at<found[0]: found=(at,source,boats)
+              if found is None: counts['missing_entry']+=1; continue
+              at,source,boats=found
+              counts['entry_available']+=1
+              counts['entry_'+source]+=1
+              if at.hour<8: counts['entry_before_8am']+=1
+              entries.append((v,r,boats))
+              meta.append((key,v,r,cutoff,at,source,chosen))
+          buckets=defaultdict(list); detail=[]
+          if entries:
+              *_,T,P=state.predict(entries,day,details=True)
+              for (key,v,r,cutoff,at,source,chosen),t,probs in zip(meta,T,P):
+                  i=NAMES.index(chosen[:-1])
+                  if t[i]<0: counts['model_abstained']+=1;continue
+                  combo=KEYS[int(t[i])]; prob=float(probs[i])
+                  mc=monthly_comparison(state,v,chosen,day)
+                  mv=[x['roi'] for x in mc['months'].values()]
+                  month_gate=all(x is not None for x in mv) and mv[0]<=mv[1]<=mv[2] and mv[1]>=100 and mv[2]>=100
+                  d={'key':key,'selected':chosen,'entry_at':at.isoformat(),'entry_source':source,'combination':combo,'probability':prob,'monthly':mv,'monthly_gate':month_gate,'slots':{}}
+                  # Freeze every ticket before opening today's results.
+                  for slot in (15,8):
+                      rec=read(root/'timed'/key/f'{cutoff:%H%M}-{slot:02}.json',{})
+                      page=rec.get('pages',{}).get('odds3f',{})
+                      planned=cutoff-timedelta(minutes=slot)
+                      f=stamp_time(page.get('fetched_at')); pub=stamp_time(page.get('publisher_at')); odds=page.get('odds',{})
+                      ok=(rec.get('slot')==slot and rec.get('deadline')==cutoff.isoformat() and stamp_time(rec.get('planned_at'))==planned and page.get('status')=='saved' and f and pub and planned<=f<=planned+timedelta(seconds=55) and pub<=f<cutoff and at<=f and set(odds)==set(KEYS) and all(type(o) in (int,float) and math.isfinite(o) and o>0 for o in odds.values()))
+                      if not ok: d['slots'][str(slot)]={'available':False}; continue
+                      q=odds[combo]; d['slots'][str(slot)]={'available':True,'odds':q,'odds_at':f.isoformat(),'ev':prob*q,'eligible':gate(prob,q)}
+                  detail.append(d)
+          # Settlement is separate; no update to model or selection.
+          for d in detail:
+              v=int(d['key'].split('-')[0])
+              result=read(root/'results'/f"{d['key']}.json",{})
+              actual=winning(result) if result.get('status')=='confirmed' else None
+              d['actual']=actual
+              rules=['venue_only']
+              if d['monthly_gate']: rules.append('monthly_rising_venue_only')
+              for s,x in d['slots'].items():
+                  if x['available']: counts['odds_available_'+s]+=1
+                  if x.get('eligible'):
+                      rules.append('odds_'+s)
+                      if d['monthly_gate']:rules.append('monthly_rising_odds_'+s)
+              for rule in rules:
+                  for group in ('all',str(v)):
+                      buckets[rule,group].append((d,actual))
+          def metrics(items):
+              settled=[(d,a) for d,a in items if a is not None]
+              hits=[a[1] for d,a in settled if d['combination']==a[0]]
+              n=len(settled); paid=sum(hits)
+              return {'planned':len(items),'settled':n,'pending':len(items)-n,'hits':len(hits),'stake':100*n,'return':paid,'profit':paid-100*n,'roi':paid/n if n else None}
+          rules=('venue_only','odds_8','odds_15','monthly_rising_venue_only','monthly_rising_odds_8','monthly_rising_odds_15')
+          report={'date':str(day),'training_through':'2026-12-02','frozen_live_sha':'e8ed4b4244c87f8478c26649b10407eda9cebcaa','counts':dict(counts),'overall':{k:metrics(buckets[k,'all']) for k in rules},'venues':{k:{g:metrics(items) for (r,g),items in buckets.items() if r==k and g!='all'} for k in rules},'details':detail,'limitations':'Retrospective prediction on saved pre-deadline entries; not actual 6am forecasts. Monthly monotone comparison uses December MTD through Dec 2; provisional.'}
+          Path('dec03-counterfactual.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          print('AUDIT_RESULT '+json.dumps({k:v for k,v in report.items() if k!='details'},ensure_ascii=False),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dec03-counterfactual
+          path: dec03-counterfactual.json
+          retention-days: 7
