@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from functools import lru_cache
+from bisect import bisect_right
 from collections import defaultdict, deque
 from itertools import combinations
 import numpy as np
@@ -130,7 +131,7 @@ def calibrated(state,day):
     boundary=day.replace(day=1)
     validation_start=(boundary-timedelta(days=1)).replace(day=1)
     rows=[z for z in state.ledger if z[0]<day and z[3] and len(z)>8 and len(z[8])==len(NAMES)]
-    def bin_id(p): return min(len(CAL_BINS)-2,max(0,int(np.searchsorted(CAL_BINS,p,side='right')-1)))
+    def bin_id(p): return min(len(CAL_BINS)-2,max(0,bisect_right(CAL_BINS,p)-1))
     out={}
     for i,name in enumerate(NAMES):
         fit=[(float(z[8][i]),int(z[4]==z[6][i])) for z in rows if z[0]<validation_start and z[6][i]>=0]
@@ -151,7 +152,7 @@ def calibrated(state,day):
 def calibrated_probability(cal,name,p):
     rule=cal.get(name,{})
     if not rule.get('validated') or p is None or not math.isfinite(p) or not 0<=p<=1: return None
-    i=min(len(CAL_BINS)-2,max(0,int(np.searchsorted(CAL_BINS,p,side='right')-1)))
+    i=min(len(CAL_BINS)-2,max(0,bisect_right(CAL_BINS,p)-1))
     return rule['rates'][i]
 
 def monthly_gate(comparison,base_gate):
