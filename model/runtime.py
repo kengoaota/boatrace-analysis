@@ -299,6 +299,7 @@ def publish_day(root, only_key=None, summary_only=False):
     through,history=history_state(os.environ.get('BOATRACE_RAW'))
     if through and through>=day.strftime('%Y%m%d'):
         return
+    from .venue_reference import save_reference, summary as venue_summary
     for key,row in sorted(races.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
         if summary_only or (only_key is not None and key != only_key):
             continue
@@ -311,20 +312,28 @@ def publish_day(root, only_key=None, summary_only=False):
             continue
         revision=cutoff.strftime('%H%M')
         output=root/'prediction_timed'/key
-        if (output/f'formal-{revision}.json').exists():
-            continue
-        # Already-saved morning forecast does not need full inference again
-        # until the first odds observation is due.
-        if (output/'morning.json').is_file() and now < cutoff-timedelta(minutes=15):
-            continue
         records=[read(root/'timed'/key/f'{revision}-{slot:02}.json',{}) for slot in (8,10,15,20)]
         archived=read(root/'morning_entries'/f'{key}.json',{})
-        entry=archived if archived.get('status')=='saved' else records[-1].get('pages',{}).get('racelist',{})
+        recovered=read(root/'recovery_entries'/f'{key}.json',{})
+        entry=archived if archived.get('status')=='saved' else recovered
+        source='morning' if entry is archived else 'recovery'
+        if entry.get('status')!='saved':
+            entry=records[-1].get('pages',{}).get('racelist',{})
+            source='20-minute entry'
         if entry.get('status')!='saved':
             entry=records[0].get('pages',{}).get('racelist',{})
+            source='8-minute entry'
         if entry.get('status')!='saved':
             if now>=cutoff-timedelta(minutes=8):
                 write_hold(output,key,cutoff,now,'official entry data missing')
+            continue
+        try:
+            save_reference(root,key,entry,records,cutoff,history,through,now,source)
+        except (ValueError, KeyError, TypeError) as exc:
+            print(f'{key}: trained venue reference unavailable: {exc}',flush=True)
+        if (output/f'formal-{revision}.json').exists():
+            continue
+        if (output/'morning.json').is_file() and now < cutoff-timedelta(minutes=15):
             continue
         try:
             prediction=make_prediction(root,key,entry,records,cutoff,history,now)
@@ -350,6 +359,7 @@ def publish_day(root, only_key=None, summary_only=False):
                 write_json(path,prediction)
     if only_key is not None:
         return
+    venue_summary(root,races,read)
     latest=[]
     for key,row in races.items():
         deadline=(row.get('deadline_jst') or '').replace(':','')

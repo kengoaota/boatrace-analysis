@@ -63,6 +63,8 @@ def fetch_page(day, venue, race, page, deadline=None, planned=None, closing=Fals
             value['tables'] = tables(soup)[1:]
             value['preview'] = parse_preview(soup)
         else:
+            if deadline is not None and received >= deadline:
+                raise ValueError('race entry arrived after cutoff')
             value['tables'] = tables(soup)[1:]
             if not value['tables']:
                 raise ValueError('race entry missing')
@@ -236,7 +238,9 @@ def main():
     finished = set()
     accounted = set()
     results_pending = {}
-    with ThreadPoolExecutor(max_workers=6) as threads, ThreadPoolExecutor(max_workers=2) as results_pool, ThreadPoolExecutor(max_workers=6) as page_pool:
+    entry_pending = {}
+    entry_attempts = {}
+    with ThreadPoolExecutor(max_workers=6) as threads, ThreadPoolExecutor(max_workers=2) as results_pool, ThreadPoolExecutor(max_workers=6) as page_pool, ThreadPoolExecutor(max_workers=2) as entry_pool:
         while True:
             now = datetime.now(JST)
             if now >= refresh:
@@ -249,18 +253,33 @@ def main():
             now = datetime.now(JST)
             tasks = []
             due = []
-            for key, row in active.items():
+            for key, row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
                 if args.venue and row['venue'] != args.venue:
                     continue
                 cutoff = row.get('deadline_jst')
                 deadline = clock_at(day, cutoff) if cutoff else None
-                if args.morning and start.date() == day and start.time() < time(8) and deadline and now < deadline and row['status'] == 'scheduled':
-                    path = root/'morning_entries'/f'{key}.json'
+                if args.morning and start.date() == day and deadline and now < deadline and row['status'] == 'scheduled':
+                    folder='morning_entries' if now.time()<time(8) else 'recovery_entries'
+                    path = root/folder/f'{key}.json'
                     if read(path, {}).get('status') != 'saved':
                         def entry(p=path, r=row, d=deadline):
                             write_json(p, fetch_page(day, r['venue'], r['race'], 'racelist', d))
                         tasks.append((key, None, threads.submit(entry)))
                 if row['status'] == 'scheduled' and deadline and not args.morning:
+                    # Fetch absent entries ahead of the first odds slot on separate workers.
+                    # Never call a late recovery a morning forecast.
+                    if (now<deadline-timedelta(minutes=2) and len(entry_pending)<2
+                        and key not in entry_pending
+                        and now>=entry_attempts.get(key,start)
+                        and read(root/'morning_entries'/f'{key}.json',{}).get('status')!='saved'
+                        and read(root/'recovery_entries'/f'{key}.json',{}).get('status')!='saved'):
+                        def recover_entry(k=key,r=row,d=deadline):
+                            entry=fetch_page(day,r['venue'],r['race'],'racelist',d)
+                            if entry.get('status')=='saved':
+                                write_json(root/'recovery_entries'/f'{k}.json',entry)
+                            return entry.get('status')
+                        entry_pending[key]=entry_pool.submit(recover_entry)
+                        entry_attempts[key]=now+timedelta(seconds=120)
                     for slot in SLOTS:
                         planned = deadline-timedelta(minutes=slot)
                         if planned <= now and (key, cutoff, slot) not in accounted:
@@ -297,6 +316,14 @@ def main():
                         errors.pop(key,None)
                     del results_pending[future]
             from model.runtime import publish_day
+            for key,future in list(entry_pending.items()):
+                if future.done():
+                    try:
+                        if future.result()=='saved':
+                            publish_day(root,only_key=key)
+                    except (OSError,ValueError) as exc:
+                        errors[f'entry:{key}']=str(exc)
+                    del entry_pending[key]
             completed_slots = {future: (key, slot) for key, slot, future in tasks}
             urgent = False
             for future in as_completed(completed_slots):
@@ -335,7 +362,7 @@ def main():
                     and (not args.venue or row['venue'] == args.venue)
                     for key, row in active.items()
                 )
-                if not backlog and not results_pending and not has_window_work(
+                if not backlog and not results_pending and not entry_pending and not has_window_work(
                         active, day, now_after, end, args.venue):
                     print(f'Economy: no eligible work in this window; leaving {max(0, (end-now_after).total_seconds()):.0f} seconds unused', flush=True)
                     break
