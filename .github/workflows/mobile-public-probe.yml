@@ -14,46 +14,55 @@ jobs:
         run: |
           python3 -m pip install playwright==1.52.0
           python3 -m playwright install chromium
-      - name: Inspect rendered public odds once
+      - name: Diagnose public page loading
         shell: bash
         run: |
           python3 - <<'PY'
           from playwright.sync_api import sync_playwright
+          from urllib.parse import urlsplit
           from datetime import datetime
           from zoneinfo import ZoneInfo
           import json, re
-          day='20261204'
+          def emit(kind, **fields):
+              print(json.dumps({'kind':kind,**fields},ensure_ascii=False),flush=True)
+          def public_url(url):
+              u=urlsplit(url)
+              return u.scheme+'://'+u.netloc+u.path
           with sync_playwright() as p:
               browser=p.chromium.launch(headless=True)
               context=browser.new_context(viewport={'width':390,'height':844},locale='ja-JP',timezone_id='Asia/Tokyo')
               page=context.new_page()
-              for kind in ('odds3t','odds3f'):
-                  url=f'https://www.boatrace.jp/owsp/sp/race/{kind}?hd={day}&jcd=02&rno=1'
-                  info={'kind':kind,'url':url,'captured_at':datetime.now(ZoneInfo('Asia/Tokyo')).isoformat()}
-                  try:
-                      response=page.goto(url,wait_until='domcontentloaded',timeout=25000)
-                      status=response.status if response else None
-                      info['http']=status
-                      if status in (401,403,429):
-                          info['status']='access_restricted_stop'
-                          print(json.dumps(info,ensure_ascii=False),flush=True)
-                          break
-                      if status!=200:
-                          info['status']='unexpected_response_stop'
-                          print(json.dumps(info,ensure_ascii=False),flush=True)
-                          break
-                      page.wait_for_timeout(3500)
-                      body=page.locator('body').inner_text(timeout=10000)
-                      lines=[s.strip() for s in body.splitlines() if s.strip()]
-                      decimals=re.findall(r'(?<![\d.])\d+\.\d+(?![\d.])',body)
-                      info.update(final_url=page.url,title=page.title(),tables=page.locator('table').count(),visible_decimal_count=len(decimals),visible_text=body[:12000],table_rows=page.locator('tr').all_inner_texts()[:150])
-                      info['status']='rendered_inspection_only'
-                      if any(s in body.lower() for s in ('access denied','captcha','verify you are human')):
-                          info['status']='access_restricted_stop'
-                          print(json.dumps(info,ensure_ascii=False),flush=True)
-                          break
-                  except Exception as e:
-                      info.update(status='inspection_failed',error=str(e)[:1000])
-                  print(json.dumps(info,ensure_ascii=False),flush=True)
-              browser.close()
+              restricted=[]
+              def on_response(r):
+                  u=urlsplit(r.url)
+                  if u.hostname and (u.hostname=='boatrace.jp' or u.hostname.endswith('.boatrace.jp')):
+                      emit('response',url=public_url(r.url),http=r.status,resource=r.request.resource_type)
+                      if r.status in (401,403,429):
+                          restricted.append(r.status)
+              page.on('response',on_response)
+              page.on('requestfailed',lambda r:emit('requestfailed',url=public_url(r.url),resource=r.resource_type,error=r.failure))
+              page.on('pageerror',lambda e:emit('pageerror',error=str(e)[:350]))
+              page.on('console',lambda m:emit('console_error',error=m.text[:350]) if m.type=='error' else None)
+              try:
+                  url='https://www.boatrace.jp/owsp/sp/race/odds3t?hd=20261204&jcd=02&rno=1'
+                  emit('start',at=datetime.now(ZoneInfo('Asia/Tokyo')).isoformat(),url=url)
+                  response=page.goto(url,wait_until='domcontentloaded',timeout=30000)
+                  if not response or response.status!=200 or restricted:
+                      emit('stop',reason='non_success_or_restricted',http=response.status if response else None,restricted=restricted)
+                  else:
+                      for _ in range(12):
+                          if restricted: break
+                          page.wait_for_timeout(1000)
+                      if restricted:
+                          emit('stop',reason='restricted_subresource',http=restricted)
+                      else:
+                          body=page.locator('body').inner_text(timeout=10000)
+                          if any(s in body.lower() for s in ('access denied','captcha','verify you are human')):
+                              emit('stop',reason='access_restriction_notice')
+                          else:
+                              emit('render',title=page.title(),tables=page.locator('table').count(),visible_decimal_count=len(re.findall(r'(?<![\d.])\d+\.\d+(?![\d.])',body)),visible_text=body[:2500])
+              except Exception as e:
+                  emit('diagnostic_error',error=str(e)[:500])
+              finally:
+                  browser.close()
           PY
