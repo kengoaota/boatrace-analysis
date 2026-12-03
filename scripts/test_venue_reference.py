@@ -33,8 +33,8 @@ with TemporaryDirectory() as tmp:
         ev=read(root/'venue_fixed'/'02-02'/'1112-15-ev.json')
         assert ev['candidate']['combination']==KEYS[3] and ev['evaluated_combinations']==20
         assert ev['shadow_eligible'] and ev['decision']=='hold' and not ev['validated']
-        p=dict.fromkeys(KEYS,.025);p[0]=.30;p[1]=.25
-        o=dict.fromkeys(KEYS,3.);o[1]=5.
+        p=dict.fromkeys(KEYS,.025);p[KEYS[0]]=.30;p[KEYS[1]]=.25
+        o=dict.fromkeys(KEYS,3.);o[KEYS[1]]=5.
         candidate,maximum=ev_candidate(p,o)
         assert candidate['combination']==KEYS[1] and maximum==candidate
         assert evaluate_candidate(candidate,8)[0]=='hold'
