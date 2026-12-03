@@ -1,0 +1,73 @@
+name: Repair validation
+on:
+  pull_request:
+    paths:
+      - model/venue_research.py
+      - model/score_day.py
+      - scheduled_live.py
+      - .github/workflows/live-watchdog.yml
+      - .github/workflows/repair-validation.yml
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: python3 -m pip install numpy==2.2.6 beautifulsoup4==4.13.5
+      - name: Existing regressions
+        run: |
+          set -e
+          python3 -m compileall -q model scheduled_live.py
+          for t in economy prediction_output wind fast_collection live_coverage venue_reference; do python3 "scripts/test_$t.py"; done
+      - name: Verified prior-only calibration and independent score test
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin fa0d89f7d3a8938b016013ac47758167c2659ceb 23f4c6ab18f7349b5464a5845e059be300713c4f
+          mkdir -p "$RUNNER_TEMP/repair-raw"
+          git archive fa0d89f7d3a8938b016013ac47758167c2659ceb raw | tar -xf - -C "$RUNNER_TEMP/repair-raw"
+          git archive 23f4c6ab18f7349b5464a5845e059be300713c4f raw | tar -xf - -C "$RUNNER_TEMP/repair-raw"
+          python3 - "$RUNNER_TEMP/repair-raw/raw" <<'PY'
+          from datetime import date,datetime,timedelta
+          from tempfile import TemporaryDirectory
+          from pathlib import Path
+          import sys,json
+          from model.venue_research import replay,calibrated,calibrated_probability,monthly_gate,methods,monthly_comparison,NAMES,CALIBRATION
+          from model.score_day import score_day
+          from model.runtime import write_json
+          day=date(2026,12,3)
+          state,error=replay(sys.argv[1],day)
+          assert state is not None,error
+          cal=calibrated(state,day)
+          assert set(cal)==set(NAMES)
+          assert all(x['fit_through']=='2026-10-31' and x['test_through']=='2026-11-30' for x in cal.values())
+          assert cal['B']['validated'] and cal['B']['calibrated_brier']<cal['B']['raw_brier']
+          assert 0<calibrated_probability(cal,'B',.99999)<.75
+          assert calibrated_probability({},'B',.99999) is None
+          print('CALIBRATION_RESULT '+json.dumps(cal,ensure_ascii=False),flush=True)
+          def row(roi,n):return {'roi':roi,'settled':n}
+          def check(a,b,c,base=True):
+              return monthly_gate({'months':dict(zip(('a','b','c'),(a,b,c)))},base)[0]
+          assert check(row(90,50),row(120,50),row(80,5))
+          assert not check(row(130,50),row(120,50),row(140,50))
+          assert not check(row(90,50),row(120,50),row(80,30))
+          assert not check(row(90,50),row(120,50),row(140,30),False)
+          with TemporaryDirectory() as tmp:
+              root=Path(tmp)/str(day)
+              key='19-01'; cutoff='2026-12-03T17:41:00+09:00'
+              write_json(root/'schedule.json',{'races':{key:{'deadline_jst':'17:41'}}})
+              write_json(root/'results'/f'{key}.json',{'status':'confirmed','tables':[[['3連複','1 = 2 = 3','¥240','1']]]})
+              base={'key':key,'venue':19,'race':1,'policy':'research-selected-v2','selected':'B前','calibration_policy':CALIBRATION,'cutoff':cutoff,'calculated_at':'2026-12-03T17:20:00+09:00','combination':'1-2-3','shadow_eligible':True}
+              write_json(root/'research_venue_only'/key/'1741.json',{**base,'slot':0})
+              write_json(root/'research_selected'/key/'1741-15.json',{**base,'slot':15,'shadow_eligible':False})
+              write_json(root/'research_selected'/key/'1741-08.json',{**base,'slot':8,'shadow_eligible':True})
+              metrics=score_day(root)['research_pattern_metrics']
+              assert metrics[f'{CALIBRATION}/0/all']['return']==240,metrics
+              assert metrics[f'{CALIBRATION}/15/all']['bets']==0,metrics
+              assert metrics[f'{CALIBRATION}/8/all']['return']==240,metrics
+          print('Three separate patterns, month gating and causal calibration PASS')
+          PY

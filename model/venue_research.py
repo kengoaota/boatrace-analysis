@@ -13,6 +13,8 @@ MIN_PROB=.06
 MAX_ODDS=15.
 MIN_MONTH=25
 MIN_TREND=10
+CALIBRATION='prior-bin-v1'
+CAL_BINS=(0.,.10,.20,.30,.40,.60,.80,.95,1.000001)
 
 NAMES = ('123','A','B','C','D','E','F','H','H一致')
 COMBOS = list(combinations(range(1,7),3))
@@ -38,6 +40,7 @@ class Research:
         self.sums=np.zeros((24,20))
         self.counts=self.sums.copy()
         self.ledger=[]
+        self.calibration_cache={}
     def features(self,b,v):
         xx=[]
         for a in range(1,7):
@@ -102,7 +105,7 @@ class Research:
             if day>=date(2026,8,1):
                 flags={label:[gate(float(P[i,j]),odds.get(KEYS[int(t)])) if t>=0 else False
                               for j,t in enumerate(T[i])] for label,odds in quotes.get((vv,r),{}).items()} if P is not None else {}
-                self.ledger.append((day,vv,r,normal,y,payment,T[i].tolist(),flags))
+                self.ledger.append((day,vv,r,normal,y,payment,T[i].tolist(),flags,P[i].tolist() if P is not None else []))
         def grad(x,y,w):
             p=soft(x@w); p[np.arange(len(y)),y]-=1
             return np.einsum('ij,ijk->k',p,x)/len(y)
@@ -116,6 +119,48 @@ class Research:
                     self.fast[ix]-=.085*(grad(x[z],y[z],self.fast[ix])+.10*(self.fast[ix]-self.g))
         for key,val in pending: self.hist[key].append(val)
         self.history.append((day,daily))
+
+def calibrated(state,day):
+    """Fit on earlier dates; test on the previous completed month. Never change picks."""
+    if day in state.calibration_cache: return state.calibration_cache[day]
+    boundary=day.replace(day=1)
+    validation_start=(boundary-timedelta(days=1)).replace(day=1)
+    rows=[z for z in state.ledger if z[0]<day and z[3] and len(z)>8 and len(z[8])==len(NAMES)]
+    def bin_id(p): return min(len(CAL_BINS)-2,max(0,int(np.searchsorted(CAL_BINS,p,side='right')-1)))
+    out={}
+    for i,name in enumerate(NAMES):
+        fit=[(float(z[8][i]),int(z[4]==z[6][i])) for z in rows if z[0]<validation_start and z[6][i]>=0]
+        test=[(float(z[8][i]),int(z[4]==z[6][i])) for z in rows if validation_start<=z[0]<boundary and z[6][i]>=0]
+        if len(fit)<100 or len(test)<100: continue
+        prior=(sum(y for p,y in fit)+1)/(len(fit)+2)
+        groups=[[] for _ in CAL_BINS[:-1]]
+        for p,y in fit: groups[bin_id(p)].append(y)
+        rates=[(sum(g)+30*prior)/(len(g)+30) for g in groups]
+        raw=float(np.mean([(p-y)**2 for p,y in test]))
+        corrected=float(np.mean([(rates[bin_id(p)]-y)**2 for p,y in test]))
+        out[name]={'rates':rates,'fit_n':len(fit),'test_n':len(test),'raw_brier':raw,'calibrated_brier':corrected,
+                   'validated':corrected<raw,'fit_through':str(validation_start-timedelta(days=1)),
+                   'test_through':str(boundary-timedelta(days=1))}
+    state.calibration_cache[day]=out
+    return out
+
+def calibrated_probability(cal,name,p):
+    rule=cal.get(name,{})
+    if not rule.get('validated') or p is None or not math.isfinite(p) or not 0<=p<=1: return None
+    i=min(len(CAL_BINS)-2,max(0,int(np.searchsorted(CAL_BINS,p,side='right')-1)))
+    return rule['rates'][i]
+
+def monthly_gate(comparison,base_gate):
+    """Completed-month trend plus MTD only when sufficiently sampled."""
+    if not base_gate: return False,'previous-month/14-day gate unmet'
+    months=list(comparison.get('months',{}).values())
+    if len(months)!=3: return False,'monthly history unavailable'
+    a,b,c=months
+    if min(a['settled'],b['settled'])>=MIN_MONTH and a['roi'] is not None and b['roi'] is not None and b['roi']<a['roi']:
+        return False,'completed-month trend declining'
+    if c['settled']>=MIN_MONTH and c['roi'] is not None and (c['roi']<100 or (b['roi'] is not None and c['roi']<b['roi'])):
+        return False,'current-month return declining or below 100%'
+    return True,'MTD provisional' if c['settled']<MIN_MONTH else 'monthly gate passed'
 
 def gate(prob,odds):
     return (isinstance(prob,(float,int)) and math.isfinite(prob) and MIN_PROB<=prob<=1
@@ -330,6 +375,7 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
                     'reason':'selected method input unavailable' if state is None or not entry_source else 'calculation pending',
                     'entry_source':entry_source,'entry_at':entry_at if entry_source else None}
     if state is not None and entries:
+        cal=calibrated(state,day)
         *_,T,P=state.predict(entries,day,details=True)
         calculated=clock() if clock else now
         for key,t,probs in zip(keys,T,P):
@@ -342,10 +388,22 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
             row['candidate_probabilities']={name+part:float(probs[i]) if t[i]>=0 else None
                  for i,name in enumerate(NAMES) for part in ('全','前','後') if applicable(name+part,r)}
             row['combination']=row['candidates'].get(row['selected'])
-            row['probability']=row['candidate_probabilities'].get(row['selected'])
+            row['raw_probability']=row['candidate_probabilities'].get(row['selected'])
+            row['calibration_policy']=CALIBRATION
+            name=row['selected'][:-1] if row['selected'] else ''
+            row['probability']=calibrated_probability(cal,name,row['raw_probability'])
+            row['calibration_validation']=cal.get(name)
+            row['venue_gate_original']=row['venue_gate']
+            row['venue_gate'],row['monthly_gate_reason']=monthly_gate(row['monthly_comparison'],row['venue_gate'])
             row['all_methods']=True
             row['forecast_kind']='morning' if row['entry_source']=='morning' and calculated.hour<8 else 'intraday_reference'
             row['reason']='selected candidate awaiting odds' if row['combination'] else 'selected method does not apply to this race or abstained'
+            if row['combination'] and row['probability'] is None:
+                row['reason']='probability calibration has not passed holdout validation'
+            if row['combination']:
+                path0=root/'research_venue_only'/key/f'{datetime.fromisoformat(row["cutoff"]):%H%M}.json'
+                if not path0.exists():
+                    write_json(path0,{**row,'shadow_eligible':bool(row['venue_gate']),'slot':0})
     payload={'date':root.name,'quality':'reference','policy':POLICY,'plan':plan_path.name,
              'archive_error':error,'races':sorted(saved.values(),key=lambda x:(x['cutoff'],x['key']))}
     if prior!=payload: write_json(path,payload)
@@ -384,7 +442,7 @@ def update_aligned(root,key,base,records,cutoff,now,read,write_json):
         decision='hold' if eligible else 'skip'
         payload={k:base[k] for k in ('key','venue','race','cutoff','selected','policy','combination','probability',
                                      'evaluation_month','monthly','venue_gate','training_through','forecast_kind')}
-        payload.update(monthly_comparison=base.get('monthly_comparison'),slot=slot,calculated_at=now.isoformat(),base_calculated_at=base['calculated_at'],
+        payload.update(calibration_policy=base.get('calibration_policy','raw-v2'),raw_probability=base.get('raw_probability'),monthly_comparison=base.get('monthly_comparison'),slot=slot,calculated_at=now.isoformat(),base_calculated_at=base['calculated_at'],
                        odds_at=fetched.isoformat(),publisher_at=published.isoformat(),observed_odds=quote,
                        expected_return=prob*quote,expectation_kind='selected_method_probability_times_observed_odds',
                        quality='reference',decision=decision,reason=reason,shadow_eligible=eligible,validated=False)
@@ -395,6 +453,6 @@ def aligned_summary(root,key,base,cutoff,read):
     updates=[read(root/'research_selected'/key/f'{cutoff}-{slot:02}.json') for slot in (15,8)] if cutoff else []
     latest=next((x for x in reversed(updates) if x and x.get('selected')==base.get('selected')
                  and x.get('cutoff')==base.get('cutoff')),None)
-    return {'base':base,'latest':latest,'policy':POLICY,'quality':'reference',
+    return {'base':base,'latest':latest,'patterns':{'venue_only':base,'15':updates[0] if updates else None,'8':updates[1] if updates else None},'policy':POLICY,'quality':'reference',
             'decision':latest['decision'] if latest else 'hold',
             'reason':latest['reason'] if latest else base.get('reason')}

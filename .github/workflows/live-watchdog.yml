@@ -1,0 +1,61 @@
+name: BOAT RACE live watchdog
+on:
+  workflow_run:
+    workflows: ['BOAT RACE intraday collection']
+    types: [completed]
+  schedule:
+    - cron: '4,14,24,34,44,54 0-14,21-23 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: boatrace-watchdog
+  cancel-in-progress: false
+jobs:
+  restart:
+    if: github.repository == 'kengoaota/boatrace-analysis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check active jobs and current race window
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Never interrupt an active monitor or queue a duplicate.
+          active="$(gh run list --workflow collect-live.yml --limit 30 --json status --jq '[.[]|select(.status!="completed")]|length')"
+          if [ "$active" != 0 ]; then echo "Collector already active"; exit 0; fi
+          day="$(TZ=Asia/Tokyo date +%F)"
+          if ! gh api "repos/$GH_REPO/contents/live/$day/schedule.json?ref=boatrace-live" --jq .content | base64 -d > /tmp/races.json; then
+            echo '{}' > /tmp/races.json
+          fi
+          mode="$(python3 - <<'PY'
+          from datetime import datetime,timedelta
+          from zoneinfo import ZoneInfo
+          import json
+          now=datetime.now(ZoneInfo('Asia/Tokyo'))
+          if not 6<=now.hour<23:
+              print(''); raise SystemExit
+          try: rows=json.load(open('/tmp/races.json')).get('races',{})
+          except (ValueError,OSError): rows={}
+          if not rows:
+              print('morning' if now.hour<8 else 'monitor'); raise SystemExit
+          due=[]
+          for r in rows.values():
+              if r.get('status')!='scheduled' or not r.get('deadline_jst'):continue
+              try:
+                  t=datetime.fromisoformat(f"{now.date()}T{r['deadline_jst']}:00+09:00")
+              except ValueError:continue
+              if now-timedelta(minutes=10)<=t<=now+timedelta(minutes=65): due.append(t)
+          print('monitor' if due else '')
+          PY
+          )"
+          if [ -z "$mode" ]; then echo "No upcoming race in monitor window"; exit 0; fi
+          # Recheck immediately before dispatch. Collector's own concurrency remains enabled.
+          active="$(gh run list --workflow collect-live.yml --limit 30 --json status --jq '[.[]|select(.status!="completed")]|length')"
+          if [ "$active" = 0 ]; then
+            gh workflow run collect-live.yml --ref main -f mode="$mode"
+            echo "Dispatched $mode collector"
+          fi
