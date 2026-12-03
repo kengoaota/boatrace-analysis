@@ -6,7 +6,7 @@ from unittest.mock import patch
 import json
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from model.venue_research import Research, NAMES, applicable, methods, publish, replay
+from model.venue_research import Research, NAMES, applicable, methods, publish, replay, update_aligned, aligned_summary, POLICY, KEYS
 
 def read(p, default=None):
     return json.loads(p.read_text()) if p.is_file() else default
@@ -34,19 +34,39 @@ with TemporaryDirectory() as tmp:
     assert replay(str(Path(tmp)/'missing'),day)[0] is None
     races={'02-01':{'status':'scheduled','deadline_jst':'10:45'},
            '02-07':{'status':'scheduled','deadline_jst':'13:30'}}
-    publish(root,races,None,read,write,lambda x:boats,now)
-    plan=read(root/'research_venue_plan.json')
-    assert plan['venues']['2']['selected']=='123前'
-    rows=read(root/'research_venue_latest.json')['races']
-    assert rows[0]['combination']=='1-2-3' and rows[1]['combination'] is None
-    assert all(x['decision']=='hold' and x['quality']=='reference' for x in rows)
-    publish(root,races,None,read,write,lambda x:boats,now+timedelta(hours=1))
-    assert read(root/'research_venue_plan.json')==plan
-    assert read(root/'research_venue_latest.json')['races']==rows
-    write(root/'morning_entries'/'02-01.json',{'status':'saved'})
-    with patch('model.venue_research.replay',return_value=(state,None)):
-        publish(root,races,'fixture',read,write,lambda x:boats,now+timedelta(hours=2))
-    updated=read(root/'research_venue_latest.json')['races'][0]
-    assert updated['all_methods'] and len(updated['candidates'])==18
-    assert updated['decision']=='hold' and read(root/'research_venue_plan.json')==plan
+    # Isolate the selected-method path from retrospective fallback statistics.
+    chosen={'selected':'B前','methods':{'B前':{'roi':120,'trend':'rising','settled':50}},
+            'evaluation_month':'2026-11','venue_gate':True}
+    write(root/'morning_entries'/'02-01.json',{'status':'saved','fetched_at':now.isoformat()})
+    write(root/'morning_entries'/'02-07.json',{'status':'saved','fetched_at':now.isoformat()})
+    with patch('model.venue_research.replay',return_value=(state,None)), patch('model.venue_research.methods',return_value=chosen):
+        publish(root,races,'fixture',read,write,lambda x:boats,now)
+        plan=read(root/'research_venue_plan_v2.json')
+        rows=read(root/'research_venue_latest_v2.json')['races']
+        assert plan['verified_replay'] and plan['venues']['2']['selected']=='B前'
+        base=rows[0]
+        assert base['selected']=='B前' and base['combination']==base['candidates']['B前']
+        assert base['probability']==base['candidate_probabilities']['B前']
+        assert rows[1]['combination'] is None and base['all_methods']
+        assert all(x['decision']=='hold' and x['quality']=='reference' for x in rows)
+        publish(root,races,'fixture',read,write,lambda x:boats,now+timedelta(hours=1))
+        assert read(root/'research_venue_plan_v2.json')==plan
+        assert read(root/'research_venue_latest_v2.json')['races']==rows
+    cutoff=datetime.fromisoformat(base['cutoff'])
+    planned=cutoff-timedelta(minutes=8)
+    # Use a controlled eligible ticket without re-ranking by the odds.
+    base={**base,'probability':.2}
+    odds={k:10. for k in KEYS}; odds[base['combination']]=6.
+    record={'slot':8,'deadline':cutoff.isoformat(),'planned_at':planned.isoformat(),
+            'pages':{'odds3f':{'status':'saved','fetched_at':(planned+timedelta(seconds=10)).isoformat(),
+                              'publisher_at':planned.isoformat(),'odds':odds}}}
+    update_aligned(root,base['key'],base,[record],cutoff,planned+timedelta(seconds=20),read,write)
+    result=read(root/'research_selected'/base['key']/'1045-08.json')
+    assert result['selected']=='B前' and result['combination']==base['combination']
+    assert abs(result['expected_return']-1.2)<1e-10
+    assert result['shadow_eligible'] and result['decision']=='hold' and not result['validated']
+    assert aligned_summary(root,base['key'],base,'1045',read)['latest']==result
+    # A late calculation or revised deadline must not create a forecast.
+    update_aligned(root,'late',base,[record],cutoff,cutoff,read,write)
+    assert not (root/'research_selected'/'late').exists()
 print('venue research offline tests PASS')
