@@ -64,7 +64,34 @@ def score_day(root):
             per_race.append(settlement)
     values={f'{slot}/{expert}/{venue}':add_metrics(rows) for (slot,expert,venue),rows in buckets.items()}
     policies={f'{policy}/{slot}/{expert}/{venue}':add_metrics(rows) for (policy,slot,expert,venue),rows in policy_buckets.items()}
-    return {'date':root.name,'metrics':values,'metrics_by_feature_policy':policies,'races':per_race,'status':'forward outcomes only'}
+    # Forward-only shadow accounting for the exact same candidate and policy
+    # used by the venue reference feed. No purchase or official stake is implied.
+    ev_buckets=defaultdict(list)
+    for file in sorted((root/'results').glob('*.json')):
+        key=file.stem
+        cutoff=schedule.get(key,{}).get('deadline_jst')
+        if not cutoff:
+            continue
+        result=read(file)
+        if result.get('status')!='confirmed':
+            continue
+        for slot in (15,8):
+            p=read(root/'venue_fixed'/key/f"{cutoff.replace(':','')}-{slot:02}-ev.json",{})
+            if not p or p.get('slot')!=slot or p.get('policy')!='venue-base-ev-balanced-v1':
+                continue
+            if datetime.fromisoformat(p['calculated_at'])>=datetime.fromisoformat(p['cutoff']):
+                continue
+            candidate=p.get('candidate')
+            if not candidate or not p.get('shadow_eligible'):
+                continue
+            ticket={**candidate,'decision':'buy','stake_yen':100}
+            for venue in (p['venue'],'all'):
+                ev_buckets[p['model'],p['policy'],slot,venue].append((p['cutoff'],ticket,result))
+    ev_metrics={f'{model}/{policy}/{slot}/{venue}':add_metrics(rows)
+                for (model,policy,slot,venue),rows in ev_buckets.items()}
+    return {'date':root.name,'metrics':values,'metrics_by_feature_policy':policies,'races':per_race,
+            'venue_ev_shadow_metrics':ev_metrics,'status':'forward outcomes only',
+            'venue_ev_status':'hypothetical 100 yen per eligible candidate; not formal purchase'}
 
 
 def write_day(root):
