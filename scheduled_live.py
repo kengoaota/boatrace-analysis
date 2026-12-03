@@ -154,7 +154,7 @@ def collect_slot(root, day, key, row, slot, deadline, planned, page_pool=None):
     write_json(path, record)
 
 
-def read(path, default):
+def read(path, default=None):
     return json.loads(path.read_text()) if path.is_file() else default
 
 
