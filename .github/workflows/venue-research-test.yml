@@ -4,6 +4,9 @@ on:
     paths:
       - 'model/venue_research.py'
       - 'scheduled_live.py'
+      - 'model/runtime.py'
+      - 'scripts/test_live_coverage.py'
+      - '.github/workflows/collect-live.yml'
       - 'scripts/test_venue_research.py'
       - '.github/workflows/venue-research-test.yml'
 permissions:
@@ -16,6 +19,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           python3 -m venv "$RUNNER_TEMP/venue-test"
-          "$RUNNER_TEMP/venue-test/bin/pip" install numpy==2.2.6
+          "$RUNNER_TEMP/venue-test/bin/pip" install beautifulsoup4==4.13.5 numpy==2.2.6
           "$RUNNER_TEMP/venue-test/bin/python" -m py_compile model/venue_research.py scheduled_live.py
           "$RUNNER_TEMP/venue-test/bin/python" scripts/test_venue_research.py
+          "$RUNNER_TEMP/venue-test/bin/python" scripts/test_live_coverage.py
+          "$RUNNER_TEMP/venue-test/bin/python" scripts/test_fast_collection.py
+          "$RUNNER_TEMP/venue-test/bin/python" scripts/test_economy.py
+          "$RUNNER_TEMP/venue-test/bin/python" scripts/test_prediction_output.py
