@@ -89,7 +89,7 @@ def race_index(soup, day):
 def tables(soup):
     return [
         [[cell.get_text(" ", strip=True) for cell in row.find_all(["th", "td"], recursive=False)]
-         for row in table.select("tr")]
+         for row in table.find_all("tr")]
         for table in soup.select(".contentsFrame1 table")
     ]
 

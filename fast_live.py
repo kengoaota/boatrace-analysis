@@ -12,7 +12,7 @@ SLOTS={20:('odds3f','odds3t','racelist','beforeinfo'),
        15:('odds3f','odds3t'),10:('odds3f','odds3t'),
        8:('odds3f','odds3t','beforeinfo','odds2tf')}
 OPTIONAL={'odds2tf'}
-LIMITS={'odds3f':3,'odds3t':3,'preview':2,'entry':2,'result':2,'schedule':1}
+LIMITS={'odds3f':4,'odds3t':4,'preview':2,'entry':2,'result':2,'schedule':1}
 def group(page):
     return page if page in ('odds3f','odds3t') else 'entry' if page=='racelist' else 'preview'
 

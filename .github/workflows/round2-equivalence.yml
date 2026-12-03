@@ -1,0 +1,71 @@
+name: Round 2 full replay equivalence
+on:
+  pull_request:
+    paths:
+      - model/venue_research.py
+      - model/archives.py
+      - .github/workflows/round2-equivalence.yml
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install numpy==2.2.6 beautifulsoup4==4.13.5
+      - name: Replay baseline and candidate on identical verified archives
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin 26866ad631b635a67b76969ca542fd9e3709fe9b fa0d89f7d3a8938b016013ac47758167c2659ceb 23f4c6ab18f7349b5464a5845e059be300713c4f
+          git show 26866ad631b635a67b76969ca542fd9e3709fe9b:model/archives.py > model/_speed_baseline_archives.py
+          git show 26866ad631b635a67b76969ca542fd9e3709fe9b:model/venue_research.py | sed 's/from \.archives import/from ._speed_baseline_archives import/' > model/_speed_baseline.py
+          mkdir -p "$RUNNER_TEMP/raw"
+          git archive fa0d89f7d3a8938b016013ac47758167c2659ceb raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          git archive 23f4c6ab18f7349b5464a5845e059be300713c4f raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          python - "$RUNNER_TEMP/raw/raw" <<'PY'
+          import sys,time,json,statistics
+          from datetime import date
+          from pathlib import Path
+          from collections import defaultdict
+          from types import SimpleNamespace
+          import numpy as np
+          import model._speed_baseline as old
+          import model.venue_research as new
+          raw=sys.argv[1];day=date(2026,12,3)
+          def run(m):
+              m.replay.cache_clear()
+              t=time.perf_counter();state,error=m.replay(raw,day);elapsed=time.perf_counter()-t
+              assert state is not None,error
+              return state,elapsed
+          times={'baseline':[],'candidate':[]}
+          for round in range(2):
+              for name,m in ([('baseline',old),('candidate',new)] if round==0 else [('candidate',new),('baseline',old)]):
+                  s,t=run(m);times[name].append(t)
+                  if name=='baseline':a=s
+                  else:b=s
+              for k in ('g','l','fast','sums','counts'):
+                  assert np.array_equal(getattr(a,k),getattr(b,k)),k
+              assert a.ledger==b.ledger,'ledger mismatch'
+              assert a.hist==b.hist,'player history mismatch'
+              for (x,ar),(y,br) in zip(a.history,b.history):
+                  assert x==y and len(ar)==len(br)
+                  for aa,bb in zip(ar,br):
+                      assert aa[0]==bb[0] and np.array_equal(aa[1],bb[1]) and np.array_equal(aa[2],bb[2])
+              assert old.calibrated(a,day)==new.calibrated(b,day)
+          byv=defaultdict(list)
+          for z in b.ledger:byv[z[1]].append(z)
+          def plans(m,s,idx=False):
+              return {v:m.methods(SimpleNamespace(ledger=byv[v]) if idx else s,v,day) for v in range(1,25)}
+          p=plans(old,a,True);assert p==plans(new,b,True)
+          mtime={'baseline':[],'candidate':[]}
+          for _ in range(3):
+              for name,m,s,idx in [('baseline',old,a,True),('candidate',new,b,True)]:
+                  t=time.perf_counter();q=plans(m,s,idx);mtime[name].append(time.perf_counter()-t);assert q==p
+          print('EQUIVALENCE_RESULT '+json.dumps({'replay':times,'plans':mtime,'ledger':len(a.ledger),'weights_equal':True,'ledger_equal':True,'all_24_venue_plans_equal':True,'calibration_equal':True}),flush=True)
+          PY
+          rm model/_speed_baseline.py model/_speed_baseline_archives.py
+          python scripts/test_venue_research.py
+          python scripts/test_prediction_output.py
