@@ -153,7 +153,7 @@ def applicable(method,race):
 
 def publish(root,races,raw,read,write_json,boat_data,now):
     day=date.fromisoformat(root.name)
-    if now.date()!=day: return
+    if now.date()!=day or not races: return
     plan_path=root/'research_venue_plan.json'
     plan=read(plan_path)
     state,error=replay(raw,day)
@@ -175,11 +175,13 @@ def publish(root,races,raw,read,write_json,boat_data,now):
         cutoff=row.get('deadline_jst')
         if row.get('status')!='scheduled' or not cutoff: continue
         deadline=datetime.fromisoformat(f'{day}T{cutoff}:00+09:00')
-        if now>=deadline or key in saved: continue
+        if now>=deadline: continue
         entry=read(root/'morning_entries'/f'{key}.json',{})
-        if entry.get('status')=='saved':
-            boats=boat_data(entry)
-            if set(boats)==set(range(1,7)): entries.append((v,r,boats)); keys.append(key)
+        boats=boat_data(entry) if entry.get('status')=='saved' else {}
+        if key in saved:
+            if saved[key].get('all_methods') or state is None or set(boats)!=set(range(1,7)): continue
+        if state is not None and set(boats)==set(range(1,7)):
+            entries.append((v,r,boats)); keys.append(key)
         selected=plan['venues'][str(v)]['selected']
         if not applicable(selected,r): candidate=None
         elif selected.startswith('123'): candidate='1-2-3'
@@ -196,6 +198,7 @@ def publish(root,races,raw,read,write_json,boat_data,now):
             row['candidates']={name+part:KEYS[int(t[i])] if t[i]>=0 else None
                  for i,name in enumerate(NAMES) for part in ('全','前','後') if applicable(name+part,r)}
             row['combination']=row['candidates'].get(row['selected'])
+            row['all_methods']=True
     payload={'date':root.name,'quality':'reference','policy':'research-v1','plan':plan_path.name,
              'archive_error':error,'races':sorted(saved.values(),key=lambda x:(x['cutoff'],x['key']))}
     if prior!=payload: write_json(path,payload)
