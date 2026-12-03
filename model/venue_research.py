@@ -5,7 +5,14 @@ from functools import lru_cache
 from collections import defaultdict, deque
 from itertools import combinations
 import numpy as np
-from .archives import program, results, text
+from .archives import program, results, text, DIGITS
+import gzip, hashlib, json, math, re
+
+POLICY="research-selected-v2"
+MIN_PROB=.06
+MAX_ODDS=15.
+MIN_MONTH=25
+MIN_TREND=10
 
 NAMES = ('123','A','B','C','D','E','F','H','H一致')
 COMBOS = list(combinations(range(1,7),3))
@@ -44,7 +51,7 @@ class Research:
                        grade=='A1',grade=='A2',grade=='B1',lane*(n-5),lane*m,
                        (sum(fin<=3 for _,_,fin in hh)-.5*nn)/(8+nn),nn/20])
         return np.concatenate([M@np.asarray(xx),np.eye(20)],axis=1)
-    def predict(self,entries,day):
+    def predict(self,entries,day,details=False):
         X=np.array([self.features(b,v) for v,r,b in entries])
         v=np.array([v for v,r,b in entries]); ii=np.arange(len(v))
         a=soft(X@self.g)
@@ -68,9 +75,16 @@ class Research:
         fixed=np.where(c[ii,j]*payhat[ii,j]>=100,j,np.where(e[ii,k]*payhat[ii,k]>=100,k,-1))
         agree=np.where((fixed==fj)&(fixed>=0),fixed,-1)
         T=np.column_stack([np.zeros(len(v),int),picks,k,fj,fixed,agree])
-        return X,v,Q,picks,T
-    def learn(self,day,entries,forecast,outcomes):
-        X,v,Q,picks,T=forecast
+        # 123 is a fixed ticket; use C probability for this ticket, not a new pick.
+        hpick=np.where(fixed==j,c[ii,j],e[ii,k])
+        P=np.column_stack([c[:,0],a[ii,picks[:,0]],b[ii,picks[:,1]],c[ii,picks[:,2]],
+                           d[ii,picks[:,3]],e[ii,k],f[ii,fj],hpick,hpick])
+        P[T<0]=0
+        return (X,v,Q,picks,T,P) if details else (X,v,Q,picks,T)
+    def learn(self,day,entries,forecast,outcomes,quotes=None):
+        X,v,Q,picks,T=forecast[:5]
+        P=forecast[5] if len(forecast)>5 else None
+        quotes=quotes or {}
         valid=[]; Y=[]; daily=[]; pending=[]
         for i,(vv,r,boats) in enumerate(entries):
             lanes,pay,_=outcomes.get((vv,r),({}, {},''))
@@ -85,8 +99,10 @@ class Research:
                 daily.append((vv,-np.log(np.maximum(Q[i,:,y],1e-12)),np.minimum((picks[i]==y)*payment,500)))
                 self.sums[vv-1,y]+=payment; self.counts[vv-1,y]+=1
                 for t in boats: pending.append(((vv,boats[t][0]),(lanes[t][3],t,lanes[t][1])))
-            if day>=date(2026,9,1):
-                self.ledger.append((day,vv,r,normal,y,payment,T[i].tolist()))
+            if day>=date(2026,8,1):
+                flags={label:[gate(float(P[i,j]),odds.get(KEYS[int(t)])) if t>=0 else False
+                              for j,t in enumerate(T[i])] for label,odds in quotes.get((vv,r),{}).items()} if P is not None else {}
+                self.ledger.append((day,vv,r,normal,y,payment,T[i].tolist(),flags))
         def grad(x,y,w):
             p=soft(x@w); p[np.arange(len(y)),y]-=1
             return np.einsum('ij,ijk->k',p,x)/len(y)
@@ -101,8 +117,53 @@ class Research:
         for key,val in pending: self.hist[key].append(val)
         self.history.append((day,daily))
 
-@lru_cache(maxsize=1)
-def replay(raw,day):
+def gate(prob,odds):
+    return (isinstance(prob,(float,int)) and math.isfinite(prob) and MIN_PROB<=prob<=1
+            and type(odds) in (int,float) and math.isfinite(odds) and 1.1<=odds<=MAX_ODDS
+            and prob*odds>=1)
+
+def minute(s):
+    try:
+        h,m=map(int,s.split(':'))
+        return h*60+m if 0<=h<24 and 0<=m<60 else None
+    except (AttributeError,TypeError,ValueError):
+        return None
+
+def archive_quotes(directory,day,program_text):
+    """Historical minute labels are only scheduled-cutoff proxies, never live formal data."""
+    if not directory: return {}
+    folder=Path(directory); f=folder/f'{day}.json.gz'; m=folder/f'{day}.manifest.json'
+    if not f.is_file() or not m.is_file(): return {}
+    raw=f.read_bytes(); meta=json.loads(m.read_text())
+    if meta.get('date')!=str(day) or hashlib.sha256(raw).hexdigest()!=meta.get('sha256'):
+        raise ValueError(f'historical odds hash mismatch {day}')
+    races=json.loads(gzip.decompress(raw))['races']
+    if len(races)!=meta['saved_races'] or len({(r['venue'],r['race']) for r in races})!=len(races):
+        raise ValueError(f'historical odds identity mismatch {day}')
+    times={}; v=0
+    for line in program_text.splitlines():
+        match=re.match(r'^(\d{2})BBGN',line)
+        if match: v=int(match[1]); continue
+        match=re.match(r'^(\d{1,2})R\b.*締切予定(\d\d):(\d\d)',line.translate(DIGITS).strip())
+        if match: times[v,int(match[1])]=60*int(match[2])+int(match[3])
+    out={}
+    for r in races:
+        if r['date']!=str(day): raise ValueError('historical odds day mismatch')
+        key=r['venue'],r['race']; cutoff=times.get(key)
+        if cutoff is None or minute(r.get('source_race_time'))!=cutoff: continue
+        observations={}
+        for o in r.get('series',{}).get('trio',{}).get('observations',[]):
+            t=minute(o.get('time')); odds=o.get('odds',{})
+            if o.get('final') or t is None or set(odds)!=set(KEYS): continue
+            if not all(type(x) in (int,float) and math.isfinite(x) and x>0 for x in odds.values()): continue
+            observations[cutoff-t]=odds
+        for label,low,high in [('8exact',8,8),('8asof',8,13),('15exact',15,15)]:
+            candidates=[g for g in observations if low<=g<=high]
+            if candidates: out.setdefault(key,{})[label]=observations[min(candidates)]
+    return out
+
+@lru_cache(maxsize=2)
+def replay(raw,day,odds_dir=None):
     if not raw: return None,'archive path missing'
     pairs={}
     for bp in Path(raw).rglob('B*.lzh'):
@@ -116,12 +177,17 @@ def replay(raw,day):
     state=Research()
     for d in required:
         bp,kp=pairs[d]
-        pp=program(text(bp))
+        source=text(bp)
+        pp=program(source)
         entries=[(v,r,{k:(x[0],*x[2:]) for k,x in b.items()})
                  for (v,r),b in sorted(pp.items()) if set(b)==set(range(1,7))]
         if not entries: continue
-        forecast=state.predict(entries,d)
-        state.learn(d,entries,forecast,results(text(kp)))
+        forecast=state.predict(entries,d,details=True)
+        # Only the completed prior calendar month is needed for historical odds stats.
+        month_start=day.replace(day=1)
+        prior_start=(month_start-timedelta(days=1)).replace(day=1)
+        quotes=archive_quotes(odds_dir,d,source) if prior_start<=d<month_start else {}
+        state.learn(d,entries,forecast,results(text(kp)),quotes)
     return state,None
 
 def methods(state,venue,day):
@@ -144,29 +210,55 @@ def methods(state,venue,day):
             m['recent_14d']=metrics(recent,i,part)
             m['previous_14d']=metrics(older,i,part)
             stats[name+part]=m
-    eligible=[k for k,m in stats.items() if m['settled']>=25]
-    selected=max(eligible,key=lambda k:(stats[k]['roi'],stats[k]['settled'],k)) if eligible else None
-    return {'selected':selected,'methods':stats,'evaluation_month':str(start)[:7]}
+            old,new=m['previous_14d'],m['recent_14d']
+            a,b=old['roi'],new['roi']
+            m['trend']=('insufficient' if min(old['settled'],new['settled'])<MIN_TREND else
+                        'rising' if round(b,2)>round(a,2) else 'stable' if round(b,2)==round(a,2) else 'falling')
+            m['venue_gate']=bool(m['settled']>=MIN_MONTH and m['roi']>=100 and m['trend'] in ('rising','stable'))
+            m['odds_filtered']={}
+            for label in ('8exact','8asof','15exact'):
+                eligible_rows=[z for z in rows if len(z)>7 and z[7].get(label,[False]*9)[i]]
+                m['odds_filtered'][label]=metrics(eligible_rows,i,part)
+    qualified=[k for k,m in stats.items() if m['venue_gate']]
+    references=[k for k,m in stats.items() if m['settled']>=MIN_MONTH]
+    pool=qualified or references
+    selected=max(pool,key=lambda k:(round(stats[k]['roi'],2),stats[k]['settled'],k)) if pool else None
+    return {'selected':selected,'methods':stats,'evaluation_month':str(start)[:7],
+            'venue_gate':bool(selected and stats[selected]['venue_gate'])}
 
 def applicable(method,race):
     return bool(method) and (method.endswith('全') or (race<=6)==method.endswith('前'))
 
-def publish(root,races,raw,read,write_json,boat_data,now):
+def stamp_time(value):
+    try:
+        t=datetime.fromisoformat(value)
+        return t if t.tzinfo else None
+    except (TypeError,ValueError):
+        return None
+
+def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=None):
     day=date.fromisoformat(root.name)
     if now.date()!=day or not races: return
-    plan_path=root/'research_venue_plan.json'
+    plan_path=root/'research_venue_plan_v2.json'
     plan=read(plan_path)
-    state,error=replay(raw,day)
-    if plan is None:
+    state,error=replay(raw,day,odds_dir)
+    now=clock() if clock else now
+    if now.date()!=day: return
+    if plan is None or (not plan.get('verified_replay') and state is not None):
         plans={str(v):methods(state,v,day) if state is not None else
-               {'selected':NOV[v-1] if day.year==2026 and day.month==12 else None,'methods':{},
-                'evaluation_month':'2026-11' if day.year==2026 and day.month==12 else None}
+               {'selected':None,'methods':{},'venue_gate':False,'evaluation_month':None}
                for v in range(1,25)}
-        plan={'date':root.name,'locked_at':now.isoformat(),'policy':'research-v1',
-              'source':'prior-month archive replay' if state is not None else 'November retrospective fallback',
-              'archive_error':error,'venues':plans}
+        plan={'date':root.name,'locked_at':now.isoformat(),'policy':POLICY,
+              'verified_replay':state is not None,'source':'prior-day B/K replay' if state is not None else 'archive incomplete',
+              'archive_error':error,'venues':plans,
+              'historical_odds_source':'verified day files; official scheduled cutoff minute; not live validation' if odds_dir else None}
+        if state is None:
+            seed=read(Path(__file__).with_name('venue_alignment_dec03.json'),{})
+            if seed.get('date')==root.name:
+                plan['venues']=seed['venues']
+                plan['source']='verified offline replay; live inference pending archive restore'
         write_json(plan_path,plan)
-    path=root/'research_venue_latest.json'
+    path=root/'research_venue_latest_v2.json'
     prior=read(path,{})
     saved={x['key']:x for x in prior.get('races',[])}
     entries=[]; keys=[]
@@ -176,29 +268,98 @@ def publish(root,races,raw,read,write_json,boat_data,now):
         if row.get('status')!='scheduled' or not cutoff: continue
         deadline=datetime.fromisoformat(f'{day}T{cutoff}:00+09:00')
         if now>=deadline: continue
-        entry=read(root/'morning_entries'/f'{key}.json',{})
-        boats=boat_data(entry) if entry.get('status')=='saved' else {}
-        if key in saved:
-            if saved[key].get('all_methods') or state is None or set(boats)!=set(range(1,7)): continue
+        p=plan['venues'][str(v)]; selected=p['selected']; chosen=p['methods'].get(selected,{})
+        if key in saved and saved[key].get('cutoff')==deadline.isoformat() and saved[key].get('all_methods'):
+            continue
+        sources=[('morning',read(root/'morning_entries'/f'{key}.json',{})),
+                 ('recovery',read(root/'recovery_entries'/f'{key}.json',{}))]
+        for slot in (20,8):
+            sources.append((f'{slot}-minute entry',read(root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json',{}).get('pages',{}).get('racelist',{})))
+        entry_source=None; boats={}
+        for source,entry in sources:
+            received=stamp_time(entry.get('fetched_at'))
+            if entry.get('status')=='saved' and received and received<=now and received<deadline:
+                boats=boat_data(entry)
+                if set(boats)==set(range(1,7)):
+                    entry_source=source; entry_at=received.isoformat();break
         if state is not None and set(boats)==set(range(1,7)):
             entries.append((v,r,boats)); keys.append(key)
-        selected=plan['venues'][str(v)]['selected']
-        if not applicable(selected,r): candidate=None
-        elif selected.startswith('123'): candidate='1-2-3'
-        else: candidate=None
+        elif key in saved and saved[key].get('cutoff')==deadline.isoformat() and saved[key].get('selected')==selected:
+            continue
+        candidate='1-2-3' if selected and selected.startswith('123') and applicable(selected,r) else None
         saved[key]={'key':key,'venue':v,'race':r,'cutoff':deadline.isoformat(),
                     'calculated_at':now.isoformat(),'selected':selected,'quality':'reference',
-                    'decision':'hold','combination':candidate,
-                    'reason':'research only; no validated prospective return',
-                    'candidates':{'123'+part:'1-2-3' for part in ('全','前','後') if applicable('123'+part,r)}}
+                    'policy':POLICY,'decision':'hold','combination':candidate,'probability':None,
+                    'venue_gate':p.get('venue_gate',False),'monthly':chosen,'evaluation_month':p.get('evaluation_month'),
+                    'training_through':str(day-timedelta(days=1)) if state is not None else None,
+                    'reason':'selected method input unavailable' if state is None or not entry_source else 'calculation pending',
+                    'entry_source':entry_source,'entry_at':entry_at if entry_source else None}
     if state is not None and entries:
-        T=state.predict(entries,day)[-1]
-        for key,t in zip(keys,T):
+        *_,T,P=state.predict(entries,day,details=True)
+        calculated=clock() if clock else now
+        for key,t,probs in zip(keys,T,P):
             row=saved[key]; r=row['race']
+            if calculated>=datetime.fromisoformat(row['cutoff']):
+                del saved[key];continue
+            row['calculated_at']=calculated.isoformat()
             row['candidates']={name+part:KEYS[int(t[i])] if t[i]>=0 else None
                  for i,name in enumerate(NAMES) for part in ('全','前','後') if applicable(name+part,r)}
+            row['candidate_probabilities']={name+part:float(probs[i]) if t[i]>=0 else None
+                 for i,name in enumerate(NAMES) for part in ('全','前','後') if applicable(name+part,r)}
             row['combination']=row['candidates'].get(row['selected'])
+            row['probability']=row['candidate_probabilities'].get(row['selected'])
             row['all_methods']=True
-    payload={'date':root.name,'quality':'reference','policy':'research-v1','plan':plan_path.name,
+            row['forecast_kind']='morning' if row['entry_source']=='morning' and calculated.hour<8 else 'intraday_reference'
+            row['reason']='selected candidate awaiting odds' if row['combination'] else 'selected method does not apply to this race or abstained'
+    payload={'date':root.name,'quality':'reference','policy':POLICY,'plan':plan_path.name,
              'archive_error':error,'races':sorted(saved.values(),key=lambda x:(x['cutoff'],x['key']))}
     if prior!=payload: write_json(path,payload)
+
+def update_aligned(root,key,base,records,cutoff,now,read,write_json):
+    """Use exactly the selected method's ticket; do not re-rank via another model."""
+    if not base or base.get('policy')!=POLICY or base.get('cutoff')!=cutoff.isoformat() or now>=cutoff:
+        return
+    if not base.get('all_methods') or not base.get('combination') or base.get('probability') is None:
+        return
+    if not base.get('training_through') or base['training_through']>=str(cutoff.date()):
+        return
+    calc=stamp_time(base.get('calculated_at')); entry=stamp_time(base.get('entry_at'))
+    if not calc or not entry or not entry<=calc<=now: return
+    for record in records:
+        slot=record.get('slot')
+        if slot not in (15,8) or record.get('deadline')!=cutoff.isoformat(): continue
+        planned=cutoff-timedelta(minutes=slot)
+        page=record.get('pages',{}).get('odds3f',{})
+        fetched=stamp_time(page.get('fetched_at')); published=stamp_time(page.get('publisher_at'))
+        odds=page.get('odds',{})
+        if (stamp_time(record.get('planned_at'))!=planned or page.get('status')!='saved'
+            or not fetched or not published or not planned<=fetched<=planned+timedelta(seconds=55)
+            or not published<=fetched<=now<cutoff or entry>fetched
+            or now>planned+timedelta(seconds=90) or set(odds)!=set(KEYS)
+            or not all(type(o) in (int,float) and math.isfinite(o) and o>0 for o in odds.values())):
+            continue
+        path=root/'research_selected'/key/f'{cutoff:%H%M}-{slot:02}.json'
+        if path.exists(): continue
+        combo=base['combination']; prob=base['probability']; quote=odds[combo]
+        eligible=bool(base['venue_gate'] and gate(prob,quote))
+        reason=('venue selection threshold unmet' if not base['venue_gate'] else
+                'selected ticket expected return/probability/odds condition unmet' if not eligible else
+                '15-minute reference; 8-minute pending' if slot==15 else
+                'same-policy prospective validation not established')
+        decision='hold' if eligible else 'skip'
+        payload={k:base[k] for k in ('key','venue','race','cutoff','selected','policy','combination','probability',
+                                     'evaluation_month','monthly','venue_gate','training_through','forecast_kind')}
+        payload.update(slot=slot,calculated_at=now.isoformat(),base_calculated_at=base['calculated_at'],
+                       odds_at=fetched.isoformat(),publisher_at=published.isoformat(),observed_odds=quote,
+                       expected_return=prob*quote,expectation_kind='selected_method_probability_times_observed_odds',
+                       quality='reference',decision=decision,reason=reason,shadow_eligible=eligible,validated=False)
+        write_json(path,payload)
+
+def aligned_summary(root,key,base,cutoff,read):
+    if not base or base.get('policy')!=POLICY: return None
+    updates=[read(root/'research_selected'/key/f'{cutoff}-{slot:02}.json') for slot in (15,8)] if cutoff else []
+    latest=next((x for x in reversed(updates) if x and x.get('selected')==base.get('selected')
+                 and x.get('cutoff')==base.get('cutoff')),None)
+    return {'base':base,'latest':latest,'policy':POLICY,'quality':'reference',
+            'decision':latest['decision'] if latest else 'hold',
+            'reason':latest['reason'] if latest else base.get('reason')}
