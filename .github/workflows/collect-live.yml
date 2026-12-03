@@ -37,7 +37,7 @@ jobs:
   collect:
     if: ${{ github.repository == 'kengoaota/boatrace-analysis' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,6 +54,7 @@ jobs:
           "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_fast_collection.py
           "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_live_coverage.py
           "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_venue_reference.py
+          "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_deadline_first.py
       - name: Replay saved pre-deadline snapshot without outcome
         if: ${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[run-live]') && !contains(github.event.head_commit.message, '[calibrate-wind]') }}
         run: |
@@ -85,27 +86,8 @@ jobs:
           set -euo pipefail
           python="$RUNNER_TEMP/boat-venv/bin/python"
           data_dir="$RUNNER_TEMP/boatrace-live"
-          git fetch --depth=1 origin \
-            refs/heads/boatrace-live:refs/remotes/origin/boatrace-live \
-            refs/heads/boatrace-data:refs/remotes/origin/boatrace-data
+          git fetch --depth=1 origin refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
           git worktree add --detach "$data_dir" origin/boatrace-live
-          mkdir -p "$RUNNER_TEMP/boatrace-archives"
-          # The restored research archive is read-only to the live job.
-          # Refresh from the verified archive on each new monitor start; never reuse an old checkout.
-          git fetch --depth=1 origin research-archive:refs/remotes/origin/research-archive
-          git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/boatrace-archives"
-          git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/boatrace-archives"
-          export BOATRACE_RAW="$RUNNER_TEMP/boatrace-archives/raw"
-          # Historical odds are needed once for the day's verified selection plan.
-          jst_day="$(TZ=Asia/Tokyo date +%F)"
-          if ! "$python" -c 'import json,sys; from pathlib import Path; p=Path(sys.argv[1]); sys.exit(0 if p.exists() and json.loads(p.read_text()).get("verified_replay") and json.loads(p.read_text()).get("historical_odds_source") else 1)' "$data_dir/live/$jst_day/research_venue_plan_v2.json"; then
-            git fetch --depth=1 origin odds-history-import:refs/remotes/origin/odds-history-import
-            mkdir -p "$RUNNER_TEMP/odds-archive"
-            git archive origin/odds-history-import historical-odds | tar -xf - -C "$RUNNER_TEMP/odds-archive"
-            export BOATRACE_HISTORICAL_ODDS="$RUNNER_TEMP/odds-archive/historical-odds"
-          fi
-          export BOATRACE_PUBLISH="bash scripts/publish-live.sh $data_dir"
-
           args=("$data_dir/live")
           [[ -z "$VENUE" ]] || args+=(--venue "$VENUE")
           if [[ "$EVENT" == schedule ]]; then
@@ -115,13 +97,51 @@ jobs:
           if [[ "$EVENT" == workflow_run ]]; then MODE=morning; fi
           if [[ "$EVENT" == push ]]; then MODE=monitor; fi
           case "$MODE" in
-            morning) args+=(--morning --recover-days 3) ;;
-            monitor)
-              args+=(--minutes 60 --economy) ;;
+            morning) args+=(--minutes 180 --recover-days 3) ;;
+            monitor) args+=(--minutes 180) ;;
             legacy)
               result=0
               "$python" collect_live.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY" || result=$?
               bash scripts/publish-live.sh "$data_dir"
               exit "$result" ;;
+            *) args+=(--minutes 3) ;;
           esac
-          "$python" scheduled_live.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          jst_day="$(TZ=Asia/Tokyo date +%F)"
+          if [[ "$MODE" != once && "$(TZ=Asia/Tokyo date +%H)" -ge 23 ]]; then
+            # Late-day runs only recover outstanding results, not a new three-hour cycle.
+            args=("$data_dir/live" --minutes 3)
+            [[ -z "$VENUE" ]] || args+=(--venue "$VENUE")
+          fi
+          stop_collect="$RUNNER_TEMP/collector-finished"
+          stop_publish="$RUNNER_TEMP/analysis-finished"
+          rm -f "$stop_collect" "$stop_publish"
+          # Start acquisition BEFORE fetching the large research archives.
+          "$python" fast_live.py "${args[@]}" &
+          collector=$!
+          bash scripts/publish-live-independent.sh "$data_dir" "$stop_publish" &
+          publisher=$!
+          (
+            set -euo pipefail
+            mkdir -p "$RUNNER_TEMP/boatrace-archives"
+            git fetch --depth=1 origin research-archive:refs/remotes/origin/research-archive boatrace-data:refs/remotes/origin/boatrace-data
+            git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/boatrace-archives"
+            git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/boatrace-archives"
+            export BOATRACE_RAW="$RUNNER_TEMP/boatrace-archives/raw"
+            if ! "$python" -c 'import json,sys; from pathlib import Path; p=Path(sys.argv[1]); sys.exit(0 if p.exists() and json.loads(p.read_text()).get("verified_replay") and json.loads(p.read_text()).get("historical_odds_source") else 1)' "$data_dir/live/$jst_day/research_venue_plan_v2.json"; then
+              git fetch --depth=1 origin odds-history-import:refs/remotes/origin/odds-history-import
+              mkdir -p "$RUNNER_TEMP/odds-archive"
+              git archive origin/odds-history-import historical-odds | tar -xf - -C "$RUNNER_TEMP/odds-archive"
+              export BOATRACE_HISTORICAL_ODDS="$RUNNER_TEMP/odds-archive/historical-odds"
+            fi
+            exec "$python" live_analysis_worker.py "$data_dir/live/$jst_day" "$stop_collect"
+          ) &
+          analyst=$!
+          trap 'kill "$collector" "$analyst" "$publisher" 2>/dev/null || true' EXIT
+          collector_rc=0; analyst_rc=0; publisher_rc=0
+          wait "$collector" || collector_rc=$?
+          touch "$stop_collect"
+          wait "$analyst" || analyst_rc=$?
+          touch "$stop_publish"
+          wait "$publisher" || publisher_rc=$?
+          echo "collector=$collector_rc analysis=$analyst_rc publisher=$publisher_rc" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$collector_rc" = 0 && test "$analyst_rc" = 0 && test "$publisher_rc" = 0
