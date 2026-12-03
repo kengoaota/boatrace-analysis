@@ -1,0 +1,25 @@
+name: Near miss causal audit
+on:
+  pull_request:
+    paths: ['scripts/audit_near_miss.py', '.github/workflows/near-miss-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install numpy==2.2.6
+      - name: Replay immutable official archives
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin fa0d89f7d3a8938b016013ac47758167c2659ceb 23f4c6ab18f7349b5464a5845e059be300713c4f
+          mkdir -p "$RUNNER_TEMP/near-raw"
+          git archive fa0d89f7d3a8938b016013ac47758167c2659ceb raw | tar -xf - -C "$RUNNER_TEMP/near-raw"
+          git archive 23f4c6ab18f7349b5464a5845e059be300713c4f raw | tar -xf - -C "$RUNNER_TEMP/near-raw"
+          OPENBLAS_NUM_THREADS=1 python scripts/audit_near_miss.py "$RUNNER_TEMP/near-raw/raw"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: near-miss-audit
+          path: near-miss-audit.json
