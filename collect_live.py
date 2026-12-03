@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import threading
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
@@ -15,6 +16,26 @@ JST = ZoneInfo("Asia/Tokyo")
 SOURCE = "https://www.boatrace.jp/owpc/pc/race"
 CLOCK = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 RACE_PATH = {"racelist", "raceresult"}
+_HTTP = threading.local()
+_FAST_PAGES = {'pay','racelist','beforeinfo','odds3f','odds3t','raceresult'}
+
+def response_body(url):
+    """One reusable HTTPS session per worker, bounded response size, no hidden retry."""
+    try:
+        import requests
+        import urllib3
+    except ImportError:
+        with urlopen(url, timeout=16) as response:
+            return response.read(2_000_001)
+    if not hasattr(_HTTP,'session'):
+        _HTTP.session=requests.Session()
+    try:
+        with _HTTP.session.get(url,timeout=(5,16),stream=True) as response:
+            response.raise_for_status()
+            return response.raw.read(2_000_001,decode_content=True)
+    except (requests.RequestException,urllib3.exceptions.HTTPError) as exc:
+        raise OSError(str(exc)) from exc
+
 
 
 def stamp(value):
@@ -26,12 +47,17 @@ def request(page, day, venue=None, race=None):
     if venue is not None:
         query.update(jcd=f"{venue:02}", rno=race)
     url = f"{SOURCE}/{page}?{urlencode(query)}"
-    with urlopen(url, timeout=16) as response:
-        body = response.read(2_000_001)
+    body = response_body(url)
     fetched_at = datetime.now(JST)
     if len(body) > 2_000_000:
         raise ValueError("response exceeded size limit")
-    soup = BeautifulSoup(body, "html.parser")
+    parser="lxml" if page in _FAST_PAGES else "html.parser"
+    try:
+        soup = BeautifulSoup(body, parser)
+    except Exception as exc:
+        from bs4 import FeatureNotFound
+        if not isinstance(exc,FeatureNotFound): raise
+        soup = BeautifulSoup(body,"html.parser")
     if not soup.select_one(".contentsFrame1"):
         raise ValueError(f"missing race content on {page}")
     return soup, fetched_at, url
