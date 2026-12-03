@@ -65,3 +65,17 @@ def enrich(root,day,key,row,old,morning,received,read):
     except (KeyError,TypeError,ValueError):return {'deadline_jst':None}
     return {'deadline_jst':t,'deadline_source':snap['source'],'deadline_observed_at':snap['observed_at'],
             'deadline_status':'official_timetable_predeadline' if observed<cutoff else 'official_timetable_retrospective'}
+
+def merge_missing(root,day,races,read,now):
+    """Fill only missing values; preserve confirmed timings and all race statuses."""
+    found={}
+    for key,row in races.items():
+        if row.get('deadline_jst'):
+            found[key]=row
+        else:
+            found[key]=dict(row,**enrich(root,day,key,{},row,{},now,read))
+    if found!=races:
+        previous=read(root/'schedule.json',{})
+        write_json(root/'schedule.json',{**previous,'date':str(day),'races':found,
+                   'deadline_repair_at':stamp(now)})
+    return found
