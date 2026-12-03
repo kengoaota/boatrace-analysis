@@ -1,0 +1,192 @@
+name: 93-day causal dynamic venue and odds cap audit
+on:
+  pull_request:
+    paths: ['.github/workflows/audit-93day-dynamic-caps.yml']
+permissions:
+  contents: read
+concurrency:
+  group: audit-93day-dynamic-caps
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: python3 -m pip install numpy==2.2.6
+      - name: Freeze archives and run chronological comparison
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin fa0d89f7d3a8938b016013ac47758167c2659ceb 23f4c6ab18f7349b5464a5845e059be300713c4f 4687d2b024fae1c8eb8c3196c1cd15285e9cff0d
+          mkdir -p "$RUNNER_TEMP/raw" "$RUNNER_TEMP/odds"
+          git archive fa0d89f7d3a8938b016013ac47758167c2659ceb raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          git archive 23f4c6ab18f7349b5464a5845e059be300713c4f raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          git archive 4687d2b024fae1c8eb8c3196c1cd15285e9cff0d historical-odds | tar -xf - -C "$RUNNER_TEMP/odds"
+          python3 - "$RUNNER_TEMP/raw/raw" "$RUNNER_TEMP/odds/historical-odds" <<'PY'
+          from datetime import date,datetime,timedelta
+          from pathlib import Path
+          from collections import defaultdict,Counter
+          from types import SimpleNamespace
+          import sys,json,math
+          import numpy as np
+          from model.venue_research import Research,START,NAMES,KEYS,CAL_BINS,MIN_PROB,methods,monthly_comparison,monthly_gate,applicable,archive_quotes,calibrated,calibrated_probability
+          from model.archives import program,results,text
+          first=date(2026,9,1); last=date(2026,12,2)
+          raw,odds=map(Path,sys.argv[1:]); pairs={}
+          for bp in raw.rglob('B*.lzh'):
+              try: d=datetime.strptime(bp.stem[1:],'%y%m%d').date()
+              except ValueError:continue
+              kp=bp.with_name('K'+bp.name[1:])
+              if START<=d<=last and kp.is_file():pairs[d]=(bp,kp)
+          days=[START+timedelta(days=i) for i in range((last-START).days+1)]
+          assert all(d in pairs for d in days),'incomplete B/K archive'
+          assert all((odds/f'{d}.json.gz').exists() and (odds/f'{d}.manifest.json').exists() for d in days if d>=first),'incomplete 93-day quote archive'
+          state=Research(); history=defaultdict(list); report_rows=defaultdict(list)
+          coverage=Counter(); month_coverage=defaultdict(Counter); daily_choices=[]; cal_month=None; cal={}; local={}
+          caps=(10,15,20,30,50,None)
+          slots=('15exact','8exact','8asof')
+          def key(slot,cap,ev=1.,kind='pool'):
+              return f'{slot}/cap{cap if cap is not None else "none"}/ev{ev:.2f}/{kind}'
+          fixed=['venue_only']+[key(s,c) for s in slots for c in caps]
+          fixed += [key(s,15,e) for s in ('15exact','8exact') for e in (1.1,1.2)]
+          fixed += [key(s,15,kind='local') for s in ('15exact','8exact')]
+          dyn_basic=['venue_only',key('15exact',15),key('8exact',15)]
+          dyn_grid=['venue_only']+[k for k in fixed if k.startswith(('15exact/','8exact/')) and k.endswith('/pool')]
+          def calibration_local(state,day,global_cal):
+              boundary=day.replace(day=1); start=(boundary-timedelta(days=1)).replace(day=1)
+              out={}
+              def bid(p):return min(len(CAL_BINS)-2,max(0,int(np.searchsorted(CAL_BINS,p,side='right')-1)))
+              for i,name in enumerate(NAMES):
+                  g=global_cal.get(name,{})
+                  if not g.get('validated'):continue
+                  fit=defaultdict(list); test=defaultdict(list)
+                  for z in state.ledger:
+                      if not z[3] or len(z)<=8 or len(z[8])!=len(NAMES) or z[6][i]<0 or z[0]>=boundary:continue
+                      (fit if z[0]<start else test)[z[1]].append((bid(z[8][i]),int(z[4]==z[6][i])))
+                  for v,rows in fit.items():
+                      tt=test[v]
+                      if len(rows)<100 or len(tt)<50:continue
+                      rates=[]
+                      for k,p in enumerate(g['rates']):
+                          ys=[y for b,y in rows if b==k]
+                          rates.append((sum(ys)+100*p)/(len(ys)+100))
+                      gb=np.mean([(g['rates'][k]-y)**2 for k,y in tt]); lb=np.mean([(rates[k]-y)**2 for k,y in tt])
+                      if lb<gb:out[v,name]=rates
+              return out
+          def local_prob(v,name,p):
+              q=calibrated_probability(cal,name,p)
+              if q is None:return None
+              a=local.get((v,name))
+              if a is None:return q
+              i=min(len(CAL_BINS)-2,max(0,int(np.searchsorted(CAL_BINS,p,side='right')-1)))
+              return a[i]
+          def qualifying(p,o,cap,ev):
+              return p is not None and math.isfinite(p) and MIN_PROB<=p<=1 and o is not None and math.isfinite(o) and o>=1.1 and (cap is None or o<=cap) and p*o>=ev
+          def metric(rows):
+              if not rows:return {'n':0,'hits':0,'stake':0,'paid':0,'profit':0,'roi':None,'hit_rate':None,'max_losing':0,'drawdown':0,'positive_days':None,'days':0}
+              n=len(rows); paid=sum(x[3] for x in rows); hits=sum(x[3]>0 for x in rows)
+              bal=peak=dd=streak=maxstreak=0; byday=defaultdict(int)
+              for d,v,r,p in sorted(rows):
+                  bal+=p-100;peak=max(peak,bal);dd=max(dd,peak-bal);streak=0 if p else streak+1;maxstreak=max(maxstreak,streak)
+                  byday[d]+=p-100
+              return {'n':n,'hits':hits,'stake':100*n,'paid':paid,'profit':paid-100*n,'roi':paid/n,'hit_rate':100*hits/n,
+                      'max_losing':maxstreak,'drawdown':dd,'positive_days':100*sum(x>0 for x in byday.values())/len(byday),'days':len(byday)}
+          def choose(v,d,options):
+              candidates=[]
+              for k in options:
+                  rows=history[v,k]
+                  a=[r for r in rows if d-timedelta(days=30)<=r[0]<d]
+                  b=[r for r in a if r[0]>=d-timedelta(days=14)]
+                  c=[r for r in b if r[0]>=d-timedelta(days=7)]
+                  old=[r for r in a if r[0]<d-timedelta(days=14)]
+                  ma,mb,mc,mo=map(metric,(a,b,c,old))
+                  if ma['n']<10 or ma['days']<3 or ma['roi']<100:continue
+                  if mb['n']>=5 and mb['roi']<100:continue
+                  if mc['n']>=5 and mc['roi']<100:continue
+                  if min(mo['n'],mb['n'])>=5 and mb['roi']<mo['roi']:continue
+                  # Prior-only shrinkage and a drawdown penalty, tie-break by sample size.
+                  score=(ma['paid']+2000)/(ma['n']+20)-.25*ma['drawdown']/ma['n']+.05*(ma['positive_days']-50)
+                  candidates.append((score,ma['n'],k))
+              return max(candidates)[2] if candidates else None
+          for d in days:
+              bp,kp=pairs[d]; src=text(bp); pp=program(src)
+              entries=[(v,r,{k:(x[0],*x[2:]) for k,x in b.items()}) for (v,r),b in sorted(pp.items()) if set(b)==set(range(1,7))]
+              if not entries:continue
+              forecast=state.predict(entries,d,details=True); *_,T,P=forecast
+              quotes=archive_quotes(odds,d,src) if d>=first else {}
+              frozen=[]; choices={}
+              if d>=first:
+                  if cal_month!=d.month:
+                      cal=calibrated(state,d);local=calibration_local(state,d,cal);cal_month=d.month
+                  coverage['days']+=1; coverage['entries']+=len(entries)
+                  month_coverage[str(d)[:7]]['entries']+=len(entries)
+                  vs=sorted({v for v,r,b in entries})
+                  byv=defaultdict(list)
+                  for z in state.ledger:byv[z[1]].append(z)
+                  for v in vs:
+                      sub=SimpleNamespace(ledger=byv[v]); p=methods(sub,v,d); selected=p['selected']
+                      g,_=monthly_gate(monthly_comparison(sub,v,selected,d),p['venue_gate'])
+                      choices[v]=(selected,g,choose(v,d,dyn_basic),choose(v,d,dyn_grid))
+                      daily_choices.append((str(d),v,*choices[v]))
+                  for i,(v,r,b) in enumerate(entries):
+                      selected,g,db,dg=choices[v]
+                      if not g or not applicable(selected,r):continue
+                      j=NAMES.index(selected[:-1]);t=int(T[i,j])
+                      if t<0:continue
+                      p0=float(P[i,j]);p=calibrated_probability(cal,selected[:-1],p0);lp=local_prob(v,selected[:-1],p0)
+                      coverage['venue_eligible']+=1
+                      month_coverage[str(d)[:7]]['venue_eligible']+=1
+                      if p is not None:coverage['calibrated_eligible']+=1
+                      available=quotes.get((v,r),{})
+                      tags=['venue_only']
+                      if p is not None:tags.append('venue_only_calibration_period')
+                      for slot in slots:
+                          if slot not in available:continue
+                          coverage[slot+'_quotes']+=1
+                          o=available[slot][KEYS[t]]
+                          if p is not None:coverage[slot+'_calibrated_quotes']+=1
+                          for cap in caps:
+                              if qualifying(p,o,cap,1.):tags.append(key(slot,cap))
+                          if slot!='8asof':
+                              for ev in (1.1,1.2):
+                                  if qualifying(p,o,15,ev):tags.append(key(slot,15,ev))
+                              if qualifying(lp,o,15,1.):tags.append(key(slot,15,kind='local'))
+                              if qualifying(p0,o,15,1.):tags.append('raw/'+slot)
+                      if db in tags:tags.append('dynamic_3')
+                      if dg in tags:tags.append('dynamic_grid')
+                      if db is None:coverage['dynamic3_no_prior_choice']+=1
+                      if dg is None:coverage['dynamic_grid_no_prior_choice']+=1
+                      # Save tags and ticket BEFORE reading the current day's outcomes.
+                      frozen.append((v,r,t,tags))
+              outcomes=results(text(kp))
+              state.learn(d,entries,forecast,outcomes,quotes)
+              if d>=first:
+                  settled={(z[1],z[2]):z for z in state.ledger[-len(entries):] if z[0]==d}
+                  for v,r,t,tags in frozen:
+                      z=settled.get((v,r))
+                      if not z or not z[3]:coverage['unresolved']+=1;continue
+                      item=(d,v,r,z[5] if z[4]==t else 0)
+                      for tag in tags:
+                          report_rows[tag].append(item)
+                          if tag in fixed:history[v,tag].append(item)
+                  if d.day==1 or d==last:print('DAY',d,'ledger',len(state.ledger),'coverage',dict(coverage),flush=True)
+          names=fixed+['venue_only_calibration_period','raw/15exact','raw/8exact','dynamic_3','dynamic_grid']
+          # Full window and a common date window (calibration first possible in October).
+          report={'period':[str(first),str(last)],'coverage':dict(coverage),'monthly_coverage':{k:dict(v) for k,v in month_coverage.items()},
+                  'overall':{k:metric(report_rows[k]) for k in names},
+                  'oct_dec':{k:metric([r for r in report_rows[k] if r[0]>=date(2026,10,1)]) for k in names},
+                  'months':{k:{m:metric([r for r in report_rows[k] if str(r[0])[:7]==m]) for m in ('2026-09','2026-10','2026-11','2026-12')} for k in ('venue_only',key('15exact',15),key('8exact',15),key('8asof',15),'dynamic_3','dynamic_grid')},
+                  'venues':{k:{str(v):metric([r for r in report_rows[k] if r[1]==v]) for v in range(1,25) if any(r[1]==v for r in report_rows[k])} for k in ('venue_only',key('15exact',15),key('8exact',15),'dynamic_3','dynamic_grid')},
+                  'notes':'Daily prior-only replay. Calibrator is fit before previous completed month and validated on it; no calibrated odds bets in Sep if not enough fit data. Odds source is scheduled-cutoff minute proxy, not live timestamps. 8asof is 8–13 min, separate. Dynamic candidates frozen before current day outcomes; no retrospective cap optimization. Missing/canceled excluded, no bet imputation.'}
+          Path('audit-93day.json').write_text(json.dumps({**report,'daily_choices':daily_choices},ensure_ascii=False,indent=2))
+          print('AUDIT_RESULT '+json.dumps({k:v for k,v in report.items() if k!='venues'},ensure_ascii=False),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit-93day-dynamic-caps
+          path: audit-93day.json
+          retention-days: 14
