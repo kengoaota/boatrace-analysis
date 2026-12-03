@@ -16,7 +16,7 @@ def clean(element):
 def grid(table):
     """Expand HTML rowspan/colspan, preserving empty cells."""
     carry={}; rows=[]
-    for tr in table.select('tr'):
+    for tr in table.find_all('tr'):
         cells=tr.find_all(['td','th'],recursive=False); pos=0; row={}
         for col,(val,left) in list(carry.items()):
             row[col]=val
@@ -35,7 +35,7 @@ def grid(table):
 def parse_odds(raw,kind):
     # Official matrix: six first-boat blocks, each three cells (second, third, odds).
     expected=set(itertools.combinations(range(1,7),3) if kind=='odds3f' else itertools.permutations(range(1,7),3))
-    for table in soup(raw).select('table'):
+    for table in soup(raw).find_all('table'):
         result={}; invalid=False
         for row in grid(table):
             if len(row)!=18: continue
