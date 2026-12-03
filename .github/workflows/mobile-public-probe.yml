@@ -1,0 +1,48 @@
+name: Mobile public page connectivity probe
+on:
+  push:
+    branches: [mobile-public-probe-20261204]
+    paths: ['.github/workflows/mobile-public-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check public pages without login or retries
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from urllib.request import urlopen
+          from urllib.error import HTTPError, URLError
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from html.parser import HTMLParser
+          import json
+          day=datetime.now(ZoneInfo('Asia/Tokyo')).strftime('%Y%m%d')
+          base='https://www.boatrace.jp/owsp/sp/race/'
+          class Inspect(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.text=[]
+                  self.tables=0
+              def handle_starttag(self,tag,attrs):
+                  if tag=='table': self.tables+=1
+              def handle_data(self,data): self.text.append(data)
+          for page in ('index','odds3f','odds3t'):
+              url=base+page+'?hd='+day+('' if page=='index' else '&jcd=02&rno=1')
+              result={'page':page,'url':url}
+              try:
+                  with urlopen(url,timeout=15) as r:
+                      body=r.read(2000001)
+                      p=Inspect()
+                      p.feed(body.decode('utf-8',errors='replace'))
+                      t=' '.join(p.text)
+                      result.update(http=r.status,bytes=len(body),tables=p.tables,has_odds_label='オッズ' in t,has_race_label='レース' in t)
+              except HTTPError as e:
+                  result.update(http=e.code,error=str(e))
+              except (URLError,OSError) as e:
+                  result.update(error=str(e))
+              print(json.dumps(result,ensure_ascii=False),flush=True)
+          PY
