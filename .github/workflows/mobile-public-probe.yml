@@ -30,7 +30,7 @@ jobs:
               def handle_starttag(self,tag,attrs):
                   if tag=='table': self.tables+=1
               def handle_data(self,data): self.text.append(data)
-          for page in ('index','odds3f','odds3t'):
+          for page in ('odds3f','odds3t'):
               url=base+page+'?hd='+day+('' if page=='index' else '&jcd=02&rno=1')
               result={'page':page,'url':url}
               try:
@@ -39,7 +39,9 @@ jobs:
                       p=Inspect()
                       p.feed(body.decode('utf-8',errors='replace'))
                       t=' '.join(p.text)
-                      result.update(http=r.status,bytes=len(body),tables=p.tables,has_odds_label='オッズ' in t,has_race_label='レース' in t)
+                      import re
+                      clean=' '.join(t.split())
+                      result.update(http=r.status,final_url=r.geturl(),bytes=len(body),tables=p.tables,has_odds_label='オッズ' in t,has_race_label='レース' in t,visible_text=clean[:5000],decimal_count=len(re.findall(r'(?<!\\d)\\d+\\.\\d+(?!\\d)',clean)))
               except HTTPError as e:
                   result.update(http=e.code,error=str(e))
               except (URLError,OSError) as e:
