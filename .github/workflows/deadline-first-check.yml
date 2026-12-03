@@ -1,0 +1,31 @@
+name: Deadline-first separation checks
+on:
+  pull_request:
+    paths:
+      - fast_live.py
+      - live_analysis_worker.py
+      - scripts/**
+      - model/runtime.py
+      - .github/workflows/collect-live.yml
+      - .github/workflows/live-watchdog.yml
+      - .github/workflows/deadline-first-check.yml
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install beautifulsoup4==4.13.5 numpy==2.2.6
+      - run: |
+          set -e
+          python -m py_compile fast_live.py live_analysis_worker.py model/runtime.py
+          bash -n scripts/publish-live-independent.sh
+          python scripts/test_deadline_first.py
+          python scripts/test_economy.py
+          python scripts/test_prediction_output.py
+          python scripts/test_wind.py
+          python scripts/test_fast_collection.py
+          python scripts/test_live_coverage.py
+          python scripts/test_venue_reference.py
