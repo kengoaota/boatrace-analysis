@@ -52,17 +52,23 @@ PAY_WIDE = re.compile(r'^\s{16,}([1-6]-[1-6]\s+\d+\s+人気.*)')
 MONEY = re.compile(r'([1-6](?:-[1-6]){0,2})\s+(\d+)')
 METHOD = re.compile(r'(逃げ|差し|まくり差し|まくり|捲り差し|捲り|抜き|恵まれ)\s*$')
 
+B_VENUE = re.compile(r'^(\d{2})BBGN')
+B_RACE = re.compile(r'^(\d{1,2})R\b')
+B_TIME = re.compile(r'\d\d:\d\d')
+K_VENUE = re.compile(r'^(\d{2})KBGN')
+K_RACE = re.compile(r'^\s{1,4}(\d{1,2})R\s+.+H\s*\d+')
+
 def program(source):
     venue = race = None
     out = {}
     for raw in source.splitlines():
-        if loc := re.match(r'^(\d{2})BBGN', raw):
+        if loc := B_VENUE.match(raw):
             venue, race = int(loc[1]), None
             continue
         line = raw.translate(DIGITS).strip()
-        if number := re.match(r'^(\d{1,2})R\b', line):
+        if number := B_RACE.match(line):
             race = int(number[1])
-            if venue and re.search(r'\d\d:\d\d', line):
+            if venue and B_TIME.search(line):
                 out[venue,race] = {}
             else:
                 race = None
@@ -77,10 +83,10 @@ def results(source):
     venue = race = None
     out = {}
     for line in source.splitlines():
-        if loc := re.match(r'^(\d{2})KBGN',line):
+        if loc := K_VENUE.match(line):
             venue, race = int(loc[1]), None
             continue
-        if number := re.match(r'^\s{1,4}(\d{1,2})R\s+.+H\s*\d+',line):
+        if number := K_RACE.match(line):
             race = int(number[1])
             if venue:
                 out[venue,race] = ({}, {}, '')
