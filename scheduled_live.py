@@ -245,7 +245,15 @@ def main():
     results_pending = {}
     entry_pending = {}
     entry_attempts = {}
-    with ThreadPoolExecutor(max_workers=6) as threads, ThreadPoolExecutor(max_workers=2) as results_pool, ThreadPoolExecutor(max_workers=6) as page_pool, ThreadPoolExecutor(max_workers=2) as entry_pool:
+    research_future=None
+    research_at=start
+    def refresh_research(races):
+        from model.runtime import boat_data
+        from model.venue_research import publish as publish_research
+        publish_research(root,races,os.environ.get('BOATRACE_RAW'),read,write_json,
+                         boat_data,datetime.now(JST),os.environ.get('BOATRACE_HISTORICAL_ODDS'),
+                         clock=lambda:datetime.now(JST))
+    with ThreadPoolExecutor(max_workers=6) as threads, ThreadPoolExecutor(max_workers=2) as results_pool, ThreadPoolExecutor(max_workers=6) as page_pool, ThreadPoolExecutor(max_workers=2) as entry_pool, ThreadPoolExecutor(max_workers=1) as research_pool:
         while True:
             now = datetime.now(JST)
             if now >= refresh:
@@ -348,7 +356,20 @@ def main():
                 publish_day(root,summary_only=True)
                 if command := os.environ.get('BOATRACE_PUBLISH'):
                     subprocess.run(shlex.split(command),check=True)
-            if tasks or now >= publish_at:
+            research_ready=False
+            if research_future is not None and research_future.done():
+                try:
+                    research_future.result()
+                    errors.pop('venue_research',None)
+                    research_ready=True
+                except Exception as exc:
+                    errors['venue_research']=f'{type(exc).__name__}: {exc}'
+                    print('venue research unavailable:',errors['venue_research'],flush=True)
+                research_future=None
+                research_at=datetime.now(JST)+timedelta(seconds=60)
+            if research_future is None and active and datetime.now(JST)>=research_at:
+                research_future=research_pool.submit(refresh_research,dict(active))
+            if tasks or research_ready or now >= publish_at:
                 publish_day(root)
             if now >= publish_at or now >= end:
                 from model.runtime import audit
@@ -384,19 +405,17 @@ def main():
         write_json(root/'manifest_timed.json', audit(root, active, errors))
         if command := os.environ.get('BOATRACE_PUBLISH'):
             subprocess.run(shlex.split(command), check=True)
-    if args.morning:
-        # Research runs after the existing production forecasts have been published.
-        # Never delay the deadline-linked 20/15/8 minute monitor.
+    # The worker is joined by the executor. Flush selected-method output even
+    # when a one-pass morning job finishes before the replay.
+    if research_future is not None:
         try:
-            from model.runtime import boat_data
-            from model.venue_research import publish as publish_research
-            publish_research(root,active,os.environ.get('BOATRACE_RAW'),
-                             lambda p, default=None: read(p,default),
-                             write_json,boat_data,datetime.now(JST))
+            research_future.result()
+            from model.runtime import publish_day
+            publish_day(root)
             if command := os.environ.get('BOATRACE_PUBLISH'):
                 subprocess.run(shlex.split(command),check=True)
         except Exception as exc:
-            print(f'venue research unavailable: {type(exc).__name__}: {exc}')
+            print(f'venue research unavailable: {type(exc).__name__}: {exc}',flush=True)
     if args.recover_days:
         recover_past(args.destination, day, args.recover_days)
     print(f'{day}: {len(active)} races, {len(errors)} fetch issues')
