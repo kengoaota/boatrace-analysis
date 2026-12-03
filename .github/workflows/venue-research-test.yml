@@ -24,6 +24,8 @@ jobs:
           "$RUNNER_TEMP/venue-test/bin/pip" install beautifulsoup4==4.13.5 numpy==2.2.6
           "$RUNNER_TEMP/venue-test/bin/python" -m py_compile model/venue_research.py scheduled_live.py
           "$RUNNER_TEMP/venue-test/bin/python" scripts/test_venue_research.py
+          "$RUNNER_TEMP/venue-test/bin/python" scripts/test_morning_archive.py
+          "$RUNNER_TEMP/venue-test/bin/python" scripts/test_deadline_first.py
           "$RUNNER_TEMP/venue-test/bin/python" scripts/test_live_coverage.py
           "$RUNNER_TEMP/venue-test/bin/python" scripts/test_venue_reference.py
           "$RUNNER_TEMP/venue-test/bin/python" scripts/test_fast_collection.py
