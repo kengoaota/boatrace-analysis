@@ -1,0 +1,51 @@
+name: Integrated collection speed verification
+on:
+  pull_request:
+    paths:
+      - collect_live.py
+      - .github/workflows/integrated-collection-speed.yml
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install beautifulsoup4==4.13.5 lxml==5.4.0 requests==2.32.5
+      - name: Measure exact production request paths on closed official pages
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin d5bcf465db834f47304cbe089793cfa7c4d5e7b5
+          git show d5bcf465db834f47304cbe089793cfa7c4d5e7b5:collect_live.py > _collector_baseline.py
+          python - <<'PY'
+          import time,json,statistics
+          from datetime import date
+          from concurrent.futures import ThreadPoolExecutor
+          import collect_live as new
+          import _collector_baseline as old
+          from race_pages import parse_odds,parse_preview
+          day=date(2026,12,2);v=19;r=12
+          pages=('pay','racelist','beforeinfo','odds3f','odds3t','odds2tf','raceresult')
+          def extract(m,p):
+              doc,at,src=m.request(p,day,None if p=='pay' else v,None if p=='pay' else r)
+              assert at.tzinfo and src.startswith(m.SOURCE)
+              if p=='pay':return m.race_index(doc,day)
+              if p.startswith('odds'):
+                  odds=m.unordered_odds(doc) if p=='odds2tf' else parse_odds(doc,p)
+                  return odds,[(x.get_text(' ',strip=True) if x else None) for x in (doc.select_one('.tab4_time'),doc.select_one('.tab4_refreshText'))]
+              if p=='beforeinfo':return m.tables(doc),parse_preview(doc)
+              return m.tables(doc)
+          times={'baseline':[],'optimized':[]}
+          for rnd in range(2):
+              for name,m in ([('baseline',old),('optimized',new)] if rnd==0 else [('optimized',new),('baseline',old)]):
+                  t=time.perf_counter()
+                  with ThreadPoolExecutor(max_workers=4) as pool:
+                      outputs=list(pool.map(lambda p:extract(m,p),pages))
+                  times[name].append(time.perf_counter()-t)
+                  if name=='baseline':base=outputs
+                  else:fast=outputs
+              assert base==fast,'source output mismatch'
+              time.sleep(1)
+          print('INTEGRATED_RESULT '+json.dumps({'pages':list(pages),'runs':times,'median':{k:statistics.median(v) for k,v in times.items()},'equal':True,'success_per_variant':14}),flush=True)
+          PY

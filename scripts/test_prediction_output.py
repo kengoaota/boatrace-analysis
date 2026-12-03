@@ -9,14 +9,15 @@ from model.runtime import choose, read, write_hold, write_json, JST
 from unittest.mock import patch
 from model.runtime import publish_day
 
-now=datetime.now(JST)
+now=datetime(2026,12,3,12,0,tzinfo=JST)
 cutoff=now+timedelta(minutes=7)
 with TemporaryDirectory() as directory:
     root=Path(directory)/now.date().isoformat()
     revision=cutoff.strftime('%H%M')
     output=root/'prediction_timed'/'19-12'
     write_json(root/'schedule.json',{'races':{'19-12':{'venue':19,'race':12,'status':'scheduled','deadline_jst':cutoff.strftime('%H:%M')}}})
-    with patch('model.runtime.history_state',return_value=('20261130',{})):
+    with patch('model.runtime.history_state',return_value=('20261130',{})), patch('model.runtime.datetime',wraps=datetime) as clock:
+        clock.now.return_value=now
         publish_day(root,only_key='19-12')
         assert read(output/f'reference-{revision}.json')['display']['decision']=='hold'
         publish_day(root)
