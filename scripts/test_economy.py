@@ -26,9 +26,9 @@ cases = [
     ('different venue', rows('10:20'), 20, False),
     ('matching venue', rows('10:20'), 19, True),
 ]
-assert tuple(SLOTS) == (20, 15, 10, 8)
+assert tuple(SLOTS) == (20, 15, 8)
 for name, active, venue, expected in cases:
     actual = has_window_work(active, day, now, end, venue)
     assert actual == expected, (name, actual, expected)
     print(name, 'PASS')
-print(f'{len(cases)} economy cases passed; original observation slots unchanged')
+print(f'{len(cases)} economy cases passed; 10-minute observation retired')
