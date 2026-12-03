@@ -371,17 +371,69 @@ def history_state(raw):
 
 
 def audit(root, races, issues):
+    """Count every scheduled race, including unknown cutoffs and late observations."""
     now=datetime.now(JST)
-    totals={str(n):{} for n in (20,15,10,8)}
+    slots=(20,15,10,8)
+    required={20:('racelist','beforeinfo'),15:('odds3f','odds3t'),
+              10:('odds3f','odds3t'),8:('odds3f','odds3t','beforeinfo','odds2tf')}
+    expected_odds={'odds3f':20,'odds3t':120,'odds2tf':15}
+    totals={str(n):{} for n in slots}
+    coverage={str(n):{'expected':len(races),'on_time':0,'odds_complete':0,
+                       'unknown_cutoff':0,'elapsed_without_complete':0} for n in slots}
+    missing=[]
     for key,row in races.items():
         cutoff=row.get('deadline_jst')
-        if not cutoff:
-            continue
-        deadline=datetime.fromisoformat(f'{root.name}T{cutoff}:00+09:00')
-        for n in (20,15,10,8):
-            path=root/'timed'/key/f'{cutoff.replace(":","")}-{n:02}.json'
-            status=read(path,{}).get('status','pending' if now<deadline-timedelta(minutes=n) else 'missing')
+        deadline=None
+        if cutoff:
+            try:
+                deadline=datetime.fromisoformat(f'{root.name}T{cutoff}:00+09:00')
+            except ValueError:
+                pass
+        for n in slots:
+            c=coverage[str(n)]
+            if deadline is None:
+                status='deadline_unknown'
+                c['unknown_cutoff']+=1
+            else:
+                planned=deadline-timedelta(minutes=n)
+                path=root/'timed'/key/f'{deadline:%H%M}-{n:02}.json'
+                record=read(path,{})
+                pages=record.get('pages',{})
+                def on_time(page):
+                    p=pages.get(page,{})
+                    try:
+                        fetched=datetime.fromisoformat(p['fetched_at'])
+                        return (p.get('status')=='saved' and planned<=fetched<=planned+timedelta(seconds=55)
+                                and fetched<deadline)
+                    except (KeyError,TypeError,ValueError):
+                        return False
+                def complete_odds(page):
+                    odds=pages.get(page,{}).get('odds',{})
+                    return (on_time(page) and len(odds)==expected_odds[page]
+                            and all(isinstance(v,(int,float)) and not isinstance(v,bool)
+                                    and np.isfinite(v) and v>0 for v in odds.values()))
+                odds_pages=[p for p in required[n] if p in expected_odds]
+                if odds_pages and all(complete_odds(p) for p in odds_pages):
+                    c['odds_complete']+=1
+                if all(on_time(p) for p in required[n]) and all(complete_odds(p) for p in odds_pages):
+                    status='complete'
+                    c['on_time']+=1
+                elif now<planned:
+                    status='pending'
+                elif now<=planned+timedelta(seconds=55) and record.get('status')!='missed':
+                    status='in_window'
+                elif record.get('status')=='complete':
+                    status='incomplete_or_late'
+                elif record.get('status')=='partial':
+                    status='partial'
+                else:
+                    status='missed'
+                if now>planned+timedelta(seconds=55) and status!='complete':
+                    c['elapsed_without_complete']+=1
             stats=totals[str(n)]
             stats[status]=stats.get(status,0)+1
-    return {'date':root.name,'race_count':len(races),'slots':totals,'issues':issues,
+            if status not in {'complete','pending','in_window'}:
+                missing.append({'key':key,'slot':n,'deadline':cutoff,'status':status})
+    return {'date':root.name,'race_count':len(races),'slots':totals,'coverage':coverage,
+            'missing_slots':missing,'issues':issues,
             'results_saved':len(list((root/'results').glob('*.json')))}
