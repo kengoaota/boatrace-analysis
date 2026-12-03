@@ -69,4 +69,18 @@ with TemporaryDirectory() as tmp:
     # A late calculation or revised deadline must not create a forecast.
     update_aligned(root,'late',base,[record],cutoff,cutoff,read,write)
     assert not (root/'research_selected'/'late').exists()
+from model.venue_research import monthly_comparison
+mstate=Research()
+mstate.ledger=[
+    (date(2026,10,1),2,1,True,0,100,[0]*9),
+    (date(2026,11,1),2,1,True,0,120,[0]*9),
+    (date(2026,12,1),2,1,True,0,150,[0]*9),
+    (date(2026,12,2),2,7,True,0,900,[0]*9),
+    (date(2026,12,3),2,1,True,0,900,[0]*9),
+    (date(2026,12,2),3,1,True,0,900,[0]*9)]
+m=monthly_comparison(mstate,2,'123前',day)
+assert [v['roi'] for v in m['months'].values()]==[100,120,150]
+assert m['delta_pp']==30 and m['trend']=='rising' and m['provisional']
+assert m['months']['2026-12']['settled']==1 and m['through']=='2026-12-02'
+assert monthly_comparison(None,2,'123前',day)['trend']=='insufficient'
 print('venue research offline tests PASS')
