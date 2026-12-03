@@ -106,10 +106,32 @@ def score_day(root):
             ticket={'combination':p['combination'],'decision':'buy','stake_yen':100}
             selected_buckets[slot,p['venue'],p['selected']].append((p['cutoff'],ticket,official))
             selected_buckets[slot,'all','selected'].append((p['cutoff'],ticket,official))
+    # Keep calibrated and legacy odds decisions separate; venue-only is frozen pre-deadline.
+    pattern_buckets=defaultdict(list)
+    for file in sorted((root/'results').glob('*.json')):
+        key=file.stem
+        cutoff=schedule.get(key,{}).get('deadline_jst')
+        if not cutoff: continue
+        official=read(file)
+        if official.get('status')!='confirmed': continue
+        hhmm=cutoff.replace(':','')
+        for slot,p in [(0,read(root/'research_venue_only'/key/f'{hhmm}.json',{})),
+                       *[(n,read(root/'research_selected'/key/f'{hhmm}-{n:02}.json',{})) for n in (15,8)]]:
+            if not p or p.get('policy')!='research-selected-v2' or p.get('slot')!=slot: continue
+            if not p.get('combination') or not p.get('selected'): continue
+            if datetime.fromisoformat(p['calculated_at'])>=datetime.fromisoformat(p['cutoff']): continue
+            eligible=bool(p.get('shadow_eligible'))
+            ticket={'combination':p['combination'],'decision':'buy' if eligible else 'skip','stake_yen':100 if eligible else 0}
+            policy=p.get('calibration_policy','raw-v2')
+            for venue in (p['venue'],'all'):
+                pattern_buckets[policy,slot,venue].append((p['cutoff'],ticket,official))
+    pattern_metrics={f'{policy}/{slot}/{venue}':add_metrics(rows) for (policy,slot,venue),rows in pattern_buckets.items()}
     selected_metrics={f'{slot}/{venue}/{method}':add_metrics(rows)
                       for (slot,venue,method),rows in selected_buckets.items()}
     return {'date':root.name,'metrics':values,'metrics_by_feature_policy':policies,'races':per_race,
             'research_selected_shadow_metrics':selected_metrics,
+            'research_pattern_metrics':pattern_metrics,
+            'research_pattern_status':'0=venue only, 15/8=odds filters; hypothetical, separated by calibration policy',
             'research_selected_status':'hypothetical selected-method tickets; not certified purchases',
             'venue_ev_shadow_metrics':ev_metrics,'status':'forward outcomes only',
             'venue_ev_status':'hypothetical 100 yen per eligible candidate; not formal purchase'}
