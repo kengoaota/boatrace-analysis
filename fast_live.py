@@ -7,12 +7,13 @@ from pathlib import Path
 from time import sleep,monotonic
 from scheduled_live import JST,clock_at,read,write_json,fetch_page,schedule,save_result,WINDOW
 from collect_live import stamp
+from race_timetable import fetch_timetable,merge_missing
 
 SLOTS={20:('odds3f','odds3t','racelist','beforeinfo'),
        15:('odds3f','odds3t'),10:('odds3f','odds3t'),
        8:('odds3f','odds3t','beforeinfo','odds2tf')}
 OPTIONAL={'odds2tf'}
-LIMITS={'odds3f':4,'odds3t':4,'preview':2,'entry':2,'result':2,'schedule':1}
+LIMITS={'odds3f':4,'odds3t':4,'preview':2,'entry':2,'result':2,'schedule':1,'timetable':2}
 def group(page):
     return page if page in ('odds3f','odds3t') else 'entry' if page=='racelist' else 'preview'
 
@@ -47,6 +48,7 @@ def run(root,minutes,venue=None,recover_days=0):
     pools={k:ThreadPoolExecutor(max_workers=n) for k,n in LIMITS.items()}
     jobs={}; tasks=set(); attempts=defaultdict(int); retry_at={}; cache={}; errors={}
     schedule_at=0; status_at=0; last_work=monotonic()
+    timetable_checked=set()
     def submit(g,ident,fn,*args):
         if ident in tasks or sum(v[0]==g for v in jobs.values())>=LIMITS[g]:return False
         jobs[pools[g].submit(fn,*args)]=(g,ident);tasks.add(ident);return True
@@ -69,6 +71,8 @@ def run(root,minutes,venue=None,recover_days=0):
                 value=future.result()
                 errors.pop(str(ident),None)
                 if ident[0]=='schedule':active=value
+                elif ident[0]=='timetable':
+                    timetable_checked.add(ident[1])
                 elif ident[0]=='slot':
                     _,key,deadline,slot,page=ident
                     pages,log,old=slot_data(key,deadline,slot)
@@ -82,12 +86,16 @@ def run(root,minutes,venue=None,recover_days=0):
                 # result/recovery writes are in independent workers.
             except Exception as exc:
                 errors[str(ident)]=f'{type(exc).__name__}: {exc}'
-            retry_at[ident]=monotonic()+ (2 if ident[0]=='slot' else 30)
+            retry_at[ident]=monotonic()+ (2 if ident[0]=='slot' else 60 if ident[0]=='timetable' else 30)
     def recovery():
         for offset in range(1,recover_days+1):
             d=day-timedelta(days=offset); past=root.parent/d.isoformat()
             try:
                 rows=schedule(past,d,read(past/'schedule.json',{}).get('races',{}))
+                for v in sorted({r['venue'] for r in rows.values() if not r.get('deadline_jst')}):
+                    try:fetch_timetable(past,d,v)
+                    except (OSError,ValueError) as exc:print('past timetable',d,v,exc,flush=True)
+                rows=merge_missing(past,d,rows,read,datetime.now(JST))
                 for key,row in rows.items():
                     if row['status']=='result_posted':
                         try: save_result(past,d,key,row)
@@ -99,6 +107,15 @@ def run(root,minutes,venue=None,recover_days=0):
     try:
         while datetime.now(JST)<end:
             poll(); now=datetime.now(JST); tick=monotonic()
+            # The timetable worker writes only its own venue file; schedule merges are serialized.
+            if ('schedule',) not in tasks:
+                active=merge_missing(root,day,active,read,now)
+            venues={r['venue'] for r in active.values() if not r.get('deadline_jst')}
+            if now.hour<8:
+                venues.update(r['venue'] for r in active.values() if r['venue'] not in timetable_checked and not (root/'venue_timetables'/f"{r['venue']:02}.json").exists())
+            for v in sorted(venues):
+                ident=('timetable',v)
+                if tick>=retry_at.get(ident,0):submit('timetable',ident,fetch_timetable,root,day,v)
             if tick>=schedule_at and submit('schedule',('schedule',),schedule,root,day,dict(active)):
                 schedule_at=tick+35
             due=[]; entries=[]; results=[]
