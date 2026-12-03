@@ -74,12 +74,14 @@ def fetch_page(day, venue, race, page, deadline=None, planned=None, closing=Fals
 def schedule(root, day, previous):
     index, received, url = request('pay', day)
     races = race_index(index, day)
+    # The first successful morning index is independent of later payout-only rows.
+    morning = read(root/'schedule_morning.json', {}).get('races', {})
     found = {}
     for (venue, race), row in races.items():
         key = race_key(venue, race)
         old = previous.get(key, {})
         # The official payout index switches completed races from clock to payout.
-        deadline = row.get('deadline_jst') or old.get('deadline_jst')
+        deadline = row.get('deadline_jst') or old.get('deadline_jst') or morning.get(key,{}).get('deadline_jst')
         found[key] = dict(row, deadline_jst=deadline,
                           start_jst=None, start_status='official source only exposes betting cutoff',
                           status='result_posted' if row.get('result_posted') else 'scheduled')
@@ -103,6 +105,8 @@ def collect_slot(root, day, key, row, slot, deadline, planned, page_pool=None):
     else:
         previous = {}
     now = datetime.now(JST)
+    if now < planned:
+        return
     if now > planned + WINDOW:
         if not previous:
             write_json(path, {'slot': slot, 'deadline': stamp(deadline), 'planned_at': stamp(planned),
@@ -131,7 +135,7 @@ def collect_slot(root, day, key, row, slot, deadline, planned, page_pool=None):
         pages[page] = observation
         attempts.append({k:v for k,v in observation.items()
                          if k not in {'odds','tables','preview'}})
-    status = 'complete' if all(pages.get(k, {}).get('status') == 'saved' for k in SLOTS[slot]) else 'partial'
+    status = 'complete' if all(pages.get(k, {}).get('status') == 'saved' for k in page_types) else 'partial'
     record = {'slot': slot, 'deadline': stamp(deadline), 'planned_at': stamp(planned),
               'status': status, 'pages': pages, 'attempts': attempts}
     if slot != 20:
