@@ -368,7 +368,9 @@ def publish_day(root, only_key=None, summary_only=False):
         forecast=read(output/f'formal-{deadline}.json') or read(output/f'reference-{deadline}.json')
         am=read(output/'morning.json')
         latest.append({**row,'key':key,'morning':am,
-                       'venue_ev_prediction':venue_rows.get(key,{}).get('ev_latest'), 'prediction': ({
+                       'venue_ev_prediction':venue_rows.get(key,{}).get('ev_latest'),
+                       'venue_calibrated_prediction':venue_rows.get(key,{}).get('calibrated_ev_latest'),
+                       'venue_calibrated_validation':venue_rows.get(key,{}).get('calibrated_validation'), 'prediction': ({
             k:forecast.get(k) for k in ('cutoff','calculated_at','quality','display','source_slot','source_odds','adaptive_weights','feature_policy','weather_input_status','wind_direction_reference')
         } if forecast else None)})
     payload={'date':root.name,'model':'v0.3','feature_history_through':through,
