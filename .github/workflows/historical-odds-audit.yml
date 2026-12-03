@@ -1,0 +1,53 @@
+name: Audit saved historical odds
+on:
+  pull_request:
+    paths: ['.github/workflows/historical-odds-audit.yml']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify saved archives and export 3f observations only
+        run: |
+          git fetch --depth=1 origin refs/heads/odds-history-import:refs/remotes/origin/odds-history-import
+          git rev-parse origin/odds-history-import
+          git worktree add --detach "$RUNNER_TEMP/odds-history" origin/odds-history-import
+          mkdir -p "$RUNNER_TEMP/export"
+          python3 - "$RUNNER_TEMP/odds-history/historical-odds" "$RUNNER_TEMP/export" <<'PY'
+          import gzip,hashlib,json,sys
+          from pathlib import Path
+          from datetime import date,timedelta
+          p,out=map(Path,sys.argv[1:])
+          day=date(2026,9,1); end=date(2026,12,2)
+          audits=[]; types={}; sample=None
+          with gzip.open(out/'trio.jsonl.gz','wt',encoding='utf-8') as w:
+              while day<=end:
+                  d=str(day); day+=timedelta(days=1)
+                  m=p/(d+'.manifest.json'); f=p/(d+'.json.gz')
+                  if not m.is_file() or not f.is_file():
+                      audits.append({'date':d,'status':'missing'});continue
+                  meta=json.loads(m.read_text()); raw=f.read_bytes()
+                  if hashlib.sha256(raw).hexdigest()!=meta['sha256']:
+                      raise ValueError('hash mismatch '+d)
+                  data=json.loads(gzip.decompress(raw)); rows=data['races']
+                  if len(rows)!=meta['saved_races'] or any(r['date']!=d for r in rows) or len({(r['venue'],r['race']) for r in rows})!=len(rows):
+                      raise ValueError('race identity mismatch '+d)
+                  n=0
+                  for r in rows:
+                      obs=[o for o in r['series']['trio']['observations'] if not o['final']]
+                      n+=len(obs)
+                      if obs and sample is None: sample={'date':d,'venue':r['venue'],'race':r['race'],'source_race_time':r['source_race_time'],'observations':obs[:2]}
+                      w.write(json.dumps({k:r[k] for k in ('date','venue','race','source_race_time')}|{'observations':obs},ensure_ascii=False,separators=(',',':'))+'\n')
+                  audits.append({'date':d,'status':'verified','sha256':meta['sha256'],'requested':meta['requested_races'],'saved':meta['saved_races'],'observations':n})
+          report={'days_expected':len(audits),'days_verified':sum(a['status']=='verified' for a in audits),'requested':sum(a.get('requested',0) for a in audits),'saved':sum(a.get('saved',0) for a in audits),'observations':sum(a.get('observations',0) for a in audits),'days':audits,'sample':sample}
+          (out/'audit.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k!='days'},ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-trio-verified
+          path: ${{ runner.temp }}/export/
+          retention-days: 7
