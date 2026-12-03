@@ -38,14 +38,16 @@ with TemporaryDirectory() as tmp:
             'evaluation_month':'2026-11','venue_gate':True}
     write(root/'morning_entries'/'02-01.json',{'status':'saved','fetched_at':now.isoformat()})
     write(root/'morning_entries'/'02-07.json',{'status':'saved','fetched_at':now.isoformat()})
-    with patch('model.venue_research.replay',return_value=(state,None)), patch('model.venue_research.methods',return_value=chosen):
+    with patch('model.venue_research.replay',return_value=(state,None)), patch('model.venue_research.methods',return_value=chosen), patch('model.venue_research.calibrated',return_value={'B':{'validated':True,'rates':[.2]*8}}):
         publish(root,races,'fixture',read,write,lambda x:boats,now)
         plan=read(root/'research_venue_plan_v2.json')
         rows=read(root/'research_venue_latest_v2.json')['races']
         assert plan['verified_replay'] and plan['venues']['2']['selected']=='B前'
         base=rows[0]
         assert base['selected']=='B前' and base['combination']==base['candidates']['B前']
-        assert base['probability']==base['candidate_probabilities']['B前']
+        assert base['raw_probability']==base['candidate_probabilities']['B前']
+        assert base['probability']==.2 and base['calibration_policy']=='prior-bin-v1'
+        assert read(root/'research_venue_only'/'02-01'/'1045.json')['shadow_eligible']
         assert rows[1]['combination'] is None and base['all_methods']
         assert all(x['decision']=='hold' and x['quality']=='reference' for x in rows)
         publish(root,races,'fixture',read,write,lambda x:boats,now+timedelta(hours=1))
