@@ -312,7 +312,7 @@ def publish_day(root, only_key=None, summary_only=False):
             continue
         revision=cutoff.strftime('%H%M')
         output=root/'prediction_timed'/key
-        records=[read(root/'timed'/key/f'{revision}-{slot:02}.json',{}) for slot in (8,10,15,20)]
+        records=[read(root/'timed'/key/f'{revision}-{slot:02}.json',{}) for slot in (8,15,20)]
         archived=read(root/'morning_entries'/f'{key}.json',{})
         recovered=read(root/'recovery_entries'/f'{key}.json',{})
         entry=archived if archived.get('status')=='saved' else recovered
@@ -344,9 +344,9 @@ def publish_day(root, only_key=None, summary_only=False):
         morning_path=output/'morning.json'
         if not morning_path.exists() and entry is archived:
             write_json(morning_path, {k:prediction[k] for k in ('venue','race','cutoff','calculated_at','model','morning_candidate')})
-        for test_slot in (15,10):
+        for test_slot in (15,):
             file = output/f'audit-{revision}-{test_slot}.json'
-            quote = records[(8,10,15,20).index(test_slot)]
+            quote = records[(8,15,20).index(test_slot)]
             if not file.exists() and quote.get('publisher_skew_seconds') is not None:
                 sample = make_prediction(root,key,entry,[quote,records[-1]],cutoff,history,now,test_slot)
                 if sample['quality']=='formal':
@@ -360,13 +360,15 @@ def publish_day(root, only_key=None, summary_only=False):
     if only_key is not None:
         return
     venue_summary(root,races,read)
+    venue_rows={x['key']:x for x in read(root/'venue_fixed_latest.json',{}).get('races',[])}
     latest=[]
     for key,row in races.items():
         deadline=(row.get('deadline_jst') or '').replace(':','')
         output=root/'prediction_timed'/key
         forecast=read(output/f'formal-{deadline}.json') or read(output/f'reference-{deadline}.json')
         am=read(output/'morning.json')
-        latest.append({**row,'key':key,'morning':am, 'prediction': ({
+        latest.append({**row,'key':key,'morning':am,
+                       'venue_ev_prediction':venue_rows.get(key,{}).get('ev_latest'), 'prediction': ({
             k:forecast.get(k) for k in ('cutoff','calculated_at','quality','display','source_slot','source_odds','adaptive_weights','feature_policy','weather_input_status','wind_direction_reference')
         } if forecast else None)})
     payload={'date':root.name,'model':'v0.3','feature_history_through':through,
@@ -383,13 +385,15 @@ def history_state(raw):
 def audit(root, races, issues):
     """Count every scheduled race, including unknown cutoffs and late observations."""
     now=datetime.now(JST)
-    slots=(20,15,10,8)
+    slots=(20,15,8)
     required={20:('racelist','beforeinfo'),15:('odds3f','odds3t'),
-              10:('odds3f','odds3t'),8:('odds3f','odds3t','beforeinfo','odds2tf')}
+              8:('odds3f','odds3t','beforeinfo')}
     expected_odds={'odds3f':20,'odds3t':120,'odds2tf':15}
     totals={str(n):{} for n in slots}
     coverage={str(n):{'expected':len(races),'on_time':0,'odds_complete':0,
-                       'unknown_cutoff':0,'elapsed_without_complete':0} for n in slots}
+                       'unknown_cutoff':0,'elapsed_without_complete':0,
+                       'by_page':{p:{'expected':len(races),'on_time':0,'elapsed_missing':0,'unknown_cutoff':0}
+                                  for p in (*required[n], *(['odds2tf'] if n==8 else []))}} for n in slots}
     missing=[]
     for key,row in races.items():
         cutoff=row.get('deadline_jst')
@@ -404,6 +408,7 @@ def audit(root, races, issues):
             if deadline is None:
                 status='deadline_unknown'
                 c['unknown_cutoff']+=1
+                for stat in c['by_page'].values(): stat['unknown_cutoff']+=1
             else:
                 planned=deadline-timedelta(minutes=n)
                 path=root/'timed'/key/f'{deadline:%H%M}-{n:02}.json'
@@ -422,6 +427,10 @@ def audit(root, races, issues):
                     return (on_time(page) and len(odds)==expected_odds[page]
                             and all(isinstance(v,(int,float)) and not isinstance(v,bool)
                                     and np.isfinite(v) and v>0 for v in odds.values()))
+                for page,stat in c['by_page'].items():
+                    ok=complete_odds(page) if page in expected_odds else on_time(page)
+                    if ok: stat['on_time']+=1
+                    elif now>planned+timedelta(seconds=55): stat['elapsed_missing']+=1
                 odds_pages=[p for p in required[n] if p in expected_odds]
                 if odds_pages and all(complete_odds(p) for p in odds_pages):
                     c['odds_complete']+=1
