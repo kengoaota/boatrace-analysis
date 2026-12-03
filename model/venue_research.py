@@ -357,7 +357,15 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
         if (v,selected) not in comparisons:
             comparisons[v,selected]=monthly_comparison(state,v,selected,day)
         comparison=comparisons[v,selected]
-        if key in saved and saved[key].get('cutoff')==deadline.isoformat() and saved[key].get('all_methods'):
+        # Preserve a frozen live prediction. An archive-only reference can be
+        # replaced by a separately timestamped live entry before cutoff.
+        has_live_entry=any(read(root/folder/f'{key}.json',{}).get('status')=='saved'
+                           for folder in ('morning_entries','recovery_entries'))
+        has_live_entry=has_live_entry or any(
+            read(root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json',{}).get('pages',{}).get('racelist',{}).get('status')=='saved'
+            for slot in (20,8))
+        if (key in saved and saved[key].get('cutoff')==deadline.isoformat() and saved[key].get('all_methods')
+            and (saved[key].get('entry_source')!='archive program' or not has_live_entry)):
             if state is not None or not saved[key].get('monthly_comparison'):
                 saved[key]['monthly_comparison']=comparison
             continue
@@ -365,6 +373,7 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
                  ('recovery',read(root/'recovery_entries'/f'{key}.json',{}))]
         for slot in (20,8):
             sources.append((f'{slot}-minute entry',read(root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json',{}).get('pages',{}).get('racelist',{})))
+        sources.append(('archive program',read(root/'archive_entries'/f'{key}.json',{})))
         entry_source=None; boats={}
         for source,entry in sources:
             received=stamp_time(entry.get('fetched_at'))
@@ -409,21 +418,24 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
             row['venue_gate_original']=row['venue_gate']
             row['venue_gate'],row['monthly_gate_reason']=monthly_gate(row['monthly_comparison'],row['venue_gate'])
             row['all_methods']=True
-            row['forecast_kind']='morning' if row['entry_source']=='morning' and calculated.hour<8 else 'intraday_reference'
+            row['forecast_kind']=('archive_program_reference' if row['entry_source']=='archive program' else
+                                  'morning' if row['entry_source']=='morning' and calculated.hour<8 else 'intraday_reference')
             row['reason']='selected candidate awaiting odds' if row['combination'] else 'selected method does not apply to this race or abstained'
             if row['combination'] and row['probability'] is None:
                 row['reason']='probability calibration has not passed holdout validation'
             if row['combination']:
-                path0=root/'research_venue_only'/key/f'{datetime.fromisoformat(row["cutoff"]):%H%M}.json'
+                archive_only=row['entry_source']=='archive program'
+                folder='research_archive_reference' if archive_only else 'research_venue_only'
+                path0=root/folder/key/f'{datetime.fromisoformat(row["cutoff"]):%H%M}.json'
                 if not path0.exists():
-                    write_json(path0,{**row,'shadow_eligible':bool(row['venue_gate']),'slot':0})
+                    write_json(path0,{**row,'shadow_eligible':bool(row['venue_gate']) and not archive_only,'slot':0})
     payload={'date':root.name,'quality':'reference','policy':POLICY,'plan':plan_path.name,
              'archive_error':error,'races':sorted(saved.values(),key=lambda x:(x['cutoff'],x['key']))}
     if prior!=payload: write_json(path,payload)
 
 def update_aligned(root,key,base,records,cutoff,now,read,write_json):
     """Use exactly the selected method's ticket; do not re-rank via another model."""
-    if not base or base.get('policy')!=POLICY or base.get('cutoff')!=cutoff.isoformat() or now>=cutoff:
+    if not base or base.get('entry_source')=='archive program' or base.get('policy')!=POLICY or base.get('cutoff')!=cutoff.isoformat() or now>=cutoff:
         return
     if not base.get('all_methods') or not base.get('combination') or base.get('probability') is None:
         return
