@@ -226,6 +226,35 @@ def methods(state,venue,day):
     return {'selected':selected,'methods':stats,'evaluation_month':str(start)[:7],
             'venue_gate':bool(selected and stats[selected]['venue_gate'])}
 
+def monthly_comparison(state, venue, selected, day):
+    """Compare the same selected method/scope, using only dates before forecast day."""
+    months={}
+    starts=[day.replace(day=1)]
+    for _ in range(2):
+        starts.insert(0,(starts[0]-timedelta(days=1)).replace(day=1))
+    for start,stop in zip(starts,starts[1:]+[day]):
+        label=start.strftime('%Y-%m')
+        months[label]={'roi':None,'settled':0,'unresolved':0}
+        if state is None or not selected:
+            continue
+        name,part=selected[:-1],selected[-1]
+        if name not in NAMES or part not in ('全','前','後'):
+            continue
+        i=NAMES.index(name)
+        planned=[z for z in state.ledger if z[1]==venue and start<=z[0]<stop
+                 and z[6][i]>=0 and (part=='全' or (z[2]<=6)==(part=='前'))]
+        settled=[z for z in planned if z[3]]
+        paid=sum(z[5] for z in settled if z[4]==z[6][i])
+        months[label]={'roi':paid/len(settled) if settled else None,
+                       'settled':len(settled),'unresolved':len(planned)-len(settled)}
+    a,b=list(months.values())[-2:]
+    delta=round(b['roi']-a['roi'],1) if a['roi'] is not None and b['roi'] is not None else None
+    trend='insufficient' if delta is None else 'rising' if delta>0 else 'falling' if delta<0 else 'stable'
+    return {'selected':selected,'through':str(day-timedelta(days=1)),
+            'basis':'same_method_scope_before_live_odds_filter','months':months,
+            'delta_pp':delta,'trend':trend,'provisional':min(a['settled'],b['settled'])<MIN_MONTH}
+
+
 def applicable(method,race):
     return bool(method) and (method.endswith('全') or (race<=6)==method.endswith('前'))
 
@@ -269,7 +298,10 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
         deadline=datetime.fromisoformat(f'{day}T{cutoff}:00+09:00')
         if now>=deadline: continue
         p=plan['venues'][str(v)]; selected=p['selected']; chosen=p['methods'].get(selected,{})
+        comparison=monthly_comparison(state,v,selected,day)
         if key in saved and saved[key].get('cutoff')==deadline.isoformat() and saved[key].get('all_methods'):
+            if state is not None or not saved[key].get('monthly_comparison'):
+                saved[key]['monthly_comparison']=comparison
             continue
         sources=[('morning',read(root/'morning_entries'/f'{key}.json',{})),
                  ('recovery',read(root/'recovery_entries'/f'{key}.json',{}))]
@@ -285,12 +317,15 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
         if state is not None and set(boats)==set(range(1,7)):
             entries.append((v,r,boats)); keys.append(key)
         elif key in saved and saved[key].get('cutoff')==deadline.isoformat() and saved[key].get('selected')==selected:
+            if state is not None or not saved[key].get('monthly_comparison'):
+                saved[key]['monthly_comparison']=comparison
             continue
         candidate='1-2-3' if selected and selected.startswith('123') and applicable(selected,r) else None
         saved[key]={'key':key,'venue':v,'race':r,'cutoff':deadline.isoformat(),
                     'calculated_at':now.isoformat(),'selected':selected,'quality':'reference',
                     'policy':POLICY,'decision':'hold','combination':candidate,'probability':None,
                     'venue_gate':p.get('venue_gate',False),'monthly':chosen,'evaluation_month':p.get('evaluation_month'),
+                    'monthly_comparison':comparison,
                     'training_through':str(day-timedelta(days=1)) if state is not None else None,
                     'reason':'selected method input unavailable' if state is None or not entry_source else 'calculation pending',
                     'entry_source':entry_source,'entry_at':entry_at if entry_source else None}
@@ -349,7 +384,7 @@ def update_aligned(root,key,base,records,cutoff,now,read,write_json):
         decision='hold' if eligible else 'skip'
         payload={k:base[k] for k in ('key','venue','race','cutoff','selected','policy','combination','probability',
                                      'evaluation_month','monthly','venue_gate','training_through','forecast_kind')}
-        payload.update(slot=slot,calculated_at=now.isoformat(),base_calculated_at=base['calculated_at'],
+        payload.update(monthly_comparison=base.get('monthly_comparison'),slot=slot,calculated_at=now.isoformat(),base_calculated_at=base['calculated_at'],
                        odds_at=fetched.isoformat(),publisher_at=published.isoformat(),observed_odds=quote,
                        expected_return=prob*quote,expectation_kind='selected_method_probability_times_observed_odds',
                        quality='reference',decision=decision,reason=reason,shadow_eligible=eligible,validated=False)
