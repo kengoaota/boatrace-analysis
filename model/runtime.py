@@ -364,6 +364,13 @@ def publish_day(root, only_key=None, summary_only=False):
     if read(root/'predictions_latest.json')!=payload:
         write_json(root/'predictions_latest.json',payload)
 
+    # Independent research report; cannot change the v0.3 prediction or stake.
+    try:
+        from .venue_research import publish as publish_research
+        publish_research(root,races,os.environ.get('BOATRACE_RAW'),read,write_json,boat_data,datetime.now(JST))
+    except Exception as exc:
+        print(f'venue research report unavailable: {type(exc).__name__}: {exc}')
+
 
 @lru_cache(maxsize=1)
 def history_state(raw):
