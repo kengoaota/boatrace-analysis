@@ -8,8 +8,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from model.venue_research import Research, NAMES, applicable, methods, publish, replay, update_aligned, aligned_summary, POLICY, KEYS
 
-def read(p, default=None):
-    return json.loads(p.read_text()) if p.is_file() else default
+from scheduled_live import read  # Exercise actual production reader, not a permissive test substitute.
 
 def write(p, payload):
     p.parent.mkdir(parents=True,exist_ok=True)
