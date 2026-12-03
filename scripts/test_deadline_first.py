@@ -1,0 +1,39 @@
+"""Offline tests for deadline-first collection and independent publishing."""
+import ast,sys,tempfile
+from datetime import datetime,timedelta
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from fast_live import SLOTS,LIMITS,group,eligible,record,JST,read
+from model.runtime import audit
+assert set(SLOTS)=={20,15,10,8}
+assert all('odds3f' in SLOTS[n] and 'odds3t' in SLOTS[n] for n in SLOTS)
+assert group('odds3f')!=group('odds3t')!=group('beforeinfo')
+assert group('odds3f')!=group('racelist') and LIMITS['odds3f']>=3
+now=datetime.now(JST).replace(second=0,microsecond=0)
+cutoff=now+timedelta(minutes=8)
+planned=cutoff-timedelta(minutes=8)
+def page(t): return {'status':'saved','fetched_at':t.isoformat(),'publisher_at':planned.isoformat()}
+assert eligible(page(planned),planned,cutoff)
+assert not eligible(page(planned-timedelta(seconds=1)),planned,cutoff)
+assert not eligible(page(planned+timedelta(seconds=56)),planned,cutoff)
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)/now.date().isoformat()
+    key='19-01'; p={'odds3f':page(planned)}
+    record(root,now.date(),key,cutoff,8,p,[])
+    file=root/'timed'/key/f'{cutoff:%H%M}-08.json'
+    assert read(file)['status']=='partial'
+    p['odds3t']=page(planned);p['beforeinfo']=page(planned)
+    record(root,now.date(),key,cutoff,8,p,[])
+    assert read(file)['status']=='complete'
+    assert read(file)['publisher_skew_seconds']==0
+    from collect_live import write_json
+    write_json(root/'collection_policy.json',{'version':'deadline-first-v1','slots':SLOTS})
+    a=audit(root,{key:{'deadline_jst':cutoff.strftime('%H:%M'),'status':'scheduled'}},{})
+    assert set(a['slots'])=={'20','15','10','8'}
+    assert 'odds3f' in a['coverage']['20']['by_page']
+# Ensure the collector itself does not import prediction, scoring or subprocess.
+tree=ast.parse((Path(__file__).resolve().parents[1]/'fast_live.py').read_text())
+for n in ast.walk(tree):
+    if isinstance(n,ast.Import): assert all(not x.name.startswith(('model','subprocess')) for x in n.names)
+    if isinstance(n,ast.ImportFrom): assert not (n.module or '').startswith(('model','subprocess'))
+print('PASS: four slots, isolated request pools, strict timing, immediate partial records and audit compatibility')

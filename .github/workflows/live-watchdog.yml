@@ -44,11 +44,13 @@ jobs:
               print('morning' if now.hour<8 else 'monitor'); raise SystemExit
           due=[]
           for r in rows.values():
-              if r.get('status')!='scheduled' or not r.get('deadline_jst'):continue
+              if r.get('status')!='scheduled':continue
+              if not r.get('deadline_jst'):
+                  due.append(now);continue
               try:
                   t=datetime.fromisoformat(f"{now.date()}T{r['deadline_jst']}:00+09:00")
               except ValueError:continue
-              if now-timedelta(minutes=10)<=t<=now+timedelta(minutes=65): due.append(t)
+              if now-timedelta(minutes=10)<=t<=now+timedelta(minutes=185): due.append(t)
           print('monitor' if due else '')
           PY
           )"

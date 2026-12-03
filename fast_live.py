@@ -1,0 +1,157 @@
+"""Deadline-first collector. No model, scoring, archive or Git calls in this process."""
+import argparse
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime,timedelta,time
+from pathlib import Path
+from time import sleep,monotonic
+from scheduled_live import JST,clock_at,read,write_json,fetch_page,schedule,save_result,WINDOW
+from collect_live import stamp
+
+SLOTS={20:('odds3f','odds3t','racelist','beforeinfo'),
+       15:('odds3f','odds3t'),10:('odds3f','odds3t'),
+       8:('odds3f','odds3t','beforeinfo','odds2tf')}
+OPTIONAL={'odds2tf'}
+LIMITS={'odds3f':3,'odds3t':3,'preview':2,'entry':2,'result':2,'schedule':1}
+def group(page):
+    return page if page in ('odds3f','odds3t') else 'entry' if page=='racelist' else 'preview'
+
+def eligible(page,planned,deadline):
+    try:
+        fetched=datetime.fromisoformat(page['fetched_at'])
+        return page.get('status')=='saved' and planned<=fetched<=planned+WINDOW and fetched<deadline
+    except (KeyError,ValueError,TypeError): return False
+
+def record(root,day,key,deadline,slot,pages,attempts):
+    planned=deadline-timedelta(minutes=slot)
+    required=[p for p in SLOTS[slot] if p not in OPTIONAL]
+    ok=all(eligible(pages.get(p,{}),planned,deadline) for p in required)
+    payload={'slot':slot,'deadline':stamp(deadline),'planned_at':stamp(planned),
+             'status':'complete' if ok else 'partial' if pages else 'missed',
+             'pages':pages,'attempts':attempts,'required_pages':required,
+             'optional_pages':[p for p in SLOTS[slot] if p in OPTIONAL],
+             'page_status':{p:pages.get(p,{}).get('status','missing') for p in SLOTS[slot]}}
+    pair=[pages.get(p,{}) for p in ('odds3f','odds3t')]
+    if all(eligible(p,planned,deadline) and p.get('publisher_at') for p in pair):
+        a,b=(datetime.fromisoformat(p['publisher_at']) for p in pair)
+        payload['publisher_skew_seconds']=abs((a-b).total_seconds())
+    write_json(root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json',payload)
+
+def run(root,minutes,venue=None,recover_days=0):
+    day=datetime.now(JST).date()
+    end=min(datetime.now(JST)+timedelta(minutes=minutes),datetime.combine(day+timedelta(days=1),time(0),JST))
+    root.mkdir(parents=True,exist_ok=True)
+    policy=root/'collection_policy.json'
+    if not policy.exists():write_json(policy,{'version':'deadline-first-v1','slots':SLOTS,'started_at':stamp(datetime.now(JST))})
+    active=read(root/'schedule.json',{}).get('races',{})
+    pools={k:ThreadPoolExecutor(max_workers=n) for k,n in LIMITS.items()}
+    jobs={}; tasks=set(); attempts=defaultdict(int); retry_at={}; cache={}; errors={}
+    schedule_at=0; status_at=0; last_work=monotonic()
+    def submit(g,ident,fn,*args):
+        if ident in tasks or sum(v[0]==g for v in jobs.values())>=LIMITS[g]:return False
+        jobs[pools[g].submit(fn,*args)]=(g,ident);tasks.add(ident);return True
+    def slot_data(key,deadline,slot):
+        ident=(key,deadline,slot)
+        if ident not in cache:
+            old=read(root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json',{})
+            cache[ident]=(dict(old.get('pages',{})),list(old.get('attempts',[])),old.get('status'))
+        return cache[ident]
+    def fetch_guard(row,page,deadline,planned):
+        if datetime.now(JST)>planned+WINDOW or datetime.now(JST)>=deadline:
+            return {'page':page,'status':'missing','reason':'request window elapsed'}
+        return fetch_page(day,row['venue'],row['race'],page,deadline,planned)
+    def poll():
+        nonlocal active
+        for future,(g,ident) in list(jobs.items()):
+            if not future.done():continue
+            del jobs[future];tasks.discard(ident)
+            try:
+                value=future.result()
+                errors.pop(str(ident),None)
+                if ident[0]=='schedule':active=value
+                elif ident[0]=='slot':
+                    _,key,deadline,slot,page=ident
+                    pages,log,old=slot_data(key,deadline,slot)
+                    planned=deadline-timedelta(minutes=slot)
+                    if not eligible(pages.get(page,{}),planned,deadline):pages[page]=value
+                    log.append({k:v for k,v in value.items() if k not in ('odds','tables','preview')})
+                    record(root,day,key,deadline,slot,pages,log)
+                elif ident[0]=='entry':
+                    _,key,folder=ident
+                    if value.get('status')=='saved':write_json(root/folder/f'{key}.json',value)
+                # result/recovery writes are in independent workers.
+            except Exception as exc:
+                errors[str(ident)]=f'{type(exc).__name__}: {exc}'
+            retry_at[ident]=monotonic()+ (2 if ident[0]=='slot' else 30)
+    def recovery():
+        for offset in range(1,recover_days+1):
+            d=day-timedelta(days=offset); past=root.parent/d.isoformat()
+            try:
+                rows=schedule(past,d,read(past/'schedule.json',{}).get('races',{}))
+                for key,row in rows.items():
+                    if row['status']=='result_posted':
+                        try: save_result(past,d,key,row)
+                        except (OSError,ValueError): pass
+            except (OSError,ValueError) as exc: print('past recovery',d,exc,flush=True)
+    # Past recovery is optional and never shares odds or schedule workers.
+    recovery_pool=ThreadPoolExecutor(max_workers=1)
+    past_future=recovery_pool.submit(recovery) if recover_days else None
+    try:
+        while datetime.now(JST)<end:
+            poll(); now=datetime.now(JST); tick=monotonic()
+            if tick>=schedule_at and submit('schedule',('schedule',),schedule,root,day,dict(active)):
+                schedule_at=tick+35
+            due=[]; entries=[]; results=[]
+            for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
+                if venue and row['venue']!=venue:continue
+                cutoff=row.get('deadline_jst'); deadline=clock_at(day,cutoff) if cutoff else None
+                if row['status']=='result_posted':
+                    if not (root/'results'/f'{key}.json').exists() or any(not (root/'closing'/key/f'{p}.json').exists() for p in ('odds3f','odds3t')):
+                        results.append((key,row))
+                    continue
+                if row['status']!='scheduled' or not deadline:continue
+                if now<deadline-timedelta(minutes=2) and not any(read(root/f/f'{key}.json',{}).get('status')=='saved' for f in ('morning_entries','recovery_entries')):
+                    entries.append((key,row,deadline))
+                for slot,pages_needed in SLOTS.items():
+                    planned=deadline-timedelta(minutes=slot)
+                    if now<planned:continue
+                    pages,log,old=slot_data(key,deadline,slot)
+                    if old=='missed':continue
+                    if all(eligible(pages.get(p,{}),planned,deadline) for p in pages_needed):continue
+                    if now>planned+WINDOW:
+                        # No fictional late observations; never overwrite an older completed slot.
+                        if not pages and not (root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json').exists() and not any(i[:4]==('slot',key,deadline,slot) for i in tasks):
+                            record(root,day,key,deadline,slot,{},[])
+                            cache[key,deadline,slot]=({},[],'missed')
+                        continue
+                    for page in pages_needed:
+                        ident=('slot',key,deadline,slot,page)
+                        if eligible(pages.get(page,{}),planned,deadline) or attempts[ident]>=3 or tick<retry_at.get(ident,0):continue
+                        if page in OPTIONAL and attempts[ident]:continue
+                        due.append((slot!=8,planned,page in OPTIONAL,ident,row,page,deadline))
+            for _,planned,_,ident,row,page,deadline in sorted(due,key=lambda x:x[:3]):
+                if submit(group(page),ident,fetch_guard,row,page,deadline,planned):attempts[ident]+=1
+            # Entries and results cannot consume reserved odds capacity.
+            for key,row,deadline in entries:
+                folder='morning_entries' if now.time()<time(8) else 'recovery_entries'
+                ident=('entry',key,folder)
+                if tick>=retry_at.get(ident,0):submit('entry',ident,fetch_page,day,row['venue'],row['race'],'racelist',deadline)
+            for key,row in results:
+                ident=('result',key)
+                if tick>=retry_at.get(ident,0):submit('result',ident,save_result,root,day,key,row)
+            if tick>=status_at:
+                write_json(root/'collector_status.json',{'policy':'deadline-first-v1','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors})
+                status_at=tick+15
+            if any(row.get('status')=='scheduled' and (not row.get('deadline_jst') or clock_at(day,row['deadline_jst'])>=now-timedelta(minutes=15)) for row in active.values()) or results:
+                last_work=tick
+            if active and tick-last_work>90 and not jobs:break
+            sleep(.5)
+    finally:
+        for pool in pools.values():pool.shutdown(wait=True)
+        poll()
+        recovery_pool.shutdown(wait=True)
+        write_json(root/'collector_status.json',{'policy':'deadline-first-v1','at':stamp(datetime.now(JST)),'status':'finished','races':len(active),'issues':errors})
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('destination',type=Path);p.add_argument('--minutes',type=int,default=180);p.add_argument('--venue',type=int);p.add_argument('--recover-days',type=int,default=0)
+    a=p.parse_args();run(a.destination/datetime.now(JST).date().isoformat(),a.minutes,a.venue,a.recover_days)
