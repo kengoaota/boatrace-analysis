@@ -395,6 +395,11 @@ def audit(root, races, issues):
     slots=(20,15,8)
     required={20:('racelist','beforeinfo'),15:('odds3f','odds3t'),
               8:('odds3f','odds3t','beforeinfo')}
+    policy=read(root/'collection_policy.json',{})
+    if policy.get('version')=='deadline-first-v1':
+        slots=(20,15,10,8)
+        required={20:('racelist','beforeinfo','odds3f','odds3t'),15:('odds3f','odds3t'),
+                  10:('odds3f','odds3t'),8:('odds3f','odds3t','beforeinfo')}
     expected_odds={'odds3f':20,'odds3t':120,'odds2tf':15}
     totals={str(n):{} for n in slots}
     coverage={str(n):{'expected':len(races),'on_time':0,'odds_complete':0,
