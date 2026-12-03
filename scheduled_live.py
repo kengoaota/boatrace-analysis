@@ -15,10 +15,10 @@ from race_pages import parse_odds, parse_preview
 SLOTS = {
     20: ('racelist', 'beforeinfo'),
     15: ('odds3f', 'odds3t'),
-    10: ('odds3f', 'odds3t'),
     8: ('odds3f', 'odds3t', 'beforeinfo', 'odds2tf'),
 }
 WINDOW = timedelta(seconds=55)
+OPTIONAL_PAGES = {'odds2tf'}
 
 
 def clock_at(day, value):
@@ -117,13 +117,15 @@ def collect_slot(root, day, key, row, slot, deadline, planned, page_pool=None):
         return
     pages = previous.get('pages', {})
     page_types = SLOTS[slot]
-    if slot == 8 and not (root/'morning_entries'/f'{key}.json').is_file():
+    if (slot == 8 and read(root/'morning_entries'/f'{key}.json',{}).get('status')!='saved'
+            and read(root/'recovery_entries'/f'{key}.json',{}).get('status')!='saved'):
         prior = read(root/'timed'/key/f'{revision}-20.json',{}).get('pages',{}).get('racelist',{})
         if prior.get('status') != 'saved':
             page_types = (*page_types,'racelist')
     attempts = previous.get('attempts',[])
     pending = [page for page in page_types
-               if pages.get(page, {}).get('status') != 'saved' and datetime.now(JST) < deadline]
+               if pages.get(page, {}).get('status') != 'saved' and datetime.now(JST) < deadline
+               and not (page in OPTIONAL_PAGES and page in pages)]
     def fetch(page):
         # A queued request must not start after the slot window.
         if datetime.now(JST) > planned+WINDOW or datetime.now(JST) >= deadline:
@@ -138,9 +140,12 @@ def collect_slot(root, day, key, row, slot, deadline, planned, page_pool=None):
         pages[page] = observation
         attempts.append({k:v for k,v in observation.items()
                          if k not in {'odds','tables','preview'}})
-    status = 'complete' if all(pages.get(k, {}).get('status') == 'saved' for k in page_types) else 'partial'
+    required = [k for k in page_types if k not in OPTIONAL_PAGES]
+    status = 'complete' if all(pages.get(k, {}).get('status') == 'saved' for k in required) else 'partial'
     record = {'slot': slot, 'deadline': stamp(deadline), 'planned_at': stamp(planned),
-              'status': status, 'pages': pages, 'attempts': attempts}
+              'status': status, 'pages': pages, 'attempts': attempts,
+              'required_pages': required, 'optional_pages': [k for k in page_types if k in OPTIONAL_PAGES],
+              'page_status': {k: pages.get(k,{}).get('status','missing') for k in page_types}}
     if slot != 20:
         pair = [pages.get(k, {}) for k in ('odds3f', 'odds3t')]
         if all(p.get('status') == 'saved' and p.get('publisher_at') for p in pair):
@@ -332,7 +337,7 @@ def main():
                     future.result()
                 except (OSError, ValueError) as exc:
                     errors[key] = str(exc)
-                if slot in (8, 10, 15):
+                if slot in (8, 15):
                     # Compute as soon as this race's snapshot is available.
                     # Publish after all concurrent writers have finished.
                     publish_day(root, only_key=key)
@@ -381,7 +386,7 @@ def main():
             subprocess.run(shlex.split(command), check=True)
     if args.morning:
         # Research runs after the existing production forecasts have been published.
-        # Never delay the deadline-linked 20/15/10/8 minute monitor.
+        # Never delay the deadline-linked 20/15/8 minute monitor.
         try:
             from model.runtime import boat_data
             from model.venue_research import publish as publish_research

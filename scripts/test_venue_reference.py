@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from model.runtime import read,KEYS
-from model.venue_reference import save_reference,summary
+from model.venue_reference import save_reference,summary,ev_candidate,evaluate_candidate
 from collect_live import JST
 
 with TemporaryDirectory() as tmp:
@@ -30,6 +30,15 @@ with TemporaryDirectory() as tmp:
         out=root/'venue_fixed'/'02-02'/'1112-15.json'
         q=read(out)
         assert abs(q['expected_return']-1.2)<1e-12 and q['decision']=='hold'
+        ev=read(root/'venue_fixed'/'02-02'/'1112-15-ev.json')
+        assert ev['candidate']['combination']==KEYS[3] and ev['evaluated_combinations']==20
+        assert ev['shadow_eligible'] and ev['decision']=='hold' and not ev['validated']
+        p=dict.fromkeys(KEYS,.025);p[KEYS[0]]=.30;p[KEYS[1]]=.25
+        o=dict.fromkeys(KEYS,3.);o[KEYS[1]]=5.
+        candidate,maximum=ev_candidate(p,o)
+        assert candidate['combination']==KEYS[1] and maximum==candidate
+        assert evaluate_candidate(candidate,8)[0]=='hold'
+        assert evaluate_candidate({'expected_return':.9},8)[0]=='skip'
         assert read(root/'venue_fixed'/'02-02'/'base.json')==base
         page['odds'][KEYS[3]]=100
         save_reference(root,'02-02',entry,[rec],cutoff,{},'20261202',planned+timedelta(seconds=20),'morning')
@@ -39,4 +48,5 @@ with TemporaryDirectory() as tmp:
         summary(root,{'02-02':{'deadline_jst':'11:12'},'02-03':{'deadline_jst':'11:39'}},read)
         j=read(root/'venue_fixed_latest.json')
         assert len(j['races'])==2 and j['races'][0]['latest']==q and j['races'][1]['base'] is None
+        assert j['races'][0]['ev_latest']==ev
 print('venue morning and observed EV tests PASS')

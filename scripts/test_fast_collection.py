@@ -18,17 +18,18 @@ calls=[]
 def fake(day,venue,race,page,deadline,planned):
     calls.append(page)
     barrier.wait()
-    return {'page':page,'status':'saved','publisher_at':now.isoformat()}
+    return {'page':page,'status':'missing' if page=='odds2tf' else 'saved','publisher_at':now.isoformat()}
 with TemporaryDirectory() as d:
     root=Path(d)
     (root/'morning_entries').mkdir()
-    (root/'morning_entries'/'19-12.json').write_text('{}')
+    (root/'morning_entries'/'19-12.json').write_text('{"status":"saved"}')
     with patch('scheduled_live.fetch_page',side_effect=fake),ThreadPoolExecutor(max_workers=6) as pool:
         collect_slot(root,day,'19-12',row,8,deadline,now,pool)
         path=root/'timed'/'19-12'/f'{deadline:%H%M}-08.json'
         r=read(path,{})
         assert r['status']=='complete' and set(r['pages'])==set(SLOTS[8])
         assert r['publisher_skew_seconds']==0
+        assert r['page_status']['odds2tf']=='missing' and 'odds2tf' not in r['required_pages']
         collect_slot(root,day,'19-12',row,8,deadline,now,pool)
         assert len(calls)==4
     with patch('scheduled_live.fetch_page') as fetch:
