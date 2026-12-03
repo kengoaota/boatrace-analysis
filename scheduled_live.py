@@ -349,7 +349,7 @@ def main():
                     # Compute as soon as this race's snapshot is available.
                     # Publish after all concurrent writers have finished.
                     publish_day(root, only_key=key)
-                    urgent = urgent or slot == 8
+                    urgent = True
             if urgent:
                 # All snapshot writers have finished. Publish predictions before
                 # the more expensive full-day settlement and audit.
