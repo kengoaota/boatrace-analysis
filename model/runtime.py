@@ -300,6 +300,8 @@ def publish_day(root, only_key=None, summary_only=False):
     if through and through>=day.strftime('%Y%m%d'):
         return
     from .venue_reference import save_reference, summary as venue_summary
+    from .venue_research import update_aligned, aligned_summary, POLICY
+    selected_rows={x['key']:x for x in read(root/'research_venue_latest_v2.json',{}).get('races',[])}
     for key,row in sorted(races.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
         if summary_only or (only_key is not None and key != only_key):
             continue
@@ -313,6 +315,7 @@ def publish_day(root, only_key=None, summary_only=False):
         revision=cutoff.strftime('%H%M')
         output=root/'prediction_timed'/key
         records=[read(root/'timed'/key/f'{revision}-{slot:02}.json',{}) for slot in (8,15,20)]
+        update_aligned(root,key,selected_rows.get(key),records,cutoff,now,read,write_json)
         archived=read(root/'morning_entries'/f'{key}.json',{})
         recovered=read(root/'recovery_entries'/f'{key}.json',{})
         entry=archived if archived.get('status')=='saved' else recovered
@@ -368,12 +371,14 @@ def publish_day(root, only_key=None, summary_only=False):
         forecast=read(output/f'formal-{deadline}.json') or read(output/f'reference-{deadline}.json')
         am=read(output/'morning.json')
         latest.append({**row,'key':key,'morning':am,
+                       'selected_venue_prediction':aligned_summary(root,key,selected_rows.get(key),deadline,read),
                        'venue_ev_prediction':venue_rows.get(key,{}).get('ev_latest'),
                        'venue_calibrated_prediction':venue_rows.get(key,{}).get('calibrated_ev_latest'),
                        'venue_calibrated_validation':venue_rows.get(key,{}).get('calibrated_validation'), 'prediction': ({
             k:forecast.get(k) for k in ('cutoff','calculated_at','quality','display','source_slot','source_odds','adaptive_weights','feature_policy','weather_input_status','wind_direction_reference')
         } if forecast else None)})
-    payload={'date':root.name,'model':'v0.3','feature_history_through':through,
+    payload={'date':root.name,'model':'v0.3','primary_reference_policy':POLICY,
+             'legacy_prediction_field':'prediction','feature_history_through':through,
              'races':sorted(latest,key=lambda r:(r.get('deadline_jst') or '99:99',r['key']))}
     if read(root/'predictions_latest.json')!=payload:
         write_json(root/'predictions_latest.json',payload)
