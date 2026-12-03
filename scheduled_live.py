@@ -271,7 +271,7 @@ def main():
                     if (now<deadline-timedelta(minutes=2) and len(entry_pending)<2
                         and key not in entry_pending
                         and now>=entry_attempts.get(key,start)
-                        and not (root/'morning_entries'/f'{key}.json').is_file()
+                        and read(root/'morning_entries'/f'{key}.json',{}).get('status')!='saved'
                         and read(root/'recovery_entries'/f'{key}.json',{}).get('status')!='saved'):
                         def recover_entry(k=key,r=row,d=deadline):
                             entry=fetch_page(day,r['venue'],r['race'],'racelist',d)
