@@ -344,6 +344,19 @@ def main():
         write_json(root/'manifest_timed.json', audit(root, active, errors))
         if command := os.environ.get('BOATRACE_PUBLISH'):
             subprocess.run(shlex.split(command), check=True)
+    if args.morning:
+        # Research runs after the existing production forecasts have been published.
+        # Never delay the deadline-linked 20/15/10/8 minute monitor.
+        try:
+            from model.runtime import boat_data
+            from model.venue_research import publish as publish_research
+            publish_research(root,active,os.environ.get('BOATRACE_RAW'),
+                             lambda p, default=None: read(p,default),
+                             write_json,boat_data,datetime.now(JST))
+            if command := os.environ.get('BOATRACE_PUBLISH'):
+                subprocess.run(shlex.split(command),check=True)
+        except Exception as exc:
+            print(f'venue research unavailable: {type(exc).__name__}: {exc}')
     if args.recover_days:
         recover_past(args.destination, day, args.recover_days)
     print(f'{day}: {len(active)} races, {len(errors)} fetch issues')
