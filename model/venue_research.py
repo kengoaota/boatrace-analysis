@@ -48,7 +48,7 @@ class Research:
             hh=self.hist[v,rid]; nn=len(hh)
             ss=[s for s,_,_ in hh if s is not None and 0<=s<=.6]
             lane=(a-3.5)/2.5; motor=(m-35)/15 if m else 0
-            xx.append([*I[a-1],n-5,np.clip((local or n)-n,-3,3),motor,
+            xx.append([*I[a-1],n-5,min(3,max(-3,(local or n)-n)),motor,
                        (z-35)/15 if z else 0,(sum(ss)-.17*len(ss))/(8+len(ss))*10,
                        sum(BASE[aa-1]-fin for _,aa,fin in hh)/(8+nn),
                        grade=='A1',grade=='A2',grade=='B1',lane*(n-5),lane*m,
@@ -63,9 +63,13 @@ class Research:
         d=(a+soft(np.einsum('ijk,ik->ij',X,self.fast[v-1])))/2
         Q=np.stack([a,b,c,d],axis=1); picks=Q.argmax(2)
         e=np.empty_like(a); f=e.copy()
+        grouped=defaultdict(list)
+        since=day-timedelta(days=30)
+        for dt,items in self.history:
+            if dt>=since:
+                for item in items:grouped[item[0]].append(item)
         for vv in np.unique(v):
-            z=[item for dt,items in self.history if dt>=day-timedelta(days=30)
-               for item in items if item[0]==vv]
+            z=grouped[vv]
             n=len(z); prior=np.log([.15,.15,.55,.15])
             loss=np.sum([x[1] for x in z],axis=0) if n else np.zeros(4)
             ret=np.sum([x[2] for x in z],axis=0) if n else np.zeros(4)
@@ -238,7 +242,11 @@ def replay(raw,day,odds_dir=None):
 def methods(state,venue,day):
     # Previous completed calendar month only; minimum settled count 25.
     end=day.replace(day=1); start=(end-timedelta(days=1)).replace(day=1)
-    rows=[z for z in state.ledger if z[1]==venue and start<=z[0]<end]
+    venue_rows=[z for z in state.ledger if z[1]==venue]
+    rows=[z for z in venue_rows if start<=z[0]<end]
+    lower=day-timedelta(days=14); upper=day-timedelta(days=28)
+    recent=[z for z in venue_rows if lower<=z[0]<day]
+    older=[z for z in venue_rows if upper<=z[0]<lower]
     def metrics(rows,i,part):
         planned=[z for z in rows if z[6][i]>=0 and (part=='全' or (z[2]<=6)==(part=='前'))]
         settled=[z for z in planned if z[3]]
@@ -250,8 +258,6 @@ def methods(state,venue,day):
     for i,name in enumerate(NAMES):
         for part in ('全','前','後'):
             m=metrics(rows,i,part)
-            recent=[z for z in state.ledger if z[1]==venue and day-timedelta(days=14)<=z[0]<day]
-            older=[z for z in state.ledger if z[1]==venue and day-timedelta(days=28)<=z[0]<day-timedelta(days=14)]
             m['recent_14d']=metrics(recent,i,part)
             m['previous_14d']=metrics(older,i,part)
             stats[name+part]=m
@@ -319,7 +325,11 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
     now=clock() if clock else now
     if now.date()!=day: return
     if plan is None or (not plan.get('verified_replay') and state is not None):
-        plans={str(v):methods(state,v,day) if state is not None else
+        from types import SimpleNamespace
+        byvenue=defaultdict(list)
+        if state is not None:
+            for item in state.ledger: byvenue[item[1]].append(item)
+        plans={str(v):methods(SimpleNamespace(ledger=byvenue[v]),v,day) if state is not None else
                {'selected':None,'methods':{},'venue_gate':False,'evaluation_month':None}
                for v in range(1,25)}
         plan={'date':root.name,'locked_at':now.isoformat(),'policy':POLICY,
@@ -335,7 +345,7 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
     path=root/'research_venue_latest_v2.json'
     prior=read(path,{})
     saved={x['key']:x for x in prior.get('races',[])}
-    entries=[]; keys=[]
+    entries=[]; keys=[]; comparisons={}
     for key,row in races.items():
         v,r=map(int,key.split('-'))
         cutoff=row.get('deadline_jst')
@@ -343,7 +353,9 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
         deadline=datetime.fromisoformat(f'{day}T{cutoff}:00+09:00')
         if now>=deadline: continue
         p=plan['venues'][str(v)]; selected=p['selected']; chosen=p['methods'].get(selected,{})
-        comparison=monthly_comparison(state,v,selected,day)
+        if (v,selected) not in comparisons:
+            comparisons[v,selected]=monthly_comparison(state,v,selected,day)
+        comparison=comparisons[v,selected]
         if key in saved and saved[key].get('cutoff')==deadline.isoformat() and saved[key].get('all_methods'):
             if state is not None or not saved[key].get('monthly_comparison'):
                 saved[key]['monthly_comparison']=comparison
