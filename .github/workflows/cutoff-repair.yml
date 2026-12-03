@@ -1,0 +1,54 @@
+name: Verify and repair official cutoff metadata
+on:
+  pull_request:
+    paths:
+      - race_timetable.py
+      - scheduled_live.py
+      - fast_live.py
+      - repair_cutoff_day.py
+      - scripts/test_race_timetable.py
+      - .github/workflows/cutoff-repair.yml
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install beautifulsoup4==4.13.5 numpy==2.2.6 lxml==5.4.0 requests==2.32.5
+      - run: |
+          set -e
+          python scripts/test_race_timetable.py
+          python scripts/test_deadline_first.py
+          python scripts/test_fast_collection.py
+          python scripts/test_live_coverage.py
+          python scripts/test_prediction_output.py
+          git fetch --depth=1 origin boatrace-live
+          mkdir -p "$RUNNER_TEMP/2026-12-03"
+          git show FETCH_HEAD:live/2026-12-03/schedule.json > "$RUNNER_TEMP/2026-12-03/schedule.json"
+          python repair_cutoff_day.py "$RUNNER_TEMP/2026-12-03" --strict
+  repair:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[repair-cutoffs]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    concurrency:
+      group: boatrace-live
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install beautifulsoup4==4.13.5 numpy==2.2.6 lxml==5.4.0 requests==2.32.5
+      - run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
+          dir="$RUNNER_TEMP/boatrace-live"
+          git worktree add --detach "$dir" origin/boatrace-live
+          python repair_cutoff_day.py "$dir/live/2026-12-03" --strict
+          bash scripts/publish-live.sh "$dir"
+          git fetch --depth=1 origin refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
+          git show origin/boatrace-live:live/2026-12-03/cutoff_repair.json
