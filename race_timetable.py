@@ -42,6 +42,8 @@ def enrich(root,day,key,row,old,morning,received,read):
     """Primary official index wins. Never rewrite a historical known cutoff."""
     primary=row.get('deadline_jst')
     if primary and CLOCK.fullmatch(primary):
+        if primary==old.get('deadline_jst') and old.get('deadline_source')=='official_pay_index':
+            return {k:old[k] for k in ('deadline_jst','deadline_source','deadline_observed_at','deadline_status') if k in old}
         return {'deadline_jst':primary,'deadline_source':'official_pay_index',
                 'deadline_observed_at':stamp(received),'deadline_status':'official_index'}
     prior=old if old.get('deadline_jst') else morning
