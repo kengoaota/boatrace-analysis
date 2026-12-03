@@ -1,0 +1,21 @@
+name: Venue research offline tests
+on:
+  pull_request:
+    paths:
+      - 'model/venue_research.py'
+      - 'scheduled_live.py'
+      - 'scripts/test_venue_research.py'
+      - '.github/workflows/venue-research-test.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/venue-test"
+          "$RUNNER_TEMP/venue-test/bin/pip" install numpy==2.2.6
+          "$RUNNER_TEMP/venue-test/bin/python" -m py_compile model/venue_research.py scheduled_live.py
+          "$RUNNER_TEMP/venue-test/bin/python" scripts/test_venue_research.py
