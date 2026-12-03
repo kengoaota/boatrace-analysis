@@ -39,6 +39,15 @@ def assets():
 
 
 def boat_data(entry):
+    if entry.get('source_kind')=='official_B_program':
+        raw=entry.get('archive_boats',{})
+        try:
+            boats={int(i):tuple(x) for i,x in raw.items()}
+            if set(boats)==set(range(1,7)) and all(len(x)==6 and isinstance(x[0],int) and x[1] in ('A1','A2','B1','B2') and all(isinstance(z,(int,float)) and np.isfinite(z) for z in x[2:]) for x in boats.values()):
+                return boats
+        except (TypeError,ValueError):
+            pass
+        return {}
     boats = {}
     for row in entry.get('tables', [[]])[0]:
         if len(row) < 8 or not re.fullmatch('[1-6]', unicodedata.normalize('NFKC',row[0])):
@@ -296,6 +305,8 @@ def publish_day(root, only_key=None, summary_only=False):
     day=datetime.fromisoformat(root.name).date()
     now=datetime.now(JST)
     races=read(root/'schedule.json',{}).get('races',{})
+    if summary_only and not races:
+        races=read(root/'archive_schedule.json',{}).get('races',{})
     through,history=history_state(os.environ.get('BOATRACE_RAW'))
     if through and through>=day.strftime('%Y%m%d'):
         return

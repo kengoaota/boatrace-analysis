@@ -13,7 +13,7 @@ SLOTS={20:('odds3f','odds3t','racelist','beforeinfo'),
        15:('odds3f','odds3t'),10:('odds3f','odds3t'),
        8:('odds3f','odds3t','beforeinfo','odds2tf')}
 OPTIONAL={'odds2tf'}
-LIMITS={'odds3f':4,'odds3t':4,'preview':2,'entry':2,'result':2,'schedule':1,'timetable':2}
+LIMITS={'odds3f':4,'odds3t':4,'preview':2,'entry':2,'result':2,'schedule':1,'timetable':2,'archive':1}
 def group(page):
     return page if page in ('odds3f','odds3t') else 'entry' if page=='racelist' else 'preview'
 
@@ -47,7 +47,7 @@ def run(root,minutes,venue=None,recover_days=0):
     active=read(root/'schedule.json',{}).get('races',{})
     pools={k:ThreadPoolExecutor(max_workers=n) for k,n in LIMITS.items()}
     jobs={}; tasks=set(); attempts=defaultdict(int); retry_at={}; cache={}; errors={}
-    schedule_at=0; status_at=0; last_work=monotonic()
+    schedule_at=0; archive_at=0; status_at=0; last_work=monotonic()
     timetable_checked=set()
     def submit(g,ident,fn,*args):
         if ident in tasks or sum(v[0]==g for v in jobs.values())>=LIMITS[g]:return False
@@ -118,6 +118,11 @@ def run(root,minutes,venue=None,recover_days=0):
                 if tick>=retry_at.get(ident,0):submit('timetable',ident,fetch_timetable,root,day,v)
             if tick>=schedule_at and submit('schedule',('schedule',),schedule,root,day,dict(active)):
                 schedule_at=tick+35
+            # Recover a reference-only morning program independently if the official live index fails.
+            if not active and str(('schedule',)) in errors and not (root/'archive_schedule.json').exists() and tick>=archive_at:
+                from morning_archive import ensure_archive_schedule
+                if submit('archive',('archive',),ensure_archive_schedule,root,day):
+                    archive_at=tick+300
             due=[]; entries=[]; results=[]
             for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
                 if venue and row['venue']!=venue:continue

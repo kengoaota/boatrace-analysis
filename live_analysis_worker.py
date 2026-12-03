@@ -14,8 +14,9 @@ def run(root,stop):
         tick=monotonic(); now=datetime.now(JST)
         races=read(root/'schedule.json',{}).get('races',{})
         try:
-            if races and tick>=research_at:
-                publish(root,races,os.environ.get('BOATRACE_RAW'),read,write_json,boat_data,now,
+            reference_races=races or read(root/'archive_schedule.json',{}).get('races',{})
+            if reference_races and tick>=research_at:
+                publish(root,reference_races,os.environ.get('BOATRACE_RAW'),read,write_json,boat_data,now,
                         os.environ.get('BOATRACE_HISTORICAL_ODDS'),clock=lambda:datetime.now(JST))
                 research_at=monotonic()+15
             changed=[]

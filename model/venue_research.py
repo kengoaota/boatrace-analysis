@@ -365,6 +365,7 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
                  ('recovery',read(root/'recovery_entries'/f'{key}.json',{}))]
         for slot in (20,8):
             sources.append((f'{slot}-minute entry',read(root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json',{}).get('pages',{}).get('racelist',{})))
+        sources.append(('archive program',read(root/'archive_entries'/f'{key}.json',{})))
         entry_source=None; boats={}
         for source,entry in sources:
             received=stamp_time(entry.get('fetched_at'))
@@ -409,7 +410,8 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
             row['venue_gate_original']=row['venue_gate']
             row['venue_gate'],row['monthly_gate_reason']=monthly_gate(row['monthly_comparison'],row['venue_gate'])
             row['all_methods']=True
-            row['forecast_kind']='morning' if row['entry_source']=='morning' and calculated.hour<8 else 'intraday_reference'
+            row['forecast_kind']=('archive_program_reference' if row['entry_source']=='archive program' else
+                                  'morning' if row['entry_source']=='morning' and calculated.hour<8 else 'intraday_reference')
             row['reason']='selected candidate awaiting odds' if row['combination'] else 'selected method does not apply to this race or abstained'
             if row['combination'] and row['probability'] is None:
                 row['reason']='probability calibration has not passed holdout validation'
@@ -423,7 +425,7 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
 
 def update_aligned(root,key,base,records,cutoff,now,read,write_json):
     """Use exactly the selected method's ticket; do not re-rank via another model."""
-    if not base or base.get('policy')!=POLICY or base.get('cutoff')!=cutoff.isoformat() or now>=cutoff:
+    if not base or base.get('entry_source')=='archive program' or base.get('policy')!=POLICY or base.get('cutoff')!=cutoff.isoformat() or now>=cutoff:
         return
     if not base.get('all_methods') or not base.get('combination') or base.get('probability') is None:
         return
