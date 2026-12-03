@@ -54,8 +54,9 @@ def fetch_page(day, venue, race, page, deadline=None, planned=None, closing=Fals
                                 published.replace(second=0) > received.replace(second=0, microsecond=0)):
                 raise ValueError('pre-deadline time verification failed')
             value['odds'] = unordered_odds(soup) if page == 'odds2tf' else parse_odds(soup, page)
-            if not value['odds'] or not any(v is not None for v in value['odds'].values()):
-                raise ValueError('odds unavailable')
+            expected = {'odds3f':20,'odds3t':120,'odds2tf':15}[page]
+            if len(value['odds']) != expected or not all(isinstance(v,(int,float)) and v>0 for v in value['odds'].values()):
+                raise ValueError('odds incomplete; retry within observation window')
         elif page == 'beforeinfo':
             if deadline is not None and received >= deadline:
                 raise ValueError('preview arrived after cutoff')
@@ -217,7 +218,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('destination', type=Path)
     parser.add_argument('--venue', type=int, choices=range(1, 25))
-    parser.add_argument('--minutes', type=int, default=0, choices=range(0, 31))
+    parser.add_argument('--minutes', type=int, default=0, choices=range(0, 61))
     parser.add_argument('--morning', action='store_true')
     parser.add_argument('--economy', action='store_true', help='exit idle monitor windows after checking official schedule and saving results')
     parser.add_argument('--recover-days', type=int, default=0, choices=range(8))
@@ -228,7 +229,7 @@ def main():
         parser.error('monitoring requires the current JST date')
     root = args.destination/day.isoformat()
     start = datetime.now(JST)
-    end = start + timedelta(minutes=args.minutes)
+    end = min(start + timedelta(minutes=args.minutes), datetime.combine(day+timedelta(days=1), time(0), JST))
     refresh = publish_at = start
     active = read(root/'schedule.json', {}).get('races', {})
     errors = {}
@@ -291,6 +292,9 @@ def main():
                         future.result()
                     except (OSError, ValueError) as exc:
                         errors[key] = str(exc)
+                        finished.discard(key)
+                    else:
+                        errors.pop(key,None)
                     del results_pending[future]
             from model.runtime import publish_day
             completed_slots = {future: (key, slot) for key, slot, future in tasks}
