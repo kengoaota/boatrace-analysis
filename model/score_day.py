@@ -90,7 +90,27 @@ def score_day(root):
                     ev_buckets[p['model'],p['policy'],slot,venue].append((p['cutoff'],ticket,result))
     ev_metrics={f'{model}/{policy}/{slot}/{venue}':add_metrics(rows)
                 for (model,policy,slot,venue),rows in ev_buckets.items()}
+    selected_buckets=defaultdict(list)
+    for file in sorted((root/'results').glob('*.json')):
+        key=file.stem
+        cutoff=schedule.get(key,{}).get('deadline_jst')
+        if not cutoff: continue
+        official=read(file)
+        if official.get('status')!='confirmed': continue
+        for slot in (15,8):
+            p=read(root/'research_selected'/key/f"{cutoff.replace(':','')}-{slot:02}.json",{})
+            if (p.get('policy')!='research-selected-v2' or p.get('slot')!=slot
+                or not p.get('shadow_eligible') or not p.get('combination') or not p.get('selected')):
+                continue
+            if datetime.fromisoformat(p['calculated_at'])>=datetime.fromisoformat(p['cutoff']): continue
+            ticket={'combination':p['combination'],'decision':'buy','stake_yen':100}
+            selected_buckets[slot,p['venue'],p['selected']].append((p['cutoff'],ticket,official))
+            selected_buckets[slot,'all','selected'].append((p['cutoff'],ticket,official))
+    selected_metrics={f'{slot}/{venue}/{method}':add_metrics(rows)
+                      for (slot,venue,method),rows in selected_buckets.items()}
     return {'date':root.name,'metrics':values,'metrics_by_feature_policy':policies,'races':per_race,
+            'research_selected_shadow_metrics':selected_metrics,
+            'research_selected_status':'hypothetical selected-method tickets; not certified purchases',
             'venue_ev_shadow_metrics':ev_metrics,'status':'forward outcomes only',
             'venue_ev_status':'hypothetical 100 yen per eligible candidate; not formal purchase'}
 
