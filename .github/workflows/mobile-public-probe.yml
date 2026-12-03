@@ -8,43 +8,52 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Check public pages without login or retries
+      - name: Install Playwright
+        run: |
+          python3 -m pip install playwright==1.52.0
+          python3 -m playwright install chromium
+      - name: Inspect rendered public odds once
         shell: bash
         run: |
           python3 - <<'PY'
-          from urllib.request import urlopen
-          from urllib.error import HTTPError, URLError
+          from playwright.sync_api import sync_playwright
           from datetime import datetime
           from zoneinfo import ZoneInfo
-          from html.parser import HTMLParser
-          import json
-          day=datetime.now(ZoneInfo('Asia/Tokyo')).strftime('%Y%m%d')
-          base='https://www.boatrace.jp/owsp/sp/race/'
-          class Inspect(HTMLParser):
-              def __init__(self):
-                  super().__init__()
-                  self.text=[]
-                  self.tables=0
-              def handle_starttag(self,tag,attrs):
-                  if tag=='table': self.tables+=1
-              def handle_data(self,data): self.text.append(data)
-          for page in ('odds3f','odds3t'):
-              url=base+page+'?hd='+day+('' if page=='index' else '&jcd=02&rno=1')
-              result={'page':page,'url':url}
-              try:
-                  with urlopen(url,timeout=15) as r:
-                      body=r.read(2000001)
-                      p=Inspect()
-                      p.feed(body.decode('utf-8',errors='replace'))
-                      t=' '.join(p.text)
-                      import re
-                      clean=' '.join(t.split())
-                      result.update(http=r.status,final_url=r.geturl(),bytes=len(body),tables=p.tables,has_odds_label='オッズ' in t,has_race_label='レース' in t,visible_text=clean[:5000],decimal_count=len(re.findall(r'(?<!\\d)\\d+\\.\\d+(?!\\d)',clean)))
-              except HTTPError as e:
-                  result.update(http=e.code,error=str(e))
-              except (URLError,OSError) as e:
-                  result.update(error=str(e))
-              print(json.dumps(result,ensure_ascii=False),flush=True)
+          import json, re
+          day='20261204'
+          with sync_playwright() as p:
+              browser=p.chromium.launch(headless=True)
+              context=browser.new_context(viewport={'width':390,'height':844},locale='ja-JP',timezone_id='Asia/Tokyo')
+              page=context.new_page()
+              for kind in ('odds3t','odds3f'):
+                  url=f'https://www.boatrace.jp/owsp/sp/race/{kind}?hd={day}&jcd=02&rno=1'
+                  info={'kind':kind,'url':url,'captured_at':datetime.now(ZoneInfo('Asia/Tokyo')).isoformat()}
+                  try:
+                      response=page.goto(url,wait_until='domcontentloaded',timeout=25000)
+                      status=response.status if response else None
+                      info['http']=status
+                      if status in (401,403,429):
+                          info['status']='access_restricted_stop'
+                          print(json.dumps(info,ensure_ascii=False),flush=True)
+                          break
+                      if status!=200:
+                          info['status']='unexpected_response_stop'
+                          print(json.dumps(info,ensure_ascii=False),flush=True)
+                          break
+                      page.wait_for_timeout(3500)
+                      body=page.locator('body').inner_text(timeout=10000)
+                      lines=[s.strip() for s in body.splitlines() if s.strip()]
+                      decimals=re.findall(r'(?<![\d.])\d+\.\d+(?![\d.])',body)
+                      info.update(final_url=page.url,title=page.title(),tables=page.locator('table').count(),visible_decimal_count=len(decimals),visible_text=body[:12000],table_rows=page.locator('tr').all_inner_texts()[:150])
+                      info['status']='rendered_inspection_only'
+                      if any(s in body.lower() for s in ('access denied','captcha','verify you are human')):
+                          info['status']='access_restricted_stop'
+                          print(json.dumps(info,ensure_ascii=False),flush=True)
+                          break
+                  except Exception as e:
+                      info.update(status='inspection_failed',error=str(e)[:1000])
+                  print(json.dumps(info,ensure_ascii=False),flush=True)
+              browser.close()
           PY
