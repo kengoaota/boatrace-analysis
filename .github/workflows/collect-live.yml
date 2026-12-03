@@ -91,6 +91,7 @@ jobs:
           git worktree add --detach "$data_dir" origin/boatrace-live
           mkdir -p "$RUNNER_TEMP/boatrace-archives"
           # The restored research archive is read-only to the live job.
+          # Refresh from the verified archive on each new monitor start; never reuse an old checkout.
           git fetch --depth=1 origin research-archive:refs/remotes/origin/research-archive
           git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/boatrace-archives"
           git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/boatrace-archives"
