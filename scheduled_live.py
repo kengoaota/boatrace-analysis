@@ -75,6 +75,7 @@ def fetch_page(day, venue, race, page, deadline=None, planned=None, closing=Fals
 
 
 def schedule(root, day, previous):
+    from race_timetable import enrich
     index, received, url = request('pay', day)
     races = race_index(index, day)
     # The first successful morning index is independent of later payout-only rows.
@@ -84,8 +85,8 @@ def schedule(root, day, previous):
         key = race_key(venue, race)
         old = previous.get(key, {})
         # The official payout index switches completed races from clock to payout.
-        deadline = row.get('deadline_jst') or old.get('deadline_jst') or morning.get(key,{}).get('deadline_jst')
-        found[key] = dict(row, deadline_jst=deadline,
+        cutoff = enrich(root,day,key,row,old,morning.get(key,{}),received,read)
+        found[key] = dict(row, **cutoff,
                           start_jst=None, start_status='official source only exposes betting cutoff',
                           status='result_posted' if row.get('result_posted') else 'scheduled')
     for key in previous.keys()-found.keys():
