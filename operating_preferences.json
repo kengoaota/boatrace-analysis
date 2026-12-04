@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "2026-12-05.1",
+  "revision": "2026-12-05.2",
   "scope": "boatrace project",
   "language": "ja",
   "source_of_truth": "quant-learning-state manifest.json -> operating_preferences",
@@ -12,7 +12,19 @@
     "verify_after_write": true,
     "do_not_ask_routine_confirmation": true,
     "report_blockers_and_unimplemented_items": true,
-    "no_secrets_or_unrelated_personal_data_in_public_repo": true
+    "no_secrets_or_unrelated_personal_data_in_public_repo": true,
+    "autonomous_execution": {
+      "scope": "boatrace project",
+      "principle": "目的・既存制約の範囲内で課題発見、手段選択、実装、実行、検証、保存まで自律的に実施。通常作業は確認不要。",
+      "priorities": [
+        "既存データ・本番モデルの保護",
+        "正確性・再現性",
+        "収集速度・欠測削減",
+        "コスト・重複実行の抑制"
+      ],
+      "blockers": "権限不足、追加費用、破壊的操作、許可範囲外の変更等は実行せず報告。",
+      "report": "実施済みの事実、検証値、未完了、障害を区別する。"
+    }
   },
   "display": {
     "default": "two_axes",
@@ -107,6 +119,11 @@
     {
       "date": "2026-12-05",
       "summary": "現行型とクオンツ型の2軸を標準とし、10分前目標・9分前まで許容、気象は補助。すべての明示的なプロジェクト指示をGitHubに保存し毎回参照。",
+      "status": "current"
+    },
+    {
+      "date": "2026-12-05",
+      "summary": "収集・分析・修正・検証・保存を自律的に進め、通常作業の手段選択をユーザーに委ねない。",
       "status": "current"
     }
   ]
