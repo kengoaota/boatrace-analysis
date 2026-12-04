@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "2026-12-05.5",
+  "revision": "2026-12-05.6",
   "scope": "boatrace project",
   "language": "ja",
   "source_of_truth": "quant-learning-state manifest.json -> operating_preferences",
@@ -140,6 +140,11 @@
       "date": "2026-12-05",
       "summary": "確定結果出目を赤字・太字で表示。文字色指定非対応時は赤丸＋太字。",
       "status": "current"
+    },
+    {
+      "date": "2026-12-05",
+      "summary": "確定結果出目を会場・R番号の直右に配置する。赤字太字（非対応時は赤丸＋太字）を維持。",
+      "status": "current"
     }
   ],
   "backtest_display": {
@@ -179,7 +184,18 @@
         "color": "red",
         "scope": "確定結果出目のみ",
         "fallback": "チャットの文字色指定が使えない場合は太字＋🔴で表示。色対応のHTML等では赤字・太字。未確定は通常表示。"
-      }
+      },
+      "column_order": [
+        "営業日（必要時）",
+        "会場・R番号",
+        "結果出目（確定3連複）",
+        "v0.3予測・買い目",
+        "V1.0予測・買い目",
+        "クオンツ型予測・買い目",
+        "方式別的中判定",
+        "方式別投資額・回収額・損益"
+      ],
+      "result_position": "会場・R番号の直右。予測・買い目より先に表示する。"
     }
   }
 }
