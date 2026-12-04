@@ -48,7 +48,22 @@ def request(page, day, venue=None, race=None):
     if venue is not None:
         query.update(jcd=f"{venue:02}", rno=race)
     url = f"{SOURCE}/{page}?{urlencode(query)}"
-    if os.environ.get('BOATRACE_TRANSPORT') == 'browser':
+    if os.environ.get('BOATRACE_TRANSPORT') == 'http_first':
+        from stable_transport import fetch
+        def needs_render(raw):
+            doc=BeautifulSoup(raw,'html.parser')
+            frame=doc.select_one('.contentsFrame1')
+            title=doc.title.get_text(' ',strip=True) if doc.title else ''
+            # Do not fall back for unknown/denied pages or valid partial odds.
+            if not frame or 'BOAT RACE' not in title:return False
+            if page=='pay':return not bool(frame.select('td[data-href]'))
+            if page in ('odds3f','odds3t'):
+                from race_pages import parse_odds
+                try:parse_odds(doc,page);return False
+                except ValueError:return not bool(frame.select('table tbody td'))
+            return False
+        body=fetch(url,needs_render)
+    elif os.environ.get('BOATRACE_TRANSPORT') == 'browser':
         from public_browser import response_body as browser_body
         body = browser_body(url)
     else:

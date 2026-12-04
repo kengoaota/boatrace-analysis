@@ -25,6 +25,9 @@ jobs:
           python scripts/test_deadline_first.py
           python scripts/test_odds_metadata.py
           python scripts/test_early_odds_policy.py
+          python -m pip install requests==2.32.5
+          python -m py_compile stable_transport.py
+          python scripts/test_stable_transport.py
           python scripts/test_economy.py
           python scripts/test_prediction_output.py
           python scripts/test_wind.py
