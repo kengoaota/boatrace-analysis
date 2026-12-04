@@ -1,0 +1,57 @@
+name: Biyori authorized single-race extraction probe
+on:
+  push:
+    branches: [biyori-probe]
+    paths: ['.github/workflows/biyori-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: biyori-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Install browser
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium
+      - name: Test ordinary public UI (no redistribution)
+        run: |
+          python3 - <<'PY'
+          import re, json
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright
+          url='https://kyoteibiyori.com/race_shusso.php?hiduke=20261111&place_no=14&race_no=3&slider=6'
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              page=browser.new_page()
+              responses=[]
+              def capture(r):
+                  u=urlsplit(r.url)
+                  if u.hostname in ('kyoteibiyori.com','www.kyoteibiyori.com') and r.request.resource_type in ('xhr','fetch'):
+                      responses.append((u.path,r.status,r.headers.get('content-type','')))
+              page.on('response',capture)
+              resp=page.goto(url,wait_until='domcontentloaded',timeout=30000)
+              print('document HTTP',resp.status if resp else None,flush=True)
+              if not resp or resp.status>=400: raise SystemExit('Access unsuccessful; stop without bypass')
+              page.wait_for_timeout(3500)
+              if any(s in (401,403,429) for _,s,_ in responses): raise SystemExit('Access restriction; stop')
+              for label in ('オッズ一覧','オッズ履歴'):
+                  loc=page.get_by_text(label,exact=True)
+                  visible=[loc.nth(i) for i in range(loc.count()) if loc.nth(i).is_visible()]
+                  print('visible UI label',label,len(visible),flush=True)
+                  if visible:
+                      visible[0].click(timeout=5000)
+                      page.wait_for_timeout(3000)
+                  if any(s in (401,403,429) for _,s,_ in responses): raise SystemExit('Access restriction; stop')
+              body=page.locator('body').inner_text()
+              print('history time label counts', {str(n):len(re.findall(str(n)+r'\s*分前',body)) for n in (30,20,15,10,5)},flush=True)
+              print('decimal number count',len(re.findall(r'(?<![\d.])\d+\.\d+(?![\d.])',body)),flush=True)
+              print('visible tables',page.locator('table:visible').count(),flush=True)
+              print('visible export labels', {s:page.get_by_text(s,exact=True).count() for s in ('CSV','ダウンロード','一括ダウンロード','エクスポート')},flush=True)
+              print('observed response metadata',json.dumps(sorted(set(responses)),ensure_ascii=False),flush=True)
+              browser.close()
+          PY
