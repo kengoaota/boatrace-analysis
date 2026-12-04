@@ -9,6 +9,7 @@ from time import sleep,monotonic
 from scheduled_live import JST,clock_at,read,write_json,fetch_page,schedule,save_result,WINDOW
 from collect_live import stamp
 from race_timetable import fetch_timetable,merge_missing
+from early_odds_policy import reference_due
 
 SLOTS={20:('odds3f','odds3t','racelist','beforeinfo'),
        15:('odds3f','odds3t'),10:('odds3f','odds3t'),
@@ -50,8 +51,8 @@ def run(root,minutes,venue=None,recover_days=0):
     jobs={}; tasks=set(); attempts=defaultdict(int); retry_at={}; cache={}; errors={}
     schedule_at=0; archive_at=0; status_at=0; last_work=monotonic()
     timetable_checked=set()
-    reference_pending=os.environ.get('BOATRACE_REACQUIRE_ODDS')=='1' or datetime.now(JST).time()<time(8)
-    reference_seen=set()
+    reference_pending=os.environ.get('BOATRACE_REACQUIRE_ODDS')=='1' or 3<=datetime.now(JST).hour<23
+    reference_seen={}
     if reference_pending:
         LIMITS['reference']=2
         pools['reference']=ThreadPoolExecutor(max_workers=2)
@@ -177,9 +178,10 @@ def run(root,minutes,venue=None,recover_days=0):
                     if deadline<=now+timedelta(minutes=1):continue
                     for page in ('odds3f','odds3t'):
                         ident=('reference',key,page)
-                        if ident in reference_seen or read(root/'current_odds_reference'/key/f'{page}.json',{}).get('status')=='saved':continue
+                        if tick<reference_seen.get(ident,0):continue
+                        if not reference_due(read(root/'current_odds_reference'/key/f'{page}.json',{}),now):continue
                         if submit('reference',ident,fetch_page,day,row['venue'],row['race'],page,deadline):
-                            reference_seen.add(ident)
+                            reference_seen[ident]=tick+3600
                         if sum(i[0]=='reference' for i in tasks)>=LIMITS['reference']:break
             # Entries and results cannot consume reserved odds capacity.
             for key,row,deadline in entries:
