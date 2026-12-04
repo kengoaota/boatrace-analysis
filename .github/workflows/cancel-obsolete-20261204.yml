@@ -1,4 +1,4 @@
-name: Cancel obsolete collection 47232687885
+name: Cancel obsolete collection 47252645661
 on:
   push:
     branches: [mobile-public-probe-20261204]
@@ -19,12 +19,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          old=47232687885
-          new=47234307330
+          old=47252645661
+          new=47257995664
           old_sha="$(gh api "repos/$GH_REPO/actions/runs/$old" --jq .head_sha)"
           new_sha="$(gh api "repos/$GH_REPO/actions/runs/$new" --jq .head_sha)"
-          test "$old_sha" = 60dd27ac9e64f874515437989b71943c6c596aba
-          test "$new_sha" = 3c38ed9afd90f6376b341ebaea6e9722b77efaec
+          test "$old_sha" = bf605f1c026722b159b2cbeca97ce55c77d813a5
+          test "$new_sha" = fe06c577a052c972b43659d07eeecce3b90b263f
+          new_status="$(gh api "repos/$GH_REPO/actions/runs/$new" --jq .status)"
+          if [[ "$new_status" == completed ]]; then echo "Replacement already completed; do not cancel"; exit 0; fi
           status="$(gh api "repos/$GH_REPO/actions/runs/$old" --jq .status)"
           if [[ "$status" == completed ]]; then
             echo "Old run already completed; no cancellation necessary"
