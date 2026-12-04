@@ -9,7 +9,8 @@ from time import sleep,monotonic
 from scheduled_live import JST,clock_at,read,write_json,fetch_page,schedule,save_result,WINDOW
 from collect_live import stamp
 from race_timetable import fetch_timetable,merge_missing
-from early_odds_policy import reference_due
+from early_odds_policy import reference_due,reference_class,choose_reference
+from stable_transport import allowed as transport_allowed,snapshot as transport_snapshot
 
 SLOTS={20:('odds3f','odds3t','racelist','beforeinfo'),
        15:('odds3f','odds3t'),10:('odds3f','odds3t'),
@@ -56,7 +57,14 @@ def run(root,minutes,venue=None,recover_days=0):
     if reference_pending:
         LIMITS['reference']=2
         pools['reference']=ThreadPoolExecutor(max_workers=2)
+    http_first=os.environ.get('BOATRACE_TRANSPORT')=='http_first'
     def submit(g,ident,fn,*args):
+        if http_first and g!='archive':
+            if not transport_allowed():return False
+            # Four total official workers, two reserved for timed slots.
+            official=[i for i in tasks if i[0]!='archive']
+            if len(official)>=4:return False
+            if ident[0]!='slot' and sum(i[0]!='slot' for i in official)>=2:return False
         if ident in tasks or sum(v[0]==g for v in jobs.values())>=LIMITS[g]:return False
         jobs[pools[g].submit(fn,*args)]=(g,ident);tasks.add(ident);return True
     def slot_data(key,deadline,slot):
@@ -84,7 +92,17 @@ def run(root,minutes,venue=None,recover_days=0):
                     phase='morning_observed' if fetched and datetime.fromisoformat(fetched).time()<time(8) else 'later_reacquisition'
                     value.update(quality='reference',purpose='current_odds_reacquisition_not_original_slot',capture_phase=phase)
                     path=root/'current_odds_reference'/key/f'{page}.json'
-                    if read(path,{}).get('status')!='saved':write_json(path,value)
+                    # Save each genuine observation separately; never combine different timestamps.
+                    kind,n=reference_class(value)
+                    if kind in ('saved','partial','unavailable'):
+                        value.update(status=kind,valid_quotes=n)
+                        capture=value['fetched_at'].replace(':','-')
+                        hist=root/'current_odds_history'/key/page/f'{capture}.json'
+                        if not hist.exists():write_json(hist,value)
+                    write_json(root/'current_odds_attempts'/key/f'{page}.json',value)
+                    previous=read(path,{})
+                    chosen=choose_reference(previous,value)
+                    if chosen!=previous:write_json(path,chosen)
                 elif ident[0]=='timetable':
                     timetable_checked.add(ident[1])
                 elif ident[0]=='slot':
@@ -117,7 +135,7 @@ def run(root,minutes,venue=None,recover_days=0):
             except (OSError,ValueError) as exc: print('past recovery',d,exc,flush=True)
     # Past recovery is optional and never shares odds or schedule workers.
     recovery_pool=ThreadPoolExecutor(max_workers=1)
-    past_future=recovery_pool.submit(recovery) if recover_days else None
+    past_future=recovery_pool.submit(recovery) if recover_days and not http_first else None
     try:
         while datetime.now(JST)<end:
             poll(); now=datetime.now(JST); tick=monotonic()
@@ -133,7 +151,7 @@ def run(root,minutes,venue=None,recover_days=0):
             if tick>=schedule_at and submit('schedule',('schedule',),schedule,root,day,dict(active)):
                 schedule_at=tick+120
             # Recover a reference-only morning program independently if the official live index fails.
-            if not active and str(('schedule',)) in errors and not (root/'archive_schedule.json').exists() and tick>=archive_at:
+            if not active and (str(('schedule',)) in errors or (http_first and not transport_allowed())) and not (root/'archive_schedule.json').exists() and tick>=archive_at:
                 from morning_archive import ensure_archive_schedule
                 if submit('archive',('archive',),ensure_archive_schedule,root,day):
                     archive_at=tick+300
@@ -179,7 +197,10 @@ def run(root,minutes,venue=None,recover_days=0):
                     for page in ('odds3f','odds3t'):
                         ident=('reference',key,page)
                         if tick<reference_seen.get(ident,0):continue
-                        if not reference_due(read(root/'current_odds_reference'/key/f'{page}.json',{}),now):continue
+                        previous=read(root/'current_odds_reference'/key/f'{page}.json',{})
+                        if previous.get('status')=='saved':continue
+                        last=read(root/'current_odds_attempts'/key/f'{page}.json',previous)
+                        if not reference_due(last,now):continue
                         if submit('reference',ident,fetch_page,day,row['venue'],row['race'],page,deadline):
                             reference_seen[ident]=tick+3600
                         if sum(i[0]=='reference' for i in tasks)>=LIMITS['reference']:break
@@ -193,13 +214,16 @@ def run(root,minutes,venue=None,recover_days=0):
                 if tick>=retry_at.get(ident,0):submit('result',ident,save_result,root,day,key,row)
             if tick>=status_at:
                 if reference_pending:
-                    stats={p:{'saved':0,'missing':0} for p in ('odds3f','odds3t')}
+                    stats={p:{'saved':0,'partial':0,'unavailable':0,'missing':0} for p in ('odds3f','odds3t')}
                     for path in (root/'current_odds_reference').glob('*/*.json'):
                         row=read(path,{})
-                        p=row.get('page'); status=row.get('status')
-                        if p in stats and status in stats[p]:stats[p][status]+=1
+                        p=row.get('page'); status,_=reference_class(row)
+                        if row.get('status')=='saved':status='saved'
+                        if status=='failed':status='missing'
+                        if p in stats:stats[p][status]+=1
+                    for p in stats:stats[p]['not_attempted']=max(0,len(active)-sum(stats[p].values()))
                     write_json(root/'current_odds_reference'/'status.json',{'at':stamp(now),'scope':'actual_capture_time_reference_only','total_races':len(active),'by_page':stats,'active_requests':sum(i[0]=='reference' for i in tasks)})
-                write_json(root/'collector_status.json',{'policy':'deadline-first-v1','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors})
+                write_json(root/'collector_status.json',{'policy':'deadline-first-v1','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors,'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
                 status_at=tick+15
             if any(row.get('status')=='scheduled' and (not row.get('deadline_jst') or clock_at(day,row['deadline_jst'])>=now-timedelta(minutes=15)) for row in active.values()) or results:
                 last_work=tick
@@ -209,7 +233,7 @@ def run(root,minutes,venue=None,recover_days=0):
         for pool in pools.values():pool.shutdown(wait=True)
         poll()
         recovery_pool.shutdown(wait=True)
-        write_json(root/'collector_status.json',{'policy':'deadline-first-v1','at':stamp(datetime.now(JST)),'status':'finished','races':len(active),'issues':errors})
+        write_json(root/'collector_status.json',{'policy':'deadline-first-v1','at':stamp(datetime.now(JST)),'status':'finished','races':len(active),'issues':errors,'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('destination',type=Path);p.add_argument('--minutes',type=int,default=180);p.add_argument('--venue',type=int);p.add_argument('--recover-days',type=int,default=0)
