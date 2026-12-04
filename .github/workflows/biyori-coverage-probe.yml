@@ -1,0 +1,78 @@
+name: Biyori historical coverage and table layout probe
+on:
+  push:
+    branches: [biyori-probe]
+    paths: ['.github/workflows/biyori-coverage-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: biyori-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Install ordinary browser
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium
+      - name: Check authorized historical pages without exporting raw data
+        run: |
+          python3 - <<'PY'
+          import re,json,time,urllib.robotparser
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright
+          base='https://kyoteibiyori.com'
+          agent='HistoricalOddsResearch/1.0'
+          rp=urllib.robotparser.RobotFileParser(base+'/robots.txt')
+          rp.read()
+          interval=max(4.,float(rp.crawl_delay(agent) or rp.crawl_delay('*') or 0))
+          rate=rp.request_rate(agent) or rp.request_rate('*')
+          if rate:interval=max(interval,rate.seconds/rate.requests)
+          # Confirmed held tracks in saved daily manifests; known positive recent control.
+          cases=[('20260101',19,1),('20260106',12,1),('20261111',14,3)]
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              page=browser.new_page(user_agent=agent)
+              denied=[]
+              def on_response(r):
+                  if urlsplit(r.url).hostname in ('kyoteibiyori.com','www.kyoteibiyori.com') and r.status in (401,403,429):
+                      denied.append(r.status)
+              page.on('response',on_response)
+              for day,venue,race in cases:
+                  url=f'{base}/race_shusso.php?hiduke={day}&place_no={venue}&race_no={race}&slider=6'
+                  if not rp.can_fetch(agent,url):raise SystemExit('robots restriction')
+                  resp=page.goto(url,wait_until='domcontentloaded',timeout=30000)
+                  page.wait_for_timeout(int(interval*1000))
+                  if not resp or resp.status>=400 or denied:raise SystemExit('Access unavailable; no bypass')
+                  clicks=[]
+                  for label in ('オッズ一覧','オッズ履歴'):
+                      loc=page.get_by_text(label,exact=True)
+                      visible=[loc.nth(i) for i in range(loc.count()) if loc.nth(i).is_visible()]
+                      if visible:
+                          visible[0].click(timeout=5000)
+                          clicks.append(label)
+                          page.wait_for_timeout(int(interval*1000))
+                      if denied:raise SystemExit('Source denied; stop')
+                  tables=page.locator('table:visible').evaluate_all("""ts=>ts.map(t=>({id:t.id,cls:t.className,rows:Array.from(t.rows).map(r=>Array.from(r.cells).map(c=>({text:c.innerText.trim(),rowSpan:c.rowSpan,colSpan:c.colSpan,tag:c.tagName,cls:c.className,keys:Array.from(c.attributes).map(a=>a.name).filter(n=>n.startsWith('data-'))})))}))""")
+                  summaries=[]
+                  for t in tables:
+                      rows=t['rows']
+                      labels=sorted({m.group() for row in rows for c in row for m in re.finditer(r'(?:30|20|15|10|5)\s*分前|最終|確定|3連単|3連複|三連単|三連複',c['text'])})
+                      if not labels and len(rows)<20:continue
+                      # Print structural roles only, never odds or full HTML.
+                      def role(c):
+                          x=c['text']
+                          if re.fullmatch(r'[1-6]',x):typ='lane_digit_or_integer'
+                          elif re.fullmatch(r'[0-9,]+(?:\.[0-9]+)?',x):typ='numeric'
+                          elif re.fullmatch(r'[1-6]\s*[-=－＝→]\s*[1-6]\s*[-=－＝→]\s*[1-6]',x):typ='explicit_combo'
+                          elif re.fullmatch(r'(?:30|20|15|10|5)\s*分前|最終|確定',x):typ=x
+                          else:typ='other' if x else 'empty'
+                          return [typ,c['rowSpan'],c['colSpan'],c['tag'],str(c['cls'])[:80],c['keys']]
+                      summaries.append({'id':t['id'],'class':str(t['cls'])[:120],'row_count':len(rows),'labels':labels,'sample_roles':[[role(c) for c in r] for r in rows[:12]],'row_widths':sorted(set(len(r) for r in rows))})
+                  print(json.dumps({'date':day,'venue':venue,'race':race,'clicked':clicks,'tables':summaries},ensure_ascii=False),flush=True)
+                  page.wait_for_timeout(int(interval*1000))
+              browser.close()
+          PY
