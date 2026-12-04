@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "revision": "2026-12-05.1",
+  "scope": "boatrace project",
+  "language": "ja",
+  "source_of_truth": "quant-learning-state manifest.json -> operating_preferences",
+  "rules": {
+    "read_before_each_request": true,
+    "latest_user_instruction_overrides_older": true,
+    "save_explicit_project_instruction_changes": true,
+    "keep_revision_history": true,
+    "verify_after_write": true,
+    "do_not_ask_routine_confirmation": true,
+    "report_blockers_and_unimplemented_items": true,
+    "no_secrets_or_unrelated_personal_data_in_public_repo": true
+  },
+  "display": {
+    "default": "two_axes",
+    "axes": [
+      {
+        "label": "現行型",
+        "model": "production-v0.3",
+        "require_version": true
+      },
+      {
+        "label": "クオンツ型",
+        "model": "latest reproducible research generation from manifest, label research/unvalidated when applicable",
+        "require_version": true
+      }
+    ],
+    "legacy_comparison": {
+      "labels": [
+        "新方式",
+        "現行方式",
+        "旧方式"
+      ],
+      "when": "explicit three-way request or historical comparison; do not silently substitute for default two axes",
+      "preserve_separate_model_identities": true
+    },
+    "order": [
+      "会場・R番号・投票締切(JST)",
+      "正式／参考／未取得・実際のオッズ取得時刻・公式更新時刻・計算時刻",
+      "3連複1点・方式別比較",
+      "7/14/21/28日回収率（同一方式・会場）",
+      "月別回収率と変動傾向（直近4か月を原則）",
+      "方式別の状態・比較上の注意",
+      "次回取得予定・次レース"
+    ],
+    "comparison_fields": [
+      "モデル名・バージョン",
+      "予測番号",
+      "取得オッズ",
+      "推定的中率",
+      "補正後期待回収率",
+      "判定（基準クリア／見送り／保留／研究参考）"
+    ],
+    "separate_prediction_and_decision": true,
+    "show_saved_candidate_even_if_skip": true,
+    "missing": "未取得／未検証／対象なしを区別。架空の数値・買い目・時刻は禁止。",
+    "roi": "実績回収率と期待回収率は区別。対象数・評価期間・方式・観測条件を併記。",
+    "deadline_action": "締切／取得予定時刻から該当レースの最新保存データを確認するリンクまたは操作が実際に利用できる場合のみ表示。動作しない擬似ボタンは禁止。通常リンクがない場合はテキストで時刻表示。",
+    "exclude_closed_from_upcoming": true,
+    "final_decision": "ユーザー。自動投票しない。"
+  },
+  "data": {
+    "official_prediction_target_minutes": 10,
+    "latest_allowed_minutes_before_deadline": 9,
+    "collection_windows_minutes": {
+      "10": [
+        9,
+        12
+      ],
+      "15": [
+        13,
+        17
+      ],
+      "20": [
+        18,
+        22
+      ]
+    },
+    "time_policy": "実観測と計算時刻を記録、未来情報禁止。既存8分前実績は別系列。10分前本番移行未確認。",
+    "weather": "補助保存のみ。欠損で予測停止しない。検証済み改善がなければ補正しない。",
+    "tickets": "3連複1点の比較研究",
+    "collection": "保存済みデータ優先・不足分のみ・重複取得なし・TinyFishなし・追加課金なし"
+  },
+  "notifications": {
+    "user_preference": "都度指示で確認。自動予測通知を新規追加しない。既存タスクの稼働状態は別途確認し、停止済みと断定しない。"
+  },
+  "model_governance": {
+    "production": "main v0.3 を維持。研究は別ブランチ。",
+    "changes": "新世代、親コミット、入力ハッシュ、係数、成功失敗、評価期間、結果を保存。検証結果と実装状態を分ける。",
+    "learning": "毎日確定データで評価、7/14/21/28日を比較、週単位の変更候補検証、旧版保持。",
+    "no_profit_guarantee": true
+  },
+  "implementation_status": {
+    "two_axis_live": "未実装確認",
+    "interactive_deadline": "実動作未検証",
+    "instruction_registry": "保存後参照運用。全チャットから自動読込を強制する仕組みではない。"
+  },
+  "history": [
+    {
+      "date": "2026-12-04",
+      "summary": "新・現行・旧3方式、見送りでも番号、期待回収率、月別推移、締切・取得時刻を表示。タップで最新保存データ確認。旧8分前ルール。",
+      "status": "歴史的指示として保持"
+    },
+    {
+      "date": "2026-12-05",
+      "summary": "現行型とクオンツ型の2軸を標準とし、10分前目標・9分前まで許容、気象は補助。すべての明示的なプロジェクト指示をGitHubに保存し毎回参照。",
+      "status": "current"
+    }
+  ]
+}
