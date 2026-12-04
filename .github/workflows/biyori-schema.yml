@@ -1,0 +1,59 @@
+name: Biyori authorized historical odds schema verification
+on:
+  push:
+    branches: [biyori-probe]
+    paths: ['.github/workflows/biyori-schema.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: biyori-probe
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Install ordinary browser
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium
+      - name: Verify historical availability and structured numeric tables
+        run: |
+          python3 - <<'PY'
+          import re,json
+          from urllib.parse import urlsplit,parse_qsl
+          from playwright.sync_api import sync_playwright
+          cases=[('20260101',19,1),('20260106',19,1),('20261111',14,3)]
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              page=browser.new_page()
+              responses=[]
+              def capture(r):
+                  u=urlsplit(r.url)
+                  if u.hostname in ('kyoteibiyori.com','www.kyoteibiyori.com') and r.request.resource_type in ('xhr','fetch'):
+                      responses.append({'path':u.path,'status':r.status,'method':r.request.method,'query_keys':sorted({k for k,v in parse_qsl(u.query)}),'type':r.headers.get('content-type','')})
+              page.on('response',capture)
+              for day,venue,race in cases:
+                  responses.clear()
+                  resp=page.goto(f'https://kyoteibiyori.com/race_shusso.php?hiduke={day}&place_no={venue}&race_no={race}&slider=6',wait_until='domcontentloaded',timeout=30000)
+                  if not resp or resp.status>=400: raise SystemExit('Access unavailable; stop without bypass')
+                  page.wait_for_timeout(4000)
+                  for label in ('オッズ一覧','オッズ履歴'):
+                      loc=page.get_by_text(label,exact=True)
+                      visible=[loc.nth(i) for i in range(loc.count()) if loc.nth(i).is_visible()]
+                      if visible:
+                          visible[0].click(timeout=5000)
+                          page.wait_for_timeout(4000)
+                      if any(r['status'] in (401,403,429) for r in responses): raise SystemExit('Access restriction; stop')
+                  tables=page.locator('table:visible').evaluate_all("""ts=>ts.map(t=>Array.from(t.rows).map(r=>Array.from(r.cells).map(c=>c.innerText.trim())))""")
+                  result=[]
+                  for rows in tables:
+                      labels=sorted({m.group() for row in rows for cell in row for m in re.finditer(r'(?:30|20|15|10|5)\s*分前|最終|確定|3連単|3連複|三連単|三連複',cell)})
+                      numbers=sum(bool(re.fullmatch(r'[0-9,]+(?:\.[0-9]+)?',cell)) for row in rows for cell in row)
+                      combos=sum(bool(re.fullmatch(r'[1-6]\s*[-=－＝→]\s*[1-6]\s*[-=－＝→]\s*[1-6]',cell)) for row in rows for cell in row)
+                      result.append({'rows':len(rows),'widths':sorted({len(r) for r in rows}),'labels':labels,'numeric_cells':numbers,'explicit_combo_cells':combos})
+                  print(json.dumps({'date':day,'venue':venue,'race':race,'tables':result,'responses':responses},ensure_ascii=False),flush=True)
+                  page.wait_for_timeout(4000)
+              browser.close()
+          PY
