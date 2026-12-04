@@ -1,0 +1,110 @@
+name: Audit fast public archive and six official archive exceptions
+on:
+  push:
+    branches: [backfill-source-audit-2026]
+    paths: ['.github/workflows/backfill-source-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: backfill-source-audit-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: seeeek-debug/boatracecsv.github.io
+          ref: 576d1cee3498043207bec0d8915f422e608aa0eb
+          path: public_source
+          persist-credentials: false
+          sparse-checkout: |
+            data/previews/od1/2026
+            data/previews/od2/2026
+            data/previews/od3/2026
+            data/previews/sui/2026
+      - name: Audit pinned source without redistributing raw files
+        run: |
+          python3 - <<'PY'
+          import csv,json,datetime as dt, pathlib,math,collections
+          root=pathlib.Path('public_source/data/previews')
+          def scan(kind,prefix,expected):
+              days={}
+              for p in sorted((root/kind/'2026').glob('*/*.csv')):
+                  day=f'2026-{p.parent.name}-{p.stem}'
+                  rows={}
+                  with p.open(encoding='utf-8-sig',newline='') as f:
+                      reader=csv.DictReader(f)
+                      cols=[c for c in (reader.fieldnames or []) if c.startswith(prefix)]
+                      if len(cols)!=expected: raise ValueError(f'{p}: columns={len(cols)} expected={expected}')
+                      for row in reader:
+                          try:
+                              key=row['レースコード']
+                              cutoff=dt.datetime.fromisoformat(day+'T'+row['締切時刻']+':00+09:00')
+                              at=dt.datetime.fromisoformat(row['取得日時'])
+                              minutes=(cutoff-at).total_seconds()/60
+                              if not key.startswith(day.replace('-','')) or minutes<=0: continue
+                              if not all(math.isfinite(float(row[c])) and float(row[c])>0 for c in cols):continue
+                          except (ValueError,TypeError,KeyError):continue
+                          rows.setdefault(key,[]).append(minutes)
+                  days[day]=rows
+              return days
+          a=scan('od1','3連複_',20)
+          b=scan('od3','3連単_',120)
+          report={'source':'https://github.com/seeeek-debug/boatracecsv.github.io','commit':'576d1cee3498043207bec0d8915f422e608aa0eb','daily':{},'rules':'Actual source timestamps retained. Paired race IDs with each snapshot in stated range; not necessarily same second. All odds positive; no imputation.'}
+          total=collections.Counter()
+          for day in sorted(set(a)|set(b)):
+              x,y=a.get(day,{}),b.get(day,{})
+              row={'trio_complete_races':len(x),'trifecta_complete_races':len(y),'paired_complete_races':len(set(x)&set(y))}
+              for label,lo,hi in [('20',18,22),('15',13,17),('10',9,12)]:
+                  row['paired_'+label]=sum(any(lo<=m<=hi for m in x[k]) and any(lo<=m<=hi for m in y[k]) for k in set(x)&set(y))
+              report['daily'][day]=row
+              total.update(row)
+          report['totals']=dict(total)
+          report['days']=len(report['daily'])
+          pathlib.Path('public_odds_source_audit.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
+          print(json.dumps({k:v for k,v in report.items() if k!='daily'},ensure_ascii=False,indent=2))
+          PY
+      - name: Save only audit metadata
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public_odds_source_audit.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Audit pinned public odds source coverage'
+            git push origin HEAD:backfill-source-audit-2026
+          fi
+      - name: Inspect exceptional B/K archive markers without changing source
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+          git fetch --depth=1 origin research-archive
+          mkdir -p "$RUNNER_TEMP/bk-audit"
+          for day in 2026-05-16 2026-05-17 2026-05-18 2026-07-30 2026-07-31 2026-08-01; do
+            git archive FETCH_HEAD "raw/$day" | tar -xf - -C "$RUNNER_TEMP/bk-audit"
+          done
+          export AUDIT_ROOT="$RUNNER_TEMP/bk-audit/raw"
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess
+          from collect import DIGITS,DATE_PATTERNS
+          for p in sorted(pathlib.Path(os.environ['AUDIT_ROOT']).glob('*/*.lzh')):
+              kind=p.name[0]
+              day=p.parent.name
+              raw=subprocess.run(['bsdtar','-xOf',str(p)],capture_output=True,check=True).stdout.decode('cp932').translate(DIGITS)
+              active=None; headers=[]; lines=[]
+              for line in raw.splitlines():
+                  m=re.fullmatch(r'(\d{2})'+kind+r'(BGN|END)',line)
+                  if m and m[2]=='BGN':
+                      active=m[1]; headers=[]; lines=[]
+                  elif m and m[2]=='END':
+                      if not headers or active!=m[1]:
+                          print(day,kind,'venue',m[1],'active',active,'header_dates',headers,'nonblank_lines',sum(bool(x.strip()) for x in lines),'cancellation_markers',[(s,sum(s in x for x in lines)) for s in ('中止','打切','不成立','順延')],flush=True)
+                      active=None
+                  elif active:
+                      lines.append(line)
+                      d=re.search(DATE_PATTERNS[kind],line)
+                      if d:headers.append(d.groups())
+          PY
