@@ -1,0 +1,47 @@
+name: Current versus quantitative model pinned replay
+on:
+  push:
+    branches: [quant-portfolio-research-v2]
+    paths: ['.github/workflows/quant-portfolio-research.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: quant-portfolio-research
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+          python3 -m pip install numpy==2.2.6
+      - name: Verify prior-day-only learning
+        run: |
+          python3 -m model.adaptive_portfolio
+          python3 -m model.quant_portfolio
+      - name: Pin same archives as V1
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/quant-raw" "$RUNNER_TEMP/quant-odds"
+          readarray -t commits < research_portfolio_input_commits.txt
+          for sha in "${commits[@]}"; do git fetch --depth=1 origin "$sha"; done
+          git archive "${commits[0]}" raw | tar -xf - -C "$RUNNER_TEMP/quant-raw"
+          git archive "${commits[1]}" raw | tar -xf - -C "$RUNNER_TEMP/quant-raw"
+          git archive "${commits[2]}" historical-odds | tar -xf - -C "$RUNNER_TEMP/quant-odds"
+      - name: Compare both models using identical inputs
+        run: |
+          python3 -m scripts.replay_quant_portfolio --raw "$RUNNER_TEMP/quant-raw/raw" --odds "$RUNNER_TEMP/quant-odds/historical-odds" --start 2026-01-01 --end 2026-12-03 --eval-start 2026-10-01 --output quant_portfolio_report.json
+      - name: Save aggregate research result
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add quant_portfolio_report.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save pinned current versus quantitative paired replay'
+            git push origin HEAD:quant-portfolio-research-v2
+          fi
