@@ -35,7 +35,7 @@ jobs:
           from zoneinfo import ZoneInfo
           from pathlib import Path
           import os, subprocess, time, json
-          from collect import collect
+          from collect import collect, inspect
           dest = Path(os.environ['DATA_DIR'])
           known = Path(os.environ['KNOWN_DIR'])/'raw'
           root=dest/'raw'
@@ -59,7 +59,9 @@ jobs:
                       collect(root,day)
                       counts['verified_existing']+=1
                   elif (known/str(day)).exists():
-                      collect(known,day)
+                      bv=inspect(known/str(day)/f'B{day:%y%m%d}.lzh','B',day)
+                      kv=inspect(known/str(day)/f'K{day:%y%m%d}.lzh','K',day)
+                      if not kv<=bv: raise ValueError('research archive venue mismatch')
                       counts['verified_existing']+=1
                   else:
                       result=collect(root,day)
