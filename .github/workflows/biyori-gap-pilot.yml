@@ -1,0 +1,37 @@
+name: Multi-source missing odds pilot
+on:
+  push:
+    branches: [biyori-probe]
+    paths: ['.github/workflows/biyori-gap-pilot.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: biyori-probe
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load verified gap inventory
+        run: |
+          git fetch --depth=1 origin 302c228c708fbae879694631213c67a4ae6fbca6
+          mkdir -p gap-input
+          git show FETCH_HEAD:annual_missing_slots.jsonl.gz > gap-input/annual_missing_slots.jsonl.gz
+      - name: Install browser
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium
+      - name: Validate numerical combinations from missing source slots
+        run: python3 scripts/biyori_gap_pilot.py
+      - name: Preserve coverage metadata only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add biyori_gap_pilot.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Record alternative-source gap validation'
+            git push origin HEAD:biyori-probe
+          fi
