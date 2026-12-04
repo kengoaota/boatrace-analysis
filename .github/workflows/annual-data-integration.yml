@@ -1,0 +1,47 @@
+name: Annual data coverage integration
+on:
+  push:
+    branches: [annual-data-integration-2026]
+    paths: ['.github/workflows/annual-data-integration.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: annual-data-integration-2026
+  cancel-in-progress: false
+jobs:
+  integrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: seeeek-debug/boatracecsv.github.io
+          ref: 576d1cee3498043207bec0d8915f422e608aa0eb
+          path: public_source
+          persist-credentials: false
+          sparse-checkout: |
+            data/previews/od1/2026
+            data/previews/od3/2026
+      - name: Pin stored inputs
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin research-archive boatrace-data backfill-2026-odds
+          mkdir -p "$RUNNER_TEMP/annual-raw" "$RUNNER_TEMP/annual-odds"
+          git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/annual-raw"
+          git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/annual-raw"
+          git archive origin/backfill-2026-odds historical-odds | tar -xf - -C "$RUNNER_TEMP/annual-odds"
+          git rev-parse origin/research-archive origin/boatrace-data origin/backfill-2026-odds > annual_input_commits.txt
+      - name: Verify coverage and build source pointer index
+        run: |
+          python3 -m scripts.integrate_annual_coverage --raw "$RUNNER_TEMP/annual-raw/raw" --odds "$RUNNER_TEMP/annual-odds/historical-odds" --public public_source/data/previews --output annual_coverage.json --index annual_observation_index.jsonl.gz
+      - name: Save aggregate coverage and source pointers only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add annual_input_commits.txt annual_coverage.json annual_observation_index.jsonl.gz
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save annual verified coverage and source pointer index'
+            git push origin HEAD:annual-data-integration-2026
+          fi
