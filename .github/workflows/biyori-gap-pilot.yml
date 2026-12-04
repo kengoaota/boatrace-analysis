@@ -25,7 +25,9 @@ jobs:
           python3 -m pip install playwright
           python3 -m playwright install chromium
       - name: Validate numerical combinations from missing source slots
-        run: python3 scripts/biyori_gap_pilot.py
+        run: |
+          python3 -m py_compile scripts/biyori_gap_pilot.py
+          python3 scripts/biyori_gap_pilot.py
       - name: Preserve coverage metadata only
         run: |
           git config user.name 'github-actions[bot]'
