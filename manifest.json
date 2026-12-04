@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "status": "research_baseline_archived",
+  "generation": "v3.0",
+  "parent_generation": null,
+  "artifact_commit": "77f86ebfc03f7cdfd807ccdc2707155e731c2a12",
+  "production_eligible": false,
+  "production_branch": "main",
+  "data": {
+    "archive": "boatrace_24venue_research_v03.zip",
+    "location": "ChatGPT Library; source archive is not redistributed in this public repository",
+    "sha256": "3089d79b98dc9dcdbc9048ea49b9fc7e497c01d8e11f9d8de8b2869ec370afe8",
+    "required_files": {
+      "venue_features.npz": "4c71ab9374b1d5bc24417b083cbcef1bd77bda420e2bd300a73e2f5c8e035f28",
+      "deep_data.npz": "fdf3af0bb244529ac0af0332b7709875b80ac10cbdc4ebac9e0d7872d0bd84c5",
+      "v03_predictions.npz": "d654c720bcd30ab7bde0722c24267bf6bb7442e902c2bad1bde3e924d3863f4a",
+      "venue_opt.py": "f15215af3c71ca880a7040b34c51ad463e294973b37266e409b41b4d85ecd566",
+      "archives.py": "fd28eb9677d066c3505701c2287289034558d3530821a5502187547f9b5df8c0"
+    }
+  },
+  "files": {
+    "generations/v3.0/train_quant_v3.py": {
+      "sha256": "30ebf2cf02a0ad2f42ad154bf864b68483d9e36f7f21f2eb604eac1f230fb330",
+      "git_blob": "44aab15ea8e384396e77f292ca820c88e25f8771"
+    },
+    "generations/v3.0/quant_v3_report.json": {
+      "sha256": "7d4272aa337730fd835091763c87071d61915ca1a5e31d3f8bfaa8e4a1d8dcbf",
+      "git_blob": "0011ce74e5097568dddcf8679158d0281de89ee8"
+    }
+  },
+  "periods": {
+    "fit": [
+      "2026-05-01",
+      "2026-07-18"
+    ],
+    "calibration": [
+      "2026-07-19",
+      "2026-08-07"
+    ],
+    "selection": [
+      "2026-08-08",
+      "2026-08-17"
+    ],
+    "evaluation": [
+      "2026-08-18",
+      "2026-09-17"
+    ]
+  },
+  "historical_result": {
+    "virtual_races": 236,
+    "hits": 21,
+    "roi_percent": 102.75,
+    "profit_yen": 650,
+    "max_drawdown_yen": 4900,
+    "independent_prospective_validation": false
+  },
+  "environment": {
+    "python": "3.13.5",
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "note": "Recorded restore environment; other dependency versions may need pinning"
+  },
+  "research_only": true,
+  "limitations": [
+    "Historical evaluation period previously examined; not independent prospective evidence",
+    "Synchronized historical odds subset only; no guarantee of returns",
+    "Source archive remains in Library and is required for full replay",
+    "Not live deployment; no real-money actions"
+  ],
+  "promotion_policy": "Keep prior generation; create immutable candidate directory, verify hashes and independent prospective evaluation, then update manifest with explicit parent generation and audit record. No automatic main changes.",
+  "last_confirmed_learning_input_through": "2026-09-17",
+  "next_generation": null
+}
