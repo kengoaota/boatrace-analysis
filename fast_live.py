@@ -63,8 +63,10 @@ def run(root,minutes,venue=None,recover_days=0):
             if not transport_allowed():return False
             # Four total official workers, two reserved for timed slots.
             official=[i for i in tasks if i[0]!='archive']
-            if len(official)>=4:return False
-            if ident[0]!='slot' and sum(i[0]!='slot' for i in official)>=2:return False
+            # A running historical recovery worker occupies one shared HTTP place.
+            recovery_busy=past_future is not None and not past_future.done()
+            if len(official)>=4-int(recovery_busy):return False
+            if ident[0]!='slot' and sum(i[0]!='slot' for i in official)>=2-int(recovery_busy):return False
         if ident in tasks or sum(v[0]==g for v in jobs.values())>=LIMITS[g]:return False
         jobs[pools[g].submit(fn,*args)]=(g,ident);tasks.add(ident);return True
     def slot_data(key,deadline,slot):
@@ -121,6 +123,7 @@ def run(root,minutes,venue=None,recover_days=0):
             retry_at[ident]=monotonic()+ (2 if ident[0]=='slot' else 60 if ident[0]=='timetable' else 30)
     def recovery():
         for offset in range(1,recover_days+1):
+            if http_first and not transport_allowed():break
             d=day-timedelta(days=offset); past=root.parent/d.isoformat()
             try:
                 rows=schedule(past,d,read(past/'schedule.json',{}).get('races',{}))
@@ -129,13 +132,14 @@ def run(root,minutes,venue=None,recover_days=0):
                     except (OSError,ValueError) as exc:print('past timetable',d,v,exc,flush=True)
                 rows=merge_missing(past,d,rows,read,datetime.now(JST))
                 for key,row in rows.items():
+                    if http_first and not transport_allowed():break
                     if row['status']=='result_posted':
                         try: save_result(past,d,key,row)
                         except (OSError,ValueError): pass
             except (OSError,ValueError) as exc: print('past recovery',d,exc,flush=True)
     # Past recovery is optional and never shares odds or schedule workers.
     recovery_pool=ThreadPoolExecutor(max_workers=1)
-    past_future=recovery_pool.submit(recovery) if recover_days and not http_first else None
+    past_future=recovery_pool.submit(recovery) if recover_days else None
     try:
         while datetime.now(JST)<end:
             poll(); now=datetime.now(JST); tick=monotonic()
