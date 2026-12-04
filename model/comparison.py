@@ -4,7 +4,7 @@ from datetime import date,datetime,timedelta
 from functools import lru_cache
 import numpy as np
 
-POLICY='three-way-weather-free-v1'
+POLICY='three-way-weather-free-v2'
 MODES=('new','current','previous')
 
 def month_labels(day):
@@ -104,8 +104,47 @@ def ticket(prob,odds,ratio,rule):
         result['expected_return']=float(prob[j]*odds[j]*ratio[j])
     return result
 
+def weights_from_history(history):
+    """Independent E: log-score learning with a uniform prior and shrinkage."""
+    if not history:
+        return np.full(4,.25)
+    score=5*np.sum(history,axis=0)/(len(history)+10)
+    w=np.exp(score-np.max(score))
+    return w/w.sum()
+
+
+def independent_weights(root,key,now):
+    from .runtime import read,winning,KEYS
+    venue,race=map(int,key.split('-'))
+    day=now.date()
+    scores=[]; seen=set()
+    for age in range(8):
+        folder=root.parent/(day-timedelta(days=age)).isoformat()
+        for f in sorted((folder/'comparison_weather_free').glob(f'{venue:02}-*/*.json')):
+            p=read(f,{})
+            if p.get('policy')!=POLICY or not p.get('exact8') or p.get('venue')!=venue:continue
+            if age==0 and p.get('race',99)>=race:continue
+            ident=(folder.name,venue,p.get('race'))
+            if ident in seen:continue
+            result=read(folder/'results'/f'{f.parent.name}.json',{})
+            match=winning(result)
+            if result.get('status')!='confirmed' or not match or match[0] not in KEYS:continue
+            try:
+                calc=datetime.fromisoformat(p['calculated_at'])
+                cutoff=datetime.fromisoformat(p['cutoff'])
+                settled=datetime.fromisoformat(result['fetched_at'])
+                if not calc<cutoff<=settled<=now:continue
+                raw=p['expert_probabilities']
+                probs=np.asarray([raw[k] for k in 'ABCD'],dtype=float)
+                if probs.shape!=(4,20) or not np.isfinite(probs).all() or (probs<0).any() or not np.allclose(probs.sum(axis=1),1):continue
+                scores.append(np.log(np.maximum(probs[:,KEYS.index(match[0])],1e-12)))
+                seen.add(ident)
+            except (KeyError,TypeError,ValueError):continue
+    return weights_from_history(scores),len(scores)
+
+
 def build(root,key,entry,record,base,cutoff,history,now):
-    from .runtime import (assets,features,boat_data,probabilities,normalization,market_inputs,adaptation,KEYS)
+    from .runtime import (assets,features,boat_data,probabilities,normalization,market_inputs,KEYS)
     if now>=cutoff:return None
     venue,race=map(int,key.split('-'))
     day=cutoff.date()
@@ -138,21 +177,14 @@ def build(root,key,entry,record,base,cutoff,history,now):
     default=2 if rule and rule['type']=='base' else 3
     p=[pA,pB,pC,pD]
     fixed=p[default]
-    fallback=fixed is None
-    if fallback:fixed=next(q for q in (pC,pB,pA) if q is not None)
     current=ticket(fixed,odds,ratio,rule)
-    current.update(model='v0.3-fixed-weather-free',fallback=fallback)
-    if fallback:
-        current.update(decision='hold',reason='required exhibition or exact odds missing; fallback reference')
-    weights,_=adaptation(root,key,default,now)
-    if all(q is not None for q in p):
-        prev=weights@np.stack(p)
-        previous=ticket(prev,odds,ratio,rule)
-        previous.update(model='v0.3-E_soft_combo-weather-free',weights=weights.tolist(),fallback=False)
-    else:
-        # Keep the comparison useful if exhibition is missing; never call this full E.
-        previous=ticket(fixed,odds,ratio,rule)
-        previous.update(model='v0.3-E_soft_combo-weather-free',decision='hold',reason='full E inputs missing; fixed fallback reference',fallback=True)
+    current.update(model='v0.3-fixed-weather-free',fallback=False,expert='ABCD'[default])
+    weights,n=independent_weights(root,key,now)
+    previous=ticket(weights@np.stack(p) if all(q is not None for q in p) else None,odds,ratio,rule)
+    previous.update(model='v0.3-E-independent-weather-free',weights=weights.tolist(),weight_observations=n,
+                    weight_policy='independent-logscore-7d-v1',fallback=False)
+    if any(q is None for q in p):
+        previous.update(decision='hold',reason='independent E inputs missing; no fixed-model substitution')
     new={'model':'research-selected-v2','combination':None,'decision':'hold','reason':'selected model not applicable or unavailable'}
     if base and base.get('policy')=='research-selected-v2' and base.get('cutoff')==cutoff.isoformat():
         try:
@@ -165,7 +197,7 @@ def build(root,key,entry,record,base,cutoff,history,now):
                 alternate=base['selected'][:-1]+'全'
                 alternative=base.get('candidates',{}).get(alternate)
                 if alternative:
-                    new.update(combination=alternative,probability=None,fallback=True,method=alternate,reason='selected scope abstained; all-race counterpart reference')
+                    new.update(fallback_reference={'combination':alternative,'method':alternate},reason='selected scope abstained; no substitution')
             if exact and new.get('combination') in KEYS:
                 new['observed_odds']=float(odds[KEYS.index(new['combination'])])
             if exact and new.get('combination') in KEYS and new.get('probability') is not None:
@@ -184,13 +216,14 @@ def build(root,key,entry,record,base,cutoff,history,now):
             t['expectation_kind']='probability_times_estimated_payout_odds'
             t['prior_policy_monthly']=prior_months(root,venue,day,'fixed' if mode=='current' else 'E')
     return {'policy':POLICY,'venue':venue,'race':race,'cutoff':cutoff.isoformat(),'calculated_at':now.isoformat(),'exact8':exact,
-            'weather_used':False,'methods':methods,'quality':'reference','purchase_policy':'comparison_only_not_validated_purchase'}
+            'weather_used':False,'methods':methods,'expert_probabilities':{k:q.tolist() for k,q in zip('ABCD',p) if q is not None},'quality':'reference','purchase_policy':'comparison_only_not_validated_purchase'}
 
 def save(root,key,entry,record,base,cutoff,history,now):
     from .runtime import read,write_json
     if now<cutoff-timedelta(minutes=8) or now>=cutoff:return
     path=root/'comparison_weather_free'/key/f'{cutoff:%H%M}.json'
     old=read(path,{})
+    if old and old.get('policy')!=POLICY:return  # Preserve historical v1 forecasts.
     if old.get('exact8') and all(old.get('methods',{}).get(m,{}).get('combination') and not old['methods'][m].get('fallback') for m in MODES):return
     update=build(root,key,entry,record,base,cutoff,history,now)
     if update and (not old or update['exact8'] or not old.get('exact8')):
@@ -204,5 +237,5 @@ def save(root,key,entry,record,base,cutoff,history,now):
                 if (not previous.get('combination') or previous.get('fallback')) and t.get('combination') and not t.get('fallback'):
                     methods[m]=t
             if methods==old['methods']:return
-            update={**old,'methods':methods,'updated_at':now.isoformat()}
+            update={**old,'methods':methods,'expert_probabilities':update.get('expert_probabilities',{}),'updated_at':now.isoformat()}
         write_json(path,update)
