@@ -307,6 +307,16 @@ def monthly_comparison(state, venue, selected, day, count=3):
             'delta_pp':delta,'trend':trend,'provisional':min(a['settled'],b['settled'])<MIN_MONTH}
 
 
+def select_half(stats,part):
+    """Select independently for 1–6R or 7–12R from pre-day replay stats."""
+    candidates={k:m for k,m in stats.items()
+                if k.endswith(part) and m.get('settled',0)>=MIN_MONTH
+                and m.get('roi') is not None}
+    qualified=[k for k,m in candidates.items() if m.get('venue_gate')]
+    pool=qualified or list(candidates)
+    return max(pool,key=lambda k:(round(candidates[k]['roi'],2),candidates[k]['settled'],k)) if pool else None
+
+
 def applicable(method,race):
     return bool(method) and (method.endswith('全') or (race<=6)==method.endswith('前'))
 
@@ -342,6 +352,11 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
             if seed.get('date')==root.name:
                 plan['venues']=seed['venues']
                 plan['source']='verified offline replay; live inference pending archive restore'
+        # Lock two independent selections on creation; never rewrite a verified old plan.
+        plan['selection_policy']='half-day-reference-v1'
+        for p in plan['venues'].values():
+            p['selected_by_half']={part:select_half(p.get('methods',{}),part)
+                                   for part in ('前','後')}
         write_json(plan_path,plan)
     path=root/'research_venue_latest_v2.json'
     prior=read(path,{})
@@ -353,7 +368,11 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
         if row.get('status')!='scheduled' or not cutoff: continue
         deadline=datetime.fromisoformat(f'{day}T{cutoff}:00+09:00')
         if now>=deadline: continue
-        p=plan['venues'][str(v)]; selected=p['selected']; chosen=p['methods'].get(selected,{})
+        p=plan['venues'][str(v)]
+        split=plan.get('selection_policy')=='half-day-reference-v1'
+        selected=(p.get('selected_by_half',{}).get('前' if r<=6 else '後')
+                  if split else p['selected'])
+        chosen=p['methods'].get(selected,{})
         if (v,selected) not in comparisons:
             comparisons[v,selected]=monthly_comparison(state,v,selected,day)
         comparison=comparisons[v,selected]
@@ -396,7 +415,9 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
         saved[key]={'key':key,'venue':v,'race':r,'cutoff':deadline.isoformat(),
                     'calculated_at':now.isoformat(),'selected':selected,'quality':'reference',
                     'policy':POLICY,'decision':'hold','combination':candidate,'probability':None,
-                    'venue_gate':p.get('venue_gate',False),'monthly':chosen,'evaluation_month':p.get('evaluation_month'),
+                    'venue_gate':bool(chosen.get('venue_gate',False)) if split else p.get('venue_gate',False),
+                    'selection_policy':plan.get('selection_policy','single-venue-legacy'),
+                    'monthly':chosen,'evaluation_month':p.get('evaluation_month'),
                     'monthly_comparison':comparison,'display_monthly_comparison':display_monthly,
                     'training_through':str(day-timedelta(days=1)) if state is not None else None,
                     'reason':'selected method input unavailable' if state is None or not entry_source else 'calculation pending',
@@ -472,7 +493,7 @@ def update_aligned(root,key,base,records,cutoff,now,read,write_json):
         decision='hold' if eligible else 'skip'
         payload={k:base[k] for k in ('key','venue','race','cutoff','selected','policy','combination','probability',
                                      'evaluation_month','monthly','venue_gate','training_through','forecast_kind')}
-        payload.update(calibration_policy=base.get('calibration_policy','raw-v2'),raw_probability=base.get('raw_probability'),monthly_comparison=base.get('monthly_comparison'),slot=slot,calculated_at=now.isoformat(),base_calculated_at=base['calculated_at'],
+        payload.update(selection_policy=base.get('selection_policy','single-venue-legacy'),calibration_policy=base.get('calibration_policy','raw-v2'),raw_probability=base.get('raw_probability'),monthly_comparison=base.get('monthly_comparison'),slot=slot,calculated_at=now.isoformat(),base_calculated_at=base['calculated_at'],
                        odds_at=fetched.isoformat(),publisher_at=published.isoformat(),observed_odds=quote,
                        expected_return=prob*quote,expectation_kind='selected_method_probability_times_observed_odds',
                        quality='reference',decision=decision,reason=reason,shadow_eligible=eligible,validated=False)
