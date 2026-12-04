@@ -4,6 +4,7 @@ This bounded pilot only writes coverage and structural validation results.
 """
 import json,re,math,itertools,time,urllib.robotparser
 from pathlib import Path
+from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 BASE='https://kyoteibiyori.com'
 AGENT='HistoricalOddsResearch/1.0'
