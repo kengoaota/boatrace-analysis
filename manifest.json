@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "research_baseline_archived",
   "generation": "v3.0",
   "parent_generation": null,
@@ -69,5 +69,59 @@
   ],
   "promotion_policy": "Keep prior generation; create immutable candidate directory, verify hashes and independent prospective evaluation, then update manifest with explicit parent generation and audit record. No automatic main changes.",
   "last_confirmed_learning_input_through": "2026-09-17",
-  "next_generation": null
+  "next_generation": null,
+  "model_registry": {
+    "production-v0.3": {
+      "ref": "main",
+      "commit": "edc9f0c7fa05563bd2bbc7af86857d8abf00594d",
+      "status": "production_snapshot",
+      "code": [
+        "model/runtime.py",
+        "model/score_day.py"
+      ],
+      "assets": [
+        "model/v03_weights.npz",
+        "model/v03_odds_coeff.json",
+        "model/v03_odds_results.json",
+        "model/adaptive_policy.json",
+        "model/history_seed.json.gz"
+      ],
+      "notes": "Preserve production independently. No research branch changes to main."
+    },
+    "adaptive-v1.0": {
+      "ref": "adaptive-venue-portfolio-v1",
+      "commit": "1c90d1ebdbe784a13e28ef9af4d70fd388383782",
+      "status": "research_backtest_complete",
+      "code": [
+        "model/adaptive_portfolio.py",
+        "scripts/replay_adaptive_portfolio.py"
+      ],
+      "report": "research_portfolio_report.json",
+      "inputs": "research_portfolio_input_commits.txt"
+    },
+    "quant-v2.0": {
+      "ref": "quant-portfolio-research-v2",
+      "commit": "a36f2821f02a8310926b3779ce04f1e1c007e115",
+      "status": "research_fix_pending_replay",
+      "code": [
+        "model/quant_portfolio.py",
+        "scripts/replay_quant_portfolio.py"
+      ],
+      "notes": "Monthly aggregation correction saved; successful replay not yet confirmed."
+    },
+    "quant-v3.0": {
+      "ref": "quant-learning-state",
+      "commit": "77f86ebfc03f7cdfd807ccdc2707155e731c2a12",
+      "status": "research_baseline_archived",
+      "code": [
+        "generations/v3.0/train_quant_v3.py"
+      ],
+      "report": "generations/v3.0/quant_v3_report.json"
+    }
+  },
+  "change_management": {
+    "rule": "Every algorithm, coefficient, feature policy, threshold or version change must be committed to GitHub with its parent, inputs, evaluation and status before being used as a saved model. Never rely on conversation memory for exact algorithms.",
+    "production_changes": "Preserve historical snapshots and main; research has no permission to alter main.",
+    "registry_update": "After artifact verification update the registry and manifest last. Verify committed paths and fixed commit SHA after write. No overwriting prior generations; no automatic promotion based on previously examined results."
+  }
 }
