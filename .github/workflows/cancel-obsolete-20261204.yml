@@ -1,0 +1,38 @@
+name: Cancel obsolete collection 47227712459
+on:
+  push:
+    branches: [mobile-public-probe-20261204]
+    paths: ['.github/workflows/cancel-obsolete-20261204.yml']
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cancel:
+    if: github.repository == 'kengoaota/boatrace-analysis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: kengoaota/boatrace-analysis
+    steps:
+      - name: Cancel only the authorized obsolete run
+        shell: bash
+        run: |
+          set -euo pipefail
+          old=47227712459
+          new=47232687885
+          old_sha="$(gh api "repos/$GH_REPO/actions/runs/$old" --jq .head_sha)"
+          new_sha="$(gh api "repos/$GH_REPO/actions/runs/$new" --jq .head_sha)"
+          test "$old_sha" = c7ceb1713362d99454f6130939e2b414f44acfe6
+          test "$new_sha" = 60dd27ac9e64f874515437989b71943c6c596aba
+          status="$(gh api "repos/$GH_REPO/actions/runs/$old" --jq .status)"
+          if [[ "$status" == completed ]]; then
+            echo "Old run already completed; no cancellation necessary"
+          elif [[ "$status" == in_progress || "$status" == pending || "$status" == queued ]]; then
+            gh api --method POST "repos/$GH_REPO/actions/runs/$old/cancel"
+            echo "Cancellation request accepted for $old only"
+          else
+            echo "Unexpected old status: $status"; exit 1
+          fi
+          gh api "repos/$GH_REPO/actions/runs/$old" --jq '{id,status,conclusion}'
+          gh api "repos/$GH_REPO/actions/runs/$new" --jq '{id,status,conclusion}'
