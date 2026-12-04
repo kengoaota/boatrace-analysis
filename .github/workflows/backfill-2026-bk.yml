@@ -1,0 +1,80 @@
+name: Historical B-K backfill 2026
+on:
+  push:
+    branches: [backfill-2026-bk]
+    paths: ['.github/workflows/backfill-2026-bk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: boatrace-data
+  cancel-in-progress: false
+jobs:
+  backfill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install archive reader
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+      - name: Audit and collect missing official archives
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin boatrace-data:refs/remotes/origin/boatrace-data research-archive:refs/remotes/origin/research-archive
+          git worktree add --detach "$RUNNER_TEMP/backfill-data" origin/boatrace-data
+          export DATA_DIR="$RUNNER_TEMP/backfill-data"
+          export KNOWN_DIR="$RUNNER_TEMP/research-known"
+          mkdir -p "$KNOWN_DIR"
+          git archive origin/research-archive raw | tar -xf - -C "$KNOWN_DIR"
+          git -C "$DATA_DIR" config user.name 'github-actions[bot]'
+          git -C "$DATA_DIR" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 - <<'PY'
+          from datetime import date, datetime, timedelta
+          from zoneinfo import ZoneInfo
+          from pathlib import Path
+          import os, subprocess, time, json
+          from collect import collect
+          dest = Path(os.environ['DATA_DIR'])
+          known = Path(os.environ['KNOWN_DIR'])/'raw'
+          root=dest/'raw'
+          root.mkdir(exist_ok=True)
+          first=date(2026,1,1)
+          last=min(date(2026,12,3),datetime.now(ZoneInfo('Asia/Tokyo')).date()-timedelta(days=1))
+          total=(last-first).days+1
+          counts={'verified_existing':0,'saved':0,'failed':0}
+          failures=[]
+          def publish():
+              report={'from':str(first),'through':str(last),'days':total,'counts':counts,'failures':failures,'processed':sum(counts.values())}
+              (dest/'backfill_2026_bk_status.json').write_text(json.dumps(report,indent=2)+'\n')
+              subprocess.run(['git','-C',str(dest),'add','raw','backfill_2026_bk_status.json'],check=True)
+              if subprocess.run(['git','-C',str(dest),'diff','--cached','--quiet']).returncode==1:
+                  subprocess.run(['git','-C',str(dest),'commit','-m','Checkpoint 2026 official archive backfill'],check=True)
+                  subprocess.run(['git','-C',str(dest),'push','origin','HEAD:boatrace-data'],check=True)
+          for i in range(total):
+              day=first+timedelta(days=i)
+              try:
+                  if (root/str(day)).exists():
+                      collect(root,day)
+                      counts['verified_existing']+=1
+                  elif (known/str(day)).exists():
+                      collect(known,day)
+                      counts['verified_existing']+=1
+                  else:
+                      result=collect(root,day)
+                      counts['saved']+=1
+                      print(day,result,flush=True)
+                      time.sleep(1)
+              except (ValueError,OSError,subprocess.SubprocessError) as e:
+                  counts['failed']+=1
+                  failures.append({'date':str(day),'reason':str(e)})
+                  print(day,'failed',e,flush=True)
+                  if 'HTTP 403' in str(e) or 'HTTP 429' in str(e):
+                      publish()
+                      raise SystemExit('Source denied or throttled; stopped')
+              print(f"Progress {i+1}/{total}: {counts}",flush=True)
+              if (i+1)%5==0: publish()
+          publish()
+          if failures: raise SystemExit(1)
+          PY
