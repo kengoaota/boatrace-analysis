@@ -45,6 +45,7 @@ async def _body(url):
     from urllib.parse import parse_qs
     from bs4 import BeautifulSoup
     from race_pages import parse_odds
+    from odds_metadata import odds_metadata
     kind=urlsplit(url).path.rsplit('/',1)[-1]
     async with _gate:
         if _restricted: raise OSError('public browser transport stopped: access restricted')
@@ -71,7 +72,8 @@ async def _body(url):
                     if kind in ('odds3t','odds3f'):
                         try:
                             parse_odds(doc,kind)
-                            if doc.select_one('.tab4_refreshText,.tab4_time'):
+                            final, updated=odds_metadata(doc)
+                            if final or updated is not None:
                                 return raw
                         except ValueError: pass
                     elif kind=='pay':

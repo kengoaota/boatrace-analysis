@@ -1,5 +1,6 @@
 """Deadline-first collector. No model, scoring, archive or Git calls in this process."""
 import argparse
+import os
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime,timedelta,time
@@ -49,11 +50,11 @@ def run(root,minutes,venue=None,recover_days=0):
     jobs={}; tasks=set(); attempts=defaultdict(int); retry_at={}; cache={}; errors={}
     schedule_at=0; archive_at=0; status_at=0; last_work=monotonic()
     timetable_checked=set()
-    reference_pending=__import__('os').environ.get('BOATRACE_REACQUIRE_ODDS')=='1'
+    reference_pending=os.environ.get('BOATRACE_REACQUIRE_ODDS')=='1' or datetime.now(JST).time()<time(8)
     reference_seen=set()
     if reference_pending:
-        LIMITS['reference']=1
-        pools['reference']=ThreadPoolExecutor(max_workers=1)
+        LIMITS['reference']=2
+        pools['reference']=ThreadPoolExecutor(max_workers=2)
     def submit(g,ident,fn,*args):
         if ident in tasks or sum(v[0]==g for v in jobs.values())>=LIMITS[g]:return False
         jobs[pools[g].submit(fn,*args)]=(g,ident);tasks.add(ident);return True
@@ -78,9 +79,11 @@ def run(root,minutes,venue=None,recover_days=0):
                 if ident[0]=='schedule':active=value
                 elif ident[0]=='reference':
                     _,key,page=ident
-                    value.update(quality='reference',purpose='current_odds_reacquisition_not_original_slot')
+                    fetched=value.get('fetched_at')
+                    phase='morning_observed' if fetched and datetime.fromisoformat(fetched).time()<time(8) else 'later_reacquisition'
+                    value.update(quality='reference',purpose='current_odds_reacquisition_not_original_slot',capture_phase=phase)
                     path=root/'current_odds_reference'/key/f'{page}.json'
-                    if value.get('status')=='saved' or not path.exists():write_json(path,value)
+                    if read(path,{}).get('status')!='saved':write_json(path,value)
                 elif ident[0]=='timetable':
                     timetable_checked.add(ident[1])
                 elif ident[0]=='slot':
@@ -163,17 +166,12 @@ def run(root,minutes,venue=None,recover_days=0):
                         due.append((slot!=8,planned,page in OPTIONAL,ident,row,page,deadline))
             for _,planned,_,ident,row,page,deadline in sorted(due,key=lambda x:x[:3]):
                 if submit(group(page),ident,fetch_guard,row,page,deadline,planned):attempts[ident]+=1
-            # Entries and results cannot consume reserved odds capacity.
-            for key,row,deadline in entries:
-                folder='morning_entries' if now.time()<time(8) else 'recovery_entries'
-                ident=('entry',key,folder)
-                if tick>=retry_at.get(ident,0):submit('entry',ident,fetch_page,day,row['venue'],row['race'],'racelist',deadline)
-            for key,row in results:
-                ident=('result',key)
-                if tick>=retry_at.get(ident,0):submit('result',ident,save_result,root,day,key,row)
-            # Only use spare capacity; reference samples must never impersonate timed slots.
-            if reference_pending and not due and not any(i[0]=='slot' for i in tasks):
+            # A bounded independent reference queue uses at most two browser requests.
+            # Timed submissions go first; references never write timed records.
+            if reference_pending:
                 for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
+                    if sum(i[0]=='reference' for i in tasks)>=LIMITS['reference']:break
+                    if venue and row['venue']!=venue:continue
                     if row.get('status')!='scheduled' or not row.get('deadline_jst'):continue
                     deadline=clock_at(day,row['deadline_jst'])
                     if deadline<=now+timedelta(minutes=1):continue
@@ -182,9 +180,23 @@ def run(root,minutes,venue=None,recover_days=0):
                         if ident in reference_seen or read(root/'current_odds_reference'/key/f'{page}.json',{}).get('status')=='saved':continue
                         if submit('reference',ident,fetch_page,day,row['venue'],row['race'],page,deadline):
                             reference_seen.add(ident)
-                        break
-                    if any(i[0]=='reference' for i in tasks):break
+                        if sum(i[0]=='reference' for i in tasks)>=LIMITS['reference']:break
+            # Entries and results cannot consume reserved odds capacity.
+            for key,row,deadline in entries:
+                folder='morning_entries' if now.time()<time(8) else 'recovery_entries'
+                ident=('entry',key,folder)
+                if tick>=retry_at.get(ident,0):submit('entry',ident,fetch_page,day,row['venue'],row['race'],'racelist',deadline)
+            for key,row in results:
+                ident=('result',key)
+                if tick>=retry_at.get(ident,0):submit('result',ident,save_result,root,day,key,row)
             if tick>=status_at:
+                if reference_pending:
+                    stats={p:{'saved':0,'missing':0} for p in ('odds3f','odds3t')}
+                    for path in (root/'current_odds_reference').glob('*/*.json'):
+                        row=read(path,{})
+                        p=row.get('page'); status=row.get('status')
+                        if p in stats and status in stats[p]:stats[p][status]+=1
+                    write_json(root/'current_odds_reference'/'status.json',{'at':stamp(now),'scope':'actual_capture_time_reference_only','total_races':len(active),'by_page':stats,'active_requests':sum(i[0]=='reference' for i in tasks)})
                 write_json(root/'collector_status.json',{'policy':'deadline-first-v1','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors})
                 status_at=tick+15
             if any(row.get('status')=='scheduled' and (not row.get('deadline_jst') or clock_at(day,row['deadline_jst'])>=now-timedelta(minutes=15)) for row in active.values()) or results:

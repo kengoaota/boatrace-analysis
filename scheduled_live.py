@@ -11,6 +11,7 @@ from time import sleep
 
 from collect_live import CLOCK, JST, race_index, request, result, stamp, tables, unordered_odds, write_json
 from race_pages import parse_odds, parse_preview
+from odds_metadata import odds_metadata
 
 SLOTS = {
     20: ('racelist', 'beforeinfo'),
@@ -41,11 +42,8 @@ def fetch_page(day, venue, race, page, deadline=None, planned=None, closing=Fals
         if planned:
             value['delay_seconds'] = (received-planned).total_seconds()
         if page.startswith('odds'):
-            final = soup.select_one('.tab4_time')
-            is_final = final is not None and final.get_text(strip=True) == '締切時オッズ'
-            refresh = soup.select_one('.tab4_refreshText')
-            updated = CLOCK.search(refresh.get_text(' ', strip=True)) if refresh else None
-            published = clock_at(day, updated[0]) if updated else None
+            is_final, updated = odds_metadata(soup)
+            published = clock_at(day, updated) if updated else None
             value['publisher_at'] = stamp(published) if published else None
             if closing != is_final:
                 raise ValueError('confirmed closing odds unavailable' if closing else 'closing odds are ineligible')
