@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, time, timedelta
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import threading
@@ -47,7 +48,11 @@ def request(page, day, venue=None, race=None):
     if venue is not None:
         query.update(jcd=f"{venue:02}", rno=race)
     url = f"{SOURCE}/{page}?{urlencode(query)}"
-    body = response_body(url)
+    if os.environ.get('BOATRACE_TRANSPORT') == 'browser':
+        from public_browser import response_body as browser_body
+        body = browser_body(url)
+    else:
+        body = response_body(url)
     fetched_at = datetime.now(JST)
     if len(body) > 2_000_000:
         raise ValueError("response exceeded size limit")

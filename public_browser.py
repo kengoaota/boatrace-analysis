@@ -1,0 +1,109 @@
+"""Ordinary browser transport for public PC pages; no login, retries or access bypass."""
+import asyncio
+import atexit
+import os
+import threading
+from urllib.parse import urlsplit
+
+_lock=threading.Lock()
+_loop=None
+_thread=None
+_browser=None
+_manager=None
+_gate=None
+_restricted=False
+
+async def _start():
+    global _browser,_manager,_gate
+    from playwright.async_api import async_playwright
+    _manager=await async_playwright().start()
+    _browser=await _manager.chromium.launch(headless=True)
+    _gate=asyncio.Semaphore(4)
+
+def _run(loop):
+    asyncio.set_event_loop(loop)
+    loop.run_forever()
+
+def _ensure():
+    global _loop,_thread
+    with _lock:
+        if _loop is None:
+            loop=asyncio.new_event_loop()
+            th=threading.Thread(target=_run,args=(loop,),daemon=True)
+            th.start()
+            try:
+                asyncio.run_coroutine_threadsafe(_start(),loop).result(timeout=25)
+            except Exception:
+                loop.call_soon_threadsafe(loop.stop)
+                raise
+            _loop,_thread=loop,th
+        return _loop
+
+async def _body(url):
+    global _restricted
+    from playwright.async_api import TimeoutError as BrowserTimeout
+    from urllib.parse import parse_qs
+    from bs4 import BeautifulSoup
+    from race_pages import parse_odds
+    kind=urlsplit(url).path.rsplit('/',1)[-1]
+    async with _gate:
+        if _restricted: raise OSError('public browser transport stopped: access restricted')
+        context=await _browser.new_context(viewport={'width':1280,'height':900},locale='ja-JP',timezone_id='Asia/Tokyo')
+        try:
+            page=await context.new_page()
+            def response(r):
+                global _restricted
+                host=urlsplit(r.url).hostname or ''
+                if (host=='boatrace.jp' or host.endswith('.boatrace.jp')) and r.status in (401,403,429):
+                    _restricted=True
+            page.on('response',response)
+            r=await page.goto(url,wait_until='domcontentloaded',timeout=22000)
+            if not r or r.status!=200: raise OSError('public browser HTTP '+str(r.status if r else None))
+            if urlsplit(page.url).path!=urlsplit(url).path or parse_qs(urlsplit(page.url).query)!=parse_qs(urlsplit(url).query):
+                raise ValueError('unexpected browser page identity')
+            # The ordinary public DOM can populate after the initial document.
+            for _ in range(14):
+                if _restricted: raise OSError('public browser transport stopped: access restricted')
+                raw=(await page.content()).encode('utf-8')
+                if len(raw)>2_000_000: raise ValueError('response exceeded size limit')
+                doc=BeautifulSoup(raw,'lxml')
+                if doc.select_one('.contentsFrame1'):
+                    if kind in ('odds3t','odds3f'):
+                        try:
+                            parse_odds(doc,kind)
+                            if doc.select_one('.tab4_refreshText,.tab4_time'):
+                                return raw
+                        except ValueError: pass
+                    elif kind=='pay':
+                        if doc.select('td[data-href]'): return raw
+                    elif doc.select('.contentsFrame1 table tr td'):
+                        return raw
+                await page.wait_for_timeout(1000)
+            return raw
+        except BrowserTimeout as exc:
+            raise OSError('public browser page timed out') from exc
+        finally:
+            await context.close()
+
+def response_body(url):
+    if urlsplit(url).scheme!='https' or urlsplit(url).hostname!='www.boatrace.jp':
+        raise ValueError('unexpected public source')
+    try:
+        loop=_ensure()
+        future=asyncio.run_coroutine_threadsafe(_body(url),loop)
+        try: return future.result(timeout=50)
+        except TimeoutError as exc:
+            future.cancel()
+            raise OSError('public browser request timed out') from exc
+    except (OSError,ValueError): raise
+    except Exception as exc: raise OSError('public browser unavailable: '+str(exc)) from exc
+
+@atexit.register
+def _close():
+    if _loop is None: return
+    async def close():
+        if _browser: await _browser.close()
+        if _manager: await _manager.stop()
+    try: asyncio.run_coroutine_threadsafe(close(),_loop).result(timeout=5)
+    except Exception: pass
+    _loop.call_soon_threadsafe(_loop.stop)

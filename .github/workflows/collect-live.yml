@@ -46,6 +46,10 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/boat-venv"
           "$RUNNER_TEMP/boat-venv/bin/pip" install beautifulsoup4==4.13.5 numpy==2.2.6 lxml==5.4.0 requests==2.32.5
+      - name: Install ordinary public browser
+        run: |
+          "$RUNNER_TEMP/boat-venv/bin/pip" install playwright==1.52.0
+          "$RUNNER_TEMP/boat-venv/bin/python" -m playwright install chromium
       - name: Verify economy monitor guard
         run: |
           "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_economy.py
@@ -64,7 +68,7 @@ jobs:
       - name: Probe official sites without persisting data
         if: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[run-live]') && !contains(github.event.head_commit.message, '[calibrate-wind]')) || inputs.probe == true }}
         run: |
-          "$RUNNER_TEMP/boat-venv/bin/python" scripts/check_sources.py
+          BOATRACE_TRANSPORT=browser "$RUNNER_TEMP/boat-venv/bin/python" scripts/check_sources.py
       - name: Calibrate physical wind direction against historical official archives
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[calibrate-wind]') }}
         run: |
@@ -82,6 +86,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           SCHEDULE: ${{ github.event.schedule }}
           OPENBLAS_NUM_THREADS: '1'
+          BOATRACE_TRANSPORT: browser
+          BOATRACE_REACQUIRE_ODDS: ${{ contains(github.event.head_commit.message, '[reacquire-odds]') && '1' || '0' }}
         run: |
           set -euo pipefail
           python="$RUNNER_TEMP/boat-venv/bin/python"
@@ -145,3 +151,4 @@ jobs:
           wait "$publisher" || publisher_rc=$?
           echo "collector=$collector_rc analysis=$analyst_rc publisher=$publisher_rc" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$collector_rc" = 0 && test "$analyst_rc" = 0 && test "$publisher_rc" = 0
+

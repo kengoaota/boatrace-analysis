@@ -49,6 +49,11 @@ def run(root,minutes,venue=None,recover_days=0):
     jobs={}; tasks=set(); attempts=defaultdict(int); retry_at={}; cache={}; errors={}
     schedule_at=0; archive_at=0; status_at=0; last_work=monotonic()
     timetable_checked=set()
+    reference_pending=__import__('os').environ.get('BOATRACE_REACQUIRE_ODDS')=='1'
+    reference_seen=set()
+    if reference_pending:
+        LIMITS['reference']=1
+        pools['reference']=ThreadPoolExecutor(max_workers=1)
     def submit(g,ident,fn,*args):
         if ident in tasks or sum(v[0]==g for v in jobs.values())>=LIMITS[g]:return False
         jobs[pools[g].submit(fn,*args)]=(g,ident);tasks.add(ident);return True
@@ -71,6 +76,11 @@ def run(root,minutes,venue=None,recover_days=0):
                 value=future.result()
                 errors.pop(str(ident),None)
                 if ident[0]=='schedule':active=value
+                elif ident[0]=='reference':
+                    _,key,page=ident
+                    value.update(quality='reference',purpose='current_odds_reacquisition_not_original_slot')
+                    path=root/'current_odds_reference'/key/f'{page}.json'
+                    if value.get('status')=='saved' or not path.exists():write_json(path,value)
                 elif ident[0]=='timetable':
                     timetable_checked.add(ident[1])
                 elif ident[0]=='slot':
@@ -117,7 +127,7 @@ def run(root,minutes,venue=None,recover_days=0):
                 ident=('timetable',v)
                 if tick>=retry_at.get(ident,0):submit('timetable',ident,fetch_timetable,root,day,v)
             if tick>=schedule_at and submit('schedule',('schedule',),schedule,root,day,dict(active)):
-                schedule_at=tick+35
+                schedule_at=tick+120
             # Recover a reference-only morning program independently if the official live index fails.
             if not active and str(('schedule',)) in errors and not (root/'archive_schedule.json').exists() and tick>=archive_at:
                 from morning_archive import ensure_archive_schedule
@@ -161,6 +171,19 @@ def run(root,minutes,venue=None,recover_days=0):
             for key,row in results:
                 ident=('result',key)
                 if tick>=retry_at.get(ident,0):submit('result',ident,save_result,root,day,key,row)
+            # Only use spare capacity; reference samples must never impersonate timed slots.
+            if reference_pending and not due and not any(i[0]=='slot' for i in tasks):
+                for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
+                    if row.get('status')!='scheduled' or not row.get('deadline_jst'):continue
+                    deadline=clock_at(day,row['deadline_jst'])
+                    if deadline<=now+timedelta(minutes=1):continue
+                    for page in ('odds3f','odds3t'):
+                        ident=('reference',key,page)
+                        if ident in reference_seen or read(root/'current_odds_reference'/key/f'{page}.json',{}).get('status')=='saved':continue
+                        if submit('reference',ident,fetch_page,day,row['venue'],row['race'],page,deadline):
+                            reference_seen.add(ident)
+                        break
+                    if any(i[0]=='reference' for i in tasks):break
             if tick>=status_at:
                 write_json(root/'collector_status.json',{'policy':'deadline-first-v1','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors})
                 status_at=tick+15
