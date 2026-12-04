@@ -278,11 +278,11 @@ def methods(state,venue,day):
     return {'selected':selected,'methods':stats,'evaluation_month':str(start)[:7],
             'venue_gate':bool(selected and stats[selected]['venue_gate'])}
 
-def monthly_comparison(state, venue, selected, day):
+def monthly_comparison(state, venue, selected, day, count=3):
     """Compare the same selected method/scope, using only dates before forecast day."""
     months={}
     starts=[day.replace(day=1)]
-    for _ in range(2):
+    for _ in range(count-1):
         starts.insert(0,(starts[0]-timedelta(days=1)).replace(day=1))
     for start,stop in zip(starts,starts[1:]+[day]):
         label=start.strftime('%Y-%m')
@@ -357,6 +357,9 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
         if (v,selected) not in comparisons:
             comparisons[v,selected]=monthly_comparison(state,v,selected,day)
         comparison=comparisons[v,selected]
+        if (v,selected,4) not in comparisons:
+            comparisons[v,selected,4]=monthly_comparison(state,v,selected,day,count=4)
+        display_monthly=comparisons[v,selected,4]
         # Preserve a frozen live prediction. An archive-only reference can be
         # replaced by a separately timestamped live entry before cutoff.
         has_live_entry=any(read(root/folder/f'{key}.json',{}).get('status')=='saved'
@@ -368,6 +371,7 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
             and (saved[key].get('entry_source')!='archive program' or not has_live_entry)):
             if state is not None or not saved[key].get('monthly_comparison'):
                 saved[key]['monthly_comparison']=comparison
+                saved[key]['display_monthly_comparison']=display_monthly
             continue
         sources=[('morning',read(root/'morning_entries'/f'{key}.json',{})),
                  ('recovery',read(root/'recovery_entries'/f'{key}.json',{}))]
@@ -386,13 +390,14 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
         elif key in saved and saved[key].get('cutoff')==deadline.isoformat() and saved[key].get('selected')==selected:
             if state is not None or not saved[key].get('monthly_comparison'):
                 saved[key]['monthly_comparison']=comparison
+                saved[key]['display_monthly_comparison']=display_monthly
             continue
         candidate='1-2-3' if selected and selected.startswith('123') and applicable(selected,r) else None
         saved[key]={'key':key,'venue':v,'race':r,'cutoff':deadline.isoformat(),
                     'calculated_at':now.isoformat(),'selected':selected,'quality':'reference',
                     'policy':POLICY,'decision':'hold','combination':candidate,'probability':None,
                     'venue_gate':p.get('venue_gate',False),'monthly':chosen,'evaluation_month':p.get('evaluation_month'),
-                    'monthly_comparison':comparison,
+                    'monthly_comparison':comparison,'display_monthly_comparison':display_monthly,
                     'training_through':str(day-timedelta(days=1)) if state is not None else None,
                     'reason':'selected method input unavailable' if state is None or not entry_source else 'calculation pending',
                     'entry_source':entry_source,'entry_at':entry_at if entry_source else None}
