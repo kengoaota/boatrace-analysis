@@ -37,7 +37,7 @@ def monthly(root_parent,day):
             if result.get('status')!='confirmed' or not winning(result):continue
             for mode in MODES:
                 candidate=p.get('methods',{}).get(mode,{})
-                if not candidate.get('combination'):continue
+                if not candidate.get('combination') or candidate.get('fallback'):continue
                 amount,_=evaluate_ticket({'combination':candidate['combination'],'decision':'buy','stake_yen':100},result)
                 k=(p['venue'],mode,old.name[:7])
                 totals[k][0]+=100;totals[k][1]+=amount
@@ -150,7 +150,9 @@ def build(root,key,entry,record,base,cutoff,history,now):
         previous=ticket(prev,odds,ratio,rule)
         previous.update(model='v0.3-E_soft_combo-weather-free',weights=weights.tolist(),fallback=False)
     else:
-        previous={'model':'v0.3-E_soft_combo-weather-free','combination':None,'decision':'hold','reason':'all four expert inputs not available','fallback':False}
+        # Keep the comparison useful if exhibition is missing; never call this full E.
+        previous=ticket(fixed,odds,ratio,rule)
+        previous.update(model='v0.3-E_soft_combo-weather-free',decision='hold',reason='full E inputs missing; fixed fallback reference',fallback=True)
     new={'model':'research-selected-v2','combination':None,'decision':'hold','reason':'selected model not applicable or unavailable'}
     if base and base.get('policy')=='research-selected-v2' and base.get('cutoff')==cutoff.isoformat():
         try:
@@ -158,11 +160,19 @@ def build(root,key,entry,record,base,cutoff,history,now):
         except (ValueError,KeyError,TypeError):valid=False
         if valid:
             new.update(combination=base.get('combination'),probability=base.get('probability'),method=base.get('selected'),reason=base.get('reason'))
+            # A selected half-day scope may abstain. Show the all-race counterpart separately, without a fabricated probability.
+            if not new.get('combination') and base.get('selected'):
+                alternate=base['selected'][:-1]+'全'
+                alternative=base.get('candidates',{}).get(alternate)
+                if alternative:
+                    new.update(combination=alternative,probability=None,fallback=True,method=alternate,reason='selected scope abstained; all-race counterpart reference')
+            if exact and new.get('combination') in KEYS:
+                new['observed_odds']=float(odds[KEYS.index(new['combination'])])
             if exact and new.get('combination') in KEYS and new.get('probability') is not None:
                 quote=float(odds[KEYS.index(new['combination'])])
                 new.update(observed_odds=quote,expected_return=float(new['probability']*quote),
                            expectation_kind='probability_times_observed_odds',reason='reference; prospective validation pending')
-            hist=base.get('monthly_comparison')
+            hist=base.get('display_monthly_comparison') or base.get('monthly_comparison')
             if hist:
                 months={m:hist.get('months',{}).get(m,{'roi':None,'settled':0,'unresolved':0}) for m in month_labels(day)}
                 new['prior_method_monthly']={**hist,'months':months}
@@ -181,9 +191,18 @@ def save(root,key,entry,record,base,cutoff,history,now):
     if now<cutoff-timedelta(minutes=8) or now>=cutoff:return
     path=root/'comparison_weather_free'/key/f'{cutoff:%H%M}.json'
     old=read(path,{})
-    if old.get('exact8') and old.get('methods',{}).get('new',{}).get('combination'):return
+    if old.get('exact8') and all(old.get('methods',{}).get(m,{}).get('combination') and not old['methods'][m].get('fallback') for m in MODES):return
     update=build(root,key,entry,record,base,cutoff,history,now)
     if update and (not old or update['exact8'] or not old.get('exact8')):
         # Never replace an exact observation with a late or incomplete calculation.
-        if old.get('exact8'):return
+        if old.get('exact8'):
+            if not update['exact8']:return
+            # Only upgrade missing/fallback methods while still in the real window.
+            methods=dict(old['methods'])
+            for m,t in update['methods'].items():
+                previous=methods.get(m,{})
+                if (not previous.get('combination') or previous.get('fallback')) and t.get('combination') and not t.get('fallback'):
+                    methods[m]=t
+            if methods==old['methods']:return
+            update={**old,'methods':methods,'updated_at':now.isoformat()}
         write_json(path,update)
