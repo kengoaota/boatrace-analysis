@@ -1,7 +1,7 @@
 """Bounded HTTP-first transport for official public pages.
 
 No identity changes or alternate transport after HTTP access denial.
-Browser rendering is permitted only for a successful, recognizable public HTML shell.
+Browser is an ordinary public-page alternative for transport failures. Shared access cooldown always applies.
 """
 import os
 import json
@@ -20,15 +20,17 @@ _pause_reason=''
 _loaded=False
 _counts={}
 _failures=0
+_browser_until=0.0
 
 class AccessPaused(OSError): pass
 class TemporaryFailure(OSError): pass
+class ConnectionFailure(TemporaryFailure): pass
 
 def _inc(key):
     _counts[key]=_counts.get(key,0)+1
 
 def _load_locked():
-    global _loaded,_pause_until,_pause_reason
+    global _loaded,_pause_until,_pause_reason,_browser_until
     if _loaded:return
     _loaded=True
     path=os.environ.get('BOATRACE_TRANSPORT_STATE')
@@ -37,6 +39,7 @@ def _load_locked():
             state=json.loads(Path(path).read_text())
             _pause_until=float(state.get('pause_until_epoch',0))
             _pause_reason=str(state.get('reason',''))
+            _browser_until=float(state.get('browser_until_epoch',0))
         except (OSError,ValueError,TypeError):pass
 
 def _persist_locked():
@@ -46,7 +49,7 @@ def _persist_locked():
     try:
         p.parent.mkdir(parents=True,exist_ok=True)
         tmp=p.with_suffix('.tmp')
-        tmp.write_text(json.dumps({'pause_until_epoch':_pause_until,'reason':_pause_reason}))
+        tmp.write_text(json.dumps({'pause_until_epoch':_pause_until,'reason':_pause_reason,'browser_until_epoch':_browser_until}))
         tmp.replace(p)
     except OSError:pass
 
@@ -83,7 +86,9 @@ def snapshot():
     with _lock:
         _load_locked()
         return {'mode':'http_first','counts':dict(_counts),'paused':time.time()<_pause_until,
-                'pause_until_epoch':_pause_until,'reason':_pause_reason,'max_concurrent':4}
+                'pause_until_epoch':_pause_until,'reason':_pause_reason,'max_concurrent':4,
+                'preferred_transport':'browser' if os.environ.get('BOATRACE_PREFER_BROWSER')=='1' or time.time()<_browser_until else 'http',
+                'browser_until_epoch':_browser_until}
 
 def _admit():
     global _next_start
@@ -135,7 +140,36 @@ def _http(url):
             return body
     except (requests.RequestException,urllib3.exceptions.HTTPError) as exc:
         _temporary(type(exc).__name__)
-        raise TemporaryFailure('official HTTP transport: '+str(exc)) from exc
+        raise ConnectionFailure('official HTTP transport: '+str(exc)) from exc
+
+def _prefer_browser(seconds=1800):
+    global _browser_until
+    with _lock:
+        _load_locked()
+        _browser_until=max(_browser_until,time.time()+seconds)
+        _persist_locked()
+        _inc('browser_switch')
+
+def _browser_preferred():
+    with _lock:
+        _load_locked()
+        # Respect the same host-wide pause for either transport.
+        _check_locked()
+        return os.environ.get('BOATRACE_PREFER_BROWSER')=='1' or time.time()<_browser_until
+
+def _browser(url):
+    from public_browser import response_body
+    try:
+        body=response_body(url)
+    except OSError as exc:
+        if 'access restricted' in str(exc) or any('HTTP '+str(s) in str(exc) for s in (401,403,429)):
+            _pause(3600,'browser access restricted')
+        else:
+            _temporary('browser transport: '+str(exc))
+        raise
+    with _lock:
+        _inc('browser_success')
+    return body
 
 def fetch(url,needs_render):
     if urlsplit(url).scheme!='https' or urlsplit(url).hostname!='www.boatrace.jp':
@@ -144,18 +178,19 @@ def fetch(url,needs_render):
         raise TemporaryFailure('official concurrency limit busy')
     try:
         _admit()
-        body=_http(url)
-        if needs_render(body):
-            # Only successful recognized shell, never after denial, timeout or missing numerical quotes.
+        if _browser_preferred():
+            return _browser(url)
+        try:
+            body=_http(url)
+        except ConnectionFailure:
+            # Transport failures only; never use an alternative to bypass explicit access denial.
+            if not allowed():raise
+            _prefer_browser()
             _admit()
-            from public_browser import response_body
-            try:
-                body=response_body(url)
-            except OSError as exc:
-                if 'access restricted' in str(exc) or any('HTTP '+str(s) in str(exc) for s in (401,403,429)):
-                    _pause(3600,'browser access restricted')
-                raise
-            with _lock:_inc('browser_render')
+            return _browser(url)
+        if needs_render(body):
+            _admit()
+            return _browser(url)
         return body
     finally:
         _gate.release()

@@ -26,6 +26,24 @@ with patch.object(t,'_admit'),patch.object(t,'_http',side_effect=t.TemporaryFail
 with patch.object(t,'_admit'),patch.object(t,'_http',return_value=b'html shell'),patch('public_browser.response_body',return_value=b'dom') as browser:
     assert t.fetch(url,lambda b:True)==b'dom'
     browser.assert_called_once()
+with patch.object(t,'_admit'),patch.object(t,'_browser_preferred',return_value=False),patch.object(t,'allowed',return_value=True),patch.object(t,'_prefer_browser') as prefer,patch.object(t,'_http',side_effect=t.ConnectionFailure('network timeout')),patch('public_browser.response_body',return_value=b'dom') as browser:
+    assert t.fetch(url,lambda b:False)==b'dom'
+    prefer.assert_called_once()
+    browser.assert_called_once()
+with patch.object(t,'_admit'),patch.object(t,'_browser_preferred',return_value=False),patch.object(t,'allowed',return_value=False),patch.object(t,'_http',side_effect=t.ConnectionFailure('network timeout')),patch('public_browser.response_body') as browser:
+    try:t.fetch(url,lambda b:False)
+    except t.ConnectionFailure:pass
+    else:raise AssertionError('shared pause bypassed')
+    browser.assert_not_called()
+with patch.object(t,'_admit'),patch.object(t,'_browser_preferred',return_value=True),patch.object(t,'_http') as http,patch('public_browser.response_body',return_value=b'dom') as browser:
+    assert t.fetch(url,lambda b:False)==b'dom'
+    http.assert_not_called()
+    browser.assert_called_once()
+with patch.object(t,'_admit',side_effect=t.AccessPaused('cooldown')),patch('public_browser.response_body') as browser:
+    try:t.fetch(url,lambda b:False)
+    except t.AccessPaused:pass
+    else:raise AssertionError('cooldown bypassed')
+    browser.assert_not_called()
 keys=['-'.join(map(str,k)) for k in itertools.combinations(range(1,7),3)]
 base={'page':'odds3f','status':'missing','reason':'odds incomplete; retry within observation window','fetched_at':'2026-12-04T08:00:30+09:00','publisher_at':'2026-12-04T08:00:00+09:00','deadline':'2026-12-04T10:00:00+09:00'}
 a=dict(base,odds={k:(None if i==0 else 3.0) for i,k in enumerate(keys)})
@@ -38,4 +56,4 @@ assert choose_reference(a,complete)['status']=='saved'
 assert choose_reference(complete,a)==complete
 assert reference_class(dict(a,odds={k:None for k in keys}))==('unavailable',0)
 assert reference_class(dict(a,odds={keys[0]:3.0}))==('failed',0)
-print('PASS: HTTP priority, no fallback on restriction or timeout, partial odds and immutable complete capture')
+print('PASS: HTTP priority, no fallback on access restriction; ordinary browser preference and network-failure fallback, partial odds and immutable complete capture')
