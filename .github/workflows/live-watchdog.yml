@@ -4,6 +4,7 @@ on:
     workflows: ['BOAT RACE intraday collection']
     types: [completed]
   schedule:
+    - cron: '10 18-20 * * *' # Early window recovery at 03:10, 04:10, 05:10 JST
     - cron: '4,14,24,34,44,54 0-14,21-23 * * *'
   workflow_dispatch:
 permissions:
@@ -36,8 +37,12 @@ jobs:
           from zoneinfo import ZoneInfo
           import json
           now=datetime.now(ZoneInfo('Asia/Tokyo'))
-          if not 6<=now.hour<23:
+          if not 3<=now.hour<23:
               print(''); raise SystemExit
+          if 3<=now.hour<6:
+              if now.hour==5 and now.minute>=45: print('')
+              else: print('early')
+              raise SystemExit
           try: rows=json.load(open('/tmp/races.json')).get('races',{})
           except (ValueError,OSError): rows={}
           if not rows:
