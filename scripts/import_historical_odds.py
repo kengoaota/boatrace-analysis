@@ -51,7 +51,7 @@ except urllib.error.HTTPError as e:
     rp.parse([])
 delay=rp.crawl_delay(AGENT) or rp.crawl_delay('*') or 0
 rate=rp.request_rate(AGENT) or rp.request_rate('*')
-MIN_INTERVAL=max(float(delay),rate.seconds/rate.requests if rate and rate.requests>0 else 0.0)
+MIN_INTERVAL=max(4.0,float(delay),rate.seconds/rate.requests if rate and rate.requests>0 else 0.0)
 print('Site-required interval seconds:',MIN_INTERVAL,flush=True)
 
 def data(params):
@@ -121,7 +121,7 @@ def get_venue(day,track):
 def checkpoint_commit(paths,message):
     subprocess.run(['git','add','--']+[str(x) for x in paths],check=True)
     subprocess.run(['git','commit','-m',message],check=True)
-    subprocess.run(['git','push','origin','HEAD:odds-history-import'],check=True)
+    subprocess.run(['git','push','origin','HEAD:backfill-2026-odds'],check=True)
 
 def run_day(day):
     ROOT.mkdir(exist_ok=True)
@@ -137,7 +137,7 @@ def run_day(day):
     bi=index.get('br_info',{})
     if bi.get('race_date')!=day:raise RuntimeError('Date mismatch')
     tracks=bi.get('track_info')
-    if not isinstance(tracks,list) or any(t not in TRACKS for t in tracks):raise RuntimeError('Unexpected venue list')
+    if not isinstance(tracks,list) or not tracks or any(t not in TRACKS for t in tracks):raise RuntimeError('Unexpected venue list')
     races=[];missing=[]
     partial=ROOT/'partial'/day
     partial.mkdir(parents=True,exist_ok=True)
@@ -191,7 +191,7 @@ def run_day(day):
     print(day,meta['saved_races'],'/',meta['requested_races'],flush=True)
 
 start,end=map(dt.date.fromisoformat,sys.argv[1:])
-if not dt.date(2026,9,1)<=start<=end<=dt.date(2026,12,2):raise ValueError('Outside approved one-time date range')
+if not dt.date(2026,1,1)<=start<=end<=min(dt.date(2026,12,3),dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()-dt.timedelta(days=1)):raise ValueError('Outside approved one-time date range')
 while start<=end:
     run_day(start.isoformat())
     start+=dt.timedelta(days=1)
