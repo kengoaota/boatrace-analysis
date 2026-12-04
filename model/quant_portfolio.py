@@ -61,7 +61,7 @@ def compare(days,eval_start):
     current=Selector(Config()); quant=Selector(Config())
     metrics=defaultdict(lambda:defaultdict(list))
     venue=defaultdict(lambda:[0,0.,0.])
-    months=defaultdict(lambda:defaultdict(list))
+    months=defaultdict(lambda:defaultdict(lambda:defaultdict(list)))
     def add(name,day,cost,a,b):
         for q in (metrics[name],months[str(day)[:7]][name]):
             q['stake'].append(cost);q['current'].append(a);q['quant'].append(b)
@@ -101,5 +101,8 @@ def selftest():
     q.settle();q.begin(d+timedelta(days=1))
     assert q.weights(1,list(x))[1]>before[1]
     assert q.forecast(1,base=a)[0]==0
-    print('PASS: prior-day learning, factor reweighting, missing-factor handling')
+    report=compare([(d,[(1,1,{'BASE':0},1,1,2.)])],d)
+    assert report['paired']['all_base_vs_quant']['quant']['roi']==2.
+    assert report['monthly']['2026-01']['all_base_vs_quant']['current']['roi']==0.
+    print('PASS: prior-day learning, factor reweighting, missing-factor handling, monthly aggregation')
 if __name__=='__main__':selftest()
