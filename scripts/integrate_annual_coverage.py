@@ -81,12 +81,49 @@ def proxy_rows(root,day,cutoffs,counts):
                 for slot,(lo,hi) in SLOTS.items():
                     if lo<=gap<=hi:records.append((v,no,slot,k,'minute_proxy',gap,gz.name,i))
     return records
-def run(raw,odds,public,start,end):
-    daily={}; counts=Counter(); idx=[]
+def live_rows(root,day,cutoffs,counts):
+    records=[]
+    if not root:return records
+    folder=root/day
+    for p in sorted((folder/'timed').glob('*/*.json')):
+        try:
+            v,r=map(int,p.parent.name.split('-'))
+            z=json.loads(p.read_text())
+            cutoff=dt.datetime.fromisoformat(z['deadline'])
+            if cutoff.date().isoformat()!=day or (v,r) not in cutoffs:continue
+            if cutoff.hour*60+cutoff.minute!=cutoffs[v,r]:continue
+            for k,pg in [('trio','odds3f'),('tierce','odds3t')]:
+                a=z.get('pages',{}).get(pg,{})
+                if a.get('status')!='saved' or not valid_odds(a.get('odds',{}),k):continue
+                t=dt.datetime.fromisoformat(a['fetched_at'])
+                pub=dt.datetime.fromisoformat(a['publisher_at'])
+                if not pub<=t<cutoff:continue
+                gap=(cutoff-t).total_seconds()/60
+                for slot,(lo,hi) in SLOTS.items():
+                    if lo<=gap<=hi:
+                        records.append((v,r,slot,k,'exact_timestamp',gap,str(p.relative_to(root)),0))
+        except (ValueError,TypeError,KeyError,AttributeError) as e:
+            counts['live_rejected:'+str(e)[:80]]+=1
+    return records
+def live_cutoffs(root,day):
+    if not root:return {}
+    p=root/day/'predictions_latest.json'
+    if not p.is_file():return {}
+    out={}
+    for r in json.loads(p.read_text()).get('races',[]):
+        try:
+            h,m=map(int,r['deadline_jst'].split(':'))
+            if 0<=h<24 and 0<=m<60:out[int(r['venue']),int(r['race'])]=60*h+m
+        except (KeyError,ValueError,AttributeError,TypeError):continue
+    return out
+def run(raw,odds,public,start,end,live=None):
+    daily={}; counts=Counter(); idx=[]; gaps=[]
     for i in range((end-start).days+1):
         day=(start+dt.timedelta(days=i)).isoformat()
         cutoff,outcomes=official(raw,day)
-        records=csv_rows(public,day,cutoff,counts)+proxy_rows(odds,day,cutoff,counts)
+        schedule=live_cutoffs(live,day)
+        for key,value in schedule.items():cutoff.setdefault(key,value)
+        records=csv_rows(public,day,cutoff,counts)+proxy_rows(odds,day,cutoff,counts)+live_rows(live,day,cutoff,counts)
         best={}
         for v,r,s,k,quality,gap,source,record in records:
             key=(v,r,s,k,quality)
@@ -100,15 +137,25 @@ def run(raw,odds,public,start,end):
                 a={k:{(v,r) for v,r,slot,kind,quality in best if slot==s and kind==k and (q=='either' or quality==q)} for k in KEYS}
                 for k in KEYS:row[f'{s}_{q}_{k}']=len(a[k])
                 row[f'{s}_{q}_both']=len(a['trio']&a['tierce'])
+        for v,r in sorted(cutoff):
+            absent=[]
+            for slot in SLOTS:
+                for market in KEYS:
+                    if (v,r,slot,market,'exact_timestamp') not in best:
+                        absent.append({'slot':slot,'market':market,'minute_proxy_present':(v,r,slot,market,'minute_proxy') in best})
+            if absent:gaps.append({'date':day,'venue':v,'race':r,'missing_exact':absent})
         daily[day]=row
     totals=Counter()
     for row in daily.values():totals.update({k:int(v) for k,v in row.items()})
-    return {'source_commit':SOURCE_COMMIT,'start':str(start),'end':str(end),'daily':daily,'totals':dict(totals),'rejected':dict(counts),'limitations':['Official scheduled cutoff comparison, not proof of unchanged actual deadline','Exact source timestamps differ from minute-label proxy','Both counts require both markets in slot, not identical seconds','Only metadata/row pointers saved; raw odds stay at their existing source','Missing data is not filled with final odds']},idx
+    return {'source_commit':SOURCE_COMMIT,'start':str(start),'end':str(end),'daily':daily,'totals':dict(totals),'rejected':dict(counts),'limitations':['Official scheduled cutoff comparison, not proof of unchanged actual deadline','Exact source timestamps differ from minute-label proxy','Both counts require both markets in slot, not identical seconds','Only metadata/row pointers saved; raw odds stay at their existing source','Missing data is not filled with final odds']},idx,gaps
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     for k in ('raw','odds','public','output','index'):p.add_argument('--'+k,type=Path,required=True)
+    p.add_argument('--live',type=Path)
+    p.add_argument('--gaps',type=Path,required=True)
     p.add_argument('--start',type=dt.date.fromisoformat,default=dt.date(2026,1,1));p.add_argument('--end',type=dt.date.fromisoformat,default=dt.date(2026,12,4))
-    a=p.parse_args();report,idx=run(a.raw,a.odds,a.public,a.start,a.end)
+    a=p.parse_args();report,idx,gaps=run(a.raw,a.odds,a.public,a.start,a.end,a.live)
+    a.gaps.write_bytes(gzip.compress(('\n'.join(json.dumps(x,ensure_ascii=False,separators=(',',':')) for x in gaps)+'\n').encode(),mtime=0))
     a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
     a.index.write_bytes(gzip.compress(('\n'.join(json.dumps(x,ensure_ascii=False,separators=(',',':')) for x in idx)+'\n').encode(),mtime=0))
     print(json.dumps({'totals':report['totals'],'rejected':report['rejected'],'index_rows':len(idx)},ensure_ascii=False))
