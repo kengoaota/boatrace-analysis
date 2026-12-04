@@ -1,0 +1,55 @@
+name: Ordinary HTTP public source verification
+on:
+  push:
+    branches: [mobile-public-probe-20261204]
+    paths: ['.github/workflows/http-source-probe-20261204.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - run: python -m pip install requests==2.32.5 beautifulsoup4==4.13.5
+      - name: Check public JSON and ordinary official HTTP once
+        run: |
+          python - <<'PY'
+          import requests,json,time
+          from bs4 import BeautifulSoup
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          now=datetime.now(ZoneInfo('Asia/Tokyo'))
+          day=now.strftime('%Y%m%d')
+          def get(url,kind):
+              start=time.monotonic()
+              try:
+                  with requests.get(url,timeout=(5,20),stream=True) as r:
+                      print('HTTP_PROBE',json.dumps({'kind':kind,'status':r.status_code,'url':r.url,'seconds':round(time.monotonic()-start,2)},ensure_ascii=False),flush=True)
+                      if r.status_code!=200:return None
+                      data=bytearray()
+                      for chunk in r.iter_content(65536):
+                          data.extend(chunk)
+                          if len(data)>12_000_000:raise ValueError('response too large')
+                      return bytes(data)
+              except (requests.RequestException,ValueError) as e:
+                  print(kind,type(e).__name__,str(e),flush=True)
+                  return None
+          raw=get('https://ayathyyy.github.io/boatrace-app/data/odds_today.json','public_json')
+          if raw:
+              try:
+                  x=json.loads(raw)
+                  print('JSON_SCHEMA',json.dumps({'root_type':type(x).__name__,'root_keys':list(x)[:25] if isinstance(x,dict) else None,'sample':str(x)[:4500],'bytes':len(raw)},ensure_ascii=False),flush=True)
+              except ValueError: print('JSON_INVALID',flush=True)
+          # One ordinary HTTP request. Respect denial; do not retry or change identity.
+          base='https://www.boatrace.jp/owpc/pc/race/'
+          raw=get(base+'pay?hd='+day,'official_index')
+          if raw is not None:
+              doc=BeautifulSoup(raw,'html.parser')
+              cells=doc.select('td[data-href]')
+              print('OFFICIAL_INDEX',len(cells),flush=True)
+              if cells:
+                  raw=get(base+'odds3f?hd='+day+'&jcd=02&rno=6','official_odds3f')
+                  if raw is not None:
+                      doc=BeautifulSoup(raw,'html.parser')
+                      print('OFFICIAL_ODDS',json.dumps({'tables':len(doc.select('table')),'time':[n.get_text(' ',strip=True) for n in doc.select('.tab4_refreshText,.tab4_time')],'tail':doc.get_text(' ',strip=True)[-2000:]},ensure_ascii=False),flush=True)
+          PY
