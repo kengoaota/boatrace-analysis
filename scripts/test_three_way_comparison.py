@@ -1,0 +1,33 @@
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from datetime import datetime,timedelta
+from unittest.mock import patch
+import numpy as np
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from model.comparison import build,exact_record,month_labels,ticket,save
+from model.runtime import JST,KEYS,ORDERS,read
+now=datetime(2026,12,4,15,41,30,tzinfo=JST);cutoff=now.replace(minute=49,second=0)
+planned=cutoff-timedelta(minutes=8)
+assert month_labels(now.date())==['2026-09','2026-10','2026-11','2026-12']
+entry={'source_kind':'official_B_program','archive_boats':{str(i):[5000+i,'A1',6,6,35,35] for i in range(1,7)}}
+def page(keys):
+    return {'status':'saved','odds':{k:8.0 for k in keys},'fetched_at':now.isoformat(),'publisher_at':planned.isoformat(),'seconds_to_deadline':450}
+rec={'slot':8,'deadline':cutoff.isoformat(),'planned_at':planned.isoformat(),'publisher_skew_seconds':0,'pages':{'odds3f':page(KEYS),'odds3t':page(['-'.join(map(str,k)) for k in ORDERS]),'beforeinfo':{'status':'saved','fetched_at':now.isoformat(),'preview':{'boats':[{'boat':i,'exhibition_time':6.7+i*.01} for i in range(1,7)]}}}}
+assert exact_record(rec,cutoff,now)
+assert not exact_record(rec,cutoff,cutoff)
+with TemporaryDirectory() as d:
+    root=Path(d)/'2026-12-04'
+    with patch('model.runtime.reference_weather',side_effect=AssertionError('weather must not be read')):
+        p=build(root,'05-12',entry,rec,None,cutoff,{},now)
+        assert p['weather_used'] is False and p['exact8']
+        for m in ('current','previous'):
+            t=p['methods'][m]
+            assert t['combination'] in KEYS and t['expected_return']>0 and t['decision']=='hold'
+            assert all(v['roi'] is None for v in t['monthly']['months'].values())
+        save(root,'05-12',entry,rec,None,cutoff,{},now)
+        f=root/'comparison_weather_free'/'05-12'/'1549.json'
+        old=read(f)
+        save(root,'05-12',entry,{},None,cutoff,{},now+timedelta(seconds=5))
+        assert read(f)==old
+print('PASS: no weather read, no-rule venue candidate, exact8, three-way separate reference, four-month unknowns preserved')

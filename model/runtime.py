@@ -345,6 +345,12 @@ def publish_day(root, only_key=None, summary_only=False):
             save_reference(root,key,entry,records,cutoff,history,through,now,source)
         except (ValueError, KeyError, TypeError) as exc:
             print(f'{key}: trained venue reference unavailable: {exc}',flush=True)
+        # New comparison is independent of the immutable legacy official output.
+        from .comparison import save as save_comparison
+        try:
+            save_comparison(root,key,entry,records[0],selected_rows.get(key),cutoff,history,now)
+        except (ValueError, KeyError, TypeError) as exc:
+            print(f'{key}: comparison unavailable: {exc}',flush=True)
         if (output/f'formal-{revision}.json').exists():
             continue
         if (output/'morning.json').is_file() and now < cutoff-timedelta(minutes=15):
@@ -382,6 +388,7 @@ def publish_day(root, only_key=None, summary_only=False):
         forecast=read(output/f'formal-{deadline}.json') or read(output/f'reference-{deadline}.json')
         am=read(output/'morning.json')
         latest.append({**row,'key':key,'morning':am,
+                       'comparison_weather_free':read(root/'comparison_weather_free'/key/f'{deadline}.json') if deadline else None,
                        'selected_venue_prediction':aligned_summary(root,key,selected_rows.get(key),deadline,read),
                        'venue_ev_prediction':venue_rows.get(key,{}).get('ev_latest'),
                        'venue_calibrated_prediction':venue_rows.get(key,{}).get('calibrated_ev_latest'),
