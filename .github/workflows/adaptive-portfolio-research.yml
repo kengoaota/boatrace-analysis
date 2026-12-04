@@ -1,0 +1,45 @@
+name: Adaptive venue portfolio research validation
+on:
+  push:
+    branches: [adaptive-venue-portfolio-v1]
+    paths: ['.github/workflows/adaptive-portfolio-research.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: adaptive-venue-portfolio-research
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install replay dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+          python3 -m pip install numpy==2.2.6
+      - name: Unit checks
+        run: python3 -m model.adaptive_portfolio
+      - name: Snapshot existing archived data without source writes
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin research-archive boatrace-data backfill-2026-odds
+          mkdir -p "$RUNNER_TEMP/portfolio-raw" "$RUNNER_TEMP/portfolio-odds"
+          git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/portfolio-raw"
+          git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/portfolio-raw"
+          git archive origin/backfill-2026-odds historical-odds | tar -xf - -C "$RUNNER_TEMP/portfolio-odds"
+          git rev-parse origin/research-archive origin/boatrace-data origin/backfill-2026-odds > research_portfolio_input_commits.txt
+      - name: Run prior-day-only replay
+        run: |
+          python3 -m scripts.replay_adaptive_portfolio --raw "$RUNNER_TEMP/portfolio-raw/raw" --odds "$RUNNER_TEMP/portfolio-odds/historical-odds" --start 2026-01-01 --end 2026-12-03 --eval-start 2026-10-01 --output research_portfolio_report.json
+      - name: Save aggregate research results only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add research_portfolio_report.json research_portfolio_input_commits.txt
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save adaptive portfolio chronological research replay'
+            git push origin HEAD:adaptive-venue-portfolio-v1
+          fi
