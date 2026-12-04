@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "2026-12-05.6",
+  "revision": "2026-12-05.7",
   "scope": "boatrace project",
   "language": "ja",
   "source_of_truth": "quant-learning-state manifest.json -> operating_preferences",
@@ -145,6 +145,11 @@
       "date": "2026-12-05",
       "summary": "確定結果出目を会場・R番号の直右に配置する。赤字太字（非対応時は赤丸＋太字）を維持。",
       "status": "current"
+    },
+    {
+      "date": "2026-12-05",
+      "summary": "確定結果出目の赤字・赤丸を廃止。太字および会場・R番号の直右配置を維持。",
+      "status": "current"
     }
   ],
   "backtest_display": {
@@ -181,9 +186,9 @@
       "rules": "予測候補と実際の仮想買い目を分離する。見送りでも保存済み候補を表示し、未保存は未記録と明示。結果出目は公式確定結果から取得。事前保存予測と事後再現は明確に区別。未確定・欠測は架空の数値で補わない。全体・会場別集計に加え、対象レース別の明細を示す。大量の場合は全明細を保存し集計と参照先を提示。",
       "result_style": {
         "bold": true,
-        "color": "red",
+        "color": "default",
         "scope": "確定結果出目のみ",
-        "fallback": "チャットの文字色指定が使えない場合は太字＋🔴で表示。色対応のHTML等では赤字・太字。未確定は通常表示。"
+        "fallback": "太字のみ。赤字・赤丸は使用しない。未確定は通常表示。"
       },
       "column_order": [
         "営業日（必要時）",
