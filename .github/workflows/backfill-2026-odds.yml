@@ -1,0 +1,98 @@
+name: Historical odds backfill 2026
+on:
+  push:
+    branches: [backfill-2026-odds]
+    paths: ['.github/workflows/backfill-2026-odds.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: one-time-historical-odds-import
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        include:
+          - { start: '2026-01-01', end: '2026-01-04' }
+          - { start: '2026-01-05', end: '2026-01-08' }
+          - { start: '2026-01-09', end: '2026-01-12' }
+          - { start: '2026-01-13', end: '2026-01-16' }
+          - { start: '2026-01-17', end: '2026-01-20' }
+          - { start: '2026-01-21', end: '2026-01-24' }
+          - { start: '2026-01-25', end: '2026-01-28' }
+          - { start: '2026-01-29', end: '2026-02-01' }
+          - { start: '2026-02-02', end: '2026-02-05' }
+          - { start: '2026-02-06', end: '2026-02-09' }
+          - { start: '2026-02-10', end: '2026-02-13' }
+          - { start: '2026-02-14', end: '2026-02-17' }
+          - { start: '2026-02-18', end: '2026-02-21' }
+          - { start: '2026-02-22', end: '2026-02-25' }
+          - { start: '2026-02-26', end: '2026-03-01' }
+          - { start: '2026-03-02', end: '2026-03-05' }
+          - { start: '2026-03-06', end: '2026-03-09' }
+          - { start: '2026-03-10', end: '2026-03-13' }
+          - { start: '2026-03-14', end: '2026-03-17' }
+          - { start: '2026-03-18', end: '2026-03-21' }
+          - { start: '2026-03-22', end: '2026-03-25' }
+          - { start: '2026-03-26', end: '2026-03-29' }
+          - { start: '2026-03-30', end: '2026-04-02' }
+          - { start: '2026-04-03', end: '2026-04-06' }
+          - { start: '2026-04-07', end: '2026-04-10' }
+          - { start: '2026-04-11', end: '2026-04-14' }
+          - { start: '2026-04-15', end: '2026-04-18' }
+          - { start: '2026-04-19', end: '2026-04-22' }
+          - { start: '2026-04-23', end: '2026-04-26' }
+          - { start: '2026-04-27', end: '2026-04-30' }
+          - { start: '2026-05-01', end: '2026-05-04' }
+          - { start: '2026-05-05', end: '2026-05-08' }
+          - { start: '2026-05-09', end: '2026-05-12' }
+          - { start: '2026-05-13', end: '2026-05-16' }
+          - { start: '2026-05-17', end: '2026-05-20' }
+          - { start: '2026-05-21', end: '2026-05-24' }
+          - { start: '2026-05-25', end: '2026-05-28' }
+          - { start: '2026-05-29', end: '2026-06-01' }
+          - { start: '2026-06-02', end: '2026-06-05' }
+          - { start: '2026-06-06', end: '2026-06-09' }
+          - { start: '2026-06-10', end: '2026-06-13' }
+          - { start: '2026-06-14', end: '2026-06-17' }
+          - { start: '2026-06-18', end: '2026-06-21' }
+          - { start: '2026-06-22', end: '2026-06-25' }
+          - { start: '2026-06-26', end: '2026-06-29' }
+          - { start: '2026-06-30', end: '2026-07-03' }
+          - { start: '2026-07-04', end: '2026-07-07' }
+          - { start: '2026-07-08', end: '2026-07-11' }
+          - { start: '2026-07-12', end: '2026-07-15' }
+          - { start: '2026-07-16', end: '2026-07-19' }
+          - { start: '2026-07-20', end: '2026-07-23' }
+          - { start: '2026-07-24', end: '2026-07-27' }
+          - { start: '2026-07-28', end: '2026-07-31' }
+          - { start: '2026-08-01', end: '2026-08-04' }
+          - { start: '2026-08-05', end: '2026-08-08' }
+          - { start: '2026-08-09', end: '2026-08-12' }
+          - { start: '2026-08-13', end: '2026-08-16' }
+          - { start: '2026-08-17', end: '2026-08-20' }
+          - { start: '2026-08-21', end: '2026-08-24' }
+          - { start: '2026-08-25', end: '2026-08-28' }
+          - { start: '2026-08-29', end: '2026-08-31' }
+          - { start: '2026-12-03', end: '2026-12-03' }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: backfill-2026-odds
+          fetch-depth: 1
+      - name: Install HTTP client
+        run: python3 -m pip install 'requests>=2.32,<3'
+      - name: Configure checkpoint commits
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Import missing dates with rate limits and venue checkpoints
+        env:
+          START: ${{ matrix.start }}
+          END: ${{ matrix.end }}
+        run: python3 scripts/import_historical_odds.py "$START" "$END"
