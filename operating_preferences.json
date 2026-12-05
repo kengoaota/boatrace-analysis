@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "2026-12-05.13",
+  "revision": "2026-12-05.14",
   "scope": "boatrace project",
   "language": "ja",
   "source_of_truth": "quant-learning-state manifest.json -> operating_preferences",
@@ -126,7 +126,8 @@
     "interactive_deadline": "実動作未検証",
     "instruction_registry": "保存後参照運用。全チャットから自動読込を強制する仕組みではない。",
     "quant_continuous_monitor": "当日監視起動および締切前の研究予測保存1件以上を確認",
-    "quant_daily_scheduler": "mainに起動設定のみ登録、push検証成功、翌日以降の実際のcron発火は未検証"
+    "quant_daily_scheduler": "mainに起動設定のみ登録、push検証成功、翌日以降の実際のcron発火は未検証",
+    "quant_weekly_selector": "実装・保存データ15件の36条件再現・単体テスト5件・日次スケジューラー接続検証済み。新監視の実時刻での週次選別・保存は未確認。"
   },
   "history": [
     {
@@ -197,6 +198,11 @@
     {
       "date": "2026-12-05",
       "summary": "翌日以降も自律運用するため、毎朝3時・前日確定収集成功時・毎時23分の独立研究監視起動をmainの新規workflowだけに登録。既存本番モデル・収集コードは不変更。",
+      "status": "current"
+    },
+    {
+      "date": "2026-12-05",
+      "summary": "週次会場選別型V3.0を固定型と並行研究。全36条件の締切前候補を保存、確定B/Kで照合し、毎週火曜日に直近28日・25件以上・最大払戻除外・75%への縮約・評価100%以上の元のルールで会場別条件を固定。欠測や件数不足は選別しない。",
       "status": "current"
     }
   ],
