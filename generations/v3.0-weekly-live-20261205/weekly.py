@@ -52,8 +52,10 @@ def select(rows,day):
         best=max(opts,default=None)
         plan[str(v)]={'rule':best[1],'prior_score':best[0],'prior_bets':best[2],'status':'selected'} if best and best[0]>=100 else {'rule':None,'prior_score':best[0] if best else None,'prior_bets':best[2] if best else max_n,'status':'score_below_100' if best else 'insufficient_prior_bets'}
     return dict(model='quant-v3.0-weekly-venue',week_start=str(start),week_end=str(start+timedelta(days=6)),prior_from=str(lo),prior_through=str(start-timedelta(days=1)),settled_races=len(seen),venues=plan,research_only=True)
-def settled(raw,results,day,parser):
-    start=week_start(day);lo=max(date(2026,8,8),start-timedelta(days=28))
+def settled(raw,results,day,parser,*,start=None,lo=None):
+    start=week_start(day) if start is None else start
+    lo=max(date(2026,8,8),start-timedelta(days=28)) if lo is None else lo
+    if not lo<=start<=day:raise ValueError('invalid settlement window')
     rows=[];missing=[];d=lo
     while d<start:
         paths=sorted((results/'shadow'/str(d)/'races').glob('*.json'))

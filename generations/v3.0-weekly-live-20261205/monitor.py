@@ -8,6 +8,7 @@ HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent/'v3.0-github-sidecar-20261205'))
 import shadow_live as side
 import weekly
+import autolearn
 JST=ZoneInfo('Asia/Tokyo')
 def now(): return datetime.now(JST)
 def git(*args,cwd=None):
@@ -69,10 +70,32 @@ def run(root,minutes):
         plan.update(missing_observation_days=missing,created_at=now().isoformat(),history_commits=history_commits,source_result_commit=git('rev-parse','HEAD',cwd=wt))
         atomic(planfile,plan)
         publish(wt,start)
+    # Freeze one daily learning plan before any prediction. Persist in existing results branch.
+    dailyfile=base/'autolearn-plan.json'
+    if dailyfile.exists():
+        daily=side.read(dailyfile)
+        if daily.get('date')!=str(day) or daily.get('model')!=autolearn.MODEL:
+            raise ValueError('invalid daily learning plan')
+    else:
+        files=sorted(p for p in (wt/'shadow').glob('*/autolearn-plan.json')
+                     if p.parent.name<str(day))
+        previous=side.read(files[-1]) if files else None
+        lo=day-timedelta(days=autolearn.TRAIN+autolearn.HOLDOUT+2)
+        if previous:
+            for x in previous['venues'].values():
+                if x.get('pending'):
+                    lo=min(lo,datetime.fromisoformat(x['pending']['start']).date())
+        settled,missing=weekly.settled(raw,wt,day,archives,start=day,lo=lo)
+        daily=autolearn.build(settled,day,previous)
+        daily.update(created_at=now().isoformat(),missing_observation_days=missing,
+                     history_commits=history_commits,source_result_commit=git('rev-parse','HEAD',cwd=wt))
+        atomic(dailyfile,daily)
+        publish(wt,day)
     original_infer=side.infer
     def combined(x,v,record,entry,report,clock,replay):
         result=original_infer(x,v,record,entry,report,clock,replay)
-        return weekly.attach(result,weekly.candidates(x,v,record,report),plan,v)
+        c=weekly.candidates(x,v,record,report)
+        return autolearn.attach(weekly.attach(result,c,plan,v),c,daily,v)
     side.infer=combined
     last=None; last_status=0.; count=0; failures=0; pending={}
     runid=os.environ.get('GITHUB_RUN_ID','local')+'-'+os.environ.get('SHADOW_PART','1')
