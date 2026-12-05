@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "2026-12-05.12",
+  "revision": "2026-12-05.13",
   "scope": "boatrace project",
   "language": "ja",
   "source_of_truth": "quant-learning-state manifest.json -> operating_preferences",
@@ -116,7 +116,7 @@
     "user_preference": "都度指示で確認。自動予測通知を新規追加しない。既存タスクの稼働状態は別途確認し、停止済みと断定しない。"
   },
   "model_governance": {
-    "production": "main v0.3 を維持。研究は別ブランチ。",
+    "production": "main v0.3 の既存予測式・収集コードは維持。研究コードは別ブランチ。ユーザーの翌日以降の完全自動運用指示に伴い、独立研究モニターの日次起動専用workflowの追加のみmainに許容。",
     "changes": "新世代、親コミット、入力ハッシュ、係数、成功失敗、評価期間、結果を保存。検証結果と実装状態を分ける。",
     "learning": "毎日確定データで評価、7/14/21/28日を比較、週単位の変更候補検証、旧版保持。",
     "no_profit_guarantee": true
@@ -125,8 +125,8 @@
     "two_axis_live": "未実装確認",
     "interactive_deadline": "実動作未検証",
     "instruction_registry": "保存後参照運用。全チャットから自動読込を強制する仕組みではない。",
-    "quant_continuous_monitor": "当日監視起動・ハートビート検証済み、締切前予測保存は未確認",
-    "quant_daily_scheduler": "候補ブランチのみ、未起動"
+    "quant_continuous_monitor": "当日監視起動および締切前の研究予測保存1件以上を確認",
+    "quant_daily_scheduler": "mainに起動設定のみ登録、push検証成功、翌日以降の実際のcron発火は未検証"
   },
   "history": [
     {
@@ -192,6 +192,11 @@
     {
       "date": "2026-12-05",
       "summary": "収集・研究予測・保存はGitHub側で完結させ、ChatGPTは読み取り・比較・分析を担当。各レースの保存済み10分前オッズに連動する継続監視を採用。本番main不変更、重複収集・自動投票なしを維持。",
+      "status": "current"
+    },
+    {
+      "date": "2026-12-05",
+      "summary": "翌日以降も自律運用するため、毎朝3時・前日確定収集成功時・毎時23分の独立研究監視起動をmainの新規workflowだけに登録。既存本番モデル・収集コードは不変更。",
       "status": "current"
     }
   ],
