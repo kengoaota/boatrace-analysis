@@ -1,0 +1,81 @@
+name: Quant V3 verified research replay
+on:
+  push:
+    branches: [quant-learning-state]
+    paths:
+      - 'generations/v3.0-verified-connector-20261205/request.json'
+      - '.github/workflows/quant-research-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: quant-research-replay
+  cancel-in-progress: false
+jobs:
+  replay:
+    if: github.ref == 'refs/heads/quant-learning-state'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install numpy==2.3.5
+      - name: Read only pinned saved inputs and execute replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ROOT="$RUNNER_TEMP/quant-replay"
+          mkdir -p "$ROOT"
+          python - <<'PY'
+          import datetime, hashlib, json, os, pathlib, re, subprocess, tarfile, io
+          root=pathlib.Path(os.environ['ROOT'])
+          src=pathlib.Path('generations/v3.0-verified-connector-20261205')
+          request=json.loads((src/'request.json').read_text())
+          assert request['mode']=='replay_only'
+          day=datetime.date.fromisoformat(request['date'])
+          for key in ('live_commit','data_commit','research_archive_commit','parser_commit'):
+              sha=request[key]
+              if not re.fullmatch('[0-9a-f]{40}',sha): raise ValueError('unfixed input')
+              subprocess.run(['git','fetch','--depth=1','origin',sha],check=True)
+              subprocess.run(['git','cat-file','-e',sha+'^{commit}'],check=True)
+          def save_archive(sha, path, dest):
+              raw=subprocess.check_output(['git','archive',sha,path])
+              dest.mkdir(parents=True,exist_ok=True)
+              with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
+                  tar.extractall(dest,filter='data')
+          save_archive(request['research_archive_commit'],'raw',root/'research')
+          save_archive(request['data_commit'],'raw',root/'data')
+          save_archive(request['live_commit'],f'live/{day}',root)
+          flat=root/'raw'; flat.mkdir()
+          import shutil
+          d=datetime.date(2026,5,1)
+          while d<=day:
+              for kind in ('B','K'):
+                  name=f'{kind}{d:%y%m%d}.lzh'
+                  candidates=[root/x/'raw'/str(d)/name for x in ('research','data')]
+                  found=[p for p in candidates if p.is_file()]
+                  if not found:
+                      if d<day: raise ValueError('missing prior archive '+name)
+                      continue
+                  if len(found)>1 and found[0].read_bytes()!=found[1].read_bytes():
+                      raise ValueError('conflicting archive '+name)
+                  shutil.copyfile(found[0],flat/name)
+              d+=datetime.timedelta(days=1)
+          parser=root/'archives.py'
+          parser.write_bytes(subprocess.check_output(['git','show',request['parser_commit']+':model/archives.py']))
+          live=root/'live'/str(day)
+          hashes={p.relative_to(live).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in live.rglob('*.json')}
+          manifest={'date':str(day),'source_commits':{'boatrace-live':request['live_commit'],'boatrace-data':request['data_commit'],'research-archive':request['research_archive_commit']},'file_sha256':hashes}
+          (root/'snapshot.json').write_text(json.dumps(manifest))
+          subprocess.run(['python',str(src/'connect_verified.py'),'--raw',str(flat),'--live',str(live),'--report','generations/v3.0/quant_v3_report.json','--parser',str(parser),'--snapshot-manifest',str(root/'snapshot.json'),'--output',str(root/'replay.json'),'--replay'],check=True)
+          j=json.loads((root/'replay.json').read_text())
+          if not j['predictions']: raise ValueError('no reproducible predictions')
+          print('Research replay only; not live or prospective evidence')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quant-v3-research-replay
+          path: ${{ runner.temp }}/quant-replay/replay.json
+          if-no-files-found: error
