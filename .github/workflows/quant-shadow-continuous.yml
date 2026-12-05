@@ -1,0 +1,37 @@
+name: Quant V3 continuous independent shadow
+on:
+  push:
+    branches: [quant-learning-state]
+    paths:
+      - '.github/workflows/quant-shadow-continuous.yml'
+      - 'generations/v3.0-continuous-shadow-20261205/start.json'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: quant-shadow-independent
+  cancel-in-progress: false
+jobs:
+  monitor:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/quant-learning-state'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        part: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install numpy==2.3.5
+      - name: Validate and monitor saved race snapshots
+        env:
+          SHADOW_PART: ${{ matrix.part }}
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          set -euo pipefail
+          python -m py_compile generations/v3.0-continuous-shadow-20261205/monitor.py
+          python -u generations/v3.0-continuous-shadow-20261205/monitor.py --root "$RUNNER_TEMP/quant-monitor" --minutes 330
