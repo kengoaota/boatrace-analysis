@@ -51,8 +51,8 @@ except urllib.error.HTTPError as e:
     rp.parse([])
 delay=rp.crawl_delay(AGENT) or rp.crawl_delay('*') or 0
 rate=rp.request_rate(AGENT) or rp.request_rate('*')
-MIN_INTERVAL=max(4.0,float(delay),rate.seconds/rate.requests if rate and rate.requests>0 else 0.0)
-print('Site-required interval seconds:',MIN_INTERVAL,flush=True)
+MIN_INTERVAL=max(0.0,float(delay),rate.seconds/rate.requests if rate and rate.requests>0 else 0.0)
+print('Site-declared interval seconds:',MIN_INTERVAL,'(no artificial minimum)',flush=True)
 
 def data(params):
     url=HOST+'/odds?'+urllib.parse.urlencode(params)
