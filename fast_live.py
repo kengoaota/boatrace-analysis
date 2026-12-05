@@ -9,7 +9,7 @@ from time import sleep,monotonic
 from scheduled_live import JST,clock_at,read,write_json,fetch_page,schedule,save_result,WINDOW
 from collect_live import stamp
 from race_timetable import fetch_timetable,merge_missing
-from early_odds_policy import reference_due,reference_class,choose_reference
+from early_odds_policy import reference_due,reference_class,choose_reference,choose_timed_quote
 from stable_transport import allowed as transport_allowed,snapshot as transport_snapshot
 
 SLOTS={20:('odds3f','odds3t','racelist','beforeinfo'),
@@ -111,7 +111,8 @@ def run(root,minutes,venue=None,recover_days=0):
                     _,key,deadline,slot,page=ident
                     pages,log,old=slot_data(key,deadline,slot)
                     planned=deadline-timedelta(minutes=slot)
-                    if not eligible(pages.get(page,{}),planned,deadline):pages[page]=value
+                    if not eligible(pages.get(page,{}),planned,deadline):
+                        pages[page]=choose_timed_quote(pages.get(page,{}),value,planned,deadline,WINDOW) if page.startswith('odds') else value
                     log.append({k:v for k,v in value.items() if k not in ('odds','tables','preview')})
                     record(root,day,key,deadline,slot,pages,log)
                 elif ident[0]=='entry':
