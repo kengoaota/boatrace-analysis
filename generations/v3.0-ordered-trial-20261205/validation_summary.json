@@ -1,0 +1,101 @@
+{
+  "status": "short_replay_not_production",
+  "parent_state": "35a4ea15e7d7fef29e01656e671f626dcd9e9aa8",
+  "market": "3連単",
+  "calibration_date": "2026-12-03",
+  "calibration_count": 15,
+  "evaluation_date": "2026-12-04",
+  "evaluation_count": 109,
+  "snapshot_count": 154,
+  "parameters": {
+    "base_blend": [
+      0.518077816730869,
+      0.5370044820950103,
+      0.061626373472530895
+    ],
+    "quant_blend": [
+      0.41618747403226586,
+      0.11858577082293588,
+      0.5324772704166699,
+      0.06146777987533394
+    ],
+    "payout": [
+      0.9337242229792755,
+      0.043266365384429295,
+      0.04930837975206178
+    ],
+    "cap": 30,
+    "ev": 1,
+    "floor": 0.03,
+    "weekly_preweek_eligible": 0
+  },
+  "results": {
+    "current_v03_ordered_candidate": {
+      "races": 68,
+      "hits": 5,
+      "stake": 6800,
+      "returned": 8110,
+      "profit": 1310,
+      "roi": 119.26470588235294,
+      "trimmed_roi": 74.70588235294117,
+      "drawdown": 3300
+    },
+    "quant_fixed_ordered_candidate": {
+      "races": 75,
+      "hits": 5,
+      "stake": 7500,
+      "returned": 8290,
+      "profit": 790,
+      "roi": 110.53333333333333,
+      "trimmed_roi": 70.13333333333334,
+      "drawdown": 3700
+    },
+    "quant_weekly_ordered_candidate": {
+      "races": 0,
+      "hits": 0,
+      "stake": 0,
+      "returned": 0,
+      "roi": null
+    },
+    "current_top1_reference": {
+      "races": 109,
+      "hits": 9,
+      "stake": 10900,
+      "returned": 6600,
+      "roi": 60.55045871559633
+    },
+    "quant_top1_reference": {
+      "races": 109,
+      "hits": 9,
+      "stake": 10900,
+      "returned": 6600,
+      "roi": 60.55045871559633
+    },
+    "market_top1_reference": {
+      "races": 109,
+      "hits": 9,
+      "stake": 10900,
+      "returned": 6750,
+      "roi": 61.92660550458716
+    }
+  },
+  "local_report_sha256": "f2fff6008db3df79ba9da2d74fd2534e6bb85db2f8b33eaf1acb150833c69cbc",
+  "local_code_sha256": "be3821c1d74122bf7d8336c1a4e1b2af30dde1436092a4308c2a36de48aba32d",
+  "local_entry_parser_sha256": "ef41cd8da0b3dd78909c483b37d771e5c87c825050f8a67c0492a478b6f5de43",
+  "source_hashes": {
+    "boatrace_live_20261201_94da0f235751.zip": "95a86197b29ecf48b6a489a2abbdf108a1fae6619508bf22b2981ddaf4e3d5c5",
+    "boatrace_live_20261202_5e3fe3d776a7.zip": "4a7f6bb6bbfbe0e65d9dd66396f30fa222f489c4bef3be2c740ec031286b16a7",
+    "boatrace_live_20261203_a23891c69598.zip": "abb28ca394483d2655a3e4aefbd93c79900f476778a15199a2b9f233e6d77135",
+    "boatrace_live_20261204_89d15f0afb7f.zip": "d09f584255c524b10274dda5b4db13254234d6104940152c6913f23ab454b399"
+  },
+  "limitations": [
+    "Only 15 calibration and one test day; 120-order historical odds unavailable in long-term archive",
+    "Current model is a new ordered base-model adaptation, not exact production v0.3",
+    "Weekly selector cannot evaluate before-week sample because eligible history absent",
+    "Retrospective saved-data replay, not live prediction",
+    "No change to production or live scheduler; no raw third-party redistribution",
+    "Local source and full report not uploaded here; this file is a summary"
+  ],
+  "production_eligible": false,
+  "live_ready": false
+}
