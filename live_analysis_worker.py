@@ -8,6 +8,7 @@ from model.runtime import read,boat_data,publish_day,audit
 from model.venue_research import publish
 from model.score_day import write_day
 from model.trifecta import QuantRef, tick as trifecta_tick, score_to_file as score_trifecta
+from model.early_comparison import tick as early_comparison_tick
 
 def run(root,stop):
     signatures={}; research_at=summary_at=score_at=0
@@ -37,6 +38,10 @@ def run(root,stop):
                     publish_day(root,only_key=key);signatures[key]=(cutoff,sig)
             if changed or tick>=summary_at:
                 publish_day(root,summary_only=True)
+                try:
+                    early_comparison_tick(root,quant)
+                except (OSError, ValueError, KeyError, TypeError, ArithmeticError) as exc:
+                    print(f'10-minute comparison unavailable: {exc}',flush=True)
                 try:
                     trifecta_tick(root,quant)
                 except (OSError, ValueError, KeyError, TypeError) as exc:
