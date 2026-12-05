@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "2026-12-05.11",
+  "revision": "2026-12-05.12",
   "scope": "boatrace project",
   "language": "ja",
   "source_of_truth": "quant-learning-state manifest.json -> operating_preferences",
@@ -124,7 +124,9 @@
   "implementation_status": {
     "two_axis_live": "未実装確認",
     "interactive_deadline": "実動作未検証",
-    "instruction_registry": "保存後参照運用。全チャットから自動読込を強制する仕組みではない。"
+    "instruction_registry": "保存後参照運用。全チャットから自動読込を強制する仕組みではない。",
+    "quant_continuous_monitor": "当日監視起動・ハートビート検証済み、締切前予測保存は未確認",
+    "quant_daily_scheduler": "候補ブランチのみ、未起動"
   },
   "history": [
     {
@@ -185,6 +187,11 @@
     {
       "date": "2026-12-05",
       "summary": "残課題の解決も自主的に行い、通常作業の確認をユーザーに求めないという既存指示を再確認。既存制約・本番分離は継続。",
+      "status": "current"
+    },
+    {
+      "date": "2026-12-05",
+      "summary": "収集・研究予測・保存はGitHub側で完結させ、ChatGPTは読み取り・比較・分析を担当。各レースの保存済み10分前オッズに連動する継続監視を採用。本番main不変更、重複収集・自動投票なしを維持。",
       "status": "current"
     }
   ],
