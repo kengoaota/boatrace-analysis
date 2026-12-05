@@ -1,0 +1,107 @@
+name: Quant V3.1 chronological real-data replay
+on:
+  push:
+    branches: [quant-autolearn-v3-20261205]
+    paths: ['.github/workflows/quant-v31-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: quant-v31-replay
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install numpy==2.3.5
+      - name: Regression
+        run: python generations/v3.0-weekly-live-20261205/test_autolearn.py
+      - name: Replay pinned actual snapshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import collections,datetime,hashlib,io,json,os,pathlib,re,shutil,subprocess,sys,tarfile
+          P=pathlib.Path
+          root=P(os.environ['RUNNER_TEMP'])/'quant-v31';root.mkdir()
+          refs={'research':'fa0d89f7d3a8938b016013ac47758167c2659ceb','data':'45caca9ac08e7db1ee82cc8bf4d70117c3f00040','live':'c0305cfd1f8d11958db2dbb9dd21421c3e93d006','shadow':'6916b4b3950d55a060f070c4039acfb779ade1c2'}
+          for sha in refs.values():subprocess.run(['git','fetch','--depth=1','origin',sha],check=True)
+          def unpack(sha,path,dest):
+              dest.mkdir(parents=True,exist_ok=True)
+              with tarfile.open(fileobj=io.BytesIO(subprocess.check_output(['git','archive',sha,path]))) as t:t.extractall(dest,filter='data')
+          for k in ('research','data'):unpack(refs[k],'raw',root/k)
+          unpack(refs['live'],'live',root)
+          unpack(refs['shadow'],'shadow/2026-12-05',root)
+          raw=root/'raw';raw.mkdir()
+          for k in ('research','data'):
+              for p in (root/k/'raw').rglob('*.lzh'):
+                  q=raw/p.name
+                  if q.exists() and q.read_bytes()!=p.read_bytes():raise ValueError('archive conflict '+p.name)
+                  shutil.copyfile(p,q)
+          here=P('generations/v3.0-weekly-live-20261205').resolve()
+          sys.path.insert(0,str(here));import autolearn as a
+          parser=P('generations/v3.0-automation-repair-20261205/archives.py').resolve()
+          report=P('generations/v3.0/quant_v3_report.json').resolve()
+          def result(path,key,cut):
+              j=json.loads(path.read_text())
+              v,r=map(int,key.split('-'))
+              if (j.get('venue'),j.get('race'))!=(v,r) or j.get('status')!='confirmed':return None
+              if datetime.datetime.fromisoformat(j['fetched_at'])<=datetime.datetime.fromisoformat(cut):return None
+              z=[row for table in j['tables'] for row in table if row and row[0]=='3連複']
+              if len(z)!=1:return None
+              nums=re.findall(r'[1-6]',z[0][1]);pay=int(re.sub(r'[^0-9]','',z[0][2]) or '0')
+              if len(nums)!=3 or len(set(nums))!=3 or pay<70:return None
+              return '-'.join(sorted(nums)),pay
+          past=[];plan=None;daily=[];active_rows=[];base_rows=[];errors={}
+          for i in range(1,6):
+              day=datetime.date(2026,12,i);live=root/'live'/str(day)
+              plan=a.build(past,day,plan)
+              hashes={p.relative_to(live).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in live.rglob('*.json')}
+              m=root/'snapshot.json';m.write_text(json.dumps({'date':str(day),'source_commits':{'boatrace-live':refs['live']},'file_sha256':hashes}))
+              out=root/f'{day}.json'
+              subprocess.run(['python',str(here/'replay_test.py'),'--raw',str(raw),'--live',str(live),'--report',str(report),'--parser',str(parser),'--snapshot-manifest',str(m),'--output',str(out),'--replay'],check=True)
+              obj=json.loads(out.read_text());rows=[];seen=set()
+              for p in sorted(obj['predictions'],key=lambda x:x['input_available_at']):
+                  key=p['key']
+                  if key in seen:continue
+                  path=live/'results'/(key+'.json')
+                  if not path.exists():continue
+                  try:y=result(path,key,p['cutoff'])
+                  except (KeyError,ValueError,TypeError,IndexError):continue
+                  if y is None:continue
+                  seen.add(key);v,r=map(int,key.split('-'))
+                  row=dict(date=str(day),venue=v,race=r,candidates=p['weekly_candidates'],winner=y[0],payout=y[1])
+                  rows.append(row)
+                  active_rows.append(dict(row,candidates={'chosen':row['candidates'][plan['venues'][str(v)]['active_rule']]}))
+                  base_rows.append(row)
+              daily.append(dict(date=str(day),replayed=len(obj['predictions']),settled=len(rows),base=a.stats(rows,a.BASE),active=a.stats(active_rows[-len(rows):] if rows else [],'chosen'),challengers=sum(bool(x['pending']) for x in plan['venues'].values()),promotions=sum(x['decision']=='promoted' for x in plan['venues'].values())))
+              errors[str(day)]=obj['excluded'];past.extend(rows)
+          shadow=[];seen=set();live=root/'live/2026-12-05'
+          for path in sorted((root/'shadow/2026-12-05/races').glob('*.json')):
+              p=json.loads(path.read_text());key=p['key']
+              if key in seen or p.get('quality')!='prospective_research_only':continue
+              cut=datetime.datetime.fromisoformat(p['cutoff']);at=datetime.datetime.fromisoformat(p['calculated_at'])
+              if not 540<=(cut-at).total_seconds()<=720:continue
+              rp=live/'results'/(key+'.json')
+              if not rp.exists():continue
+              try:y=result(rp,key,p['cutoff'])
+              except (KeyError,ValueError,TypeError,IndexError):continue
+              if y is None:continue
+              seen.add(key);v,r=map(int,key.split('-'))
+              shadow.append(dict(venue=v,race=r,candidates={a.BASE:dict(combination=p['combination']) if p['virtual_rule_pass'] else None},winner=y[0],payout=y[1]))
+          result_obj=dict(status='historical replay, not independent prospective validation',source_commits=refs,daily=daily,baseline=a.stats(base_rows,a.BASE),v31=a.stats(active_rows,'chosen'),venue={str(v):{'baseline':a.stats([r for r in base_rows if r['venue']==v],a.BASE),'v31':a.stats([r for r in active_rows if r['venue']==v],'chosen')} for v in range(1,25)},prospective_v30_dec05={'settled':len(shadow),'overall':a.stats(shadow,a.BASE),'venue':{str(v):a.stats([r for r in shadow if r['venue']==v],a.BASE) for v in range(1,25)}},exclusions=errors,limitations=['Five saved live days only: 28-day training coverage and 14-day independent validation not complete','Replay is not evidence of a prediction saved before the result','No wagering; virtual 100 yen accounting'])
+          P('quant_v31_replay_20261205.json').write_text(json.dumps(result_obj,ensure_ascii=False,indent=2,allow_nan=False)+'\n')
+          print(json.dumps({k:result_obj[k] for k in ('daily','baseline','v31','prospective_v30_dec05')},ensure_ascii=False))
+          PY
+      - name: Save report on research branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add quant_v31_replay_20261205.json
+          git diff --cached --quiet || git commit -m 'Save V3.1 chronological replay report'
+          git push origin HEAD:quant-autolearn-v3-20261205
