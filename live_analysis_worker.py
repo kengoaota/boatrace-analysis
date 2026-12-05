@@ -7,9 +7,11 @@ from collect_live import JST,write_json
 from model.runtime import read,boat_data,publish_day,audit
 from model.venue_research import publish
 from model.score_day import write_day
+from model.trifecta import QuantRef, tick as trifecta_tick, score_to_file as score_trifecta
 
 def run(root,stop):
     signatures={}; research_at=summary_at=score_at=0
+    quant=QuantRef(enabled=True)
     while True:
         tick=monotonic(); now=datetime.now(JST)
         races=read(root/'schedule.json',{}).get('races',{})
@@ -35,9 +37,17 @@ def run(root,stop):
                     publish_day(root,only_key=key);signatures[key]=(cutoff,sig)
             if changed or tick>=summary_at:
                 publish_day(root,summary_only=True)
+                try:
+                    trifecta_tick(root,quant)
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    print(f'trifecta reference unavailable: {exc}',flush=True)
                 summary_at=monotonic()+10
             if tick>=score_at or stop.exists():
                 write_day(root)
+                try:
+                    score_trifecta(root)
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    print(f'trifecta scoring unavailable: {exc}',flush=True)
                 issues=read(root/'collector_status.json',{}).get('issues',{})
                 write_json(root/'manifest_timed.json',audit(root,races,issues))
                 score_at=monotonic()+45
@@ -46,6 +56,10 @@ def run(root,stop):
                     old=root.parent/(datetime.fromisoformat(root.name).date()-timedelta(days=offset)).isoformat()
                     if (old/'schedule.json').exists():
                         write_day(old)
+                        try:
+                            score_trifecta(old)
+                        except (OSError, ValueError, KeyError, TypeError) as exc:
+                            print(f'trifecta scoring unavailable: {exc}',flush=True)
                         write_json(old/'manifest_timed.json',audit(old,read(old/'schedule.json',{}).get('races',{}),{}))
                 break
         except Exception as exc:

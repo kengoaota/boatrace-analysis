@@ -50,3 +50,9 @@ Artifactsへのアップロードは行いません。GitHubの起動遅延等�
 
 ### 予測処理の高速化
 締切枠内のページ取得を共有6並列ワーカーで実行し、8分枠を優先します。締切枠を過ぎた要求は新規開始しません。8分枠の計算後は日別採点より予測の公開を優先し、保存済み朝予測の不要な再計算を省略します。収集時点、係数、購入条件は変更しません。公式サイトの応答時間やActions起動遅延のため、秒数は保証できません。
+
+### Five-method trifecta reference (3連単)
+
+The existing 3連複 outputs and thresholds are unchanged. `live/YYYY-MM-DD/trifecta_latest.json` and immutable-per-method `trifecta_reference/<race>/<deadline>.json` expose a parallel **research-only** 3連単 reference from a verified 8-minute capture (3連単 120 quotes). For each method, keep its own pre-cutoff 3連複 candidate and divide its probability across the six distinct orders in proportion to the inverse 3連単 odds. Pick the highest conditional probability; show its original order and observed odds. This is a market-assisted reference, **not** a native, calibrated order model. No 3連複 odds thresholds are reused and no 3連単 buy signal is emitted.
+
+The five sources are independent E, v0.3 fixed, venue-selected v2, quant fixed, and quant weekly. The two quant methods preserve their independently validated 9–12 minute candidate and use 8-minute quotes for order and price; the individual source slot and time are explicit. A missing exact quote, missing quant snapshot, absent weekly selection, or missing same-race source remains unavailable. No future values, after-cutoff backfill, or result data enter a prediction. `trifecta_backtest_day.json` scores timestamped pre-cutoff references on confirmed 3連単 payouts only, with hypothetical ¥100 per candidate and refunds tracked separately. Monthly model records use prior dates only.
