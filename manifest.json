@@ -126,9 +126,9 @@
   },
   "operating_preferences": {
     "path": "operating_preferences.json",
-    "revision": "2026-12-05.12",
-    "git_blob": "bd22688700ae0c253e54b26fdc4a9ba8db128635",
-    "commit": "44caab7c327c0f38b7bbc8e6fff76350365ba5cb",
+    "revision": "2026-12-05.13",
+    "git_blob": "d043fdae1983781b206f3e8da9ab351d74e6b3ff",
+    "commit": "9b6622ace881aa135cf27627a2a53354e21a23c9",
     "read_before_each_project_request": true,
     "scope": "boatrace"
   },
@@ -186,6 +186,18 @@
       "code": "generations/v3.0-continuous-shadow-20261205/monitor.py",
       "validation": "generations/v3.0-continuous-shadow-20261205/validation.json",
       "workflow": ".github/workflows/quant-shadow-continuous.yml",
+      "result_branch": "quant-shadow-results",
+      "production_eligible": false,
+      "live_ready": false
+    },
+    "v3.0-daily-scheduler-20261205": {
+      "status": "daily_scheduler_registered_validation_passed_first_scheduled_run_pending",
+      "parent_state": "88d3d9875ac3459dd34175bb532a3ff81305fc59",
+      "artifact_commit": "4e986b32010f5906b1d3d9ea5250a5ba5dc7eb0c",
+      "validation": "generations/v3.0-daily-scheduler-20261205/validation.json",
+      "workflow": ".github/workflows/quant-shadow-daily.yml",
+      "workflow_commit": "5444a6d4dcb35032cb6a43e4ee6a11da5d8fc87e",
+      "pinned_research_commit": "2023c10d4dfb3d8f457b3d546dd33d5ae2308b9f",
       "result_branch": "quant-shadow-results",
       "production_eligible": false,
       "live_ready": false
