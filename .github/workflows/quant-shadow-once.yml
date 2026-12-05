@@ -35,14 +35,15 @@ jobs:
           day=datetime.datetime.now(ZoneInfo('Asia/Tokyo')).date()
           raw=root/'raw';raw.mkdir()
           def fetch(branch):
-              subprocess.run(['git','fetch','--depth=1','origin',f'refs/heads/{branch}:refs/remotes/origin/{branch}'],check=True)
+              subprocess.run(['git','fetch','--depth=1','origin',f'+refs/heads/{branch}:refs/remotes/origin/{branch}'],check=True)
               return subprocess.check_output(['git','rev-parse',f'origin/{branch}'],text=True).strip()
           def unpack(sha, path,dest):
               dest.mkdir(parents=True,exist_ok=True)
               data=subprocess.check_output(['git','archive',sha,path])
               with tarfile.open(fileobj=io.BytesIO(data)) as t:t.extractall(dest,filter='data')
+          history_commits={}
           for branch in ('research-archive','boatrace-data'):
-              sha=fetch(branch); dest=root/branch
+              sha=fetch(branch); history_commits[branch]=sha; dest=root/branch
               unpack(sha,'raw',dest)
               for p in (dest/'raw').rglob('*.lzh'):
                   target=raw/p.name
@@ -61,7 +62,7 @@ jobs:
           seen={}
           for j in reports:
               for p in j['predictions']:seen.setdefault((p['key'],p['cutoff']),p)
-          summary={'date':str(day),'research_only':True,'run_id':os.environ['GITHUB_RUN_ID'],'reports':[{k:v for k,v in j.items() if k!='predictions'} for j in reports],'predictions':list(seen.values())}
+          summary={'date':str(day),'research_only':True,'run_id':os.environ['GITHUB_RUN_ID'],'history_commits':history_commits,'reports':[{k:v for k,v in j.items() if k!='predictions'} for j in reports],'predictions':list(seen.values())}
           (root/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2)+'\n')
           print('Unique prospective records:',len(seen))
           PY
