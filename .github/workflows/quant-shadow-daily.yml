@@ -21,14 +21,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2023c10d4dfb3d8f457b3d546dd33d5ae2308b9f
+          ref: 7c6eba1c3d270506d6983328cf56cde8c3cbe09b
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - run: python -m pip install numpy==2.3.5
+      - name: Weekly rule tests
+        run: python generations/v3.0-weekly-live-20261205/test_weekly.py
       - name: Validate pinned research source without starting a monitor
         run: |
           set -euo pipefail
-          python -m py_compile generations/v3.0-continuous-shadow-20261205/monitor.py generations/v3.0-github-sidecar-20261205/shadow_live.py
+          python -m py_compile generations/v3.0-weekly-live-20261205/monitor.py generations/v3.0-github-sidecar-20261205/shadow_live.py
           python - <<'PY'
           import hashlib
           from pathlib import Path
@@ -52,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2023c10d4dfb3d8f457b3d546dd33d5ae2308b9f
+          ref: 7c6eba1c3d270506d6983328cf56cde8c3cbe09b
           fetch-depth: 1
       - uses: actions/setup-python@v5
         with:
@@ -100,4 +103,4 @@ jobs:
           OPENBLAS_NUM_THREADS: '1'
         run: |
           set -euo pipefail
-          python -u generations/v3.0-continuous-shadow-20261205/monitor.py --root "$RUNNER_TEMP/quant-monitor" --minutes 165
+          python -u generations/v3.0-weekly-live-20261205/monitor.py --root "$RUNNER_TEMP/quant-monitor" --minutes 165
