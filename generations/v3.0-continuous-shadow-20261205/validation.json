@@ -1,0 +1,36 @@
+{
+  "status": "continuous_current_day_monitor_running_daily_scheduler_not_activated",
+  "parent_state": "62d6a3d888c9d7835385a500c1032223c36accd5",
+  "code_commit": "7f1d5480b46336e59657c16478cabcf0ffd29804",
+  "code_blob": "3b323bf39d883e0045772e93941fa29cbc603843",
+  "workflow_commit": "2023c10d4dfb3d8f457b3d546dd33d5ae2308b9f",
+  "workflow_run": 47471351255,
+  "monitor_job": 145520406302,
+  "result_branch": "quant-shadow-results",
+  "heartbeat_commit": "e42a21a9ab98dd589204df53410eb1d5055ce726",
+  "heartbeat_path": "shadow/2026-12-05/monitor/47471351255-1.json",
+  "heartbeat_at": "2026-12-05T12:06:43.412531+09:00",
+  "history_through": "2026-12-04",
+  "verified": {
+    "started": true,
+    "heartbeat_saved": true,
+    "history_loaded": true,
+    "prospective_predictions": 0,
+    "subsequent_windows_queued": 2
+  },
+  "daily_scheduler_candidate": {
+    "branch": "quant-shadow-daily-scheduler-candidate-20261205",
+    "commit": "cb0f95c523376f31287597d968659a729d38601e",
+    "path": ".github/workflows/quant-shadow-daily.yml",
+    "active": false,
+    "reason": "Scheduled workflows execute on default branch; main immutable per project preference"
+  },
+  "limitations": [
+    "Current date only; later jobs queued, not yet validated",
+    "5s polling plus processing and GitHub transport delay; no guarantee every eligible race is available in time",
+    "No live prediction record confirmed at heartbeat; missing saved odds must not be imputed",
+    "Research-only fixed rule, not weekly venue strategy; no real-money actions"
+  ],
+  "production_eligible": false,
+  "live_ready": false
+}
