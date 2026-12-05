@@ -137,7 +137,25 @@ def run_day(day):
     bi=index.get('br_info',{})
     if bi.get('race_date')!=day:raise RuntimeError('Date mismatch')
     tracks=bi.get('track_info')
-    if not isinstance(tracks,list) or not tracks or any(t not in TRACKS for t in tracks):raise RuntimeError('Unexpected venue list')
+    # Only a date-matched, successful JSON response with an invalid venue
+    # index may be deferred. Transport, access, date and checkpoint errors
+    # remain fatal; never invent venue names or mark deferred days complete.
+    deferred=ROOT/'deferred'/(day+'.json')
+    if not isinstance(tracks,list) or not tracks or any(not isinstance(t,str) or t not in TRACKS for t in tracks):
+        if any(obj.get(k) for obj in (index,bi) for k in ('error','errors','denied','rate_limited')):
+            raise RuntimeError('Source reports an error or access restriction; stop')
+        reason=('not_a_list' if not isinstance(tracks,list) else
+                'empty_list' if not tracks else 'unknown_venue')
+        detail={'date':day,'status':'deferred','reason':reason,
+                'track_info_type':type(tracks).__name__,
+                'track_info': [repr(t)[:100] for t in tracks[:30]] if isinstance(tracks,list) else None}
+        payload=json.dumps(detail,ensure_ascii=False,indent=2)+'\n'
+        print('DEFERRED',json.dumps(detail,ensure_ascii=False),flush=True)
+        deferred.parent.mkdir(parents=True,exist_ok=True)
+        if not deferred.exists() or deferred.read_text(encoding='utf-8')!=payload:
+            deferred.write_text(payload,encoding='utf-8')
+            checkpoint_commit([deferred],'Record deferred venue index '+day)
+        return
     races=[];missing=[]
     partial=ROOT/'partial'/day
     partial.mkdir(parents=True,exist_ok=True)
@@ -187,6 +205,9 @@ def run_day(day):
                           'complete_observations':sum(o['count']==EXPECTED[k] for r in races for o in r['series'][k]['observations'])} for k in EXPECTED}
     manifest.write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf-8')
     for cp in checkpoints:cp.unlink()
+    if deferred.exists():
+        deferred.unlink()
+        checkpoints.append(deferred)
     checkpoint_commit([gz,manifest]+checkpoints,'Archive one-time historical odds '+day)
     print(day,meta['saved_races'],'/',meta['requested_races'],flush=True)
 
