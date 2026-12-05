@@ -23,13 +23,13 @@ SAVE_BATCH=3
 SESSION=requests.Session()
 SESSION.headers.update({'User-Agent':AGENT,'Referer':HOST+'/'})
 SESSION.mount('https://',HTTPAdapter(pool_connections=1,pool_maxsize=1,max_retries=0,pool_block=True))
-def fetch(url,accept='application/json'):
+def fetch_once(url,accept='application/json'):
     global LAST, REQUESTS
     REQUESTS+=1
     remaining=MIN_INTERVAL-(time.monotonic()-LAST)
     if remaining>0:time.sleep(remaining)
     try:
-        with SESSION.get(url,headers={'Accept':accept},timeout=(10,30),stream=True,allow_redirects=False) as r:
+        with SESSION.get(url,headers={'Accept':accept},timeout=(10,45),stream=True,allow_redirects=False) as r:
             if r.status_code!=200:
                 raise urllib.error.HTTPError(url,r.status_code,r.reason,r.headers,None)
             chunks=[]
@@ -41,6 +41,20 @@ def fetch(url,accept='application/json'):
             return b''.join(chunks)
     finally:
         LAST=time.monotonic()
+
+def fetch(url,accept='application/json'):
+    # Retry only transient connection/read timeouts, with bounded backoff.
+    # HTTP refusals, rate limits, redirects, TLS errors and invalid data
+    # remain fatal; no parallel requests or circumvention.
+    for attempt in range(3):
+        try:
+            return fetch_once(url,accept)
+        except (requests.exceptions.ConnectTimeout, requests.exceptions.ReadTimeout) as exc:
+            if attempt == 2:
+                raise
+            pause = (30, 60)[attempt]
+            print('TRANSIENT_TIMEOUT',type(exc).__name__,'retry',attempt+1,'wait',pause,flush=True)
+            time.sleep(pause)
 
 rp=urllib.robotparser.RobotFileParser()
 rp.set_url(HOST+'/robots.txt')
@@ -57,7 +71,7 @@ print('Site-required interval seconds:',MIN_INTERVAL,flush=True)
 def data(params):
     url=HOST+'/odds?'+urllib.parse.urlencode(params)
     if not rp.can_fetch(AGENT,url):raise RuntimeError('robots.txt prohibits requested path; stop')
-    # Any refusal, throttling, or network error stops the import.
+    # Refusal/throttling remain fatal; isolated timeouts get bounded retry.
     return json.loads(fetch(url))
 
 def clean(v):
