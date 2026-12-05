@@ -1,0 +1,39 @@
+name: Venue self-learning five-family research
+on:
+  push:
+    branches: [adaptive-venue-portfolio-v1]
+    paths: ['.github/workflows/venue-self-learning.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: venue-self-learning-research
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: adaptive-venue-portfolio-v1
+      - name: Offline regression checks
+        run: python3 scripts/venue_self_learning.py --selftest
+      - name: Snapshot verified historical live data
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin boatrace-live
+          mkdir -p "$RUNNER_TEMP/venue-input"
+          git archive origin/boatrace-live live | tar -xf - -C "$RUNNER_TEMP/venue-input"
+          git rev-parse origin/boatrace-live > venue_self_learning_input_commit.txt
+      - name: Replay and rebuild from prior days only
+        run: python3 scripts/venue_self_learning.py --live "$RUNNER_TEMP/venue-input/live" --output venue_self_learning_report.json
+      - name: Publish research report
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add venue_self_learning_report.json venue_self_learning_input_commit.txt
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save venue-specific five-family walk-forward learning report'
+            git push origin HEAD:adaptive-venue-portfolio-v1
+          fi
