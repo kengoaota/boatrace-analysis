@@ -71,7 +71,7 @@ jobs:
           hashes={p.relative_to(live).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in live.rglob('*.json')}
           manifest={'date':str(day),'source_commits':{'boatrace-live':request['live_commit'],'boatrace-data':request['data_commit'],'research-archive':request['research_archive_commit']},'file_sha256':hashes}
           (root/'snapshot.json').write_text(json.dumps(manifest))
-          subprocess.run(['python',str(src/'connect_verified.py'),'--raw',str(flat),'--live',str(live),'--report','generations/v3.0/quant_v3_report.json','--parser',str(parser),'--snapshot-manifest',str(root/'snapshot.json'),'--output',str(root/'replay.json'),'--replay'],check=True)
+          subprocess.run(['python','generations/v3.0-entry-repair-20261205/connect_verified.py','--raw',str(flat),'--live',str(live),'--report','generations/v3.0/quant_v3_report.json','--parser',str(parser),'--snapshot-manifest',str(root/'snapshot.json'),'--output',str(root/'replay.json'),'--replay'],check=True)
           j=json.loads((root/'replay.json').read_text())
           if not j['predictions']: raise ValueError('no reproducible predictions')
           print('Research replay only; not live or prospective evidence')
