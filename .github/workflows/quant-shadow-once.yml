@@ -1,0 +1,86 @@
+name: Quant V3 independent saved-data shadow
+on:
+  push:
+    branches: [quant-learning-state]
+    paths:
+      - '.github/workflows/quant-shadow-once.yml'
+      - 'generations/v3.0-github-sidecar-20261205/request.json'
+permissions:
+  contents: write
+concurrency:
+  group: quant-shadow-independent
+  cancel-in-progress: false
+jobs:
+  shadow:
+    if: github.repository == 'kengoaota/boatrace-analysis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install numpy==2.3.5
+      - name: Use saved archives and current saved odds only
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ROOT="$RUNNER_TEMP/quant-shadow"
+          mkdir -p "$ROOT"
+          python - <<'PY'
+          import datetime, json, os, pathlib, subprocess, tarfile, io, shutil, time
+          from zoneinfo import ZoneInfo
+          root=pathlib.Path(os.environ['ROOT'])
+          src=pathlib.Path('generations/v3.0-github-sidecar-20261205')
+          day=datetime.datetime.now(ZoneInfo('Asia/Tokyo')).date()
+          raw=root/'raw';raw.mkdir()
+          def fetch(branch):
+              subprocess.run(['git','fetch','--depth=1','origin',f'refs/heads/{branch}:refs/remotes/origin/{branch}'],check=True)
+              return subprocess.check_output(['git','rev-parse',f'origin/{branch}'],text=True).strip()
+          def unpack(sha, path,dest):
+              dest.mkdir(parents=True,exist_ok=True)
+              data=subprocess.check_output(['git','archive',sha,path])
+              with tarfile.open(fileobj=io.BytesIO(data)) as t:t.extractall(dest,filter='data')
+          for branch in ('research-archive','boatrace-data'):
+              sha=fetch(branch); dest=root/branch
+              unpack(sha,'raw',dest)
+              for p in (dest/'raw').rglob('*.lzh'):
+                  target=raw/p.name
+                  if target.exists() and p.read_bytes()!=target.read_bytes():raise ValueError('conflicting archive '+p.name)
+                  shutil.copyfile(p,target)
+          out=root/'out';out.mkdir()
+          for i in range(3):
+              sha=fetch('boatrace-live')
+              dest=root/f'snapshot-{i}';unpack(sha,f'live/{day}',dest)
+              dest=dest/'live'/str(day)
+              output=out/f'{i}.json'
+              subprocess.run(['python',str(src/'shadow_live.py'),'--live',str(dest),'--raw',str(raw),'--parser','generations/v3.0-automation-repair-20261205/archives.py','--report','generations/v3.0/quant_v3_report.json','--delta',str(src/'history_20261204.json'),'--output',str(output),'--commit',sha],check=True)
+              if i<2:time.sleep(8)
+          # Preserve first prospective record per cutoff and race in this run.
+          reports=[json.loads(p.read_text()) for p in sorted(out.glob('*.json'))]
+          seen={}
+          for j in reports:
+              for p in j['predictions']:seen.setdefault((p['key'],p['cutoff']),p)
+          summary={'date':str(day),'research_only':True,'run_id':os.environ['GITHUB_RUN_ID'],'reports':[{k:v for k,v in j.items() if k!='predictions'} for j in reports],'predictions':list(seen.values())}
+          (root/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2)+'\n')
+          print('Unique prospective records:',len(seen))
+          PY
+      - name: Publish independent immutable research run
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/quant-shadow-results:refs/remotes/origin/quant-shadow-results
+          git worktree add --detach "$RUNNER_TEMP/quant-shadow-results" origin/quant-shadow-results
+          dest="$RUNNER_TEMP/quant-shadow-results"
+          day="$(TZ=Asia/Tokyo date +%F)"
+          mkdir -p "$dest/shadow/$day"
+          target="$dest/shadow/$day/$GITHUB_RUN_ID.json"
+          test ! -e "$target"
+          cp "$RUNNER_TEMP/quant-shadow/summary.json" "$target"
+          git -C "$dest" add "shadow/$day/$GITHUB_RUN_ID.json"
+          git -C "$dest" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Save independent research shadow run $GITHUB_RUN_ID"
+          git -C "$dest" push origin HEAD:refs/heads/quant-shadow-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quant-shadow-summary
+          path: ${{ runner.temp }}/quant-shadow/summary.json
+          if-no-files-found: error
