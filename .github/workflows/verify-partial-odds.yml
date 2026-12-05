@@ -1,0 +1,28 @@
+name: Verify partial odds repair
+on:
+  push:
+    branches: [fix-partial-odds-20261205]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy scipy beautifulsoup4 requests lxml
+      - name: Offline collector and prediction regression checks
+        run: |
+          python scripts/test_partial_odds.py
+          python scripts/test_odds_metadata.py
+          python scripts/test_early_odds_policy.py
+          python scripts/test_fast_collection.py
+          python scripts/test_deadline_first.py
+          python scripts/test_live_coverage.py
+          python scripts/test_prediction_output.py
+          python scripts/test_three_way_comparison.py
+          python scripts/test_stable_transport.py
+          python scripts/test_economy.py
