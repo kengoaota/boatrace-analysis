@@ -1,0 +1,48 @@
+{
+  "status": "canonical_replay_verified_push_workflow_installed_live_unverified",
+  "parent_state": "903f0362a3b2a527e955e8dbf0624849abad92a3",
+  "code_commit": "78f9e195c9e5da6eaf689bc782b613ce04ccd408",
+  "code_blob": "cbdb5cb3d6b81a4c67f469abde9be215f381e85d",
+  "code_sha256": "b2bba0788a498051579a13e151dc956eca218dc65c184ad43a504bcefbe63f8f",
+  "input_commit": "41ad66f67ea3961ad1b099631ccd003f0e27bf19",
+  "replay_date": "2026-12-04",
+  "verified": {
+    "canonical_fields_match": 150,
+    "field_mismatch": 4,
+    "total_snapshots": 154,
+    "predictions": 115,
+    "virtual_rule_pass": 66
+  },
+  "excluded": {
+    "missing_odds3f": 18,
+    "unsynchronized_odds": 5,
+    "entry_field_mismatch": 4,
+    "late_entry_or_calculation": 10,
+    "outside_9_to_12_minute_window": 2
+  },
+  "test": "Actual saved snapshot canonical match accepted with different original file hashes; deliberately changed boat field rejected",
+  "replay_sha256": "eb15077c655c9b6fe6875ed26310f9b6698e555099fb0ea39c50e1ffd162300f",
+  "workflow": {
+    "path": ".github/workflows/quant-research-replay.yml",
+    "commit": "c97b36d258cfa5c567659023b936bcf8cab97641",
+    "blob": "c9802a3efbb1d14bce09e3c980cffe722a1e4898",
+    "trigger": "research branch push to request or workflow; workflow_dispatch declared but default-branch availability not verified",
+    "runs": [
+      {
+        "id": 47468890667,
+        "status": "completed",
+        "conclusion": "failure",
+        "name": "Quant V3 verified research replay"
+      }
+    ],
+    "verified_success": false
+  },
+  "blockers": [
+    "No automatic repeated real-time trigger verified; scheduled GitHub workflows require default branch, which must not be changed",
+    "Automation get action returned 404; existing research task not modified",
+    "Strict live availability checks and prior day history publication not certified; connector intentionally accepts replay mode only",
+    "2026-12-04 B/K not found on checked GitHub branches, available in Library"
+  ],
+  "production_eligible": false,
+  "live_ready": false
+}
