@@ -1,0 +1,45 @@
+{
+  "status": "daily_scheduler_registered_validation_passed_first_scheduled_run_pending",
+  "parent_state": "88d3d9875ac3459dd34175bb532a3ff81305fc59",
+  "main_before": "edc9f0c7fa05563bd2bbc7af86857d8abf00594d",
+  "main_after": "5444a6d4dcb35032cb6a43e4ee6a11da5d8fc87e",
+  "main_scope": "added .github/workflows/quant-shadow-daily.yml only; existing collector and production models unchanged",
+  "workflow": ".github/workflows/quant-shadow-daily.yml",
+  "workflow_blob": "b444c2649de30ac7afe8347e8dfc43cce39d7e11",
+  "pinned_research_commit": "2023c10d4dfb3d8f457b3d546dd33d5ae2308b9f",
+  "validation_run": 47471833067,
+  "validation_job": 145521978639,
+  "validation_conclusion": "success",
+  "schedule_jst": {
+    "daily": "03:00",
+    "recovery": "04:23–22:23 hourly",
+    "daily_archive_success": true
+  },
+  "monitor": {
+    "max_window_minutes": 165,
+    "poll_interval_seconds": 5,
+    "concurrency_group": "quant-shadow-independent",
+    "cancel_in_progress": false,
+    "day_window": "03:00–23:20",
+    "history_gate": "prior day B/K manifest date, completeness and SHA256; retry next trigger if missing",
+    "result_branch": "quant-shadow-results"
+  },
+  "observed_prospective_record": {
+    "date": "2026-12-05",
+    "race": "03-04",
+    "cutoff": "2026-12-05T12:17:00+09:00",
+    "calculated_at": "2026-12-05T12:07:31.824128+09:00",
+    "save_attempt_at": "2026-12-05T12:07:31.826080+09:00",
+    "verified_result_commit": "efe5e8c82c0f9deb163accb068627dea5563a8c6",
+    "path": "shadow/2026-12-05/races/03-04-1217.json",
+    "quality": "prospective_research_only"
+  },
+  "limitations": [
+    "First future scheduled run has not happened yet; validation push skipped monitor intentionally",
+    "GitHub scheduled jobs may be delayed or skipped; no guarantee of complete race coverage",
+    "Research fixed-rule only; weekly selector not live; no real-money actions",
+    "Existing main push also triggered other pre-existing workflows; cutoff-repair jobs skipped, intraday push run pending at check"
+  ],
+  "production_eligible": false,
+  "live_ready": false
+}
