@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "2026-12-05.10",
+  "revision": "2026-12-05.11",
   "scope": "boatrace project",
   "language": "ja",
   "source_of_truth": "quant-learning-state manifest.json -> operating_preferences",
@@ -15,7 +15,7 @@
     "no_secrets_or_unrelated_personal_data_in_public_repo": true,
     "autonomous_execution": {
       "scope": "boatrace project",
-      "principle": "目的・既存制約の範囲内で課題発見、手段選択、実装、実行、検証、保存まで自律的に実施。通常作業は確認不要。",
+      "principle": "目的・既存制約の範囲内で課題発見、手段選択、実装、実行、検証、保存まで自律的に実施。残課題を列挙してユーザーに判断を委ねず、可能な修正を進める。通常作業は確認不要。権限不足等の真の障害は事実を記録し、可能な代替経路を試す。",
       "priorities": [
         "既存データ・本番モデルの保護",
         "正確性・再現性",
@@ -180,6 +180,11 @@
     {
       "date": "2026-12-05",
       "summary": "ユーザーから許諾取得済みとの申告。取得・利用を進め、許諾の範囲を超える公開は避ける。",
+      "status": "current"
+    },
+    {
+      "date": "2026-12-05",
+      "summary": "残課題の解決も自主的に行い、通常作業の確認をユーザーに求めないという既存指示を再確認。既存制約・本番分離は継続。",
       "status": "current"
     }
   ],
