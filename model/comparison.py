@@ -69,10 +69,11 @@ def legacy_months(root,venue,day,expert):
 def prior_months(root,venue,day,expert):
     return legacy_months(root,venue,day,expert)
 
-def exact_record(record,cutoff,now):
+def exact_record(record,cutoff,now,slot=8):
     from .runtime import KEYS,ORDERS
-    planned=cutoff-timedelta(minutes=8)
-    if record.get('slot')!=8 or record.get('deadline')!=cutoff.isoformat() or record.get('planned_at')!=planned.isoformat():return False
+    if slot not in (8,10):return False
+    planned=cutoff-timedelta(minutes=slot)
+    if record.get('slot')!=slot or record.get('deadline')!=cutoff.isoformat() or record.get('planned_at')!=planned.isoformat():return False
     if not planned<=now<cutoff or now>planned+timedelta(seconds=90):return False
     if record.get('publisher_skew_seconds',999)>120:return False
     pages=record.get('pages',{})
@@ -143,7 +144,7 @@ def independent_weights(root,key,now):
     return weights_from_history(scores),len(scores)
 
 
-def build(root,key,entry,record,base,cutoff,history,now):
+def build(root,key,entry,record,base,cutoff,history,now,slot=8,preview_record=None):
     from .runtime import (assets,features,boat_data,probabilities,normalization,market_inputs,KEYS)
     if now>=cutoff:return None
     venue,race=map(int,key.split('-'))
@@ -151,14 +152,26 @@ def build(root,key,entry,record,base,cutoff,history,now):
     w,coef,rules,_=assets()
     rule=rules.get(venue,{}).get('mixed')
     # Preserve fitted coefficients. Zero the four weather features; no weather read or missing-weather gate.
-    exact=exact_record(record,cutoff,now)
+    exact=exact_record(record,cutoff,now,slot=slot)
     page=record.get('pages',{}).get('beforeinfo',{})
     preview=None
     if exact and page.get('status')=='saved':
         try:
             received=datetime.fromisoformat(page['fetched_at'])
-            if cutoff-timedelta(minutes=8)<=received<=cutoff-timedelta(minutes=8)+timedelta(seconds=55) and received<=now:preview=page['preview']
+            if cutoff-timedelta(minutes=slot)<=received<=cutoff-timedelta(minutes=slot)+timedelta(seconds=55) and received<=now:preview=page['preview']
         except (KeyError,ValueError,TypeError):pass
+    # Only the separate 10-minute reference may reuse an earlier verified exhibition.
+    if slot==10 and exact and preview is None and isinstance(preview_record,dict):
+        planned20=cutoff-timedelta(minutes=20)
+        earlier=preview_record.get('pages',{}).get('beforeinfo',{})
+        try:
+            at20=datetime.fromisoformat(earlier['fetched_at'])
+            if (preview_record.get('slot')==20 and preview_record.get('deadline')==cutoff.isoformat()
+                    and preview_record.get('planned_at')==planned20.isoformat()
+                    and earlier.get('status')=='saved' and planned20<=at20<=planned20+timedelta(seconds=55)
+                    and at20<=now):
+                preview=earlier['preview']
+        except (KeyError,TypeError,ValueError):pass
     ba,ex,full=features(boat_data(entry),venue,history,preview,(0,0,None))
     pA=probabilities(ba,w['odds_base_global'])
     pB=probabilities(full,w['odds_full_global']) if full is not None else None
@@ -215,7 +228,7 @@ def build(root,key,entry,record,base,cutoff,history,now):
         if mode!='new':
             t['expectation_kind']='probability_times_estimated_payout_odds'
             t['prior_policy_monthly']=prior_months(root,venue,day,'fixed' if mode=='current' else 'E')
-    return {'policy':POLICY,'venue':venue,'race':race,'cutoff':cutoff.isoformat(),'calculated_at':now.isoformat(),'exact8':exact,
+    return {'policy':POLICY,'venue':venue,'race':race,'cutoff':cutoff.isoformat(),'calculated_at':now.isoformat(),'exact8':exact and slot==8,
             'weather_used':False,'methods':methods,'expert_probabilities':{k:q.tolist() for k,q in zip('ABCD',p) if q is not None},'quality':'reference','purchase_policy':'comparison_only_not_validated_purchase'}
 
 def save(root,key,entry,record,base,cutoff,history,now):

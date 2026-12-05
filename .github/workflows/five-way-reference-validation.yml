@@ -1,0 +1,24 @@
+name: Five-way reference validation
+on:
+  pull_request:
+    paths:
+      - 'model/early_comparison.py'
+      - 'model/comparison.py'
+      - 'model/trifecta.py'
+      - 'live_analysis_worker.py'
+      - 'scripts/test_early_comparison.py'
+      - '.github/workflows/five-way-reference-validation.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install numpy==2.2.6 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
+      - run: |
+          python3 -m compileall -q model live_analysis_worker.py
+          python3 scripts/test_three_way_comparison.py
+          python3 scripts/test_trifecta.py
+          python3 scripts/test_early_comparison.py
