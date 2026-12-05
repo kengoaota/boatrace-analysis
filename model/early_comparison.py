@@ -9,13 +9,13 @@ from .trifecta import MODES, SOURCE_MODELS, candidate, quant_sources, unavailabl
 POLICY = 'five-way-reference-10min-v1'
 
 
-def compute(root, key, entry, record, selected, quant, cutoff, now, history):
+def compute(root, key, entry, record, selected, quant, cutoff, now, history, preview_record=None):
     if not exact_record(record, cutoff, now, slot=10):
         return None
     odds = record['pages']['odds3t']
     methods = {}
     try:
-        primary = build(root, key, entry, record, selected, cutoff, history, now, slot=10) if entry.get('status') == 'saved' else None
+        primary = build(root, key, entry, record, selected, cutoff, history, now, slot=10, preview_record=preview_record) if entry.get('status') == 'saved' else None
     except (KeyError, ValueError, TypeError, ArithmeticError) as exc:
         primary = None
         primary_reason = 'primary calculation unavailable: ' + type(exc).__name__
@@ -39,7 +39,7 @@ def compute(root, key, entry, record, selected, quant, cutoff, now, history):
                         trio['expected_return'] = None
                 methods[mode] = dict(trio=trio, trifecta=ordered, status='available' if ordered.get('combination') else 'unavailable')
                 continue
-            reason = primary_reason if mode in MODES[:3] else 'verified quant candidate not yet available'
+            reason = ((src or {}).get('reason') or primary_reason) if mode in MODES[:3] else 'verified quant candidate not yet available'
             if mode == 'quant_weekly':
                 weekly = quant.get('weekly_prediction') or {}
                 if sources.get('quant_fixed') is not None and isinstance(weekly, dict):
@@ -82,7 +82,8 @@ def tick(root, quant, clock=lambda: datetime.now(JST)):
                 through, history = history_state(os.environ.get('BOATRACE_RAW'))
                 if not through or through < cut.strftime('%Y%m%d'):
                     q = quant.read(root.name, key, rev)
-                    fresh = compute(root, key, entry, rec, selected.get(key), q, cut, clock(), history)
+                    fresh = compute(root, key, entry, rec, selected.get(key), q, cut, clock(), history,
+                                    preview_record=read(root/'timed'/key/f'{rev}-20.json', {}))
                     if fresh and (not old or old.get('odds_at') == fresh['odds_at']):
                         for mode in MODES:
                             prev = old.get('methods', {}).get(mode, {})
