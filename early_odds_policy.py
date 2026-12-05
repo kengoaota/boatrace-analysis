@@ -43,3 +43,31 @@ def choose_reference(previous,new):
     if b in ('partial','unavailable'):return dict(new,status=b,valid_quotes=bn)
     if a in ('partial','unavailable'):return dict(previous,status=a,valid_quotes=an)
     return new
+
+
+def quote_coverage(page,odds):
+    """Describe actual numeric quotes, without filling missing values."""
+    from itertools import combinations,permutations
+    from math import isfinite
+    if page not in ('odds3f','odds3t','odds2tf'):raise ValueError('unknown market')
+    keys=(combinations(range(1,7),2) if page=='odds2tf' else combinations(range(1,7),3) if page=='odds3f' else permutations(range(1,7),3))
+    expected={'-'.join(map(str,k)) for k in keys}
+    odds=odds if isinstance(odds,dict) else {}
+    valid={k for k,v in odds.items() if k in expected and type(v) in (int,float) and isfinite(v) and v>0}
+    return dict(expected_quotes=len(expected),valid_quotes=len(valid),missing_combinations=sorted(expected-valid),unexpected_combinations=sorted(set(odds)-expected),matrix_complete=set(odds)==expected)
+
+def choose_timed_quote(previous,new,planned,deadline,window):
+    """Keep a single real in-window observation; never merge timestamps."""
+    def rank(row):
+        if row.get('page') not in ('odds3f','odds3t','odds2tf'):return (-1,0)
+        try:
+            fetched,published,cut=(datetime.fromisoformat(row[k]) for k in ('fetched_at','publisher_at','deadline'))
+            if cut!=deadline or not planned<=fetched<=planned+window or not published<=fetched<deadline:return (-1,0)
+            if row.get('status') not in ('saved','partial','unavailable') and row.get('reason')!='odds incomplete; retry within observation window':return (-1,0)
+            c=quote_coverage(row['page'],row.get('odds'))
+            if not c['matrix_complete']:return (-1,0)
+            return (int(c['valid_quotes']==c['expected_quotes'] and row.get('status')=='saved'),c['valid_quotes'])
+        except (ValueError,KeyError,TypeError):return (-1,0)
+    if not previous:return new
+    if previous.get('page')!=new.get('page'):return previous
+    return new if rank(new)>rank(previous) else previous
