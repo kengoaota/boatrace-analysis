@@ -1,0 +1,54 @@
+{
+  "status": "weekly_selector_implemented_replay_validated_daily_connected_first_live_pending",
+  "parent_state": "e8402187735f323b908aaa93825e65809cf15b85",
+  "model": "quant-v3.0-weekly-venue",
+  "code_commit": "7c6eba1c3d270506d6983328cf56cde8c3cbe09b",
+  "weekly_code": "generations/v3.0-weekly-live-20261205/weekly.py",
+  "monitor_code": "generations/v3.0-weekly-live-20261205/monitor.py",
+  "policy": {
+    "anchor": "2026-08-18",
+    "period_days": 7,
+    "lookback_days": 28,
+    "min_bets": 25,
+    "prior_roi": 75,
+    "prior_n": 35,
+    "score_min": 100,
+    "remove_largest_payout": true,
+    "rule_count": 36,
+    "freeze_weekly_plan": true,
+    "strict_prior_days": true
+  },
+  "prior_source": "immutable prospective 36-rule candidate ledgers settled against validated prior B/K; no synthetic or untimestamped odds",
+  "initial_coverage": "2026-11-03 to 2026-11-30 exact paired 10-minute coverage zero in annual coverage file; current-week prospective ledger absent; first plan may select zero venues",
+  "validation": {
+    "replay_run": 47472430005,
+    "job": 145523941160,
+    "conclusion": "success",
+    "date": "2026-12-03",
+    "rows": 15,
+    "rule_ledgers": 15,
+    "unit_tests": 5,
+    "unit_passed": 5,
+    "global_fixed_parity": true,
+    "artifact_id": 15911548737
+  },
+  "scheduler": {
+    "commit": "506528cb7097cac02d49d94508e4ab07a01f0797",
+    "workflow": ".github/workflows/quant-shadow-daily.yml",
+    "pinned_commit": "7c6eba1c3d270506d6983328cf56cde8c3cbe09b",
+    "validation_run": 47472526478,
+    "validation_job": 145524244866,
+    "conclusion": "success",
+    "scope": "existing research scheduler only; no production model or collection logic changes"
+  },
+  "result_branch": "quant-shadow-results",
+  "limitations": [
+    "Existing current-day fixed monitor remains running; avoid competing result writers",
+    "First scheduled weekly monitor and its actual plan/result writes not yet verified",
+    "Historical V3 weekly return not a future performance guarantee",
+    "No independent prospective weekly return validation yet",
+    "No automatic wagering"
+  ],
+  "production_eligible": false,
+  "live_ready": false
+}
