@@ -1,7 +1,7 @@
 """Research-only venue-specific walk-forward learner. Never writes live forecasts."""
 import argparse
 from collections import defaultdict, Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from itertools import combinations, permutations
 from pathlib import Path
 import json, math, re, unicodedata
@@ -10,6 +10,7 @@ FAMILIES=("previous","current","new","quant_fixed","quant_weekly")
 KEYS=["-".join(x) for x in combinations("123456",3)]
 ORDERS={k:["-".join(x) for x in permutations(k.split("-"))] for k in KEYS}
 MARKETS=("3f","3t")
+JST=timezone(timedelta(hours=9))
 VARIANTS=("original","probability","balanced","market_blend","calibrated_gate","venue_order","venue_order_gate")
 def read(p):
     if not p.exists(): return {}
@@ -118,7 +119,7 @@ class Learner:
                     current=val.get(old,{})
                     deteriorated=bool(old and current.get("n",0)>=15 and current["roi"]<=95)
                     validated=challenger is not None and eligible(val[challenger],15)
-                    if old and not deteriorated and eligible(current,15):pick=old;reason="retain"
+                    if old and not deteriorated and current.get("n",0)>=15 and current["roi"]>95:pick=old;reason="retain_above_95"
                     elif validated:pick=challenger;reason="validated_switch" if old and old!=pick else "validated_adoption"
                     else:pick=None;reason="hold_insufficient_or_below_target"
                     if pick:self.active[key]=pick;plans[key]=pick
@@ -138,11 +139,13 @@ def dist_for(f,c,src,cut,at):
         return normalize([sum(w[j]*q[k][i] for j,k in enumerate("ABCD")) for i in range(20)])
     except (KeyError,IndexError,TypeError,ValueError):return None
 def load(root):
-    L=Learner();coverage=Counter();base=defaultdict(list);selected=defaultdict(list);days=[]
+    L=Learner();coverage=Counter();base=defaultdict(list);selected=defaultdict(list);provisional=defaultdict(list);today_coverage=Counter();days=[]
+    today=datetime.now(JST).date()
     paths=sorted(root.glob("????-??-??"))
     for day in paths:
         d=date.fromisoformat(day.name)
-        if d>=datetime.now().astimezone().date():continue
+        if d>today:continue
+        partial=d==today
         plans=L.review(d);pending=[];cal=[];order=[];seen=set()
         sched=read(day/"schedule.json").get("races",{})
         for key,info in sorted(sched.items()):
@@ -154,7 +157,7 @@ def load(root):
             cut=ts(f"{day.name}T{hm}:00+09:00")
             raw=read(day/"results"/(key+".json"))
             try:
-                if ts(raw["fetched_at"])<cut:continue
+                if ts(raw["fetched_at"])<cut or ts(raw["fetched_at"]).astimezone(JST).date()>d:continue
             except (KeyError,ValueError,TypeError):continue
             # Learn order priors only after the entire day, from verified ordinary results.
             for table in raw.get("tables",[]):
@@ -179,34 +182,38 @@ def load(root):
                 o3f=page(rec,"odds3f",KEYS,cut,at)
                 o3t=page(rec,"odds3t",[k for a in ORDERS.values() for k in a],cut,at)
                 dist=dist_for(f,comp,src,cut,at)
-                coverage[f]+=1
+                (today_coverage if partial else coverage)[f]+=1
                 for m in MARKETS:
                     opts=L.choices(v,f,m,src,dist,o3f,o3t,d)
                     for n,(combo,prob) in opts.items():
                         result=settle(raw,combo,m)
                         if result is None:continue
                         row=(d,key,*result)
-                        k=(v,f,m,n);pending.append((k,row))
+                        k=(v,f,m,n)
+                        if partial:
+                            provisional[k].append(row);continue
+                        pending.append((k,row))
                         if n=="original":
                             base[v,f,m].append(row)
                             if not result[2]:cal.append((v,f,m,min(9,int(prob*10)),result[1]))
                         if plans.get((v,f,m))==n:
                             selected[v,f,m].append(row)
                             L.live.append(dict(date=str(d),key=key,family=f,market=m,variant=n,combination=combo,stake=100,paid=result[0],hit=result[1],refund=result[2]))
+        if partial:continue
         for k,row in pending:L.hist[k].append(row)
         for v,f,m,b,y in cal:L.cal[v,f,m,b].append((d,y))
         for v,o in order:L.orders[v].append((d,o))
         days.append(str(d))
-    next_day=date.fromisoformat(days[-1])+timedelta(days=1) if days else datetime.now().date()
+    next_day=today
     L.review(next_day)
     rows=[]
     for v in range(1,25):
         for f in FAMILIES:
             for m in MARKETS:
                 k=(v,f,m);rows.append(dict(venue=v,family=f,market=m,original=stats(base[k]),walk_forward=stats(selected[k]),
-                    next_policy=L.active.get(k),candidate_replay={n:stats(L.hist[(*k,n)]) for n in VARIANTS}))
-    return dict(policy="venue-self-learning-research-v1",research_only=True,days=days,next_policy_date=str(next_day),coverage=dict(coverage),rows=rows,latest_review=L.audit[-240:],replay=L.live,
-        limitations=["Only saved five-family reference records; absent weekly predictions not invented.","Full trio distributions available only for previous/current; new/quant use saved trio, calibration and venue order variants.","Historical result payout used only after prediction; selection uses earlier dates only.","Insufficient data yields HOLD, not a fabricated 100% ROI.","No automatic wagers or production promotion."])
+                    next_policy=L.active.get(k),candidate_replay={n:stats(L.hist[(*k,n)]) for n in VARIANTS},today_provisional={n:stats(provisional[(*k,n)]) for n in VARIANTS}))
+    return dict(policy="venue-self-learning-research-v1",research_only=True,days=days,next_policy_date=str(next_day),coverage=dict(coverage),provisional_date=str(today),provisional_coverage=dict(today_coverage),rows=rows,latest_review=L.audit[-240:],replay=L.live,
+        limitations=["Only saved five-family reference records; absent weekly predictions not invented.","Full trio distributions available only for previous/current; new/quant use saved trio, calibration and venue order variants.","Historical result payout used only after prediction; selection uses earlier JST dates only. Current-day results are provisional and never enter training.","Insufficient data yields HOLD, not a fabricated 100% ROI.","No automatic wagers or production promotion."])
 def selftest():
     d=date(2026,12,5);L=Learner();k=(1,"current","3f","original")
     for i in range(15,45):L.hist[k].append((d-timedelta(days=i),str(i),120,1,0))
