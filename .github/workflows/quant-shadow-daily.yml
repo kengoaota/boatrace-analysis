@@ -1,0 +1,103 @@
+name: Quant research daily independent monitor
+on:
+  schedule:
+    - cron: '0 18 * * *' # 03:00 JST
+    - cron: '23 0-13,19-23 * * *' # 04:23–22:23 JST recovery
+  workflow_run:
+    workflows: ['BOAT RACE daily collection']
+    types: [completed]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/quant-shadow-daily.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2023c10d4dfb3d8f457b3d546dd33d5ae2308b9f
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Validate pinned research source without starting a monitor
+        run: |
+          set -euo pipefail
+          python -m py_compile generations/v3.0-continuous-shadow-20261205/monitor.py generations/v3.0-github-sidecar-20261205/shadow_live.py
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          expected = {
+              'generations/v3.0-automation-repair-20261205/archives.py': 'fd28eb9677d066c3505701c2287289034558d3530821a5502187547f9b5df8c0',
+              'generations/v3.0/quant_v3_report.json': '7d4272aa337730fd835091763c87071d61915ca1a5e31d3f8bfaa8e4a1d8dcbf',
+          }
+          for path, sha in expected.items():
+              assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == sha, path
+          print('Pinned research code and baseline hashes verified')
+          PY
+  monitor:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/main' && github.event_name != 'push' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))
+    permissions:
+      contents: write
+    concurrency:
+      group: quant-shadow-independent
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2023c10d4dfb3d8f457b3d546dd33d5ae2308b9f
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify current JST window and previous-day archive
+        id: gate
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin +refs/heads/boatrace-data:refs/remotes/origin/boatrace-data
+          python - <<'PY'
+          import datetime, hashlib, json, os, subprocess
+          from zoneinfo import ZoneInfo
+          now=datetime.datetime.now(ZoneInfo('Asia/Tokyo'))
+          day=now.date()-datetime.timedelta(days=1)
+          ready=False
+          reason='outside JST monitoring window'
+          if 3<=now.hour<23:
+              prefix=f'origin/boatrace-data:raw/{day}'
+              try:
+                  m=json.loads(subprocess.check_output(['git','show',prefix+'/manifest.json'],stderr=subprocess.DEVNULL))
+                  if m.get('date')!=str(day) or m.get('venues_without_results'):
+                      raise ValueError('prior-day archive incomplete')
+                  for kind in ('B','K'):
+                      name=f'{kind}{day:%y%m%d}.lzh'
+                      entry=m['files'][kind]
+                      assert entry['filename']==name
+                      content=subprocess.check_output(['git','show',prefix+'/'+name],stderr=subprocess.DEVNULL)
+                      if hashlib.sha256(content).hexdigest()!=entry['sha256']:
+                          raise ValueError('prior-day archive hash mismatch')
+                  ready=True
+                  reason='verified prior-day B/K'
+              except (subprocess.CalledProcessError,KeyError,ValueError,AssertionError) as e:
+                  reason='prior-day archive not ready: '+type(e).__name__
+          print(now.isoformat(),reason)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('ready='+str(ready).lower()+'\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(f'JST {now.isoformat()}: {reason}. Next scheduled trigger retries if not ready.\n')
+          PY
+      - name: Install research runtime
+        if: steps.gate.outputs.ready == 'true'
+        run: python -m pip install numpy==2.3.5
+      - name: Monitor current saved race snapshots
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          SHADOW_PART: daily
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          set -euo pipefail
+          python -u generations/v3.0-continuous-shadow-20261205/monitor.py --root "$RUNNER_TEMP/quant-monitor" --minutes 165
