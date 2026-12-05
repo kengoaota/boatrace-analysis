@@ -12,6 +12,7 @@ from time import sleep
 from collect_live import CLOCK, JST, race_index, request, result, stamp, tables, unordered_odds, write_json
 from race_pages import parse_odds, parse_preview
 from odds_metadata import odds_metadata
+from early_odds_policy import quote_coverage, choose_timed_quote
 
 SLOTS = {
     20: ('racelist', 'beforeinfo'),
@@ -52,9 +53,15 @@ def fetch_page(day, venue, race, page, deadline=None, planned=None, closing=Fals
                                 published.replace(second=0) > received.replace(second=0, microsecond=0)):
                 raise ValueError('pre-deadline time verification failed')
             value['odds'] = unordered_odds(soup) if page == 'odds2tf' else parse_odds(soup, page)
-            expected = {'odds3f':20,'odds3t':120,'odds2tf':15}[page]
-            if len(value['odds']) != expected or not all(isinstance(v,(int,float)) and v>0 for v in value['odds'].values()):
-                raise ValueError('odds incomplete; retry within observation window')
+            coverage = quote_coverage(page,value['odds'])
+            value.update(coverage)
+            if not coverage['matrix_complete']:
+                raise ValueError('odds matrix incomplete or unexpected combinations')
+            if coverage['valid_quotes'] != coverage['expected_quotes']:
+                value.update(status='partial' if coverage['valid_quotes'] else 'unavailable',
+                             reason='odds incomplete; retry within observation window',
+                             finished_at=stamp(datetime.now(JST)))
+                return value
         elif page == 'beforeinfo':
             if deadline is not None and received >= deadline:
                 raise ValueError('preview arrived after cutoff')
@@ -136,7 +143,7 @@ def collect_slot(root, day, key, row, slot, deadline, planned, page_pool=None):
         futures = {page_pool.submit(fetch,page):page for page in pending}
         observations = [(futures[f],f.result()) for f in as_completed(futures)]
     for page,observation in observations:
-        pages[page] = observation
+        pages[page] = choose_timed_quote(pages.get(page,{}),observation,planned,deadline,WINDOW) if page.startswith('odds') else observation
         attempts.append({k:v for k,v in observation.items()
                          if k not in {'odds','tables','preview'}})
     required = [k for k in page_types if k not in OPTIONAL_PAGES]
