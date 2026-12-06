@@ -32,8 +32,9 @@ jobs:
           git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/annual-raw"
           git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/annual-raw"
           git archive origin/backfill-2026-odds historical-odds | tar -xf - -C "$RUNNER_TEMP/annual-odds"
-          git archive origin/boatrace-live live/2026-12-04 | tar -xf - -C "$RUNNER_TEMP/annual-live"
+          git archive origin/boatrace-live live | tar -xf - -C "$RUNNER_TEMP/annual-live"
           git rev-parse origin/research-archive origin/boatrace-data origin/backfill-2026-odds origin/boatrace-live > annual_input_commits.txt
+      # Include all saved pre-cutoff observations (slot 0).
       - name: Verify coverage and build source pointer index
         run: |
           python3 -m scripts.integrate_annual_coverage --raw "$RUNNER_TEMP/annual-raw/raw" --odds "$RUNNER_TEMP/annual-odds/historical-odds" --public public_source/data/previews --output annual_coverage.json --index annual_observation_index.jsonl.gz --live "$RUNNER_TEMP/annual-live/live" --gaps annual_missing_slots.jsonl.gz
