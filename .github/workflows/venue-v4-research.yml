@@ -1,0 +1,45 @@
+name: Venue V4 independent historical probability research
+on:
+  push:
+    branches: [venue-v4-research-20261206]
+    paths: ['.github/workflows/venue-v4-research.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: venue-v4-research-20261206
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+          python3 -m pip install numpy==2.2.6 requests beautifulsoup4
+      - name: Pin existing research inputs
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin research-archive boatrace-data alternate-odds-integration-20261206
+          test "$(git rev-parse origin/alternate-odds-integration-20261206)" = 55a131ea65430e8a515069e824531ad5030262c3
+          mkdir -p "$RUNNER_TEMP/raw" "$RUNNER_TEMP/odds"
+          git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          git archive origin/alternate-odds-integration-20261206 alternate_untimed_odds | tar -xf - -C "$RUNNER_TEMP/odds"
+          git rev-parse origin/research-archive origin/boatrace-data origin/alternate-odds-integration-20261206 > venue_v4_inputs.txt
+      - name: Run prior-day venue model research
+        run: |
+          python3 -m py_compile scripts/replay_venue_v4.py
+          python3 -m scripts.replay_venue_v4 --raw "$RUNNER_TEMP/raw/raw" --odds "$RUNNER_TEMP/odds/alternate_untimed_odds" --output venue_v4_report.json
+      - name: Save research report
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add venue_v4_report.json venue_v4_inputs.txt
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save V4 chronological same-race probability comparison'
+            git push origin HEAD:venue-v4-research-20261206
+          fi
