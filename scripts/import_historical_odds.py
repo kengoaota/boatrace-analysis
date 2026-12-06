@@ -226,7 +226,7 @@ def run_day(day):
     print(day,meta['saved_races'],'/',meta['requested_races'],flush=True)
 
 start,end=map(dt.date.fromisoformat,sys.argv[1:])
-if not dt.date(2026,1,1)<=start<=end<=min(dt.date(2026,12,3),dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()-dt.timedelta(days=1)):raise ValueError('Outside approved one-time date range')
+if not dt.date(2026,1,1)<=start<=end<=min(dt.date(2026,12,31),dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()-dt.timedelta(days=1)):raise ValueError('Outside approved one-time date range')
 while start<=end:
     run_day(start.isoformat())
     start+=dt.timedelta(days=1)
