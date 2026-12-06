@@ -23,7 +23,10 @@ jobs:
       - name: Pin same archive sources as original comparison
         run: |
           set -euo pipefail
-          git show 37dfc013e5445ca643983e0155f49a42772a3f30:five_no_odds_inputs.txt > bias_calibration_inputs.txt
+          # The checked-out file has the same verified blob as the baseline.
+          test "$(git hash-object five_no_odds_inputs.txt)" = 4d8547fb73c6debbd0d2387915f10fc921a558ab
+          test "$(git hash-object five_no_odds_report.json)" = d71406b5789f9c2be505a539555bb17474c2e8fb
+          cp five_no_odds_inputs.txt bias_calibration_inputs.txt
           mapfile -t pins < <(head -n 2 bias_calibration_inputs.txt)
           mkdir -p "$RUNNER_TEMP/raw"
           for pin in "${pins[@]}"; do
