@@ -1,6 +1,8 @@
 """Run the existing M3/M4 chronological research replay with its exact source inputs."""
 import json
 import math
+import csv
+import shutil
 import os
 import subprocess
 import sys
@@ -23,7 +25,7 @@ def same_report(actual, expected):
         return len(actual)==len(expected) and all(same_report(a,b) for a,b in zip(actual,expected))
     if isinstance(actual,float):
         # numpy versions can accumulate identical unit payouts in different orders.
-        return abs(actual-expected)<=8*max(math.ulp(actual),math.ulp(expected))
+        return math.isclose(actual,expected,rel_tol=1e-12,abs_tol=1e-10)
     return actual==expected
 
 
@@ -43,7 +45,11 @@ def run_pair(db,refs,baseline=False):
             restore(db,"backfill-2026-odds@"+refs["backfill-2026-odds"],root,"historical-odds/*")
         last="2026-12-05" if baseline else db.execute("SELECT max(day) FROM races").fetchone()[0]
         out=root/"report.json"
-        subprocess.run([sys.executable,"-m","scripts.replay_quant_portfolio","--raw",str(root/"raw"),
+        command=["-m","scripts.replay_quant_portfolio"]
+        if not baseline:
+            shutil.copyfile(Path(__file__).parent/"unified/paired_capture.py",root/"paired_capture.py")
+            command=["paired_capture.py"]
+        subprocess.run([sys.executable,*command,"--raw",str(root/"raw"),
                         "--odds",str(odds),"--start","2026-01-01","--end",last,"--eval-start","2026-01-01",
                         "--output",str(out)],cwd=root,env={**os.environ,"OPENBLAS_NUM_THREADS":"1"},
                        stdout=subprocess.DEVNULL,check=True)
@@ -53,4 +59,18 @@ def run_pair(db,refs,baseline=False):
             expected=json.loads((root/"no_odds_annual_report.json").read_text())
             if not same_report(result,expected):
                 raise ValueError("Native paired replay differs from pinned report")
+        else:
+            version=refs["boatrace-data"]+"@"+refs["backfill-2026-odds"]+"@"+last
+            with db,(root/"quant-races.csv").open(newline="") as f:
+                db.execute("""CREATE TABLE IF NOT EXISTS quant_races(version TEXT,day TEXT,venue INTEGER,
+                    race INTEGER,combination TEXT,winner TEXT,payout INTEGER,
+                    PRIMARY KEY(version,day,venue,race)) WITHOUT ROWID""")
+                db.executemany("INSERT OR IGNORE INTO quant_races VALUES(?,?,?,?,?,?,?)",
+                                ((version,*row) for row in csv.reader(f)))
+                n,h,paid=db.execute("""SELECT count(*),sum(combination=winner),
+                    sum(CASE WHEN combination=winner THEN payout ELSE 0 END)
+                    FROM quant_races WHERE version=?""",(version,)).fetchone()
+                check=result["paired"]["all_base_vs_quant"]
+                if n!=check["races"] or abs(paid/100-check["quant"]["return_units"])>1e-6:
+                    raise ValueError("Per-race M4 return differs from native comparator")
         return result

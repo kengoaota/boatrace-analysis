@@ -29,14 +29,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.13'
       - name: Install research dependencies
         run: python -m pip install numpy==2.2.6
       - name: Pin source heads and validate complete research generation
         run: |
           set -euo pipefail
           git fetch --depth=1 --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
-          python main.py build
+          python main.py build > /dev/null
           python main.py pair-replay --baseline --manifest unified-output/manifest.json > unified-output/paired-baseline.json
           python main.py pair-replay --manifest unified-output/manifest.json > unified-output/paired-current.json
       - name: Publish verified research checkpoint and checksum
@@ -45,9 +45,9 @@ jobs:
           tag="unified-db-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           zstd -q -T2 boatrace_master.sqlite -o unified-output/boatrace_master.sqlite.zst
           cd unified-output
-          sha256sum boatrace_master.sqlite.zst manifest.json *test.json paired-*.json summary.json > SHA256SUMS
+          sha256sum boatrace_master.sqlite.zst manifest.json handoff.json *test.json paired-*.json summary.json > SHA256SUMS
           sha256sum --check SHA256SUMS
           gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --draft --title "$tag" --notes "Verified research checkpoint. Verify SHA256SUMS before restoring."
           gh release upload "$tag" ./*
           gh release edit "$tag" --draft=false --prerelease --latest=false
-          cat summary.json >> "$GITHUB_STEP_SUMMARY"
+          cat handoff.json >> "$GITHUB_STEP_SUMMARY"

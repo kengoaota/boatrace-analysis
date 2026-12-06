@@ -8,10 +8,15 @@ from pathlib import Path
 import subprocess
 import sqlite3
 
+from unified.handoff import compact,changes
 from backtest import reconcile
 from learning import audit, latest_plan
 from models import BASE_DATA, run_pair
 from unified.archive import connect,verify
+from unified.live import project as live_project
+from unified.cache import cached
+from unified.query import lookup,paired_cohort,NAMES
+from unified.recovery_test import run as test_recovery
 from unified.normalize import project
 from unified.snapshots import import_refs,tips
 
@@ -42,11 +47,13 @@ def generation(db,refs,report_dir):
         if not db.execute("SELECT 1 FROM snapshots WHERE generation=?",(gen,)).fetchone():
             import_refs(db,{ref:sha})
     project(db)
+    live_project(db)
+    test_recovery()
     branch="three-model-replay-20261204"
     scores=reconcile(db,branch+"@"+refs[branch])
     learning=audit(db,plan)
     info={name:db.execute("SELECT count(*) FROM "+name).fetchone()[0] for name in
-          ["objects","sources","races","entries","finishes","payouts","observations","live_records","ledger"]}
+          ["objects","sources","races","entries","finishes","payouts","observations","live_records","ledger","forecasts","preview","research_catalog"]}
     unique_days,venues,first,last=db.execute("SELECT count(DISTINCT day),count(DISTINCT venue),min(day),max(day) FROM races").fetchone()
     verify(db)
     summary=dict(counts=info,days=unique_days,venues=venues,first=first,last=last,flat_stake=scores["all"]["all"],
@@ -57,6 +64,7 @@ def generation(db,refs,report_dir):
     report_dir.mkdir(parents=True,exist_ok=True)
     save(report_dir/"backtest.json",scores)
     save(report_dir/"summary.json",summary)
+    (report_dir/"handoff.json").write_bytes(json.dumps(compact(summary),ensure_ascii=False,separators=(",",":")).encode())
     manifest.update(extra_pins=sorted(set(extra)),counts=info,code_commit=subprocess.check_output(
         ["git","rev-parse","HEAD"],text=True).strip(),run_id=os.environ.get("GITHUB_RUN_ID"),
         status="research_checkpoint",complete=False)
@@ -66,12 +74,20 @@ def generation(db,refs,report_dir):
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("action",choices=["build","verify","backtest","learning","pair-replay"])
+    p.add_argument("action",choices=["build","verify","backtest","learning","pair-replay","predictions","compare","handoff"])
     p.add_argument("--db",type=Path,default=Path("boatrace_master.sqlite"))
     p.add_argument("--manifest",type=Path)
     p.add_argument("--out",type=Path,default=Path("unified-output"))
     p.add_argument("--baseline",action="store_true")
+    p.add_argument("--model",nargs="+",choices=list(NAMES),default=list(NAMES))
+    p.add_argument("--day")
+    p.add_argument("--venue",type=int,choices=range(1,25))
+    p.add_argument("--race",type=int,choices=range(1,13))
+    p.add_argument("--previous-hash")
     args=p.parse_args()
+    if args.action=="handoff":
+        print(json.dumps(changes(json.loads((args.out/"handoff.json").read_text()),args.previous_hash),ensure_ascii=False,separators=(",",":")))
+        return
     if args.action!="build" and not args.db.is_file():
         p.error("The verified research database is required")
     with args.db.with_suffix(".lock").open("a") as lock:
@@ -83,13 +99,23 @@ def main():
                 out=generation(db,refs,args.out)
             elif args.action=="verify":
                 out=verify(db)
+            elif args.action=="predictions":
+                if not all((args.day,args.venue,args.race)):
+                    p.error("predictions requires --day, --venue and --race")
+                out=lookup(db,refs,args.model,(args.day,args.venue,args.race))
+            elif args.action=="compare":
+                out=paired_cohort(db,refs,args.model)
             elif args.action=="backtest":
                 name="three-model-replay-20261204"
                 out=reconcile(db,name+"@"+refs[name])
             elif args.action=="learning":
                 out=audit(db,latest_plan(db,refs))
             else:
-                out=run_pair(db,refs,args.baseline)
+                pins=[BASE_DATA] if args.baseline else [refs["boatrace-data"],refs["backfill-2026-odds"],
+                    db.execute("SELECT max(day) FROM races").fetchone()[0]]
+                code=hashlib.sha256(Path(__file__).with_name("models.py").read_bytes()
+                    +Path(__file__).with_name("unified").joinpath("paired_capture.py").read_bytes()).hexdigest()
+                out=cached(db,"native-paired-replay",[code,*pins],lambda:run_pair(db,refs,args.baseline))
             print(json.dumps(out,ensure_ascii=False,allow_nan=False))
         finally:
             db.close()
