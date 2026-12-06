@@ -137,6 +137,24 @@ def checkpoint_commit(paths,message):
     subprocess.run(['git','commit','-m',message],check=True)
     subprocess.run(['git','push','origin','HEAD:backfill-2026-odds'],check=True)
 
+
+def official_tracks(day):
+    # Only for the five known empty venue-index days. Verify pinned official
+    # B archive hash and manifest date before querying the existing odds API.
+    prefix='origin/boatrace-data:raw/'+day+'/'
+    meta=json.loads(subprocess.check_output(['git','show',prefix+'manifest.json']))
+    b=meta['files']['B']
+    if meta['date']!=day or b['filename']!='B'+day[2:].replace('-','')+'.lzh':
+        raise RuntimeError('Official B manifest date mismatch')
+    raw=subprocess.check_output(['git','show',prefix+b['filename']])
+    if hashlib.sha256(raw).hexdigest()!=b['sha256']:
+        raise RuntimeError('Official B hash mismatch')
+    inv={v:k for k,v in TRACKS.items()}
+    ids=b['venues']
+    if not ids or len(set(ids))!=len(ids) or any(v not in inv for v in ids):
+        raise RuntimeError('Invalid official venue list')
+    return [inv[v] for v in ids]
+
 def run_day(day):
     ROOT.mkdir(exist_ok=True)
     manifest=ROOT/(day+'.manifest.json')
@@ -151,6 +169,13 @@ def run_day(day):
     bi=index.get('br_info',{})
     if bi.get('race_date')!=day:raise RuntimeError('Date mismatch')
     tracks=bi.get('track_info')
+    fallback=False
+    if tracks==[] and '2026-04-24'<=day<='2026-04-28':
+        if any(obj.get(k) for obj in (index,bi) for k in ('error','errors','denied','rate_limited')):
+            raise RuntimeError('Source restriction; stop')
+        tracks=official_tracks(day)
+        fallback=True
+        print('OFFICIAL_VENUE_INDEX',day,tracks,flush=True)
     # Only a date-matched, successful JSON response with an invalid venue
     # index may be deferred. Transport, access, date and checkpoint errors
     # remain fatal; never invent venue names or mark deferred days complete.
@@ -188,12 +213,12 @@ def run_day(day):
             if any(r['date']!=day or r['venue']!=v for r in subset):raise RuntimeError('Race identity mismatch')
             found={r['race'] for r in subset}
             if len(found)!=len(subset) or not found<=set(range(1,13)):raise RuntimeError('Invalid race identity')
-            if not cp.exists():
+            if not cp.exists() and (not fallback or len(found)==12):
                 tmp=cp.with_suffix('.tmp')
                 tmp.write_bytes(gzip.compress(json.dumps({'date':day,'venue':v,'races':subset},ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
                 tmp.replace(cp)
                 pending.append(cp)
-            checkpoints.append(cp)
+            if cp.exists():checkpoints.append(cp)
             races.extend(subset)
             missing.extend([v,no] for no in range(1,13) if no not in found)
             print('CHECKPOINT',day,track,len(subset),'/12',flush=True)
@@ -208,7 +233,18 @@ def run_day(day):
         checkpoint_commit(pending,f'Checkpoint historical odds {day} ({len(pending)} venues)')
         pending.clear()
 
-    meta={'source':HOST,'date':day,'venues':tracks,'requested_races':len(tracks)*12,'saved_races':len(races),'missing_races':missing,
+    if fallback and missing:
+        detail={'date':day,'status':'deferred','reason':'official_index_recovery_incomplete',
+                'requested_races':len(tracks)*12,'saved_races':len(races),'missing_races':missing,
+                'venue_source':'verified_official_B_manifest'}
+        deferred.parent.mkdir(parents=True,exist_ok=True)
+        payload=json.dumps(detail,ensure_ascii=False,indent=2)+'\n'
+        if not deferred.exists() or deferred.read_text(encoding='utf-8')!=payload:
+            deferred.write_text(payload,encoding='utf-8')
+            checkpoint_commit([deferred],'Record incomplete official index recovery '+day)
+        print('INCOMPLETE',day,len(races),'/',len(tracks)*12,flush=True)
+        return
+    meta={'venue_index_source':'verified_official_B_manifest' if fallback else 'external_index','source':HOST,'date':day,'venues':tracks,'requested_races':len(tracks)*12,'saved_races':len(races),'missing_races':missing,
           'retrieved_at_utc':dt.datetime.now(dt.timezone.utc).isoformat(),
           'limitations':'max 24 reported time points; 3-trifecta may be top 50 only; final is not pre-race; source race_time not verified cutoff; no imputation'}
     raw=json.dumps({'metadata':meta,'races':races},ensure_ascii=False,separators=(',',':')).encode()

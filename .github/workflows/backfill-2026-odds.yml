@@ -26,12 +26,14 @@ jobs:
       max-parallel: 1
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"start":"","end":""}]' || '[{"start":"2026-04-24","end":"2026-04-28"},{"start":"2026-12-04","end":"2026-12-05"}]') }}
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"start":"","end":""}]' || '[{"start":"2026-04-24","end":"2026-04-24"},{"start":"2026-04-25","end":"2026-04-25"},{"start":"2026-04-26","end":"2026-04-26"},{"start":"2026-04-27","end":"2026-04-27"},{"start":"2026-04-28","end":"2026-04-28"}]') }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: backfill-2026-odds
           fetch-depth: 1
+      - name: Fetch existing official B manifests and archives
+        run: git fetch --depth=1 origin +refs/heads/boatrace-data:refs/remotes/origin/boatrace-data
       - name: Install HTTP client
         run: python3 -m pip install 'requests>=2.32,<3'
       - name: Validate timeout recovery without network
