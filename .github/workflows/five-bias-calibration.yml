@@ -1,0 +1,80 @@
+name: Five odds-free probability calibration research
+on:
+  push:
+    branches: [three-model-replay-20261204]
+    paths: ['.github/workflows/five-bias-calibration.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: three-model-replay-20261204
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: python3 -m pip install numpy==2.2.6 scipy==1.15.3 requests beautifulsoup4
+      - name: Pin same archive sources as original comparison
+        run: |
+          set -euo pipefail
+          git show 37dfc013e5445ca643983e0155f49a42772a3f30:five_no_odds_inputs.txt > bias_calibration_inputs.txt
+          mapfile -t pins < <(head -n 2 bias_calibration_inputs.txt)
+          mkdir -p "$RUNNER_TEMP/raw"
+          for pin in "${pins[@]}"; do
+            [[ "$pin" =~ ^[a-f0-9]{40}$ ]]
+            git fetch --depth=1 origin "$pin"
+            git archive "$pin" raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          done
+          sha256sum -c <(tail -n 1 bias_calibration_inputs.txt)
+      - name: Evaluate probability calibration on identical historical inputs
+        run: |
+          python3 -m scripts.replay_five_bias_calibration --raw "$RUNNER_TEMP/raw/raw" --weights rolling_quant_annual_report.json --end 2026-12-06 --ledger five_bias_calibration_predictions.jsonl.gz --output five_bias_calibration_report.json
+      - name: Verify coverage, chronology and proper probability scores
+        run: |
+          python3 - <<'PY'
+          import gzip,json,math
+          from collections import Counter
+          j=json.load(open('five_bias_calibration_report.json'))
+          base=json.load(open('five_no_odds_report.json'))
+          assert j['coverage']==base['coverage']
+          modes={prefix+m for prefix in ('raw_','cal_') for m in j['definitions']}
+          seen=set();paid=Counter();settled=0
+          with gzip.open('five_bias_calibration_predictions.jsonl.gz','rt') as f:
+              for line in f:
+                  r=json.loads(line);key=r['date'],r['venue'],r['race']
+                  assert key not in seen;seen.add(key)
+                  assert r['training_through']<r['date'] and r['odds_used'] is False
+                  assert set(r['predictions'])==modes
+                  if r['settlement']=='settled':settled+=1
+                  for m,p in r['predictions'].items():
+                      assert set(p['trio'].split('-'))==set(p['trifecta'].split('-'))
+                      assert 0<=p['order_probability']<=p['trio_probability']<=1.00000001
+                      if r['settlement']=='settled':
+                          for market,k in [('3f','trio'),('3t','trifecta')]:
+                              if p[k]==r['result_'+market]:paid[m,market]+=r['payout_'+market]
+          assert settled==j['coverage']['settled']
+          assert len(seen)==j['coverage']['predicted']
+          for m in modes:
+              z=j['quality'][m+'|all'];assert z['n']==settled
+              assert all(math.isfinite(z[k]) and z[k]>=0 for k in ('logloss3f','logloss3t','brier3f','brier3t'))
+              assert abs(sum(z['first_expected'])-1)<1e-8 and abs(sum(z['trio_expected'])-3)<1e-8
+              for market in ('3f','3t'):
+                  x=j['results'][m+'|'+market+'|all']
+                  assert x['n']==settled and x['paid']==paid[m,market]
+          print('Verified same coverage and proper scores:',settled)
+          PY
+      - name: Save historical research report
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add bias_calibration_inputs.txt five_bias_calibration_report.json five_bias_calibration_predictions.jsonl.gz
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save historical bias calibration comparison'
+            git push origin HEAD:three-model-replay-20261204
+          fi
