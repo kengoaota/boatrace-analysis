@@ -1,0 +1,45 @@
+name: Annual untimed odds reference replay
+on:
+  push:
+    branches: [untimed-odds-replay-20261206]
+    paths: ['.github/workflows/untimed-odds-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: untimed-odds-replay-20261206
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install replay dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+          python3 -m pip install numpy==2.2.6 requests beautifulsoup4
+      - name: Pin stored inputs and supplemental odds
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin research-archive boatrace-data alternate-odds-integration-20261206
+          test "$(git rev-parse origin/alternate-odds-integration-20261206)" = 55a131ea65430e8a515069e824531ad5030262c3
+          mkdir -p "$RUNNER_TEMP/raw" "$RUNNER_TEMP/odds"
+          git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          git archive origin/alternate-odds-integration-20261206 alternate_untimed_odds | tar -xf - -C "$RUNNER_TEMP/odds"
+          git rev-parse origin/research-archive origin/boatrace-data origin/alternate-odds-integration-20261206 > untimed_replay_inputs.txt
+      - name: Calculate separate untimed reference scenarios
+        run: |
+          python3 -m py_compile scripts/replay_untimed_odds.py
+          python3 -m scripts.replay_untimed_odds --raw "$RUNNER_TEMP/raw/raw" --odds "$RUNNER_TEMP/odds/alternate_untimed_odds" --weights generations/v3.0/quant_v3_report.json --output untimed_replay_report.json
+      - name: Publish research-only results
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add untimed_replay_report.json untimed_replay_inputs.txt
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save annual untimed reference replay separately'
+            git push origin HEAD:untimed-odds-replay-20261206
+          fi
