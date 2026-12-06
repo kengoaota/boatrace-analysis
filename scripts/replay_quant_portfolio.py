@@ -35,7 +35,16 @@ def quotes(path,day,source):
             if good:out.setdefault(key,{})[label]=obs[min(good)]
     return out
 
-def run(raw,odds,first,last,eval_start):
+def replay_record(d,v,r,picks,qpick,winner,payout,inputs):
+    # Keep the unconstrained model output and the observed result separate.
+    return dict(date=str(d),venue=v,race=r,market="3f",
+                model="quant-v2.0",provenance="chronological_archive_replay",
+                combination=KEYS[qpick],result=KEYS[winner],
+                result_payout=int(payout),stake=100,paid=int(payout) if qpick==winner else 0,
+                hit=int(qpick==winner),odds_inputs=sorted(inputs),
+                source_time="scheduled_cutoff_minute_proxy" if inputs else "no_odds",
+                candidate_choices={k:KEYS[j] for k,j in picks.items() if isinstance(j,(int,)) or hasattr(j,"__index__") if 0<=j<len(KEYS)})
+def run(raw,odds,first,last,eval_start,ledger=None):
     state=Research(); quant=Quant(); days=[]; counts=Counter(); errors=[]
     day=first
     while day<=last:
@@ -65,6 +74,9 @@ def run(raw,odds,first,last,eval_start):
                 counts.update(picks.keys()); counts['normal_races']+=1
                 for k in o:counts[k]+=1
                 rows.append((v,r,picks,qpick,COMBOS.index(next(iter(p))),next(iter(p.values()))/100))
+                if ledger is not None:
+                    rec=replay_record(d,v,r,picks,qpick,COMBOS.index(next(iter(p))),next(iter(p.values())),o)
+                    ledger.write(json.dumps(rec,ensure_ascii=False,sort_keys=True,allow_nan=False)+"\n")
             # All forecasts are computed before this day's learning. Results enter next day only.
             state.learn(d,entries,forecast,outcomes)
             quant.settle(); days.append((d,rows))
@@ -85,7 +97,18 @@ if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--raw',type=Path,required=True);p.add_argument('--odds',type=Path,required=True)
     p.add_argument('--start',type=date.fromisoformat,default=date(2026,1,1));p.add_argument('--end',type=date.fromisoformat,default=date(2026,12,3))
     p.add_argument('--eval-start',type=date.fromisoformat,default=date(2026,10,1));p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--ledger',type=Path)
     a=p.parse_args();selftest()
-    report=run(a.raw,a.odds,a.start,a.end,a.eval_start)
+    test=replay_record(date(2026,1,1),1,1,{"BASE":0},0,0,250,{})
+    assert test["paid"]==250 and test["hit"]==1 and test["combination"]==KEYS[0]
+    if a.ledger:
+        import io
+        with a.ledger.open("wb") as target:
+            with gzip.GzipFile(filename="",fileobj=target,mode="wb",mtime=0) as gz:
+                with io.TextIOWrapper(gz,encoding="utf-8",newline="\n") as ledger:
+                    report=run(a.raw,a.odds,a.start,a.end,a.eval_start,ledger)
+        report["ledger_provenance"]="Retrospective model replay, not actual historical forecasts; result is evaluation only; flat original candidate, not portfolio selection."
+    else:
+        report=run(a.raw,a.odds,a.start,a.end,a.eval_start)
     a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False)+'\n')
     print(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False))
