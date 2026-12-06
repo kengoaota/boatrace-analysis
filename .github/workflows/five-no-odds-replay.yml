@@ -1,0 +1,71 @@
+name: Five odds-free family chronological replay
+on:
+  push:
+    branches: [three-model-replay-20261204]
+    paths: ['.github/workflows/five-no-odds-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: three-model-replay-20261204
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: python3 -m pip install numpy==2.2.6 scipy==1.15.3 requests beautifulsoup4
+      - name: Pin existing archives
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin research-archive boatrace-data
+          mkdir -p "$RUNNER_TEMP/raw"
+          git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          git rev-parse origin/research-archive origin/boatrace-data > five_no_odds_inputs.txt
+          sha256sum rolling_quant_annual_report.json >> five_no_odds_inputs.txt
+      - name: Replay all five variants on identical dates without odds
+        run: |
+          python3 -m scripts.replay_five_no_odds --raw "$RUNNER_TEMP/raw/raw" --weights rolling_quant_annual_report.json --end 2026-12-06 --ledger five_no_odds_predictions.jsonl.gz --output five_no_odds_report.json
+      - name: Verify identical coverage and payout settlement
+        run: |
+          python3 - <<'PY'
+          import gzip,json
+          from collections import Counter
+          j=json.load(open('five_no_odds_report.json'))
+          counts=Counter();seen=set();modes=set(j['definitions'])
+          with gzip.open('five_no_odds_predictions.jsonl.gz','rt') as f:
+              for line in f:
+                  r=json.loads(line);key=r['date'],r['venue'],r['race']
+                  assert key not in seen;seen.add(key)
+                  assert r['training_through']<r['date'] and r['odds_used'] is False
+                  assert set(r['predictions'])==modes
+                  for mode,p in r['predictions'].items():
+                      assert set(p['trio'].split('-'))==set(p['trifecta'].split('-'))
+                      assert 0<=p['order_probability']<=p['trio_probability']<=1.00000001
+                      if r['settlement']=='settled':
+                          for market,k in [('3f','trio'),('3t','trifecta')]:
+                              if p[k]==r['result_'+market]:
+                                  counts[mode,market]+=r['payout_'+market]
+          assert len(seen)==j['coverage']['predicted']
+          for mode in modes:
+              for market in ('3f','3t'):
+                  x=j['results'][mode+'|'+market+'|all']
+                  assert x['n']==j['coverage']['settled']
+                  assert x['paid']==counts[mode,market]
+          print('Verified all five methods on',j['coverage']['settled'],'common settled races')
+          PY
+      - name: Save research outputs without altering main
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add five_no_odds_inputs.txt five_no_odds_report.json five_no_odds_predictions.jsonl.gz
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save five-family odds-free research backtest'
+            git push origin HEAD:three-model-replay-20261204
+          fi
