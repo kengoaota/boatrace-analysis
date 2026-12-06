@@ -138,6 +138,46 @@ def dist_for(f,c,src,cut,at):
         if len(w)!=4 or not all(finite(z) and z>=0 for z in w) or sum(w)<=0:return None
         return normalize([sum(w[j]*q[k][i] for j,k in enumerate("ABCD")) for i in range(20)])
     except (KeyError,IndexError,TypeError,ValueError):return None
+
+def historical_reference(root,today):
+    """Older exact-8 saved trio records and reconstructed orders.
+    Keep original model IDs and replay provenance separate from five-family training.
+    """
+    ledger=[];counts=Counter();seen=set()
+    for day in sorted(root.glob("????-??-??")):
+        d=date.fromisoformat(day.name)
+        if d>=today:continue
+        sched=read(day/"schedule.json").get("races",{})
+        for key,info in sorted(sched.items()):
+            hm=info.get("deadline_jst")
+            if not hm:continue
+            rev=hm.replace(":","");cut=ts(f"{day.name}T{hm}:00+09:00")
+            # No duplicate records with the newer saved five-family file.
+            if (day/"trifecta_reference"/key/(rev+".json")).exists():continue
+            c=read(day/"comparison_weather_free"/key/(rev+".json"))
+            raw=read(day/"results"/(key+".json"))
+            try:
+                at=ts(c["calculated_at"])
+                if not c.get("exact8") or ts(c["cutoff"])!=cut or not cut-timedelta(minutes=8)<=at<cut<=ts(raw["fetched_at"]):continue
+            except (KeyError,ValueError,TypeError):continue
+            rec=read(day/"timed"/key/(rev+"-08.json"))
+            o3f=page(rec,"odds3f",KEYS,cut,at)
+            o3t=page(rec,"odds3t",[k for a in ORDERS.values() for k in a],cut,at)
+            for f,m in c.get("methods",{}).items():
+                trio=m.get("combination");p=m.get("probability");model=m.get("model")
+                if f not in FAMILIES or trio not in ORDERS or not model or m.get("fallback") or not finite(p) or not 0<p<=1:continue
+                if o3f is None:continue
+                for market,combo in [("3f",trio),("3t",min(ORDERS[trio],key=o3t.__getitem__) if o3t else None)]:
+                    if not combo:continue
+                    result=settle(raw,combo,market)
+                    if result is None:continue
+                    identity=(day.name,key,model,market)
+                    if identity in seen:raise ValueError("duplicate historical replay")
+                    seen.add(identity);counts[market]+=1
+                    ledger.append(dict(date=day.name,key=key,venue=int(key.split("-")[0]),family=f,model=model,market=market,combo=combo,
+                        provenance="saved_trio" if market=="3f" else "retrospective_market_order",stake=100,paid=result[0],hit=result[1],refund=result[2]))
+    return {"coverage":dict(counts),"rows":ledger,"note":"Older model identities retained; not mixed into newer five-family training or prospective scores."}
+
 def load(root):
     L=Learner();coverage=Counter();base=defaultdict(list);selected=defaultdict(list);provisional=defaultdict(list);today_coverage=Counter();days=[]
     today=datetime.now(JST).date()
@@ -212,7 +252,7 @@ def load(root):
             for m in MARKETS:
                 k=(v,f,m);rows.append(dict(venue=v,family=f,market=m,original=stats(base[k]),walk_forward=stats(selected[k]),
                     next_policy=L.active.get(k),candidate_replay={n:stats(L.hist[(*k,n)]) for n in VARIANTS},today_provisional={n:stats(provisional[(*k,n)]) for n in VARIANTS}))
-    return dict(policy="venue-self-learning-research-v1",research_only=True,days=days,next_policy_date=str(next_day),coverage=dict(coverage),provisional_date=str(today),provisional_coverage=dict(today_coverage),rows=rows,latest_review=L.audit[-240:],replay=L.live,
+    return dict(policy="venue-self-learning-research-v1",research_only=True,days=days,next_policy_date=str(next_day),coverage=dict(coverage),provisional_date=str(today),provisional_coverage=dict(today_coverage),historical_reference=historical_reference(root,today),rows=rows,latest_review=L.audit[-240:],replay=L.live,
         limitations=["Only saved five-family reference records; absent weekly predictions not invented.","Full trio distributions available only for previous/current; new/quant use saved trio, calibration and venue order variants.","Historical result payout used only after prediction; selection uses earlier JST dates only. Current-day results are provisional and never enter training.","Insufficient data yields HOLD, not a fabricated 100% ROI.","No automatic wagers or production promotion."])
 def selftest():
     d=date(2026,12,5);L=Learner();k=(1,"current","3f","original")

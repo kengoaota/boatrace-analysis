@@ -1,5 +1,5 @@
 name: Venue self-learning five-family research
-# Replay revision: 2026-12-05 JST provisional separation
+# Replay revision: 2026-12-06 historical bridge and prior-day update
 on:
   push:
     branches: [adaptive-venue-portfolio-v1]
@@ -29,11 +29,35 @@ jobs:
           git rev-parse origin/boatrace-live > venue_self_learning_input_commit.txt
       - name: Replay and rebuild from prior days only
         run: python3 scripts/venue_self_learning.py --live "$RUNNER_TEMP/venue-input/live" --output venue_self_learning_report.json
+      - name: Read independent annual replay sources
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin three-model-replay-20261204 annual-data-integration-2026 backfill-2026-odds
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          def git(*a):
+              return subprocess.check_output(['git',*a])
+          refs=('three-model-replay-20261204','annual-data-integration-2026','backfill-2026-odds')
+          pins={r:git('rev-parse','origin/'+r).decode().strip() for r in refs}
+          annual=json.loads(git('show',pins[refs[0]]+':three_model_report.json'))
+          cov=json.loads(git('show',pins[refs[1]]+':annual_coverage.json'))
+          files=git('ls-tree','-r','--name-only',pins[refs[2]],'historical-odds').decode().splitlines()
+          manifests={p for p in files if p.endswith('.manifest.json') and p.count('/')==1}
+          paired=sorted(p for p in manifests if p.replace('.manifest.json','.json.gz') in files)
+          from collections import Counter
+          counts=Counter(p.split('/')[1][:7] for p in paired)
+          result=dict(policy='historical-source-bridge-v1',input_commits=pins,
+              annual_separate_replay=annual.get('annual_flat'),exact_odds_coverage=cov.get('totals'),
+              exact_coverage_through=cov.get('end'),raw_archive_days=len(paired),raw_archive_monthly=dict(counts),
+              limitation='Independent historical model versions and proxy time labels; never train or score as current five-family exact-8 forecasts.')
+          Path('venue_historical_bridge.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+          PY
       - name: Publish research report
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add venue_self_learning_report.json venue_self_learning_input_commit.txt
+          git add venue_self_learning_report.json venue_self_learning_input_commit.txt venue_historical_bridge.json
           if ! git diff --cached --quiet; then
             git commit -m 'Save venue-specific five-family walk-forward learning report'
             git push origin HEAD:adaptive-venue-portfolio-v1
