@@ -44,9 +44,10 @@ def run(root,minutes):
             target=raw/p.name
             if target.exists() and target.read_bytes()!=p.read_bytes():raise ValueError('conflicting archive '+p.name)
             shutil.copyfile(p,target)
-    prev=day-timedelta(days=1)
-    if not all((raw/(k+prev.strftime('%y%m%d')+'.lzh')).is_file() for k in 'BK'):
-        raise ValueError('complete prior-day B/K required; no stale history substitute')
+    history_day=side.history_limit(raw,day)
+    prev=history_day-timedelta(days=1)
+    stale=history_day!=day
+    print('HISTORY',str(prev),'stale_reference' if stale else 'complete_BK',flush=True)
     # The raw directory is immutable for this bounded run; build history once.
     side.history=functools.lru_cache(maxsize=1)(side.history)
     sys.path.insert(0,str(HERE.parent/'v3.0-automation-repair-20261205'))
@@ -54,13 +55,13 @@ def run(root,minutes):
     parser=HERE.parent/'v3.0-automation-repair-20261205'/'archives.py'
     report=HERE.parent/'v3.0'/'quant_v3_report.json'
     if side.digest(parser)!=side.PARSER_SHA or side.digest(report)!=side.REPORT_SHA:raise ValueError('baseline hash mismatch')
-    side.history(raw,day,archives)
+    side.history(raw,history_day,archives)
     fetch('quant-shadow-results'); wt=root/'results'
     git('worktree','add','--detach',str(wt),'origin/quant-shadow-results')
     base=wt/'shadow'/str(day); base.mkdir(parents=True,exist_ok=True)
     # Freeze the weekly plan on the first run of each seven-day period.
     start=weekly.week_start(day)
-    planfile=wt/'shadow'/str(start)/'weekly-plan.json'
+    planfile=(base/'weekly-plan-stale.json') if stale else wt/'shadow'/str(start)/'weekly-plan.json'
     if planfile.exists():
         plan=side.read(planfile)
         if plan.get('week_start')!=str(start) or plan.get('model')!='quant-v3.0-weekly-venue':raise ValueError('invalid stored weekly plan')
@@ -69,9 +70,9 @@ def run(root,minutes):
         plan=weekly.select(past,day)
         plan.update(missing_observation_days=missing,created_at=now().isoformat(),history_commits=history_commits,source_result_commit=git('rev-parse','HEAD',cwd=wt))
         atomic(planfile,plan)
-        publish(wt,start)
+        publish(wt,day if stale else start)
     # Freeze one daily learning plan before any prediction. Persist in existing results branch.
-    dailyfile=base/'autolearn-plan.json'
+    dailyfile=base/('autolearn-plan-stale.json' if stale else 'autolearn-plan.json')
     if dailyfile.exists():
         daily=side.read(dailyfile)
         if daily.get('date')!=str(day) or daily.get('model')!=autolearn.MODEL:
@@ -95,13 +96,13 @@ def run(root,minutes):
     def combined(x,v,record,entry,report,clock,replay):
         result=original_infer(x,v,record,entry,report,clock,replay)
         c=weekly.candidates(x,v,record,report)
-        return autolearn.attach(weekly.attach(result,c,plan,v),c,daily,v)
+        return autolearn.attach(weekly.attach(result,c,plan,v,weekly.candidates(x,v,record,report,reference=True)),c,daily,v)
     side.infer=combined
     last=None; last_status=0.; count=0; failures=0; pending={}
     runid=os.environ.get('GITHUB_RUN_ID','local')+'-'+os.environ.get('SHADOW_PART','1')
     status=base/'monitor'/f'{runid}.json'
     def heartbeat(state,**extra):
-        atomic(status,dict(state=state,day=str(day),at=now().isoformat(),end=end.isoformat(),history_through=str(prev),history_commits=history_commits,model='quant-v3.0-fixed-rule',weekly_model='quant-v3.0-weekly-venue',weekly_plan_date=str(start),weekly_selected_venues=sum(x['rule'] is not None for x in plan['venues'].values()),research_only=True,saved=count,failures=failures,**extra))
+        atomic(status,dict(state=state,day=str(day),at=now().isoformat(),end=end.isoformat(),history_through=str(prev),history_status='stale_reference' if stale else 'complete_BK',history_commits=history_commits,model='quant-v3.0-fixed-rule',weekly_model='quant-v3.0-weekly-venue',weekly_plan_date=str(start),weekly_selected_venues=sum(x['rule'] is not None for x in plan['venues'].values()),research_only=True,saved=count,failures=failures,**extra))
         publish(wt,day)
     heartbeat('running')
     while now()<end and now().date()==day:
@@ -121,7 +122,7 @@ def run(root,minutes):
                     cut=datetime.fromisoformat(p['cutoff'])
                     key=p['key']
                     if not re.fullmatch(r'(0[1-9]|1[0-9]|2[0-4])-(0[1-9]|1[0-2])',key):raise ValueError('invalid race key')
-                    f=base/'races'/f'{key}-{cut:%H%M}.json'
+                    f=base/('stale_races' if stale else 'races')/f'{key}-{cut:%H%M}.json'
                     # Never overwrite a record from a previous run or publish after cutoff.
                     if f.exists() or now()>=cut:continue
                     atomic(f,dict(p,history_commits=history_commits,research_only=True,save_attempt_at=now().isoformat()))

@@ -30,18 +30,26 @@ def merged_features(boats,v,hist,delta):
     return x
 def read(path):
     return json.loads(path.read_text())
+def history_limit(raw, day):
+    # Only a short missing suffix may use a previous verified prefix.
+    # The history() parser still rejects any earlier hole/corruption.
+    for lag in range(3):
+        end=day-timedelta(days=lag)
+        prev=end-timedelta(days=1)
+        if all((raw/(k+prev.strftime('%y%m%d')+'.lzh')).is_file() for k in 'BK'):
+            return end
+    raise ValueError('no contiguous B/K endpoint within two missing days')
+
 def run(root,raw,parser_path,report_path,delta_path,output,commit):
     day=date.fromisoformat(root.name); now=datetime.now(JST)
     if day!=now.date():raise ValueError('not current JST day')
     if digest(parser_path)!=PARSER_SHA or digest(report_path)!=REPORT_SHA:raise ValueError('baseline hash mismatch')
     sys.path.insert(0,str(parser_path.parent));import archives
     if Path(archives.__file__).resolve()!=parser_path.resolve():raise ValueError('wrong parser')
-    d=day-timedelta(days=1); delta={}; delta_meta=None
-    if all((raw/(k+d.strftime('%y%m%d')+'.lzh')).exists() for k in 'BK'):
-        hist,_=history(raw,day,archives)
-    else:
-        delta,delta_meta=load_delta(delta_path,day)
-        hist,_=history(raw,d,archives)
+    history_day=history_limit(raw,day)
+    d=history_day-timedelta(days=1); delta={}; delta_meta=None
+    stale=history_day!=day
+    hist,_=history(raw,history_day,archives)
     report=read(report_path); schedule=read(root/'schedule.json')['races']
     rows=[]; excluded=Counter(); due=0
     b=raw/('B'+day.strftime('%y%m%d')+'.lzh')
@@ -79,10 +87,14 @@ def run(root,raw,parser_path,report_path,delta_path,output,commit):
             if any(canonical(x[3])!=canonical(accepted[0][3]) for x in accepted[1:]):raise ValueError('saved entries disagree')
             _,ep,entry,boats,audit=max(accepted,key=lambda x:x[0])
             result=infer(merged_features(boats,v,hist,delta),v,record,entry,report,datetime.now(JST),False)
-            result['quality']='prospective_research_only'
+            result['quality']='stale_history_reference' if stale else 'prospective_research_only'
+            if stale:
+                result['raw_virtual_rule_pass']=result.get('virtual_rule_pass',False)
+                result['virtual_rule_pass']=False
+                result['history_status']='stale_reference'
             result['input_commit']=commit
             result['history_through']=str(d)
-            result['history_mode']='verified_derived_feature_sums' if delta_meta else 'complete_BK'
+            result['history_mode']='stale_complete_BK_prefix' if stale else 'complete_BK'
             rows.append(dict(key=key,**result,**audit,entry_file_sha256=digest(ep),odds_file_sha256=digest(path)))
         except (ValueError,KeyError,TypeError,IndexError,FileNotFoundError) as e:excluded[type(e).__name__+':'+str(e)]+=1
     payload=dict(date=str(day),calculated_at=datetime.now(JST).isoformat(),input_commit=commit,model='quant-v3.0-fixed-rule',research_only=True,production_eligible=False,history_through=str(d),derived_rows=len(delta),due=due,predictions=rows,excluded=dict(excluded))
