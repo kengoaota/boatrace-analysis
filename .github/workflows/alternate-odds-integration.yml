@@ -1,0 +1,52 @@
+name: Integrate public historical odds without timestamp assumptions
+on:
+  push:
+    branches: [alternate-odds-integration-20261206]
+    paths: ['.github/workflows/alternate-odds-integration.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: alternate-odds-integration-20261206
+  cancel-in-progress: false
+jobs:
+  integrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: turnmark/api
+          ref: 61171196fa85dc9df27cc6149e016897b293bf5a
+          path: turnmark_source
+          persist-credentials: false
+          sparse-checkout: |
+            docs/v1/2026
+            LICENSE
+      - uses: actions/checkout@v4
+        with:
+          repository: lamrongol/BoatraceOdds
+          ref: f6f39008e53dd04f0e01106d8ffe5271ecd99254
+          path: boatraceodds_source
+          persist-credentials: false
+          sparse-checkout: |
+            docs/v3/2026
+            LICENSE
+      - name: Verify parser and integrate supplemental snapshots
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/integrate_alternate_untimed_odds.py
+          python3 -m scripts.integrate_alternate_untimed_odds --turnmark turnmark_source/docs/v1/2026 --boatraceodds boatraceodds_source/docs/v3/2026 --index annual_observation_index.jsonl.gz --gaps annual_missing_slots.jsonl.gz --coverage annual_coverage.json --output alternate_untimed_odds
+      - name: Preserve source attribution and save research results
+        run: |
+          set -euo pipefail
+          cp turnmark_source/LICENSE alternate_untimed_odds/LICENSE-turnmark.txt
+          cp boatraceodds_source/LICENSE alternate_untimed_odds/LICENSE-boatraceodds.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add alternate_untimed_odds
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save identity-verified untimed public odds and coverage differences'
+            git push origin HEAD:alternate-odds-integration-20261206
+          fi
