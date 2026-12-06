@@ -1,0 +1,41 @@
+name: Annual odds-free segmented replay
+on:
+  push:
+    branches: [quant-portfolio-research-v2]
+    paths: ['.github/workflows/no-odds-segment-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: no-odds-segment-replay
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+          python3 -m pip install numpy==2.2.6
+      - name: Pin stored B K inputs only
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin research-archive boatrace-data
+          mkdir -p "$RUNNER_TEMP/no-odds-raw"
+          git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/no-odds-raw"
+          git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/no-odds-raw"
+          git rev-parse origin/research-archive origin/boatrace-data > no_odds_segment_input_commits.txt
+      - name: Replay both markets
+        run: |
+          python3 -m scripts.replay_no_odds_segments --raw "$RUNNER_TEMP/no-odds-raw/raw" --start 2026-01-01 --end 2026-12-05 --output no_odds_segment_report.json
+      - name: Save research result
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add no_odds_segment_input_commits.txt no_odds_segment_report.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save annual odds-free segmented research results'
+            git push origin HEAD:quant-portfolio-research-v2
+          fi
