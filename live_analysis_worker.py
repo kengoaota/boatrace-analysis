@@ -7,11 +7,13 @@ from collect_live import JST,write_json
 from model.runtime import read,boat_data,publish_day,audit
 from model.venue_research import publish
 from model.score_day import write_day
+from race_notify import Notifier
 from model.trifecta import QuantRef, tick as trifecta_tick, score_to_file as score_trifecta
 
 def run(root,stop):
     signatures={}; research_at=summary_at=score_at=0
     quant=QuantRef(enabled=True)
+    notifier=Notifier(root)
     while True:
         tick=monotonic(); now=datetime.now(JST)
         races=read(root/'schedule.json',{}).get('races',{})
@@ -35,6 +37,7 @@ def run(root,stop):
             for d,key,cutoff,sig in sorted(changed):
                 if datetime.now(JST)<d:
                     publish_day(root,only_key=key);signatures[key]=(cutoff,sig)
+                    notifier.consider(key,races[key])
             if changed or tick>=summary_at:
                 publish_day(root,summary_only=True)
                 try:
@@ -61,6 +64,7 @@ def run(root,stop):
                         except (OSError, ValueError, KeyError, TypeError) as exc:
                             print(f'trifecta scoring unavailable: {exc}',flush=True)
                         write_json(old/'manifest_timed.json',audit(old,read(old/'schedule.json',{}).get('races',{}),{}))
+                notifier.close()
                 break
         except Exception as exc:
             print('analysis error:',type(exc).__name__,str(exc),flush=True)
