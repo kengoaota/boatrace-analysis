@@ -212,8 +212,24 @@ def archive_quotes(directory,day,program_text):
             if candidates: out.setdefault(key,{})[label]=observations[min(candidates)]
     return out
 
-@lru_cache(maxsize=2)
 def replay(raw,day,odds_dir=None):
+    """Reference-only fallback for a missing recent suffix; never bridge older gaps."""
+    if not raw:return None,'archive path missing'
+    names={p.name for p in Path(raw).rglob('*.lzh')}
+    for lag in range(3):
+        end=day-timedelta(days=lag)
+        prev=end-timedelta(days=1)
+        if not all(k+prev.strftime('%y%m%d')+'.lzh' in names for k in 'BK'):continue
+        state,error=_replay_complete(raw,end,odds_dir)
+        if state is None:
+            _replay_complete.cache_clear()
+            return state,error
+        if lag:return state,f'{lag} latest archive day(s) missing; reference history through {prev}'
+        return state,error
+    return None,'no archive endpoint within two missing days'
+
+@lru_cache(maxsize=3)
+def _replay_complete(raw,day,odds_dir=None):
     if not raw: return None,'archive path missing'
     pairs={}
     for bp in Path(raw).rglob('B*.lzh'):
@@ -238,6 +254,7 @@ def replay(raw,day,odds_dir=None):
         prior_start=(month_start-timedelta(days=1)).replace(day=1)
         quotes=archive_quotes(odds_dir,d,source) if prior_start<=d<month_start else {}
         state.learn(d,entries,forecast,results(text(kp)),quotes)
+    state.training_through=str(day-timedelta(days=1))
     return state,None
 
 def methods(state,venue,day):
@@ -302,7 +319,7 @@ def monthly_comparison(state, venue, selected, day, count=3):
     a,b=list(months.values())[-2:]
     delta=round(b['roi']-a['roi'],1) if a['roi'] is not None and b['roi'] is not None else None
     trend='insufficient' if delta is None else 'rising' if delta>0 else 'falling' if delta<0 else 'stable'
-    return {'selected':selected,'through':str(day-timedelta(days=1)),
+    return {'selected':selected,'through':getattr(state,'training_through',str(day-timedelta(days=1))) if state is not None else None,
             'basis':'same_method_scope_before_live_odds_filter','months':months,
             'delta_pp':delta,'trend':trend,'provisional':min(a['settled'],b['settled'])<MIN_MONTH}
 
@@ -335,7 +352,11 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
     state,error=replay(raw,day,odds_dir)
     now=clock() if clock else now
     if now.date()!=day: return
-    if plan is None or (not plan.get('verified_replay') and state is not None):
+    training_through=getattr(state,'training_through',str(day-timedelta(days=1))) if state is not None else None
+    stale=bool(state is not None and (error or training_through!=str(day-timedelta(days=1))))
+    verified=state is not None and not stale
+    if plan is None or (not plan.get('verified_replay') and state is not None and
+                        (verified or plan.get('training_through')!=training_through)):
         from types import SimpleNamespace
         byvenue=defaultdict(list)
         if state is not None:
@@ -344,7 +365,7 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
                {'selected':None,'methods':{},'venue_gate':False,'evaluation_month':None}
                for v in range(1,25)}
         plan={'date':root.name,'locked_at':now.isoformat(),'policy':POLICY,
-              'verified_replay':state is not None,'source':'prior-day B/K replay' if state is not None else 'archive incomplete',
+              'verified_replay':verified,'training_through':training_through,'source':'prior-day B/K replay' if verified else 'stale prior B/K reference' if stale else 'archive incomplete',
               'archive_error':error,'venues':plans,
               'historical_odds_source':'verified day files; official scheduled cutoff minute; not live validation' if odds_dir else None}
         if state is None:
@@ -387,7 +408,8 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
             read(root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json',{}).get('pages',{}).get('racelist',{}).get('status')=='saved'
             for slot in (20,8))
         if (key in saved and saved[key].get('cutoff')==deadline.isoformat() and saved[key].get('all_methods')
-            and (saved[key].get('entry_source')!='archive program' or not has_live_entry)):
+            and (saved[key].get('entry_source')!='archive program' or not has_live_entry)
+            and not (training_through and (saved[key].get('training_through') or '')<training_through)):
             if state is not None or not saved[key].get('monthly_comparison'):
                 saved[key]['monthly_comparison']=comparison
                 saved[key]['display_monthly_comparison']=display_monthly
@@ -419,7 +441,7 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
                     'selection_policy':plan.get('selection_policy','single-venue-legacy'),
                     'monthly':chosen,'evaluation_month':p.get('evaluation_month'),
                     'monthly_comparison':comparison,'display_monthly_comparison':display_monthly,
-                    'training_through':str(day-timedelta(days=1)) if state is not None else None,
+                    'training_through':training_through,'history_status':'stale_reference' if stale else 'complete_BK' if verified else 'unavailable',
                     'reason':'selected method input unavailable' if state is None or not entry_source else 'calculation pending',
                     'entry_source':entry_source,'entry_at':entry_at if entry_source else None}
     if state is not None and entries:
@@ -441,14 +463,19 @@ def publish(root,races,raw,read,write_json,boat_data,now,odds_dir=None,clock=Non
             name=row['selected'][:-1] if row['selected'] else ''
             row['probability']=calibrated_probability(cal,name,row['raw_probability'])
             row['calibration_validation']=cal.get(name)
+            row['probability_kind']='calibrated' if row['probability'] is not None else 'unavailable'
+            if row['combination'] and row['probability'] is None and row['raw_probability'] is not None and 0<row['raw_probability']<=1:
+                row['probability']=row['raw_probability'];row['probability_kind']='unvalidated_raw_reference'
             row['venue_gate_original']=row['venue_gate']
             row['venue_gate'],row['monthly_gate_reason']=monthly_gate(row['monthly_comparison'],row['venue_gate'])
+            if stale or row['probability_kind']=='unvalidated_raw_reference':row['venue_gate']=False
             row['all_methods']=True
             row['forecast_kind']=('archive_program_reference' if row['entry_source']=='archive program' else
                                   'morning' if row['entry_source']=='morning' and calculated.hour<8 else 'intraday_reference')
             row['reason']='selected candidate awaiting odds' if row['combination'] else 'selected method does not apply to this race or abstained'
-            if row['combination'] and row['probability'] is None:
-                row['reason']='probability calibration has not passed holdout validation'
+            if stale:row['reason']='stale B/K reference; purchase gate disabled'
+            elif row['probability_kind']=='unvalidated_raw_reference':row['reason']='raw probability reference; calibration not validated'
+            elif row['combination'] and row['probability'] is None:row['reason']='probability calibration has not passed holdout validation'
             if row['combination']:
                 archive_only=row['entry_source']=='archive program'
                 folder='research_archive_reference' if archive_only else 'research_venue_only'
@@ -493,7 +520,7 @@ def update_aligned(root,key,base,records,cutoff,now,read,write_json):
         decision='hold' if eligible else 'skip'
         payload={k:base[k] for k in ('key','venue','race','cutoff','selected','policy','combination','probability',
                                      'evaluation_month','monthly','venue_gate','training_through','forecast_kind')}
-        payload.update(selection_policy=base.get('selection_policy','single-venue-legacy'),calibration_policy=base.get('calibration_policy','raw-v2'),raw_probability=base.get('raw_probability'),monthly_comparison=base.get('monthly_comparison'),slot=slot,calculated_at=now.isoformat(),base_calculated_at=base['calculated_at'],
+        payload.update(history_status=base.get('history_status'),probability_kind=base.get('probability_kind'),selection_policy=base.get('selection_policy','single-venue-legacy'),calibration_policy=base.get('calibration_policy','raw-v2'),raw_probability=base.get('raw_probability'),monthly_comparison=base.get('monthly_comparison'),slot=slot,calculated_at=now.isoformat(),base_calculated_at=base['calculated_at'],
                        odds_at=fetched.isoformat(),publisher_at=published.isoformat(),observed_odds=quote,
                        expected_return=prob*quote,expectation_kind='selected_method_probability_times_observed_odds',
                        quality='reference',decision=decision,reason=reason,shadow_eligible=eligible,validated=False)

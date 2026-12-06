@@ -51,7 +51,8 @@ def candidate(mode, source, odds, source_at, source_slot):
                 trio_combination=key, trio_probability=prob, order_given_trio=conditional,
                 source_at=source_at, source_slot=source_slot,
                 source_method=source.get('method') or source.get('expert') or source.get('rule'),
-                decision='hold', reason='reference only; ordered method not prospectively validated')
+                history_through=source.get('history_through'),history_status=source.get('history_status'),probability_kind=source.get('probability_kind'),weekly_reference_only=bool(source.get('weekly_reference_only')),
+                decision='hold', reason='stale history / unvalidated reference only' if source.get('history_status')=='stale_reference' or source.get('probability_kind')=='unvalidated_raw_reference' or source.get('weekly_reference_only') else 'reference only; ordered method not prospectively validated')
 
 
 def quant_sources(q, key, cutoff, now):
@@ -60,9 +61,13 @@ def quant_sources(q, key, cutoff, now):
         saved = datetime.fromisoformat(q['save_attempt_at'])
         found = datetime.fromisoformat(q['cutoff'])
         quotes = [datetime.fromisoformat(x) for x in q['odds_fetched_at']]
+        expected=cutoff.date()-timedelta(days=1)
+        through=datetime.fromisoformat(q['history_through']).date()
+        full=q['quality']=='prospective_research_only' and through==expected
+        stale=(q['quality']=='stale_history_reference' and q.get('history_mode')=='stale_complete_BK_prefix'
+               and 1<=(expected-through).days<=2 and not q.get('virtual_rule_pass'))
         if (q['key'] != key or q['model'] != SOURCE_MODELS['quant_fixed']
-                or q['quality'] != 'prospective_research_only' or not q['research_only']
-                or q['history_through'] != str(cutoff.date()-timedelta(days=1))
+                or not (full or stale) or not q['research_only']
                 or found != cutoff or not at <= saved <= now < cutoff
                 or not timedelta(minutes=9) <= cutoff-at <= timedelta(minutes=12)
                 or len(quotes) != 2 or any(not timedelta(minutes=9) <= cutoff-t <= timedelta(minutes=12)
@@ -70,9 +75,13 @@ def quant_sources(q, key, cutoff, now):
             return {}
         weekly = q.get('weekly_prediction') or {}
         row = weekly.get('candidate')
-        return {'quant_fixed': q, 'quant_weekly': ({**row, 'rule': weekly['rule']}
-                if isinstance(row, dict) and weekly.get('model') == SOURCE_MODELS['quant_weekly']
-                and weekly.get('status') == 'research_candidate' and weekly.get('rule') else None)}
+        ref=False
+        rule=weekly.get('rule')
+        if not isinstance(row,dict) or weekly.get('status')!='research_candidate':
+            row=weekly.get('reference_candidate');rule=weekly.get('reference_rule');ref=True
+        return {'quant_fixed': q, 'quant_weekly': ({**row,'rule':rule,'history_through':q['history_through'],
+                'history_status':'stale_reference' if stale else 'complete_BK','weekly_reference_only':ref}
+                if isinstance(row,dict) and weekly.get('model')==SOURCE_MODELS['quant_weekly'] and rule else None)}
     except (KeyError, TypeError, ValueError):
         return {}
 
@@ -137,7 +146,7 @@ def settle(combo, raw):
     return ((winners[combo],1,0) if combo in winners else (0,0,0)) if winners else None
 
 
-def scored(root):
+def scored(root,provisional=False):
     schedule = read(root/'schedule.json', {}).get('races', {})
     for key, info in schedule.items():
         hhmm = (info.get('deadline_jst') or '').replace(':','')
@@ -157,6 +166,8 @@ def scored(root):
             continue
         for mode in MODES:
             m = p['methods'].get(mode,{})
+            is_provisional=(m.get('history_status')=='stale_reference' or m.get('probability_kind')=='unvalidated_raw_reference' or bool(m.get('weekly_reference_only')))
+            if is_provisional!=provisional:continue
             combo = m.get('combination')
             if not combo:
                 continue
@@ -240,12 +251,14 @@ class QuantRef:
     def read(self, day, key, revision):
         if not self.enabled:
             return {}
-        try:
-            result=subprocess.run(['git','show',f'{REF}:shadow/{day}/races/{key}-{revision}.json'],
-                capture_output=True,timeout=1,check=True,text=True)
-            return json.loads(result.stdout)
-        except (subprocess.SubprocessError,OSError,ValueError):
-            return {}
+        for folder in ('races','stale_races'):
+            try:
+                result=subprocess.run(['git','show',f'{REF}:shadow/{day}/{folder}/{key}-{revision}.json'],
+                    capture_output=True,timeout=1,check=True,text=True)
+                return json.loads(result.stdout)
+            except (subprocess.SubprocessError,OSError,ValueError):
+                continue
+        return {}
 
 
 def tick(root, quant, clock=lambda:datetime.now(JST)):
@@ -292,6 +305,6 @@ def score_to_file(root):
                  profit=a['revenue']-a['stake'])
     p=root/'trifecta_backtest_day.json'
     data=dict(date=root.name, policy=POLICY, research_only=True, stake_per_candidate=100,
-              metrics=totals, races=rows)
+              metrics=totals, races=rows, provisional_races=list(scored(root,provisional=True)))
     if read(p) != data:
         write_json(p,data)

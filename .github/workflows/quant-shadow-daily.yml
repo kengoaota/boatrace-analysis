@@ -8,7 +8,7 @@ on:
     types: [completed]
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix-archive-continuity-20261206]
     paths:
       - '.github/workflows/quant-shadow-daily.yml'
 permissions:
@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 9a330bc313be97d51dfbf7d002cdf98df5f29826
+          ref: bff3796423e226d18da0648b6731541261009a2e
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -30,6 +30,7 @@ jobs:
         run: |
           python generations/v3.0-weekly-live-20261205/test_weekly.py
           python generations/v3.0-weekly-live-20261205/test_autolearn.py
+          python generations/v3.0-weekly-live-20261205/test_continuity.py
       - name: Validate pinned research source without starting a monitor
         run: |
           set -euo pipefail
@@ -57,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 9a330bc313be97d51dfbf7d002cdf98df5f29826
+          ref: bff3796423e226d18da0648b6731541261009a2e
           fetch-depth: 1
       - uses: actions/setup-python@v5
         with:
@@ -75,22 +76,30 @@ jobs:
           ready=False
           reason='outside JST monitoring window'
           if 3<=now.hour<23:
-              prefix=f'origin/boatrace-data:raw/{day}'
-              try:
-                  m=json.loads(subprocess.check_output(['git','show',prefix+'/manifest.json'],stderr=subprocess.DEVNULL))
-                  if m.get('date')!=str(day) or m.get('venues_without_results'):
-                      raise ValueError('prior-day archive incomplete')
-                  for kind in ('B','K'):
-                      name=f'{kind}{day:%y%m%d}.lzh'
-                      entry=m['files'][kind]
-                      assert entry['filename']==name
-                      content=subprocess.check_output(['git','show',prefix+'/'+name],stderr=subprocess.DEVNULL)
-                      if hashlib.sha256(content).hexdigest()!=entry['sha256']:
-                          raise ValueError('prior-day archive hash mismatch')
-                  ready=True
-                  reason='verified prior-day B/K'
-              except (subprocess.CalledProcessError,KeyError,ValueError,AssertionError) as e:
-                  reason='prior-day archive not ready: '+type(e).__name__
+              for lag in range(3):
+                  candidate=day-datetime.timedelta(days=lag)
+                  prefix=f'origin/boatrace-data:raw/{candidate}'
+                  try:
+                      m=json.loads(subprocess.check_output(['git','show',prefix+'/manifest.json'],stderr=subprocess.DEVNULL))
+                  except subprocess.CalledProcessError:
+                      continue
+                  try:
+                      if m.get('date')!=str(candidate) or m.get('venues_without_results'):
+                          raise ValueError('archive incomplete')
+                      for kind in ('B','K'):
+                          name=f'{kind}{candidate:%y%m%d}.lzh'
+                          entry=m['files'][kind]
+                          assert entry['filename']==name
+                          content=subprocess.check_output(['git','show',prefix+'/'+name],stderr=subprocess.DEVNULL)
+                          if hashlib.sha256(content).hexdigest()!=entry['sha256']:
+                              raise ValueError('archive hash mismatch')
+                      ready=True
+                      reason='verified B/K through '+str(candidate)+(' (stale reference)' if lag else '')
+                  except (subprocess.CalledProcessError,KeyError,ValueError,AssertionError) as e:
+                      reason='archive validation failed: '+type(e).__name__
+                  break
+              if not ready and reason=='outside JST monitoring window':
+                  reason='no verified B/K endpoint within two missing days'
           print(now.isoformat(),reason)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('ready='+str(ready).lower()+'\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(f'JST {now.isoformat()}: {reason}. Next scheduled trigger retries if not ready.\n')

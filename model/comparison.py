@@ -191,7 +191,7 @@ def build(root,key,entry,record,base,cutoff,history,now):
             valid=(datetime.fromisoformat(base['calculated_at'])<=now and base['training_through']<str(day))
         except (ValueError,KeyError,TypeError):valid=False
         if valid:
-            new.update(combination=base.get('combination'),probability=base.get('probability'),method=base.get('selected'),reason=base.get('reason'))
+            new.update(combination=base.get('combination'),probability=base.get('probability'),method=base.get('selected'),reason=base.get('reason'),history_through=base.get('training_through'),history_status=base.get('history_status'),probability_kind=base.get('probability_kind'))
             # A selected half-day scope may abstain. Show the all-race counterpart separately, without a fabricated probability.
             if not new.get('combination') and base.get('selected'):
                 alternate=base['selected'][:-1]+'全'
@@ -203,7 +203,7 @@ def build(root,key,entry,record,base,cutoff,history,now):
             if exact and new.get('combination') in KEYS and new.get('probability') is not None:
                 quote=float(odds[KEYS.index(new['combination'])])
                 new.update(observed_odds=quote,expected_return=float(new['probability']*quote),
-                           expectation_kind='probability_times_observed_odds',reason='reference; prospective validation pending')
+                           expectation_kind='probability_times_observed_odds',reason=base.get('reason') if base.get('history_status')=='stale_reference' or base.get('probability_kind')=='unvalidated_raw_reference' else 'reference; prospective validation pending')
             hist=base.get('display_monthly_comparison') or base.get('monthly_comparison')
             if hist:
                 months={m:hist.get('months',{}).get(m,{'roi':None,'settled':0,'unresolved':0}) for m in month_labels(day)}
