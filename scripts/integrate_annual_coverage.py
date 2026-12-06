@@ -7,7 +7,7 @@ from pathlib import Path
 from collections import defaultdict, Counter
 from model.archives import text, DIGITS, program, results
 JST=dt.timezone(dt.timedelta(hours=9))
-SLOTS={20:(18,22),15:(13,17),10:(9,12)}
+SLOTS={20:(18,22),15:(13,17),10:(9,12),0:(0.000001,1440)}
 KEYS={'trio':{'-'.join(map(str,x)) for x in itertools.combinations(range(1,7),3)},
       'tierce':{'-'.join(map(str,x)) for x in itertools.permutations(range(1,7),3)}}
 SOURCE_COMMIT='576d1cee3498043207bec0d8915f422e608aa0eb'
@@ -127,7 +127,7 @@ def run(raw,odds,public,start,end,live=None):
         best={}
         for v,r,s,k,quality,gap,source,record in records:
             key=(v,r,s,k,quality)
-            val=(abs(gap-s),-gap,source,record)
+            val=(gap if s==0 else abs(gap-s),-gap,source,record)
             if key not in best or val<best[key][0]:best[key]=(val,gap,source,record)
         for (v,r,s,k,q),(_,gap,source,record) in sorted(best.items()):
             idx.append({'date':day,'venue':v,'race':r,'slot':s,'market':k,'quality':q,'gap_minutes':gap,'source':source,'record':record})
@@ -153,7 +153,7 @@ if __name__=='__main__':
     for k in ('raw','odds','public','output','index'):p.add_argument('--'+k,type=Path,required=True)
     p.add_argument('--live',type=Path)
     p.add_argument('--gaps',type=Path,required=True)
-    p.add_argument('--start',type=dt.date.fromisoformat,default=dt.date(2026,1,1));p.add_argument('--end',type=dt.date.fromisoformat,default=dt.date(2026,12,4))
+    p.add_argument('--start',type=dt.date.fromisoformat,default=dt.date(2026,1,1));p.add_argument('--end',type=dt.date.fromisoformat,default=dt.datetime.now(JST).date()-dt.timedelta(days=1))
     a=p.parse_args();report,idx,gaps=run(a.raw,a.odds,a.public,a.start,a.end,a.live)
     a.gaps.write_bytes(gzip.compress(('\n'.join(json.dumps(x,ensure_ascii=False,separators=(',',':')) for x in gaps)+'\n').encode(),mtime=0))
     a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
