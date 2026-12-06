@@ -88,7 +88,7 @@ def live_inputs(root,d):
             if datetime.fromisoformat(f['publisher_at'])>min(ft,tt):continue
             out[v,r]=(a,b,g,max(ft,tt))
     return entries,out,old
-def v3_candidates(boats,v,h,pair,w):
+def v3_candidates(boats,v,h,pair,w,details=None):
     x=features(boats,v,h)[0]
     base=probabilities(x,np.array(w['base']));local=probabilities(x,np.array(w['local_base'][str(v)]))
     a,b,_,_=pair;market,p3=qfrom(a,b)
@@ -103,7 +103,16 @@ def v3_candidates(boats,v,h,pair,w):
             for ev in (.9,1.,1.1,1.2):
                 z=np.where((a>=1.1)&(a<=cap)&(q>=.06),q*a*ratio,-1)
                 j=int(z.argmax())
-                picks[f'{name}:{cap}:{ev}']=j if z[j]>=ev else -1
+                rule=f'{name}:{cap}:{ev}'
+                picks[rule]=j if z[j]>=ev else -1
+                if details is not None:
+                    valid=(a>=1.1)&(a<=cap)&(q>=.06)
+                    ref=j if valid.any() else int(q.argmax())
+                    details[rule]=dict(combination=KEYS[ref],
+                        probability=float(q[ref]),observed_odds=float(a[ref]),
+                        expected_return=float(q[ref]*a[ref]*ratio[ref]),
+                        eligible=bool(valid[ref]),passed=bool(picks[rule]>=0),
+                        reference_only=bool(picks[rule]<0))
     return picks
 def calc(rows):
     n=len(rows);stake=sum(x[0] for x in rows);paid=sum(x[1] for x in rows);hits=sum(x[2] for x in rows)
@@ -127,7 +136,7 @@ def old_ticket(boats,v,h,pair):
     ratio=np.clip(x@np.array(co['global_payout'] if rule['adj']=='global' else co['venue'][str(v)]['payout']),.25,1.5)
     z=choose(q,a,ratio,rule)
     return z.get('combination'), {'buy':'対象','skip':'見送り','hold':'保留'}[z['decision']]
-def run(raw,odds,public,live,weights):
+def run(raw,odds,public,live,weights,candidate_ledger=None):
     state=Research();selector=Selector(Config());hist=defaultdict(lambda:deque(maxlen=20));qh=defaultdict(list);chosen={};score=defaultdict(list);cov=Counter();missing=[];ledger=[]; formal={}
     formal_file=live/str(END)/'backtest_day.json'
     if formal_file.exists():formal={(x['venue'],x['race']):x['experts']['fixed'] for x in read(formal_file)['races'] if x['slot']==8 and x['feature_policy']=='v0.3-direction-neutral-v1'}
@@ -165,7 +174,21 @@ def run(raw,odds,public,live,weights):
         for i,(v,r,b) in enumerate(ee):
             # All probabilities and rules computed before reading this race's result.
             o=proxy.get((v,r),{});picks=candidates(base=Q[i,0],venue=Q[i,1],recent=Q[i,3],**o)
-            pair=pairs.get((v,r));qp=v3_candidates(b,v,hist,pair,weights) if pair is not None and d>=date(2026,8,8) else {}
+            pair=pairs.get((v,r))
+            detail={} if candidate_ledger is not None else None
+            qp=v3_candidates(b,v,hist,pair,weights,detail) if pair is not None and d>=date(2026,8,8) else {}
+            record=None
+            if candidate_ledger is not None:
+                status="computed" if qp else "weights_not_available_as_of_date" if d<date(2026,8,8) else "paired_pre_cutoff_odds_missing"
+                record=dict(date=str(d),venue=v,race=r,market="3f",
+                    model="quant-v3.0-weekly-venue",provenance="retrospective_archive_replay",
+                    evaluation_phase="pre_fit_or_calibration" if d<date(2026,8,8) else "selection" if d<V3START else "historical_evaluation",
+                    status=status,odds_observed_at=pair[3].isoformat() if pair else None,
+                    seconds_before_cutoff=float(pair[2]) if pair else None,
+                    odds_source=("saved_live_pair" if (v,r) in lp else "archived_paired_timestamp") if pair else None,
+                    candidates=detail,settlement="unavailable",winner=None,payout=None,
+                    weekly_selected_rule=chosen.get(v))
+                candidate_ledger.append(record)
             if qp:cov['paired_quote_races_'+('dec04' if d==END else 'history')]+=1
             lanes,pay,_=outcomes.get((v,r),({}, {},''))
             p=pay.get('３連複',{})
@@ -183,6 +206,13 @@ def run(raw,odds,public,live,weights):
                 y=KEYS.index(match[0]);payment=match[1]/100
             else:continue
             day_seen.add((v,r));result_key=KEYS[y]
+            if record is not None:
+                record.update(settlement="settled",winner=result_key,payout=round(payment*100))
+                for rule,item in record["candidates"].items():
+                    item.update(hit=int(item["combination"]==result_key),
+                        virtual_stake=100 if item["passed"] else 0,
+                        virtual_paid=round(payment*100) if item["passed"] and item["combination"]==result_key else 0)
+                    assert (item["combination"]==KEYS[qp[rule]]) if item["passed"] else qp[rule]==-1
             if d==END:
                 ff=formal.get((v,r))
                 if ff:
@@ -251,7 +281,38 @@ def run(raw,odds,public,live,weights):
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     for k in ('raw','odds','public','live','weights','output'):p.add_argument('--'+k,type=Path,required=True)
-    a=p.parse_args();j=run(a.raw,a.odds,a.public,a.live,read(a.weights)['weights'])
+    p.add_argument('--candidate-ledger',type=Path)
+    a=p.parse_args()
+    records=[] if a.candidate_ledger else None
+    j=run(a.raw,a.odds,a.public,a.live,read(a.weights)['weights'],records)
+    if records is not None:
+        import hashlib
+        expected={f'{name}:{cap}:{ev}' for name in ('base','global','venue_shrink') for cap in (8,15,30) for ev in (.9,1.,1.1,1.2)}
+        assert len(records)==len({(r["date"],r["venue"],r["race"]) for r in records})
+        for r in records:
+            assert set(r["candidates"])==(expected if r["status"]=="computed" else set())
+            for x in r["candidates"].values():
+                assert x["combination"] in KEYS
+                assert x["reference_only"] != x["passed"]
+        with a.candidate_ledger.open("wb") as dest:
+            with gzip.GzipFile(filename="",fileobj=dest,mode="wb",mtime=0) as gz:
+                with io.TextIOWrapper(gz,encoding="utf-8",newline="\n") as out:
+                    for r in records:out.write(json.dumps(r,ensure_ascii=False,sort_keys=True,allow_nan=False)+"\n")
+        counts=Counter(r["status"] for r in records)
+        report=dict(research_only=True,model="quant-v3.0-weekly-venue",market="3f",
+            first=str(START),last=str(END),rows=len(records),rules_per_computed_race=36,
+            coverage=dict(counts),candidate_count=sum(len(r["candidates"]) for r in records),
+            settled_computed=sum(r["status"]=="computed" and r["settlement"]=="settled" for r in records),
+            phase_coverage=dict(Counter(r["evaluation_phase"] for r in records if r["status"]=="computed")),
+            weights_sha256=hashlib.sha256(a.weights.read_bytes()).hexdigest(),
+            ledger_sha256=hashlib.sha256(a.candidate_ledger.read_bytes()).hexdigest(),
+            limitations=["Retrospective frozen V3 weights, not prospective saved forecasts.",
+                "Before 2026-08-08 no valid frozen weights; no backdated candidates.",
+                "Only complete paired pre-cutoff odds and complete entries are scored; missingness remains explicit.",
+                "Reference-only choices are not eligible selections. Selection-period results are not independent validation.",
+                "No change to live models or weekly adoption policy."])
+        a.candidate_ledger.with_name("annual_weekly_candidate_coverage.json").write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False)+"\n",encoding="utf-8")
+        print(json.dumps(report,ensure_ascii=False))
     ledger=sorted(j.pop('ledger'),key=lambda x:x[:3])
     assert len(ledger)==len({tuple(x[:3]) for x in ledger})
     labels=['v0.3','V1.0','クオンツV3.0']
