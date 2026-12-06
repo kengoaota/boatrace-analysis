@@ -10,8 +10,8 @@ import sqlite3
 
 from unified.handoff import compact,changes
 from backtest import reconcile
-from learning import audit, latest_plan
-from models import BASE_DATA, run_pair
+from learning import CODE, audit, latest_plan
+from models import ARCHIVE, BASE_DATA, PAIR, run_pair
 from unified.archive import connect,verify
 from unified.live import project as live_project
 from unified.cache import cached
@@ -37,7 +37,7 @@ def generation(db,refs,report_dir):
         need_commit(sha)
     manifest=import_refs(db,refs)
     plan=latest_plan(db,refs)
-    extra=[BASE_DATA]
+    extra=[BASE_DATA,PAIR,ARCHIVE,CODE]
     if plan:
         extra+=["quant-shadow-results@"+plan["source_result_commit"]]
         extra += [k+"@"+v for k,v in plan["history_commits"].items()]
