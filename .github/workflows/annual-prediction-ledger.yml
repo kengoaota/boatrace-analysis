@@ -1,0 +1,62 @@
+name: Annual prediction ledger research
+on:
+  push:
+    branches: [quant-portfolio-research-v2]
+    paths: ['.github/workflows/annual-prediction-ledger.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: quant-annual-prediction-ledger
+  cancel-in-progress: false
+jobs:
+  ledger:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies and prior-day-only regression
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+          python3 -m pip install numpy==2.2.6
+          python3 -m model.adaptive_portfolio
+          python3 -m model.quant_portfolio
+      - name: Pin existing sources
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin research-archive boatrace-data backfill-2026-odds three-model-replay-20261204 adaptive-venue-portfolio-v1
+          mkdir -p "$RUNNER_TEMP/annual-raw" "$RUNNER_TEMP/annual-odds"
+          git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/annual-raw"
+          git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/annual-raw"
+          git archive origin/backfill-2026-odds historical-odds | tar -xf - -C "$RUNNER_TEMP/annual-odds"
+          git show origin/three-model-replay-20261204:annual_race_ledger.csv.gz > "$RUNNER_TEMP/annual.csv.gz"
+          git show origin/adaptive-venue-portfolio-v1:venue_self_learning_report.json > "$RUNNER_TEMP/live.json"
+          for ref in research-archive boatrace-data backfill-2026-odds three-model-replay-20261204 adaptive-venue-portfolio-v1; do
+            printf '%s %s\n' "$ref" "$(git rev-parse origin/$ref)"
+          done > annual_prediction_input_commits.txt
+      - name: Chronological V2 replay and original candidate ledger
+        run: |
+          set -euo pipefail
+          END=$(TZ=Asia/Tokyo date -d yesterday +%F)
+          python3 -m scripts.replay_quant_portfolio --raw "$RUNNER_TEMP/annual-raw/raw" --odds "$RUNNER_TEMP/annual-odds/historical-odds" --start 2026-01-01 --end "$END" --eval-start 2026-10-01 --output annual_quant_v20_report.json --ledger annual_quant_v20_predictions.jsonl.gz
+      - name: Merge existing source records without substituting model families
+        run: |
+          python3 -m scripts.merge_annual_prediction_ledger --annual "$RUNNER_TEMP/annual.csv.gz" --quant annual_quant_v20_predictions.jsonl.gz --live "$RUNNER_TEMP/live.json" --output annual_prediction_ledger.csv.gz --report annual_prediction_coverage.json
+          python3 - <<'PY'
+          import csv,gzip,json
+          j=json.load(open('annual_prediction_coverage.json'))
+          with gzip.open('annual_prediction_ledger.csv.gz','rt',encoding='utf-8-sig') as f:
+              assert sum(1 for _ in csv.DictReader(f))==j['union_races']
+          assert j['result_conflicts']==0
+          assert j['historical_prediction_coverage'].get('quant-v2.0',0)>0
+          PY
+      - name: Save validated research outputs
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add annual_prediction_input_commits.txt annual_quant_v20_report.json annual_quant_v20_predictions.jsonl.gz annual_prediction_ledger.csv.gz annual_prediction_coverage.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save annual prediction ledger with explicit missing model records'
+            git push origin HEAD:quant-portfolio-research-v2
+          fi
