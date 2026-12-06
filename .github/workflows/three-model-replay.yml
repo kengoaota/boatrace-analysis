@@ -36,6 +36,14 @@ jobs:
           git archive origin/backfill-2026-odds historical-odds | tar -xf - -C "$RUNNER_TEMP/odds"
           git archive origin/boatrace-live live/2026-12-04 | tar -xf - -C "$RUNNER_TEMP/live"
           git rev-parse origin/research-archive origin/boatrace-data origin/backfill-2026-odds origin/boatrace-live > three_model_inputs.txt
+      - name: Exclude five deferred odds dates from replay inputs only
+        run: |
+          set -euo pipefail
+          for day in 24 25 26 27 28; do
+            rm -f -- "$RUNNER_TEMP/odds/historical-odds/2026-04-$day.json.gz" "$RUNNER_TEMP/odds/historical-odds/2026-04-$day.manifest.json"
+            rm -f -- "public_source/data/previews/od1/2026/04/$day.csv" "public_source/data/previews/od3/2026/04/$day.csv"
+          done
+          printf 'Excluded odds dates only: 2026-04-24 through 2026-04-28\n' >> three_model_inputs.txt
       - name: Replay fixed versions using only prior-day learning
         run: |
           python3 -m model.adaptive_portfolio
