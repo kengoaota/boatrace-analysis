@@ -257,6 +257,10 @@ def _replay_complete(raw,day,odds_dir=None):
     state.training_through=str(day-timedelta(days=1))
     return state,None
 
+# Preserve the original cache control API for benchmark and worker callers.
+replay.cache_clear=_replay_complete.cache_clear
+replay.cache_info=_replay_complete.cache_info
+
 def methods(state,venue,day):
     # Previous completed calendar month only; minimum settled count 25.
     end=day.replace(day=1); start=(end-timedelta(days=1)).replace(day=1)

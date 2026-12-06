@@ -34,7 +34,7 @@ with TemporaryDirectory() as tmp:
     races={'02-01':{'status':'scheduled','deadline_jst':'10:45'},
            '02-07':{'status':'scheduled','deadline_jst':'13:30'}}
     # Isolate the selected-method path from retrospective fallback statistics.
-    chosen={'selected':'B前','methods':{'B前':{'roi':120,'trend':'rising','settled':50}},
+    chosen={'selected':'B前','methods':{'B前':{'roi':120,'trend':'rising','settled':50,'venue_gate':True}},
             'evaluation_month':'2026-11','venue_gate':True}
     write(root/'morning_entries'/'02-01.json',{'status':'saved','fetched_at':now.isoformat()})
     write(root/'morning_entries'/'02-07.json',{'status':'saved','fetched_at':now.isoformat()})
@@ -98,7 +98,7 @@ with TemporaryDirectory() as tmp:
         assert monthly_comparison(stale,2,'C全',day)['through']=='2026-12-01'
         root=p/day.isoformat()
         write(root/'morning_entries'/'02-01.json',{'status':'saved','fetched_at':now.isoformat()})
-        chosen={'selected':'B前','methods':{'B前':{'roi':120,'trend':'rising','settled':50}},'evaluation_month':'2026-11','venue_gate':True}
+        chosen={'selected':'B前','methods':{'B前':{'roi':120,'trend':'rising','settled':50,'venue_gate':True}},'evaluation_month':'2026-11','venue_gate':True}
         with patch('model.venue_research.replay',return_value=(state,err)),patch('model.venue_research.methods',return_value=chosen),patch('model.venue_research.calibrated',return_value={}):
             publish(root,{'02-01':{'status':'scheduled','deadline_jst':'10:45'}},tmp,read,write,lambda x:boats,now)
             row=read(root/'research_venue_latest_v2.json')['races'][0]
