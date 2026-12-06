@@ -28,19 +28,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/quant-raw" "$RUNNER_TEMP/quant-odds"
-          readarray -t commits < research_portfolio_input_commits.txt
-          for sha in "${commits[@]}"; do git fetch --depth=1 origin "$sha"; done
-          git archive "${commits[0]}" raw | tar -xf - -C "$RUNNER_TEMP/quant-raw"
-          git archive "${commits[1]}" raw | tar -xf - -C "$RUNNER_TEMP/quant-raw"
-          git archive "${commits[2]}" historical-odds | tar -xf - -C "$RUNNER_TEMP/quant-odds"
+          git fetch --depth=1 origin research-archive boatrace-data
+          git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/quant-raw"
+          git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/quant-raw"
+          git rev-parse origin/research-archive origin/boatrace-data > no_odds_input_commits.txt
       - name: Compare both models using identical inputs
         run: |
-          python3 -m scripts.replay_quant_portfolio --raw "$RUNNER_TEMP/quant-raw/raw" --odds "$RUNNER_TEMP/quant-odds/historical-odds" --start 2026-01-01 --end 2026-12-03 --eval-start 2026-10-01 --output quant_portfolio_report.json
+          python3 -m scripts.replay_quant_portfolio --raw "$RUNNER_TEMP/quant-raw/raw" --odds "$RUNNER_TEMP/quant-odds" --start 2026-01-01 --end 2026-12-05 --eval-start 2026-01-01 --output no_odds_annual_report.json
       - name: Save aggregate research result
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add quant_portfolio_report.json
+          git add no_odds_annual_report.json no_odds_input_commits.txt
           if ! git diff --cached --quiet; then
             git commit -m 'Save pinned current versus quantitative paired replay'
             git push origin HEAD:quant-portfolio-research-v2
