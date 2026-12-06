@@ -47,12 +47,42 @@ jobs:
       - name: Replay fixed versions using only prior-day learning
         run: |
           python3 -m model.adaptive_portfolio
-          python3 -m scripts.replay_three_models --raw "$RUNNER_TEMP/raw/raw" --odds "$RUNNER_TEMP/odds/historical-odds" --public public_source/data/previews --live "$RUNNER_TEMP/live/live" --weights generations/v3.0/quant_v3_report.json --output three_model_report.json
-      - name: Save aggregate results only
+          python3 -m scripts.replay_three_models --raw "$RUNNER_TEMP/raw/raw" --odds "$RUNNER_TEMP/odds/historical-odds" --public public_source/data/previews --live "$RUNNER_TEMP/live/live" --weights generations/v3.0/quant_v3_report.json --output three_model_report.json --candidate-ledger annual_weekly_candidates.jsonl.gz
+      - name: Verify 36-condition candidate ledger
+        run: |
+          python3 - <<'PY'
+          import gzip, hashlib, json
+          from pathlib import Path
+          from collections import Counter
+          p=Path('annual_weekly_candidates.jsonl.gz')
+          j=json.loads(Path('annual_weekly_candidate_coverage.json').read_text())
+          assert hashlib.sha256(p.read_bytes()).hexdigest()==j['ledger_sha256']
+          seen=set(); counts=Counter(); total=0
+          with gzip.open(p,'rt',encoding='utf-8') as f:
+              for line in f:
+                  r=json.loads(line)
+                  k=(r['date'],r['venue'],r['race'])
+                  assert k not in seen
+                  seen.add(k);counts[r['status']]+=1
+                  n=len(r['candidates']);total+=n
+                  assert n==(36 if r['status']=='computed' else 0)
+                  if n:
+                      assert r['date']>='2026-08-08'
+                      assert 540<=r['seconds_before_cutoff']<=720
+                  for x in r['candidates'].values():
+                      assert x['passed'] != x['reference_only']
+                      if r['settlement']=='settled':
+                          assert x['virtual_stake']==(100 if x['passed'] else 0)
+                          assert x['virtual_paid']==(r['payout'] if x['passed'] and x['combination']==r['winner'] else 0)
+          assert len(seen)==j['rows'] and total==j['candidate_count'] and dict(counts)==j['coverage']
+          assert counts['computed']>0
+          print('Verified',len(seen),'races;',total,'candidate records')
+          PY
+      - name: Save aggregate results and candidate ledger
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add three_model_report.json three_model_inputs.txt annual_race_ledger.csv.gz annual_race_report.zip
+          git add three_model_report.json three_model_inputs.txt annual_race_ledger.csv.gz annual_race_report.zip annual_weekly_candidates.jsonl.gz annual_weekly_candidate_coverage.json
           if ! git diff --cached --quiet; then
             git commit -m 'Save three-model retrospective coverage and per-venue results'
             git push origin HEAD:three-model-replay-20261204
