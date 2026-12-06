@@ -1,0 +1,37 @@
+name: Weekly selector historical ledger replay
+on:
+  push:
+    branches: [three-model-replay-20261204]
+    paths: ['.github/workflows/weekly-ledger-replay.yml', 'scripts/replay_weekly_candidate_ledger.py']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: three-model-replay-20261204
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve pinned weekly selector
+        run: |
+          set -euo pipefail
+          PIN=bff3796423e226d18da0648b6731541261009a2e
+          git fetch --depth=1 origin "$PIN"
+          mkdir -p "$RUNNER_TEMP/weekly-source"
+          git archive "$PIN" generations/v3.0-weekly-live-20261205 generations/v3.0-saved-input-connector-20261205 | tar -xf - -C "$RUNNER_TEMP/weekly-source"
+          python3 -m pip install numpy==2.2.6
+      - name: Replay saved candidate ledger without recomputing forecasts
+        run: |
+          python3 -m scripts.replay_weekly_candidate_ledger --ledger annual_weekly_candidates.jsonl.gz --coverage annual_weekly_candidate_coverage.json --selector-dir "$RUNNER_TEMP/weekly-source/generations/v3.0-weekly-live-20261205" --selector-commit bff3796423e226d18da0648b6731541261009a2e --output annual_weekly_walkforward_report.json
+      - name: Save isolated historical report
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add annual_weekly_walkforward_report.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save weekly selector retrospective walk-forward report'
+            git push origin HEAD:three-model-replay-20261204
+          fi
