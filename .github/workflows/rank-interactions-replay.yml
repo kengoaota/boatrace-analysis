@@ -1,0 +1,89 @@
+name: Rank conditional interactions historical research
+on:
+  push:
+    branches: [three-model-replay-20261204]
+    paths: ['.github/workflows/rank-interactions-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: three-model-replay-20261204
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: python3 -m pip install numpy==2.2.6 scipy==1.15.3 requests beautifulsoup4
+      - name: Verify identical input generation
+        run: |
+          set -euo pipefail
+          PIN=6f574ce4b67777ab5cfef164fea873bae9b10340
+          git fetch --depth=1 origin "$PIN"
+          git diff --exit-code "$PIN" HEAD -- bias_calibration_inputs.txt five_bias_calibration_report.json five_bias_calibration_predictions.jsonl.gz rolling_quant_annual_report.json
+          test "$(git hash-object bias_calibration_inputs.txt)" = 4d8547fb73c6debbd0d2387915f10fc921a558ab
+          cp bias_calibration_inputs.txt rank_interactions_inputs.txt
+          mapfile -t pins < <(head -n 2 rank_interactions_inputs.txt)
+          mkdir -p "$RUNNER_TEMP/raw"
+          for pin in "${pins[@]}"; do
+            [[ "$pin" =~ ^[a-f0-9]{40}$ ]]
+            git fetch --depth=1 origin "$pin"
+            git archive "$pin" raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          done
+          sha256sum -c <(tail -n 1 rank_interactions_inputs.txt)
+          printf '%s\n' "$PIN" >> rank_interactions_inputs.txt
+          sha256sum five_bias_calibration_report.json five_bias_calibration_predictions.jsonl.gz >> rank_interactions_inputs.txt
+      - name: Evaluate rank conditional models
+        run: |
+          python3 -m scripts.replay_rank_interactions --raw "$RUNNER_TEMP/raw/raw" --weights rolling_quant_annual_report.json --baseline five_bias_calibration_predictions.jsonl.gz --base-report five_bias_calibration_report.json --end 2026-12-06 --ledger rank_interactions_predictions.jsonl.gz --output rank_interactions_report.json
+      - name: Audit evaluation records
+        run: |
+          python3 - <<'PY'
+          import json,gzip,math
+          from collections import Counter
+          from scripts.replay_rank_interactions import MODES
+          j=json.load(open('rank_interactions_report.json'))
+          b=json.load(open('five_bias_calibration_report.json'))
+          assert j['coverage']==b['coverage']
+          assert all(g['trained_through']<g['effective'] for g in j['models'])
+          assert j['odds_used'] is False and j['research_only'] is True
+          n=0;seen=set();paid=Counter();hits=Counter()
+          with gzip.open('rank_interactions_predictions.jsonl.gz','rt') as f:
+              for line in f:
+                  r=json.loads(line);k=r['date'],r['venue'],r['race']
+                  assert k not in seen;seen.add(k)
+                  assert r['training_through']<r['date'] and r['odds_used'] is False
+                  assert set(r['predictions'])==set(MODES)
+                  for m,p in r['predictions'].items():
+                      assert 0<=p['order_probability']<=p['trio_probability']<=1.00000001
+                      assert set(p['trio'].split('-'))==set(p['trifecta'].split('-'))
+                      if r['settlement']=='settled':
+                          for market,key in [('3f','trio'),('3t','trifecta')]:
+                              if p[key]==r['result_'+market]:
+                                  paid[m,market]+=r['payout_'+market];hits[m,market]+=1
+                  n+=r['settlement']=='settled'
+          assert n==j['coverage']['settled'] and len(seen)==j['coverage']['predicted']
+          assert j['one_boat_diagnostics']['all']['n']==n
+          for m in MODES:
+              z=j['quality'][m+'|all']
+              assert z['n']==n and all(math.isfinite(z[k]) and z[k]>=0 for k in ('logloss3f','logloss3t','brier3f','brier3t'))
+              assert abs(sum(z['first_expected'])-1)<1e-8 and abs(sum(z['trio_expected'])-3)<1e-8
+              for market in ('3f','3t'):
+                  x=j['results'][m+'|'+market+'|all']
+                  assert x['n']==n and x['paid']==paid[m,market] and x['hits']==hits[m,market]
+          print('Audited',n,'settled races across all models')
+          PY
+      - name: Save isolated research output
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add rank_interactions_inputs.txt rank_interactions_report.json rank_interactions_predictions.jsonl.gz
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save rank interaction replay and first boat diagnostic evidence'
+            git push origin HEAD:three-model-replay-20261204
+          fi
