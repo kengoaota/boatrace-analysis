@@ -34,7 +34,7 @@ with TemporaryDirectory() as tmp:
     races={'02-01':{'status':'scheduled','deadline_jst':'10:45'},
            '02-07':{'status':'scheduled','deadline_jst':'13:30'}}
     # Isolate the selected-method path from retrospective fallback statistics.
-    chosen={'selected':'B前','methods':{'B前':{'roi':120,'trend':'rising','settled':50}},
+    chosen={'selected':'B前','methods':{'B前':{'roi':120,'trend':'rising','settled':50,'venue_gate':True}},
             'evaluation_month':'2026-11','venue_gate':True}
     write(root/'morning_entries'/'02-01.json',{'status':'saved','fetched_at':now.isoformat()})
     write(root/'morning_entries'/'02-07.json',{'status':'saved','fetched_at':now.isoformat()})
@@ -85,3 +85,24 @@ assert m['delta_pp']==30 and m['trend']=='rising' and m['provisional']
 assert m['months']['2026-12']['settled']==1 and m['through']=='2026-12-02'
 assert monthly_comparison(None,2,'123前',day)['trend']=='insufficient'
 print('venue research offline tests PASS')
+
+# The repaired prefix is explicitly stale; never claim the missing date as learned.
+from model.venue_research import _replay_complete
+with TemporaryDirectory() as tmp:
+    p=Path(tmp)
+    for k in 'BK':(p/(k+'261201.lzh')).touch()
+    state=Research();state.training_through='2026-12-01'
+    with patch('model.venue_research._replay_complete',return_value=(state,None)):
+        stale,err=replay(tmp,day)
+        assert stale is state and 'reference history through 2026-12-01' in err
+        assert monthly_comparison(stale,2,'C全',day)['through']=='2026-12-01'
+        root=p/day.isoformat()
+        write(root/'morning_entries'/'02-01.json',{'status':'saved','fetched_at':now.isoformat()})
+        chosen={'selected':'B前','methods':{'B前':{'roi':120,'trend':'rising','settled':50,'venue_gate':True}},'evaluation_month':'2026-11','venue_gate':True}
+        with patch('model.venue_research.replay',return_value=(state,err)),patch('model.venue_research.methods',return_value=chosen),patch('model.venue_research.calibrated',return_value={}):
+            publish(root,{'02-01':{'status':'scheduled','deadline_jst':'10:45'}},tmp,read,write,lambda x:boats,now)
+            row=read(root/'research_venue_latest_v2.json')['races'][0]
+            assert row['combination'] and row['probability'] and not row['venue_gate']
+            assert row['history_status']=='stale_reference' and row['probability_kind']=='unvalidated_raw_reference'
+            assert not read(root/'research_venue_plan_v2.json')['verified_replay']
+print('archive-continuity regression PASS')
