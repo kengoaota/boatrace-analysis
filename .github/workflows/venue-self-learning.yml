@@ -1,5 +1,5 @@
 name: Venue self-learning five-family research
-# Replay revision: 2026-12-06 historical bridge and prior-day update
+# Replay revision: 2026-12-06 archive challenger independent walk-forward
 on:
   push:
     branches: [adaptive-venue-portfolio-v1]
@@ -13,7 +13,7 @@ concurrency:
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,11 +53,24 @@ jobs:
               limitation='Independent historical model versions and proxy time labels; never train or score as current five-family exact-8 forecasts.')
           Path('venue_historical_bridge.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
           PY
+      - name: Install archive replay dependencies
+        run: python3 -m pip install numpy==2.2.6
+      - name: Run separate annual challenger replay
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin research-archive boatrace-data
+          mkdir -p "$RUNNER_TEMP/challenger-raw" "$RUNNER_TEMP/challenger-odds"
+          git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/challenger-raw"
+          git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/challenger-raw"
+          git archive origin/backfill-2026-odds historical-odds | tar -xf - -C "$RUNNER_TEMP/challenger-odds"
+          git rev-parse origin/research-archive origin/boatrace-data origin/backfill-2026-odds > archive_challenger_inputs.txt
+          END=$(TZ=Asia/Tokyo date -d yesterday +%F)
+          python3 -m scripts.archive_venue_challenger --raw "$RUNNER_TEMP/challenger-raw/raw" --odds "$RUNNER_TEMP/challenger-odds/historical-odds" --end "$END" --output archive_venue_challenger_report.json
       - name: Publish research report
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add venue_self_learning_report.json venue_self_learning_input_commit.txt venue_historical_bridge.json
+          git add venue_self_learning_report.json venue_self_learning_input_commit.txt venue_historical_bridge.json archive_venue_challenger_report.json archive_challenger_inputs.txt
           if ! git diff --cached --quiet; then
             git commit -m 'Save venue-specific five-family walk-forward learning report'
             git push origin HEAD:adaptive-venue-portfolio-v1
