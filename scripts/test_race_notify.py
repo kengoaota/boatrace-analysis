@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from race_notify import Notifier, eligible, JST
+from race_notify import Notifier, eligible, JST, send_ntfy
 
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -44,6 +44,16 @@ class Tests(unittest.TestCase):
         journal=json.loads((self.root/"notification_events"/(self.key+".json")).read_text())
         self.assertEqual(journal["status"],"accepted_by_push_service")
         self.assertNotIn("example.invalid",json.dumps(journal))
+    def test_notification_opens_official_page_only_on_tap(self):
+        event = eligible(self.root, self.key, self.row, self.now)
+        with patch("race_notify.urlopen") as call:
+            call.return_value.__enter__.return_value.status = 200
+            send_ntfy("https://example.invalid/topic", "test", event)
+            req = call.call_args.args[0]
+            self.assertEqual(req.full_url, "https://example.invalid/topic")
+            self.assertEqual(req.get_header("Click"), "https://spweb.brtb.jp/")
+            self.assertEqual(req.get_method(), "POST")
+            self.assertEqual(call.call_count, 1)
     def test_no_config(self):
         with patch.dict(os.environ,{"BOATRACE_PUSH_URL":""}):
             n=Notifier(self.root, sender=lambda *args:self.fail("unexpected network"), clock=lambda:self.now)

@@ -67,7 +67,9 @@ def send_ntfy(url, token, event):
             f"モデル {event['model']} / 推定回収率 {event['expected_return']*100:.1f}%\n"
             "予測値であり利益は保証されません。投票は実行していません。")
     headers = {"Content-Type": "text/plain; charset=utf-8", "Title": "BOAT RACE forecast",
-               "Tags": "chart_with_upwards_trend", "Priority": "default"}
+               "Tags": "chart_with_upwards_trend", "Priority": "default",
+               # Android opens the official landing page only when the user taps.
+               "Click": "https://spweb.brtb.jp/"}
     if token:
         headers["Authorization"] = "Bearer " + token
     req = Request(url, data=body.encode("utf-8"), headers=headers, method="POST")

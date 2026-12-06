@@ -6,4 +6,4 @@ Setup: subscribe to a private, access-controlled ntfy topic on the Android app (
 
 Only current-day, before-cutoff, formal 8-minute buy decisions with a fresh validated timestamp are eligible. One journal record per date/venue/race is saved under notification_events. An attempted or ambiguous send is not retried to avoid duplicate notices. The journal is asynchronously published by the existing live publisher; a runner crash before publication can still lose the marker. Server acceptance does not prove Android delivery. GitHub startup, collection and network delays remain possible.
 
-No login, deposit or purchase is implemented. Tests use fake network senders only.
+Tapping the Android notification opens the official smartphone Teleboat landing page (https://spweb.brtb.jp/) in the browser. The push request itself goes only to the configured notification service. No browser opens without a user tap; there is no automatic login, race selection, form filling, deposit, or purchase. The user independently decides whether to proceed. Tests use fake network senders only.
