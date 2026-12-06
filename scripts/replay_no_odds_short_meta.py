@@ -11,7 +11,7 @@ START=date(2026,1,1)
 EVAL=date(2026,10,1)
 WARM=date(2026,7,1)
 RULES=('weekly_all','weekly_top1','weekly_top3','daily_top1','daily_top3','daily_threshold90','daily_threshold100')
-def ledger(raw,first,last):
+def ledger(raw,first,last,return_model=False):
     n=(last-first).days+1
     # date, venue, market, method, (count, payout, hit, clipped payout)
     a=np.zeros((n,24,2,len(NAMES),4),dtype=np.int64)
@@ -51,7 +51,7 @@ def ledger(raw,first,last):
                 if k==1:pending.append((v,ORDERS.index(order)))
         for v,j in pending:gc[j]+=1;lc[v-1,j]+=1
         state.learn(d,entries,forecast,outcome)
-    return a,active,races,missing,dict(coverage)
+    return (a,active,races,missing,dict(coverage),state,gc,lc) if return_model else (a,active,races,missing,dict(coverage))
 def features(c,t,v,k,m):
     if t<56:return None
     x=[]
