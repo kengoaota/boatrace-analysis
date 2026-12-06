@@ -1,0 +1,90 @@
+name: Rolling coefficients annual retrospective research
+on:
+  push:
+    branches: [three-model-replay-20261204]
+    paths: ['.github/workflows/rolling-quant-annual.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: three-model-replay-20261204
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: seeeek-debug/boatracecsv.github.io
+          ref: 576d1cee3498043207bec0d8915f422e608aa0eb
+          path: public_source
+          persist-credentials: false
+          sparse-checkout: |
+            data/previews/od1/2026
+            data/previews/od3/2026
+      - name: Install and check dependencies
+        run: |
+          python3 -m pip install numpy==2.2.6 scipy==1.15.3 requests beautifulsoup4
+          python3 - <<'PY'
+          import numpy as np
+          from scripts.replay_rolling_quant_annual import fit,prob,choices
+          X=np.zeros((100,6,18))
+          Y=np.tile(np.array([0,1,2]),(100,1))
+          w=fit(X,Y,.005)
+          p=prob(X[0],w)
+          assert len(p)==20 and abs(sum(p)-1)<1e-10
+          assert len(choices(dict(base=p,global_=p,venue_shrink=p,**{'global':p}),np.ones(20)*10,np.ones(20),0,1000))==36
+          PY
+      - name: Pin stored archives
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin research-archive boatrace-data backfill-2026-odds boatrace-live
+          mkdir -p "$RUNNER_TEMP/raw" "$RUNNER_TEMP/odds" "$RUNNER_TEMP/live"
+          git archive origin/research-archive raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          git archive origin/boatrace-data raw | tar -xf - -C "$RUNNER_TEMP/raw"
+          git archive origin/backfill-2026-odds historical-odds | tar -xf - -C "$RUNNER_TEMP/odds"
+          git archive origin/boatrace-live live | tar -xf - -C "$RUNNER_TEMP/live"
+          git rev-parse origin/research-archive origin/boatrace-data origin/backfill-2026-odds origin/boatrace-live > rolling_quant_annual_inputs.txt
+          printf '%s\n' 'public_source 576d1cee3498043207bec0d8915f422e608aa0eb' >> rolling_quant_annual_inputs.txt
+      - name: Replay with prior-only coefficients and separated final odds
+        run: |
+          python3 -m scripts.replay_rolling_quant_annual --raw "$RUNNER_TEMP/raw/raw" --odds "$RUNNER_TEMP/odds/historical-odds" --public public_source/data/previews --live "$RUNNER_TEMP/live/live" --end 2026-12-06 --ledger rolling_quant_annual_predictions.jsonl.gz --output rolling_quant_annual_report.json
+      - name: Verify candidate records and chronology
+        run: |
+          python3 - <<'PY'
+          import gzip,json
+          from collections import Counter
+          j=json.load(open('rolling_quant_annual_report.json'))
+          assert all(x['trained_through']<x['effective'] for x in j['models'])
+          seen=set();c=Counter()
+          with gzip.open('rolling_quant_annual_predictions.jsonl.gz','rt') as f:
+              for line in f:
+                  r=json.loads(line);k=r['date'],r['venue'],r['race']
+                  assert k not in seen;seen.add(k)
+                  if r['base'] is not None:
+                      assert r['model_date']<=r['date'];c['base_computed']+=1
+                  for mode in ('paired','final_reference'):
+                      if r[mode] is None:continue
+                      c[mode+'_computed']+=1
+                      assert len(r[mode])==36
+                      for combo,passed,paid,*_ in r[mode].values():
+                          assert paid==(r['payout'] if passed and combo==r['winner'] else 0)
+          assert all(c[k]==j['coverage'][k] for k in c)
+          assert len(seen)==j['coverage']['program_races']
+          assert c['final_reference_computed']>0 and c['base_computed']>0
+          print('Verified',len(seen),dict(c))
+          PY
+      - name: Save research results
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add rolling_quant_annual_inputs.txt rolling_quant_annual_report.json rolling_quant_annual_predictions.jsonl.gz
+          if ! git diff --cached --quiet; then
+            git commit -m 'Save rolling coefficient replay and separate final odds diagnostics'
+            git push origin HEAD:three-model-replay-20261204
+          fi
