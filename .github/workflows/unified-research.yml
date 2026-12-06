@@ -1,0 +1,53 @@
+name: Verified unified research database
+on:
+  push:
+    branches: [unified-research]
+    paths:
+      - 'unified/**'
+      - 'main.py'
+      - 'models.py'
+      - 'learning.py'
+      - 'backtest.py'
+      - '.github/workflows/unified-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: unified-research-database
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/unified-research' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install research dependencies
+        run: python -m pip install numpy==2.2.6
+      - name: Pin source heads and validate complete research generation
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
+          python main.py build
+          python main.py pair-replay --baseline --manifest unified-output/manifest.json > unified-output/paired-baseline.json
+          python main.py pair-replay --manifest unified-output/manifest.json > unified-output/paired-current.json
+      - name: Publish verified research checkpoint and checksum
+        run: |
+          set -euo pipefail
+          tag="unified-db-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          zstd -q -T2 boatrace_master.sqlite -o unified-output/boatrace_master.sqlite.zst
+          cd unified-output
+          sha256sum boatrace_master.sqlite.zst manifest.json *test.json paired-*.json summary.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --draft --title "$tag" --notes "Verified research checkpoint. Verify SHA256SUMS before restoring."
+          gh release upload "$tag" ./*
+          gh release edit "$tag" --draft=false --prerelease --latest=false
+          cat summary.json >> "$GITHUB_STEP_SUMMARY"
