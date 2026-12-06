@@ -1,0 +1,69 @@
+name: Quant V3.1 annual chronological proxy validation
+on:
+  push:
+    branches: [quant-autolearn-v3-20261205]
+    paths: ['.github/workflows/quant-v31-annual.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: quant-v31-annual
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install numpy==2.3.5
+      - name: Regression tests
+        run: |
+          python generations/v3.0-weekly-live-20261205/test_autolearn.py
+          python -m model.quant_portfolio
+      - name: Assemble immutable archived inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ROOT="$RUNNER_TEMP/annual"
+          mkdir -p "$ROOT"
+          python - <<'PY'
+          import os, pathlib, subprocess, tarfile, io, shutil, json, hashlib
+          p=pathlib.Path(os.environ['ROOT'])
+          refs={'research':'fa0d89f7d3a8938b016013ac47758167c2659ceb','data':'45caca9ac08e7db1ee82cc8bf4d70117c3f00040','odds':'7d3c4f69fcba4358021cc4e1dfc2cf678ea9c11e'}
+          for k,sha in refs.items():
+              subprocess.run(['git','fetch','--depth=1','origin',sha],check=True)
+              dest=p/k;dest.mkdir()
+              with tarfile.open(fileobj=io.BytesIO(subprocess.check_output(['git','archive',sha,'historical-odds' if k=='odds' else 'raw']))) as t:t.extractall(dest,filter='data')
+          raw=p/'raw';raw.mkdir()
+          for k in ('research','data'):
+              for source in (p/k/'raw').rglob('*.lzh'):
+                  q=raw/source.relative_to(p/k/'raw')
+                  q.parent.mkdir(parents=True,exist_ok=True)
+                  if q.exists() and q.read_bytes()!=source.read_bytes():raise ValueError('archive conflict '+str(q))
+                  shutil.copyfile(source,q)
+          (p/'refs.json').write_text(json.dumps(refs))
+          PY
+      - name: Replay all calendar dates in chronological order
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          PYTHONPATH: '.'
+        run: |
+          python -m scripts.replay_quant_v31_annual --raw "$RUNNER_TEMP/annual/raw" --odds "$RUNNER_TEMP/annual/odds/historical-odds" --strict quant_v31_replay_20261205.json --output quant_v31_annual_20261205.json
+          python - <<'PY'
+          import json,os,pathlib
+          p=pathlib.Path('quant_v31_annual_20261205.json')
+          j=json.loads(p.read_text())
+          j['source_commits']=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'annual/refs.json').read_text())
+          p.write_text(json.dumps(j,ensure_ascii=False,indent=2,allow_nan=False)+'\n')
+          PY
+      - name: Save annual results
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add quant_v31_annual_20261205.json
+          git diff --cached --quiet || git commit -m 'Save annual V3.1 historical proxy validation'
+          git push origin HEAD:quant-autolearn-v3-20261205
