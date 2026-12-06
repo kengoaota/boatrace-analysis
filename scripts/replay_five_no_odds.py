@@ -39,10 +39,14 @@ def select(hist,day,v,days,names,minimum):
 def forecasts(X,w,local,new_probs,prior_weights,new_index,weekly_index):
     q=distributions(X,w,local)
     trio=new_probs[new_index]
+    j=int(trio.argmax())
+    new=rank(q[0],j)
+    conditional=new["order_probability"]/max(new["trio_probability"],1e-15)
+    new.update(trio_probability=float(trio[j]),order_probability=float(trio[j]*conditional))
     return {
         "previous":rank(prior_weights@q),
         "current":rank(q[0]),
-        "new":rank(q[0],int(trio.argmax())),
+        "new":new,
         "quant_fixed":rank(q[2]),
         "quant_weekly":rank(q[weekly_index]),
     },q
