@@ -52,6 +52,19 @@ def page(rec,name,expected,cut,at):
         if p.get("status")!="saved" or set(o)!=set(expected) or not all(finite(v) and v>0 for v in o.values()):return None
         return o
     except (KeyError,ValueError,TypeError):return None
+def prediction_record(d,key,v,f,m,src,combo,prob,result,cut,at,partial,selected):
+    """Research replay ledger: record original saved output even if policy not selected."""
+    return dict(date=str(d),key=key,venue=v,family=f,market=m,
+        model=src.get("model") or src.get("model_id"),
+        combination=combo,probability=prob,
+        provenance="saved_five_family_reference",
+        recorded_at=at.isoformat(),cutoff=cut.isoformat(),
+        provisional=partial,selected_original=selected,
+        settlement="unavailable" if result is None else "settled",
+        stake=None if result is None else 100,
+        paid=None if result is None else result[0],
+        hit=None if result is None else result[1],
+        refund=None if result is None else result[2])
 def stats(rows):
     n=len(rows);pay=sum(r[2] for r in rows)
     return {"n":n,"hits":sum(r[3] for r in rows),"refunds":sum(r[4] for r in rows),"stake":100*n,
@@ -181,6 +194,7 @@ def historical_reference(root,today):
 def load(root):
     L=Learner();coverage=Counter();base=defaultdict(list);selected=defaultdict(list);provisional=defaultdict(list);today_coverage=Counter();days=[]
     today=datetime.now(JST).date()
+    original_predictions=[]; prediction_ids=set()
     paths=sorted(root.glob("????-??-??"))
     for day in paths:
         d=date.fromisoformat(day.name)
@@ -227,6 +241,11 @@ def load(root):
                     opts=L.choices(v,f,m,src,dist,o3f,o3t,d)
                     for n,(combo,prob) in opts.items():
                         result=settle(raw,combo,m)
+                        if n=="original":
+                            identity=(str(d),key,f,m)
+                            if identity in prediction_ids:raise ValueError("duplicate original prediction")
+                            prediction_ids.add(identity)
+                            original_predictions.append(prediction_record(d,key,v,f,m,src,combo,prob,result,cut,at,partial,plans.get((v,f,m))==n))
                         if result is None:continue
                         row=(d,key,*result)
                         k=(v,f,m,n)
@@ -253,6 +272,10 @@ def load(root):
                 k=(v,f,m);rows.append(dict(venue=v,family=f,market=m,original=stats(base[k]),walk_forward=stats(selected[k]),
                     next_policy=L.active.get(k),candidate_replay={n:stats(L.hist[(*k,n)]) for n in VARIANTS},today_provisional={n:stats(provisional[(*k,n)]) for n in VARIANTS}))
     return dict(policy="venue-self-learning-research-v1",research_only=True,days=days,next_policy_date=str(next_day),coverage=dict(coverage),provisional_date=str(today),provisional_coverage=dict(today_coverage),historical_reference=historical_reference(root,today),rows=rows,latest_review=L.audit[-240:],replay=L.live,
+        original_predictions=original_predictions,
+        original_prediction_count=len(original_predictions),
+        original_prediction_coverage=dict(Counter(x["family"] for x in original_predictions)),
+        original_prediction_note="Original saved reference choices, before learner selection; hypothetical flat 100 units only. Missing families not invented; older historical_reference kept separate.",
         limitations=["Only saved five-family reference records; absent weekly predictions not invented.","Full trio distributions available only for previous/current; new/quant use saved trio, calibration and venue order variants.","Historical result payout used only after prediction; selection uses earlier JST dates only. Current-day results are provisional and never enter training.","Insufficient data yields HOLD, not a fabricated 100% ROI.","No automatic wagers or production promotion."])
 def selftest():
     d=date(2026,12,5);L=Learner();k=(1,"current","3f","original")
@@ -269,7 +292,12 @@ def selftest():
     assert not L.review(d).get((2,"current","3f"))
     assert stats([])["roi"] is None
     assert settle({"status":"cancelled"},"1-2-3","3t")== (100,0,1)
-    print("PASS: minimum samples, disjoint windows, no future leakage, 95% trigger, hold, refund")
+    cut=ts("2026-12-05T12:00:00+09:00");at=cut-timedelta(minutes=5)
+    rec=prediction_record(d,"01-01",1,"current","3f",{"model":"test"},"1-2-3",.5,(250,1,0),cut,at,False,False)
+    assert rec["combination"]=="1-2-3" and rec["paid"]==250 and not rec["selected_original"]
+    missing=prediction_record(d,"01-01",1,"current","3t",{},"1-2-3",.1,None,cut,at,True,False)
+    assert missing["settlement"]=="unavailable" and missing["paid"] is None and missing["provisional"]
+    print("PASS: minimum samples, disjoint windows, no future leakage, 95% trigger, hold, refund, original ledger")
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--live",type=Path);p.add_argument("--output",type=Path);p.add_argument("--selftest",action="store_true");a=p.parse_args()
     selftest()
