@@ -3,7 +3,7 @@ name: Venue self-learning five-family research
 on:
   push:
     branches: [adaptive-venue-portfolio-v1]
-    paths: ['.github/workflows/venue-self-learning.yml']
+    paths: ['.github/workflows/venue-self-learning.yml', 'scripts/venue_self_learning.py']
   workflow_dispatch:
 permissions:
   contents: write
@@ -29,6 +29,24 @@ jobs:
           git rev-parse origin/boatrace-live > venue_self_learning_input_commit.txt
       - name: Replay and rebuild from prior days only
         run: python3 scripts/venue_self_learning.py --live "$RUNNER_TEMP/venue-input/live" --output venue_self_learning_report.json
+      - name: Verify original prediction ledger before publishing
+        run: |
+          python3 - <<'PY'
+          import json
+          from datetime import datetime
+          from pathlib import Path
+          j=json.loads(Path('venue_self_learning_report.json').read_text())
+          rows=j['original_predictions']
+          assert len(rows)==j['original_prediction_count']
+          keys={(r['date'],r['key'],r['family'],r['market']) for r in rows}
+          assert len(keys)==len(rows)
+          for r in rows:
+              assert datetime.fromisoformat(r['recorded_at'])<datetime.fromisoformat(r['cutoff'])
+              assert len(set(r['combination'].split('-')))==3
+              if r['settlement']=='unavailable':
+                  assert all(r[k] is None for k in ('stake','paid','hit','refund'))
+          print('Verified original reference prediction rows:',len(rows))
+          PY
       - name: Read independent annual replay sources
         run: |
           set -euo pipefail
