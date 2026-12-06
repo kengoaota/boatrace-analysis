@@ -16,7 +16,7 @@ def ingest(db, root, generation):
     root = Path(root).resolve()
     if not root.is_dir():
         raise ValueError("Missing source directory")
-    files = sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink() and ".git" not in p.relative_to(root).parts and p.suffix not in {".sqlite", ".db", ".pyc"})
+    files = sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink() and ".git" not in p.relative_to(root).parts and p.suffix not in {".pyc"} and p.resolve() not in {Path(row[2]).resolve() for row in db.execute("PRAGMA database_list") if row[2]})
     with db:
         for p in files:
             name = p.relative_to(root).as_posix()
