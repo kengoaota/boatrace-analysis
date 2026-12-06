@@ -1,5 +1,5 @@
 """Research-only short-window meta-model. No quoted odds, no wagering."""
-import argparse,json
+import argparse,json,gzip
 from collections import Counter,defaultdict
 from datetime import date,timedelta
 from pathlib import Path
@@ -144,4 +144,4 @@ def scores(c,t,k,b):
     return out
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--raw',type=Path,required=True);p.add_argument('--start',type=date.fromisoformat,default=START);p.add_argument('--end',type=date.fromisoformat,default=date(2026,12,5));p.add_argument('--output',type=Path,required=True)
-    args=p.parse_args();j=run(args.raw,args.start,args.end);args.output.write_text(json.dumps(j,ensure_ascii=False,indent=2,allow_nan=False)+'\n');print(json.dumps({k:j[k] for k in ('coverage','missing_days','results')},ensure_ascii=False))
+    args=p.parse_args();j=run(args.raw,args.start,args.end);choices=j.pop('daily_research_choices');args.output.with_name('no_odds_short_meta_choices.json.gz').write_bytes(gzip.compress(json.dumps(choices,ensure_ascii=False,separators=(',',':')).encode(),mtime=0));args.output.write_text(json.dumps(j,ensure_ascii=False,indent=2,allow_nan=False)+'\n');print(json.dumps({k:j[k] for k in ('coverage','missing_days','results')},ensure_ascii=False))
