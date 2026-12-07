@@ -292,6 +292,36 @@ def tick(root, quant, clock=lambda:datetime.now(JST)):
         write_json(target,data)
 
 
+def evaluation_coverage(root, rows, provisional_rows):
+    """Audit missing predictions and compare methods only on identical settled races."""
+    schedule=read(root/'schedule.json',{}).get('races',{})
+    confirmed=set()
+    for key in schedule:
+        result=read(root/'results'/f'{key}.json',{})
+        if result.get('status') in ('confirmed','cancelled'):
+            confirmed.add(key)
+    def cohort_metrics(items):
+        stake=sum(x['stake'] for x in items)
+        revenue=sum(x['revenue'] for x in items)
+        return dict(settled=len(items),stake=stake,revenue=revenue,
+                    hits=sum(x['hit'] for x in items),refunds=sum(x['refund'] for x in items),
+                    roi=100*revenue/stake if stake else None)
+    formal={m:{x['key']:x for x in rows if x['mode']==m} for m in MODES}
+    provisional={m:{x['key']:x for x in provisional_rows if x['mode']==m} for m in MODES}
+    pairs={}
+    for i,m in enumerate(MODES):
+        for n in MODES[i+1:]:
+            shared=sorted(formal[m].keys() & formal[n].keys())
+            pairs[f'{m}:{n}']=dict(shared=len(shared),
+                metrics={k:cohort_metrics([formal[k][r] for r in shared]) for k in (m,n)})
+    return dict(scheduled=len(schedule),results_confirmed=len(confirmed),
+                by_method={m:dict(formal=len(formal[m]),provisional=len(provisional[m]),
+                    confirmed_without_scored_prediction=len(confirmed-(formal[m].keys()|provisional[m].keys())),
+                    confirmed_formal_coverage_pct=100*len(confirmed & formal[m].keys())/len(confirmed) if confirmed else None,
+                    formal_by_venue=dict(Counter(k[:2] for k in formal[m]))) for m in MODES},
+                formal_matched_pairs=pairs)
+
+
 def score_to_file(root):
     rows=list(scored(root))
     totals={m:dict(settled=0,stake=0,revenue=0,hits=0,refunds=0) for m in MODES}
@@ -304,7 +334,9 @@ def score_to_file(root):
         a.update(roi=100*a['revenue']/a['stake'] if a['stake'] else None,
                  profit=a['revenue']-a['stake'])
     p=root/'trifecta_backtest_day.json'
+    provisional_rows=list(scored(root,provisional=True))
     data=dict(date=root.name, policy=POLICY, research_only=True, stake_per_candidate=100,
-              metrics=totals, races=rows, provisional_races=list(scored(root,provisional=True)))
+              metrics=totals, races=rows, provisional_races=provisional_rows,
+              coverage=evaluation_coverage(root,rows,provisional_rows))
     if read(p) != data:
         write_json(p,data)

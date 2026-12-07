@@ -56,6 +56,12 @@ with TemporaryDirectory() as tmp:
     assert len(list(scored(r)))==5
     score_to_file(r)
     assert read(r/'trifecta_backtest_day.json')['metrics']['quant_fixed']['roi']==210.0
+    report=read(r/'trifecta_backtest_day.json')['coverage']
+    assert report['scheduled']==1 and report['results_confirmed']==1
+    assert report['by_method']['current']['confirmed_without_scored_prediction']==0
+    assert report['by_method']['current']['confirmed_formal_coverage_pct']==100.0
+    assert report['formal_matched_pairs']['previous:current']['shared']==1
+    assert report['formal_matched_pairs']['previous:current']['metrics']['current']['roi']==1320.0
     class Offline:
         def refresh(self): pass
     tick(r,Offline(),clock=lambda:cut)
