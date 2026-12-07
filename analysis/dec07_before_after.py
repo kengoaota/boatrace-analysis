@@ -96,7 +96,7 @@ historical=[(d,int(v),int(n)) for d,v,n in oldz['keys']]
 allkeys=[k for k,t in zip(g['keys'],g['test']) if t]
 assert allkeys==historical+target_keys,(len(allkeys),len(historical),len(target_keys))
 assert int(g['train'].sum())==27433
-assert np.max(g['dd'])==DAY and len(historical)==24078
+assert max(g['dd'])==DAY and len(historical)==24078
 N=len(target_keys);H=len(historical)
 components=['A_current14','B_skill_course','C_exhibition','D_equipment','F_recent_form','G_independent_positions']
 new={}
