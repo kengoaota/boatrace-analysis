@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/exhibition14_build.py'
+      - 'scripts/exhibition14_recovery.py'
       - 'model/exhibition14_features.py'
       - '.github/workflows/exhibition14-state.yml'
   schedule:
@@ -54,6 +55,7 @@ jobs:
           if python -c 'import json,sys;from pathlib import Path;p=Path(sys.argv[1]);sys.exit(0 if p.exists() and json.loads(p.read_text()).get("as_of_day")==sys.argv[2] else 1)' "$state/history.json" "$day"; then
             echo 'State already verified for today'; exit 0
           fi
+          python scripts/test_exhibition14_recovery.py
           python scripts/exhibition14_build.py boatrace_master.sqlite live-snapshot/live "$RUNNER_TEMP/exhibition14-output" "$RUNNER_TEMP/exhibition14-tmp" "$state" | tee -a "$GITHUB_STEP_SUMMARY"
           cp "$RUNNER_TEMP/exhibition14-output/"*.json "$state/"
           git -C "$state" config user.name github-actions

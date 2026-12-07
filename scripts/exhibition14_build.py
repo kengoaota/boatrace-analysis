@@ -9,6 +9,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from model.exhibition14_features import VERSION,shape_and_raw,past_row,extra,probabilities
 from exhibition14_train_core import data,fit,ORD
 import exhibition14_import as importer
+from exhibition14_recovery import index_day,time_only,recover_official
+from collections import Counter
 from model.runtime import boat_data
 from model.preview_policy import select_preview
 from model.runtime import read
@@ -85,25 +87,39 @@ def history(dbpath,live,day):
             else:ids,saved,expected=live_identity(live,ds)
             _,doc,url,sha,err=importer.fetch(d)
             if err in ('http_401','http_403','http_429'):raise ValueError('source access refused '+err)
-            found=0
-            for (v,r),b in ids.items():
+            indexed=index_day(doc);matched={};sources=Counter();reasons=Counter()
+            for k,b in ids.items():
                 a=None
-                if doc:
+                if k in indexed:
                     try:
-                        race=doc['programs']['stadiums'][str(v)]['races'][str(r)]
-                        cand=importer.normalize(ds,v,r,race)
-                        if all(b[l]==reg for l,reg,*_ in cand):a=[(l,reg,t) for l,reg,t,c,s in cand]
-                    except (KeyError,TypeError,ValueError):pass
-                if a is None:a=saved.get((v,r))
-                if not a:continue
+                        # Match the exact research normalization first; only relax unused ST/course fields.
+                        cand=importer.normalize(ds,*k,indexed[k])
+                        if not all(b[l]==reg for l,reg,*_ in cand):raise ValueError('registration_mismatch')
+                        a=[(l,reg,t) for l,reg,t,c,st in cand];sources['public_full']+=1
+                    except (KeyError,TypeError,ValueError,AttributeError) as ex:
+                        reasons[str(ex) if isinstance(ex,ValueError) else type(ex).__name__]+=1
+                        try:a=time_only(ds,*k,indexed[k],b);sources['public_time_only']+=1
+                        except (KeyError,TypeError,ValueError,AttributeError) as ex:reasons['time_only:'+str(ex)[:100]]+=1
+                else:reasons['public_race_missing']+=1
+                if a is None and k in saved:a=saved[k];sources['saved_predeadline']+=1
+                if a:matched[k]=a
+            missing=sorted(set(ids)-set(matched))
+            recovered,official_errors,denied=recover_official(ds,missing,ids)
+            matched.update(recovered);sources['official_recovered']=len(recovered)
+            for (v,r),a in matched.items():
                 tm=sum(z[2] for z in a)/6
                 for l,reg,t in a:
                     val=(tm-t)/.1
                     for store,key in ((sums,str(reg)),(local,f'{reg}:{v}')):
                         store[key][0]+=val;store[key][1]+=1
-                found+=1
-            coverage[ds]=dict(expected=expected,matched=found,source_sha256=sha,source_error=err)
-            if expected==0 or found/expected<.85:raise ValueError(f'prior-day coverage insufficient {ds}: {found}/{expected}')
+            found=len(matched)
+            coverage[ds]=dict(expected=expected,matched=found,source_sha256=sha,source_error=err,
+                sources=dict(sources),public_rejects=dict(reasons),official_errors=official_errors,missing=sorted(set(ids)-set(matched)),official_access_denied=denied)
+            print(json.dumps({'history_day':ds,**coverage[ds]},ensure_ascii=False),flush=True)
+            if denied:raise ValueError('official source access refused; stop retries')
+        # Check every date, rather than stopping before the full deficit audit.
+        bad={d:(c['matched'],c['expected']) for d,c in coverage.items() if not c['expected'] or c['matched']/c['expected']<.85}
+        if bad:raise ValueError('prior-day coverage insufficient '+json.dumps(bad))
     return dict(version=VERSION,as_of_day=day.isoformat(),history_through=(day-timedelta(days=1)).isoformat(),window_days=14,
         coverage=coverage,rider=dict(sums),local=dict(local))
 def main():
