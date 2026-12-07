@@ -31,3 +31,22 @@ with TemporaryDirectory() as td:
     tick(root,Fixed(),lambda:now)
     assert (root/'exhibition14_dual'/'01-01'/'1925.json').exists()
 print('flexible exhibition before 10-minute window inference PASS')
+
+# Distinguish missing inputs and preserve their pre-cutoff reason.
+from model.runtime import read
+class Missing:
+    def get(self,day):return None
+with TemporaryDirectory() as td:
+    root=Path(td)/'2026-12-07';cut=datetime.fromisoformat('2026-12-07T19:25:00+09:00')
+    now=cut-timedelta(minutes=12)
+    write_json(root/'schedule.json',{'races':{'01-01':{'deadline_jst':'19:25','status':'scheduled'},'01-02':{'deadline_jst':'19:26','status':'scheduled'}}})
+    tick(root,Missing(),lambda:now)
+    assert read(root/'exhibition14_diagnostics'/'01-01'/'1925.json')['reason']=='same-day verified model/history state unavailable'
+    tick(root,Fixed(),lambda:now)
+    assert read(root/'exhibition14_diagnostics'/'01-01'/'1925.json')['reason']=='predeadline exhibition and entry unavailable'
+    tick(root,Fixed(),lambda:cut+timedelta(minutes=2))
+    assert not (root/'exhibition14_dual'/'01-01'/'1925.json').exists()
+    rows=read(root/'exhibition14_dual_latest.json')['races']
+    assert rows[0]['reason']=='predeadline exhibition and entry unavailable'
+    assert rows[0]['status']=='unavailable'
+print('missing-input diagnostics and no late forecasts PASS')

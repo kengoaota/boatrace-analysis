@@ -1,0 +1,37 @@
+"""Isolated exhibition research forecast recorder; no source-site requests."""
+import argparse
+from datetime import datetime,timedelta
+from pathlib import Path
+from time import sleep,monotonic
+from model.exhibition14_dual import StateRef,tick,score
+from model.runtime import JST,read,write_json
+
+def run(root,stop):
+    ref=StateRef()
+    started=datetime.now(JST).isoformat()
+    root.mkdir(parents=True,exist_ok=True)
+    status=root/'exhibition14_worker_status.json'
+    next_score=0
+    while True:
+        final=stop.exists()
+        try:
+            tick(root,ref)
+            if monotonic()>=next_score or final:
+                score(root);next_score=monotonic()+45
+                write_json(status,dict(started_at=started,at=datetime.now(JST).isoformat(),
+                    status='finished' if final else 'running',state_sha=ref.sha,
+                    research_only=True))
+            if final:
+                for offset in (1,2,3):
+                    old=root.parent/(datetime.fromisoformat(root.name).date()-timedelta(days=offset)).isoformat()
+                    if (old/'schedule.json').exists():score(old)
+        except Exception as e:
+            write_json(status,dict(started_at=started,at=datetime.now(JST).isoformat(),
+                status='error',error_type=type(e).__name__,error=str(e)[:200],research_only=True))
+            print('exhibition recorder error:',type(e).__name__,str(e),flush=True)
+            if final:raise
+        if final:break
+        sleep(5)
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('root',type=Path);p.add_argument('stop',type=Path)
+    a=p.parse_args();run(a.root,a.stop)

@@ -44,6 +44,7 @@ def tick(root,ref,clock=lambda:datetime.now(JST)):
         except (ValueError,KeyError,TypeError):continue
         now=clock();rev=cut.strftime('%H%M');path=root/'exhibition14_dual'/key/f'{rev}.json';p=read(path,{})
         reason=None
+        diagnostic=root/'exhibition14_diagnostics'/key/f'{rev}.json'
         if not p and r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
             if not state:reason='same-day verified model/history state unavailable'
             else:
@@ -58,7 +59,9 @@ def tick(root,ref,clock=lambda:datetime.now(JST)):
                     except (ValueError,KeyError,TypeError):continue
                     b=boat_data(a)
                     if set(b)==set(range(1,7)) and len({x[0] for x in b.values()})==6:boats=b;break
-                if not preview or not boats:reason='predeadline exhibition or entry unavailable'
+                if not preview and not boats:reason='predeadline exhibition and entry unavailable'
+                elif not preview:reason='predeadline exhibition unavailable'
+                elif not boats:reason='predeadline entry unavailable'
                 else:
                     p=predict(boats,v,preview['preview'],state)
                     at=clock()
@@ -68,7 +71,15 @@ def tick(root,ref,clock=lambda:datetime.now(JST)):
                             status='saved',decision='virtual_only')
                         write_json(path,p)
                     else:p={};reason='cutoff passed'
-        rows.append(p or dict(key=key,cutoff=cut.isoformat(),status='unavailable' if now>=cut else 'pending',reason=reason or ('no saved prediction' if now>=cut else 'waiting for exhibition window')))
+        if not p and reason and now<cut:
+            old=read(diagnostic,{})
+            if old.get('reason')!=reason:
+                write_json(diagnostic,dict(key=key,cutoff=cut.isoformat(),reason=reason,
+                    observed_at=clock().isoformat()))
+        if not p and now>=cut:
+            prior=read(diagnostic,{})
+            reason=prior.get('reason') or 'no recorded observation in prediction window'
+        rows.append(p or dict(key=key,cutoff=cut.isoformat(),status='unavailable' if now>=cut else 'pending',reason=reason or 'waiting for exhibition window'))
     payload=dict(date=root.name,policy=VERSION,primary_prediction_method='rider_14d',virtual_only=True,races=sorted(rows,key=lambda p:(p['cutoff'],p['key'])))
     target=root/'exhibition14_dual_latest.json'
     if read(target)!=payload:write_json(target,payload)

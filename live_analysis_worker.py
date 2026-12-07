@@ -12,16 +12,16 @@ from model.trifecta import QuantRef, tick as trifecta_tick, score_to_file as sco
 
 from model.exhibition14_dual import StateRef, tick as dual_tick, score as dual_score
 
-def run(root,stop):
+def run(root,stop,external_dual=False):
     signatures={}; research_at=summary_at=score_at=0
     quant=QuantRef(enabled=True)
-    dual=StateRef();dual_at=0
+    dual=None if external_dual else StateRef();dual_at=0
     notifier=Notifier(root)
     while True:
         tick=monotonic(); now=datetime.now(JST)
         races=read(root/'schedule.json',{}).get('races',{})
         try:
-            if tick>=dual_at:
+            if dual is not None and tick>=dual_at:
                 try:dual_tick(root,dual)
                 except (OSError, ValueError, KeyError, TypeError) as exc:print(f'exhibition14 unavailable: {exc}',flush=True)
                 dual_at=monotonic()+5
@@ -57,7 +57,7 @@ def run(root,stop):
                 write_day(root)
                 try:
                     score_trifecta(root)
-                    dual_score(root)
+                    if not external_dual:dual_score(root)
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     print(f'trifecta scoring unavailable: {exc}',flush=True)
                 issues=read(root/'collector_status.json',{}).get('issues',{})
@@ -70,7 +70,7 @@ def run(root,stop):
                         write_day(old)
                         try:
                             score_trifecta(old)
-                            dual_score(old)
+                            if not external_dual:dual_score(old)
                         except (OSError, ValueError, KeyError, TypeError) as exc:
                             print(f'trifecta scoring unavailable: {exc}',flush=True)
                         write_json(old/'manifest_timed.json',audit(old,read(old/'schedule.json',{}).get('races',{}),{}))
@@ -82,4 +82,4 @@ def run(root,stop):
             sleep(2)
         sleep(1)
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('root',type=Path);p.add_argument('stop',type=Path);a=p.parse_args();run(a.root,a.stop)
+    p=argparse.ArgumentParser();p.add_argument('root',type=Path);p.add_argument('stop',type=Path);p.add_argument('--external-dual',action='store_true');a=p.parse_args();run(a.root,a.stop,a.external_dual)
