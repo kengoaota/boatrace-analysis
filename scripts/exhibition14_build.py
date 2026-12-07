@@ -16,6 +16,7 @@ from model.preview_policy import select_preview
 from model.runtime import read
 TRAIN_END='2026-06-30'
 SNAPSHOT_END='2026-12-06'
+COVERAGE_POLICY='settled-races-v2'
 def historical_rows(db):
     rows=defaultdict(dict)
     for d,v,r,l,reg,t in db.execute('SELECT day,venue,race,lane,registration,exhibition_time FROM exhibition ORDER BY day,venue,race,lane'):
@@ -58,11 +59,16 @@ def training(dbpath,temp):
     assert np.isfinite(w).all() and z.shape[2]==173
     return dict(version=VERSION,training_end=TRAIN_END,training_n=len(keys),weights=[a.tolist() for a in w])
 def live_identity(root,day):
-    path=root/day; schedule=read(path/'schedule.json',{}).get('races',{})
-    ids={};previews={}
+    path=root/day; schedule=read(path/'schedule.json',{}).get('races',{}) or read(path/'archive_schedule.json',{}).get('races',{})
+    ids={};previews={};settled=set();cancelled=set()
     for k,r in schedule.items():
         try:
-            v,n=map(int,k.split('-'));cut=datetime.fromisoformat(f"{day}T{r['deadline_jst']}:00+09:00")
+            v,n=map(int,k.split('-'))
+            raw=read(path/'results'/f'{k}.json',{})
+            if raw.get('status')=='cancelled' or r.get('status') in ('cancelled','postponed'):
+                cancelled.add((v,n));continue
+            if raw.get('status')=='confirmed' or r.get('status')=='result_posted':settled.add((v,n))
+            cut=datetime.fromisoformat(f"{day}T{r['deadline_jst']}:00+09:00")
         except (TypeError,KeyError,ValueError):continue
         rev=cut.strftime('%H%M');rec=[read(path/'timed'/k/f'{rev}-{s:02}.json',{}) for s in (20,15,10,8)]
         choices=[read(path/f/f'{k}.json',{}) for f in ('morning_entries','recovery_entries')]+[q.get('pages',{}).get('racelist',{}) for q in rec]
@@ -71,20 +77,32 @@ def live_identity(root,day):
         ids[v,n]={l:z[0] for l,z in b.items()}
         p=select_preview(rec,cut,cut-timedelta(microseconds=1))
         if p:previews[v,n]=[(int(x['boat']),ids[v,n][int(x['boat'])],float(x['exhibition_time'])) for x in p['preview']['boats']]
-    return ids,previews,len(schedule)
+    return ids,previews,len(schedule),settled,cancelled
 def history(dbpath,live,day):
     sums=defaultdict(lambda:[0.,0]);local=defaultdict(lambda:[0.,0]);coverage={}
     with sqlite3.connect('file:'+dbpath+'?mode=ro',uri=True) as db:
         for i in range(14,0,-1):
             d=day-timedelta(days=i);ds=d.isoformat()
-            if ds<=SNAPSHOT_END:
-                ids=defaultdict(dict);conflicts=set()
-                for v,r,l,reg in db.execute('SELECT DISTINCT venue,race,lane,registration FROM entries WHERE day=?',(ds,)):
-                    if l in ids[v,r] and ids[v,r][l]!=reg:conflicts.add((v,r))
-                    ids[v,r][l]=reg
-                ids={k:b for k,b in ids.items() if k not in conflicts and set(b)==set(range(1,7))}
-                saved={};expected=len(ids)
-            else:ids,saved,expected=live_identity(live,ds)
+            live_ids,saved,scheduled,live_settled,cancelled=live_identity(live,ds)
+            ids=defaultdict(dict);conflicts=set()
+            for v,r,l,reg in db.execute('SELECT DISTINCT venue,race,lane,registration FROM entries WHERE day=?',(ds,)):
+                if l in ids[v,r] and ids[v,r][l]!=reg:conflicts.add((v,r))
+                ids[v,r][l]=reg
+            ids={k:b for k,b in ids.items() if k not in conflicts and set(b)==set(range(1,7))}
+            archive_entries=len(ids)
+            for k,b in live_ids.items():
+                if k in conflicts:continue
+                if k in ids and ids[k]!=b:
+                    conflicts.add(k);ids.pop(k);continue
+                ids.setdefault(k,b)
+            # K archive positive official payout proves a race was conducted.
+            # A B-only entry without a result is NOT proof of cancellation.
+            archive_settled={(v,r) for v,r in db.execute("SELECT DISTINCT venue,race FROM payouts WHERE day=? AND market IN ('３連単','3連単') AND yen>0",(ds,))}
+            settled=archive_settled|live_settled
+            contradictory=settled&cancelled
+            if contradictory:raise ValueError('conflicting cancellation/result evidence '+str(sorted(contradictory)))
+            for k in cancelled:ids.pop(k,None)
+            expected=len(settled)
             _,doc,url,sha,err=importer.fetch(d)
             if err in ('http_401','http_403','http_429'):raise ValueError('source access refused '+err)
             indexed=index_day(doc);matched={};sources=Counter();reasons=Counter()
@@ -103,7 +121,9 @@ def history(dbpath,live,day):
                 else:reasons['public_race_missing']+=1
                 if a is None and k in saved:a=saved[k];sources['saved_predeadline']+=1
                 if a:matched[k]=a
-            missing=sorted(set(ids)-set(matched))
+            # Keep valid observed historical exhibition rows, matching the research model.
+            # Retry only missing races independently known to have been conducted.
+            missing=sorted((set(ids)&settled)-set(matched))
             recovered,official_errors,denied=recover_official(ds,missing,ids)
             matched.update(recovered);sources['official_recovered']=len(recovered)
             for (v,r),a in matched.items():
@@ -112,16 +132,18 @@ def history(dbpath,live,day):
                     val=(tm-t)/.1
                     for store,key in ((sums,str(reg)),(local,f'{reg}:{v}')):
                         store[key][0]+=val;store[key][1]+=1
-            found=len(matched)
-            coverage[ds]=dict(expected=expected,matched=found,source_sha256=sha,source_error=err,
-                sources=dict(sources),public_rejects=dict(reasons),official_errors=official_errors,missing=sorted(set(ids)-set(matched)),official_access_denied=denied)
+            found=len(set(matched)&settled)
+            coverage[ds]=dict(expected=expected,matched=found,history_observed=len(matched),archive_entries=archive_entries,live_entries=len(live_ids),scheduled_live=scheduled,
+                confirmed_cancelled=sorted(cancelled),unconfirmed_without_preview=sorted(set(ids)-settled-set(matched)),
+                confirmed_missing_identity=sorted(settled-set(ids)),identity_conflicts=sorted(conflicts),
+                source_sha256=sha,source_error=err,sources=dict(sources),public_rejects=dict(reasons),official_errors=official_errors,missing=sorted(settled-set(matched)),official_access_denied=denied)
             print(json.dumps({'history_day':ds,**coverage[ds]},ensure_ascii=False),flush=True)
             if denied:raise ValueError('official source access refused; stop retries')
         # Check every date, rather than stopping before the full deficit audit.
         bad={d:(c['matched'],c['expected']) for d,c in coverage.items() if not c['expected'] or c['matched']/c['expected']<.85}
         if bad:print('WARNING: partial prior exhibition history '+json.dumps(bad),flush=True)
         if not sums:raise ValueError('no verified prior exhibition observations')
-    return dict(version=VERSION,as_of_day=day.isoformat(),history_through=(day-timedelta(days=1)).isoformat(),window_days=14,
+    return dict(version=VERSION,coverage_policy=COVERAGE_POLICY,as_of_day=day.isoformat(),history_through=(day-timedelta(days=1)).isoformat(),window_days=14,
         coverage=coverage,rider=dict(sums),local=dict(local))
 def main():
     db,live,out,temp,previous=sys.argv[1:]

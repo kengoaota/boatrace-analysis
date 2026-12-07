@@ -52,7 +52,7 @@ jobs:
             git -C "$state" switch --orphan exhibition14-state
           fi
           day="$(TZ=Asia/Tokyo date +%F)"
-          if python -c 'import json,sys;from pathlib import Path;p=Path(sys.argv[1]);sys.exit(0 if p.exists() and json.loads(p.read_text()).get("as_of_day")==sys.argv[2] else 1)' "$state/history.json" "$day"; then
+          if python -c 'import json,sys;from pathlib import Path;p=Path(sys.argv[1]);sys.exit(0 if p.exists() and json.loads(p.read_text()).get("as_of_day")==sys.argv[2] and json.loads(p.read_text()).get("coverage_policy")=="settled-races-v2" else 1)' "$state/history.json" "$day"; then
             echo 'State already verified for today'; exit 0
           fi
           python scripts/test_exhibition14_recovery.py
