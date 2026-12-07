@@ -42,7 +42,11 @@ entry={'status':'saved','source_kind':'official_B_program','fetched_at':'2026-12
 cut=datetime(2026,12,7,12,0,tzinfo=JST)
 am=datetime(2026,12,7,7,30,tzinfo=JST)
 late=datetime(2026,12,7,9,0,tzinfo=JST)
-w={'late_base_global':np.zeros((3,18)),'late_base_19':np.zeros((3,18))}
+# Match the production entry feature schema, rather than a stale hard-coded width.
+from model.runtime import features, boat_data
+width=features(boat_data(entry),19,{})[0].shape[1]
+assert width==19
+w={'late_base_global':np.zeros((3,width)),'late_base_19':np.zeros((3,width))}
 with patch('model.runtime.assets',return_value=(w,{}, {},{})):
     a=entry_only_reference(entry,'19-01',cut,{},'20261205',am,'morning')
     assert a['phase']=='morning_observed' and a['odds_used'] is False and a['research_only'] is True
