@@ -1,0 +1,62 @@
+name: Existing odds and probability inventory
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/odds_probability_inventory.py', '.github/workflows/odds-probability-inventory.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: odds-probability-inventory
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: 55a131ea65430e8a515069e824531ad5030262c3
+          path: existing-index
+          sparse-checkout: |
+            annual_observation_index.jsonl.gz
+            alternate_untimed_odds
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: seeeek-debug/boatracecsv.github.io
+          ref: 576d1cee3498043207bec0d8915f422e608aa0eb
+          path: existing-csv
+          sparse-checkout: |
+            od1/2026
+            od3/2026
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 2eb1986b0cc2e620a771e8215294a18b915759cc
+          path: live-snapshot
+          sparse-checkout: live
+      - name: Restore frozen probability data
+        run: |
+          set -euo pipefail
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          python -m pip install numpy==2.2.6 scipy==1.15.3
+      - name: Verify coverage and compare probability calibration
+        run: |
+          set -euo pipefail
+          python analysis/odds_probability_inventory.py frozen/independent-market-probabilities.npz frozen/independent-markets-audit.json existing-index/annual_observation_index.jsonl.gz existing-index/alternate_untimed_odds existing-csv live-snapshot/live | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s odds-probability-inventory.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: odds-probability-inventory
+          path: odds-probability-inventory.json
+          if-no-files-found: error
+          retention-days: 30
