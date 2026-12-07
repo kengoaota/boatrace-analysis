@@ -429,12 +429,14 @@ def publish_day(root, only_key=None, summary_only=False):
     venue_summary(root,races,read)
     venue_rows={x['key']:x for x in read(root/'venue_fixed_latest.json',{}).get('races',[])}
     latest=[]
+    dual_rows={p['key']:p for p in read(root/'exhibition14_dual_latest.json',{}).get('races',[])}
     for key,row in races.items():
         deadline=(row.get('deadline_jst') or '').replace(':','')
         output=root/'prediction_timed'/key
         forecast=read(output/f'formal-{deadline}.json') or read(output/f'reference-{deadline}.json')
         am=read(output/'morning.json')
         latest.append({**row,'key':key,'morning':am,
+                       'primary_exhibition14_dual':dual_rows.get(key),
                        'entry_only_reference':read(output/f'entry-only-{deadline}.json') if deadline else None,
                        'comparison_weather_free':read(root/'comparison_weather_free'/key/f'{deadline}.json') if deadline else None,
                        'selected_venue_prediction':aligned_summary(root,key,selected_rows.get(key),deadline,read),
@@ -444,7 +446,7 @@ def publish_day(root, only_key=None, summary_only=False):
             k:forecast.get(k) for k in ('cutoff','calculated_at','quality','display','source_slot','source_odds','adaptive_weights','feature_policy','weather_input_status','wind_direction_reference')
         } if forecast else None)})
     payload={'date':root.name,'model':'v0.3','primary_reference_policy':POLICY,
-             'legacy_prediction_field':'prediction','feature_history_through':through,
+             'primary_exhibition_prediction_field':'primary_exhibition14_dual','legacy_prediction_field':'prediction','feature_history_through':through,
              'entry_only_coverage':{'scheduled':len(latest),
                                     'legacy_morning':sum(bool(r['morning']) for r in latest),
                                     'reference':sum(bool(r['entry_only_reference']) for r in latest),

@@ -1,0 +1,63 @@
+name: Exhibition14 daily model state
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/exhibition14_build.py'
+      - 'model/exhibition14_features.py'
+      - '.github/workflows/exhibition14-state.yml'
+  schedule:
+    - cron: '30 17 * * *'
+    - cron: '30 20 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: exhibition14-state
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore verified inputs
+        run: |
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m pip install numpy==2.2.6 scipy==1.15.3 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - name: Validate and publish aggregate state only
+        run: |
+          set -euo pipefail
+          state="$RUNNER_TEMP/exhibition14-state"
+          if git ls-remote --exit-code --heads origin exhibition14-state >/dev/null; then
+            git fetch --depth=1 origin exhibition14-state:refs/remotes/origin/exhibition14-state
+            git worktree add --detach "$state" origin/exhibition14-state
+          else
+            git worktree add --detach "$state" HEAD
+            git -C "$state" switch --orphan exhibition14-state
+          fi
+          day="$(TZ=Asia/Tokyo date +%F)"
+          if python -c 'import json,sys;from pathlib import Path;p=Path(sys.argv[1]);sys.exit(0 if p.exists() and json.loads(p.read_text()).get("as_of_day")==sys.argv[2] else 1)' "$state/history.json" "$day"; then
+            echo 'State already verified for today'; exit 0
+          fi
+          python scripts/exhibition14_build.py boatrace_master.sqlite live-snapshot/live "$RUNNER_TEMP/exhibition14-output" "$RUNNER_TEMP/exhibition14-tmp" "$state" | tee -a "$GITHUB_STEP_SUMMARY"
+          cp "$RUNNER_TEMP/exhibition14-output/"*.json "$state/"
+          git -C "$state" config user.name github-actions
+          git -C "$state" config user.email github-actions@github.com
+          git -C "$state" add weights.json history.json
+          git -C "$state" commit -m "Verified exhibition14 model state $day"
+          git -C "$state" push origin HEAD:refs/heads/exhibition14-state

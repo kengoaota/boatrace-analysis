@@ -10,14 +10,21 @@ from model.score_day import write_day
 from race_notify import Notifier
 from model.trifecta import QuantRef, tick as trifecta_tick, score_to_file as score_trifecta
 
+from model.exhibition14_dual import StateRef, tick as dual_tick, score as dual_score
+
 def run(root,stop):
     signatures={}; research_at=summary_at=score_at=0
     quant=QuantRef(enabled=True)
+    dual=StateRef();dual_at=0
     notifier=Notifier(root)
     while True:
         tick=monotonic(); now=datetime.now(JST)
         races=read(root/'schedule.json',{}).get('races',{})
         try:
+            if tick>=dual_at:
+                try:dual_tick(root,dual)
+                except (OSError, ValueError, KeyError, TypeError) as exc:print(f'exhibition14 unavailable: {exc}',flush=True)
+                dual_at=monotonic()+5
             reference_races=races or read(root/'archive_schedule.json',{}).get('races',{})
             if reference_races and tick>=research_at:
                 publish(root,reference_races,os.environ.get('BOATRACE_RAW'),read,write_json,boat_data,now,
@@ -50,6 +57,7 @@ def run(root,stop):
                 write_day(root)
                 try:
                     score_trifecta(root)
+                    dual_score(root)
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     print(f'trifecta scoring unavailable: {exc}',flush=True)
                 issues=read(root/'collector_status.json',{}).get('issues',{})
@@ -62,6 +70,7 @@ def run(root,stop):
                         write_day(old)
                         try:
                             score_trifecta(old)
+                            dual_score(old)
                         except (OSError, ValueError, KeyError, TypeError) as exc:
                             print(f'trifecta scoring unavailable: {exc}',flush=True)
                         write_json(old/'manifest_timed.json',audit(old,read(old/'schedule.json',{}).get('races',{}),{}))
