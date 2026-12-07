@@ -1,0 +1,31 @@
+name: Research integrity gate
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/research_integrity_gate.py', 'analysis/prospective_research_registry.json', '.github/workflows/research-integrity-gate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: research-integrity-gate
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 2eb1986b0cc2e620a771e8215294a18b915759cc
+          path: live-pilot
+          sparse-checkout: |
+            live/2026-12-07
+      - name: Verify integrity checks and historical pilot
+        run: python3 analysis/research_integrity_gate.py live-pilot/live/2026-12-07
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-integrity-gate
+          path: research-integrity-gate.json
+          if-no-files-found: error
+          retention-days: 30
