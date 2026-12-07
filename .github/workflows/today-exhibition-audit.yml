@@ -1,0 +1,57 @@
+name: Today exhibition research replay
+on:
+  push:
+    branches: [unified-research]
+    paths:
+      - 'analysis/today_exhibition_audit.py'
+      - '.github/workflows/today-exhibition-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: today-exhibition-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/unified-research'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore verified snapshot
+        run: |
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m pip install numpy==2.2.6 scipy==1.15.3 beautifulsoup4==4.13.4
+      - uses: actions/checkout@v4
+        with:
+          ref: ba33ae307c568bd1ae8b43292843e56411e47f69
+          path: live-snapshot
+          sparse-checkout: live/2026-12-07
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-code
+          sparse-checkout: race_pages.py
+          sparse-checkout-cone-mode: false
+      - name: Rebuild historical exhibition sidecar
+        run: |
+          python analysis/historical_exhibition_import.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" coverage.json > coverage.log
+          python -c 'import json;d=json.load(open("coverage.json"));assert d["matched_result_races"]>=50000 and d["integrity_check"]=="ok";print(d["matched_result_races"])'
+      - name: Replay today's completed races
+        run: |
+          python analysis/today_exhibition_audit.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" today-exhibition-audit.json live-snapshot/live/2026-12-07 main-code | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: today-exhibition-audit-research
+          path: |
+            today-exhibition-audit.json
+            coverage.json
+          retention-days: 30
