@@ -111,7 +111,15 @@ def ledger(db,source,data):
 
 def project(db):
     db.executescript(SCHEMA)
-    rows = db.execute("SELECT DISTINCT path,sha FROM sources ORDER BY path,sha").fetchall()
+    db.execute("CREATE INDEX IF NOT EXISTS input_by_digest ON inputs(sha,path)")
+    rows = db.execute("""SELECT DISTINCT s.path,s.sha FROM sources s
+        WHERE (lower(s.path) LIKE '%.lzh' OR s.path LIKE 'live/%.json'
+               OR s.path LIKE 'historical-odds/%.json.gz' OR s.path LIKE 'alternate_untimed_odds/%.json.gz'
+               OR s.path='annual_race_ledger.csv.gz')
+        AND NOT EXISTS(SELECT 1 FROM inputs i WHERE i.sha=s.sha
+          AND (i.path=s.path OR (lower(s.path) LIKE '%.lzh'
+               AND substr(s.path,-length(i.path)-1)='/'||i.path)))
+        ORDER BY s.path,s.sha""").fetchall()
     for path,sha in rows:
         arc = OFFICIAL.search(path)
         live = LIVE.fullmatch(path)

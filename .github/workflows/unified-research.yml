@@ -21,8 +21,21 @@ concurrency:
   group: unified-research-database
   cancel-in-progress: false
 jobs:
-  verify:
+  inputs:
     if: github.repository == 'kengoaota/boatrace-analysis' && (github.ref == 'refs/heads/unified-research' || (github.ref == 'refs/heads/main' && github.event_name == 'schedule' && inputs.research_sha != '')) && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    outputs:
+      signature: ${{ steps.check.outputs.signature }}
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.research_sha || github.sha }}
+      - id: check
+        run: python unified/run_state.py check
+  verify:
+    needs: inputs
+    if: needs.inputs.outputs.changed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -75,6 +88,7 @@ jobs:
           python main.py pair-replay --manifest unified-output/manifest.json > unified-output/paired-current.json
           python main.py native-replay --manifest unified-output/manifest.json --public-checkout "$PWD/public-observations" > unified-output/native.json
           python main.py compare --manifest unified-output/manifest.json > unified-output/common-cohort.json
+          python main.py compare --legacy-study B --manifest unified-output/manifest.json > unified-output/cohort-b.json
       - name: Gate publication on exact native row parity
         run: |
           python - <<'PYTHON'
@@ -90,7 +104,7 @@ jobs:
           zstd -q -T2 boatrace_master.sqlite -o unified-output/boatrace_master.sqlite.zst
           research_commit=$(git rev-parse HEAD)
           cd unified-output
-          sha256sum boatrace_master.sqlite.zst manifest.json handoff.json native.json common-cohort.json *test.json paired-*.json summary.json > SHA256SUMS
+          sha256sum boatrace_master.sqlite.zst manifest.json handoff.json native.json common-cohort.json cohort-b.json *test.json paired-*.json summary.json > SHA256SUMS
           sha256sum --check SHA256SUMS
           gh release create "$tag" --target "$research_commit" --prerelease --latest=false --draft --title "$tag" --notes "Verified research checkpoint. Verify SHA256SUMS before restoring."
           gh release upload "$tag" ./*
@@ -125,3 +139,9 @@ jobs:
             unified-output/manifest.json
           retention-days: 1
           if-no-files-found: ignore
+      - name: Record final state to suppress identical retries
+        if: success() || failure()
+        env:
+          SIGNATURE: ${{ needs.inputs.outputs.signature }}
+          OUTCOME: ${{ job.status }}
+        run: python unified/run_state.py record --signature "$SIGNATURE" --outcome "$OUTCOME"

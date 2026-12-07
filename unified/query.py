@@ -44,7 +44,7 @@ def lookup(db,refs,models,key):
     return output
 
 
-def paired_cohort(db,refs,models):
+def paired_cohort(db,refs,models,legacy_study="A"):
     # Include a model only if its original record was evaluated, including explicit skips.
     # Report the same race set for every selected model, at a flat virtual stake.
     common={}
@@ -54,7 +54,7 @@ def paired_cohort(db,refs,models):
             # Preserve native multi-ticket exposure. B has separate dates and distinct conditions.
             rows=db.execute("""SELECT day,venue,race,CASE WHEN stake=0 THEN '見送り'
                 WHEN paid>0 THEN '○' ELSE '×' END,stake,paid FROM legacy_v02
-                WHERE study='A' ORDER BY day,venue,race""")
+                WHERE study=? ORDER BY day,venue,race""",(legacy_study,))
         elif m in LABELS:
             rows=db.execute("""SELECT day,venue,race,prediction,stake,paid FROM ledger
               WHERE input=? AND model=? AND stake IS NOT NULL ORDER BY day,venue,race""",
@@ -67,7 +67,7 @@ def paired_cohort(db,refs,models):
             rows=()
         common[m]={tuple(row[:3]):row[3:] for row in rows}
     keys=sorted(set.intersection(*(set(rows) for rows in common.values())))
-    return dict(cohort="same historical race keys; M1 A original ticket counts, other models flat stakes; observation windows differ",
+    return dict(legacy_study=legacy_study,cohort="same historical race keys; original M1 study stakes, other models flat stakes; observation windows differ",
                 matched_races=len(keys),coverage={m:len(rows) for m,rows in common.items()},
                 budget_100_per_purchased_race={
                     m:stats([(pred,100,100*paid/cost) if cost else (pred,cost,paid)

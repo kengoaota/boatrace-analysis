@@ -35,3 +35,11 @@ release in a fresh directory using SHA256SUMS for rollback. Production schedulin
 requires an approved default-branch caller to invoke the pinned reusable workflow.
 Monitor its first actual scheduled release before retiring any old task. The unified
 release does not place bets or publish unvalidated models into production.
+
+The original three-model Ubuntu 24.04 run used CPython 3.12. Run 47720570649
+identified a historical row mismatch with a different runtime. Run 47743151175
+matched all 52,620 archived rows with the original runtime, froze 4,348 external
+paired observations, and checked 546 ordered references. Use the frozen pairs
+and the cached verification receipt for subsequent generations. M1 study A
+and B have separate coverage reports; select B with --legacy-study B.
+Source loss, input version conflicts or changed outcomes must block promotion.

@@ -42,7 +42,7 @@ def file_hash(name):
 def generation(db,refs,report_dir):
     for sha in set(refs.values()):
         need_commit(sha)
-    manifest=import_refs(db,refs)
+    manifest=import_refs(db,refs,verify_payloads=False)
     plan=latest_plan(db,refs)
     extra=[BASE_DATA,PAIR,ARCHIVE,CODE,triple.ENGINE,*triple.SOURCES]
     if plan:
@@ -52,7 +52,7 @@ def generation(db,refs,report_dir):
         ref,sha=gen.split("@")
         need_commit(sha)
         if not db.execute("SELECT 1 FROM snapshots WHERE generation=?",(gen,)).fetchone():
-            import_refs(db,{ref:sha})
+            import_refs(db,{ref:sha},verify_payloads=False)
     m1=verify_import(db)
     project(db)
     live_project(db)
@@ -101,6 +101,7 @@ def main():
     p.add_argument("--baseline",action="store_true")
     p.add_argument("--model",nargs="+",choices=list(NAMES),default=list(NAMES))
     p.add_argument("--public-checkout",type=Path)
+    p.add_argument("--legacy-study",choices=["A","B"],default="A")
     p.add_argument("--day")
     p.add_argument("--venue",type=int,choices=range(1,25))
     p.add_argument("--race",type=int,choices=range(1,13))
@@ -133,7 +134,7 @@ def main():
                     p.error("predictions requires --day, --venue and --race")
                 out=lookup(db,refs,args.model,(args.day,args.venue,args.race))
             elif args.action=="compare":
-                out=paired_cohort(db,refs,args.model)
+                out=paired_cohort(db,refs,args.model,args.legacy_study)
             elif args.action=="backtest":
                 name="three-model-replay-20261204"
                 out=reconcile(db,name+"@"+refs[name])

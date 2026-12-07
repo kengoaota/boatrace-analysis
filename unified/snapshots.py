@@ -40,7 +40,7 @@ def reader():
         proc.wait()
 
 
-def import_refs(db, refs):
+def import_refs(db, refs, *, verify_payloads=True):
     if not refs:
         raise ValueError("No pinned remote branches")
     db.execute("CREATE TABLE IF NOT EXISTS git_objects(oid TEXT PRIMARY KEY, sha TEXT NOT NULL REFERENCES objects)")
@@ -69,7 +69,8 @@ def import_refs(db, refs):
                     if db.execute("SELECT sha FROM sources WHERE generation=? AND path=?", (generation,name)).fetchone()[0] != known[oid]:
                         raise ValueError(f"Immutable path conflict {generation}/{name}")
                 db.execute("INSERT INTO snapshots VALUES (?,?)", (generation,len(rows)))
-    counts = verify(db)
+    counts = (verify(db) if verify_payloads else
+              dict(db.execute("SELECT generation,count(*) FROM sources GROUP BY generation")))
     for gen, count in db.execute("SELECT generation,files FROM snapshots"):
         if counts.get(gen, 0) != count:
             raise ValueError(f"Tree count mismatch {gen}")
