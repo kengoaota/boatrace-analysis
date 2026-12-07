@@ -1,0 +1,56 @@
+name: Exhibition14 intraday dynamic selection audit
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/intraday_dynamic_audit.py', '.github/workflows/intraday-dynamic-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: intraday-dynamic-audit
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore verified DB
+        run: |
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m pip install numpy==2.2.6 scipy==1.15.3 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
+      - uses: actions/checkout@v4
+        with:
+          ref: 8554fea7b49899d8df60695623f621cde168c66c
+          path: live-snapshot
+          sparse-checkout: live
+      - uses: actions/checkout@v4
+        with:
+          ref: c4eb94d9a1f763aaec77d89c5b8bb4419d586950
+          path: main-code
+      - uses: actions/checkout@v4
+        with:
+          ref: 99f8a3f5d696c2aa240263f0e8978ee669d79be1
+          path: state
+      - name: Restore frozen residual coefficients
+        run: gh run download 47842856651 -n exhibition14-bias-audit -D correction
+      - name: Chronological daily replay
+        run: |
+          set -euo pipefail
+          python analysis/intraday_dynamic_audit.py boatrace_master.sqlite live-snapshot/live main-code state correction/exhibition14-bias-audit.json | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s intraday-dynamic-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intraday-dynamic-audit
+          path: intraday-dynamic-audit.json
+          if-no-files-found: error
+          retention-days: 30
