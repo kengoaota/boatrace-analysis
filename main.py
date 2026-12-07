@@ -17,6 +17,7 @@ from unified.live import project as live_project
 from unified.cache import cached
 from unified.legacy import verify_import
 from unified.review import review
+from unified import triple
 from unified.query import lookup,paired_cohort,NAMES
 from unified.recovery_test import run as test_recovery
 from unified.normalize import project
@@ -39,7 +40,7 @@ def generation(db,refs,report_dir):
         need_commit(sha)
     manifest=import_refs(db,refs)
     plan=latest_plan(db,refs)
-    extra=[BASE_DATA,PAIR,ARCHIVE,CODE]
+    extra=[BASE_DATA,PAIR,ARCHIVE,CODE,triple.ENGINE,*triple.SOURCES]
     if plan:
         extra+=["quant-shadow-results@"+plan["source_result_commit"]]
         extra += [k+"@"+v for k,v in plan["history_commits"].items()]
@@ -75,14 +76,23 @@ def generation(db,refs,report_dir):
     return summary
 
 
+def pair_result(db,refs,baseline):
+    pins=[BASE_DATA] if baseline else [refs["boatrace-data"],refs["backfill-2026-odds"],
+        db.execute("SELECT max(day) FROM races").fetchone()[0]]
+    code=hashlib.sha256(Path(__file__).with_name("models.py").read_bytes()
+        +Path(__file__).with_name("unified").joinpath("paired_capture.py").read_bytes()).hexdigest()
+    return cached(db,"native-paired-replay",[code,*pins],lambda:run_pair(db,refs,baseline))
+
+
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("action",choices=["build","verify","backtest","learning","pair-replay","predictions","compare","handoff"])
+    p.add_argument("action",choices=["build","verify","backtest","learning","pair-replay","predictions","compare","handoff","native-replay"])
     p.add_argument("--db",type=Path,default=Path("boatrace_master.sqlite"))
     p.add_argument("--manifest",type=Path)
     p.add_argument("--out",type=Path,default=Path("unified-output"))
     p.add_argument("--baseline",action="store_true")
     p.add_argument("--model",nargs="+",choices=list(NAMES),default=list(NAMES))
+    p.add_argument("--public-checkout",type=Path)
     p.add_argument("--day")
     p.add_argument("--venue",type=int,choices=range(1,25))
     p.add_argument("--race",type=int,choices=range(1,13))
@@ -102,6 +112,14 @@ def main():
                 out=generation(db,refs,args.out)
             elif args.action=="verify":
                 out=verify(db)
+            elif args.action=="native-replay":
+                out={}
+                if "M1" in args.model:
+                    out["M1"]=verify_import(db)
+                if set(args.model)&{"M2","M3","M5"}:
+                    out["M2/M3/M5"]=triple.replay(db,args.public_checkout)
+                if "M4" in args.model:
+                    out["M4"]=pair_result(db,refs,False)["coverage"]
             elif args.action=="predictions":
                 if not all((args.day,args.venue,args.race)):
                     p.error("predictions requires --day, --venue and --race")
@@ -114,11 +132,7 @@ def main():
             elif args.action=="learning":
                 out=audit(db,latest_plan(db,refs))
             else:
-                pins=[BASE_DATA] if args.baseline else [refs["boatrace-data"],refs["backfill-2026-odds"],
-                    db.execute("SELECT max(day) FROM races").fetchone()[0]]
-                code=hashlib.sha256(Path(__file__).with_name("models.py").read_bytes()
-                    +Path(__file__).with_name("unified").joinpath("paired_capture.py").read_bytes()).hexdigest()
-                out=cached(db,"native-paired-replay",[code,*pins],lambda:run_pair(db,refs,args.baseline))
+                out=pair_result(db,refs,args.baseline)
             print(json.dumps(out,ensure_ascii=False,allow_nan=False))
         finally:
             db.close()

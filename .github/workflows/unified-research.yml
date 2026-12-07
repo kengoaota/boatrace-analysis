@@ -38,9 +38,29 @@ jobs:
         with:
           python-version: '3.13'
       - name: Install research dependencies
-        run: python -m pip install numpy==2.2.6 scipy==1.15.3
+        run: python -m pip install numpy==2.2.6 scipy==1.15.3 beautifulsoup4 requests
       - name: Restore verified database generation
         run: bash unified/restore.sh
+      - name: Check if the pinned native replay already has its input pairs
+        id: inputs
+        run: |
+          python - <<'PYTHON'
+          import os,sqlite3
+          c=sqlite3.connect("file:boatrace_master.sqlite?mode=ro",uri=True)
+          from unified.triple import has_pairs
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("needs_public="+str(not has_pairs(c)).lower(),file=f)
+          PYTHON
+      - uses: actions/checkout@v4
+        if: steps.inputs.outputs.needs_public == 'true'
+        with:
+          repository: seeeek-debug/boatracecsv.github.io
+          ref: 576d1cee3498043207bec0d8915f422e608aa0eb
+          path: public-observations
+          persist-credentials: false
+          sparse-checkout: |
+            data/previews/od1/2026
+            data/previews/od3/2026
       - name: Pin source heads and validate complete research generation
         run: |
           set -euo pipefail
@@ -48,6 +68,7 @@ jobs:
           python main.py build > /dev/null
           python main.py pair-replay --baseline --manifest unified-output/manifest.json > unified-output/paired-baseline.json
           python main.py pair-replay --manifest unified-output/manifest.json > unified-output/paired-current.json
+          python main.py native-replay --manifest unified-output/manifest.json --public-checkout "$PWD/public-observations" > unified-output/native.json
           python main.py compare --manifest unified-output/manifest.json > unified-output/common-cohort.json
       - name: Publish verified research checkpoint and checksum
         run: |
@@ -56,9 +77,27 @@ jobs:
           zstd -q -T2 boatrace_master.sqlite -o unified-output/boatrace_master.sqlite.zst
           research_commit=$(git rev-parse HEAD)
           cd unified-output
-          sha256sum boatrace_master.sqlite.zst manifest.json handoff.json common-cohort.json *test.json paired-*.json summary.json > SHA256SUMS
+          sha256sum boatrace_master.sqlite.zst manifest.json handoff.json native.json common-cohort.json *test.json paired-*.json summary.json > SHA256SUMS
           sha256sum --check SHA256SUMS
           gh release create "$tag" --target "$research_commit" --prerelease --latest=false --draft --title "$tag" --notes "Verified research checkpoint. Verify SHA256SUMS before restoring."
           gh release upload "$tag" ./*
           gh release edit "$tag" --draft=false --prerelease --latest=false
           cat handoff.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish receipt on the research reports branch
+        run: |
+          set -euo pipefail
+          python -m unified.report > "$RUNNER_TEMP/latest.json"
+          name=unified-reports
+          target="$RUNNER_TEMP/unified-receipt"
+          if git ls-remote --exit-code --heads origin "refs/heads/$name"; then
+            git fetch --depth=1 origin "refs/heads/$name"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --orphan -b "receipt-$GITHUB_RUN_ID" "$target"
+          fi
+          cp "$RUNNER_TEMP/latest.json" "$target/latest.json"
+          cp unified-output/handoff.json "$target/handoff.json"
+          cd "$target"
+          git add latest.json handoff.json
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -m "Verified research run $GITHUB_RUN_ID"
+          git push origin "HEAD:refs/heads/$name"

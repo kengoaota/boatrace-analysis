@@ -14,13 +14,24 @@ snapshot and each normalized source commits atomically. A failed generation must
 be published. The existing learning monitor owns rule selection and prospective output.
 The unified audit regenerates frozen plans at their original input commits.
 
-## Open acceptance items
+## Current research generation
 
-* Locate authenticated evidence for M1 v0.2. The former live display label
-  `previous` identifies v0.3-E; existing ordered references keep their original names.
-* Reconcile M2/M3/M5 annual flat-stake records and M3/M4 native paired replays
-  separately; exposure, cutoffs, input coverage and stake bases differ.
-* Complete prediction parity and forward holdout evaluation for each verified model,
-  durable incremental scheduled processing, and the unified notification handover.
-* Keep the four existing boat automations active until their replacement has been
-  observed on schedule. Default-branch changes require owner approval.
+M1 is the original 24-venue v0.2 archive. Both studies reproduce their own
+trio ledgers. A includes multiple tickets and B retains its original settlement-only
+rows. `native-replay --model M1 M2 M3 M4 M5` delegates to the original engines;
+the shared M2/M3/M5 annual engine runs once. Inputs and completed native replays
+are stored in SQLite. The first validation needs the public odds checkout pinned
+in the workflow. Subsequent runs can use the pairs already preserved in SQLite.
+
+`compare` intersects available race keys across the selected models. Its primary
+scores preserve each model's stake. A separate virtual comparison divides 100 yen
+among the selected tickets on each purchased race. Models retain their historical
+observation windows. M1/M4 have no verified native ordered prediction in these
+studies. Preserve market-order reference experiments under their actual identities.
+
+Read unified-reports/handoff.json first. latest.json records the verified release,
+input counts, cohort sizes, and unresolved learning issues. Restore a previous
+release in a fresh directory using SHA256SUMS for rollback. Production scheduling
+requires an approved default-branch caller to invoke the pinned reusable workflow.
+Monitor its first actual scheduled release before retiring any old task. The unified
+release does not place bets or publish unvalidated models into production.

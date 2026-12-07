@@ -69,6 +69,10 @@ def paired_cohort(db,refs,models):
     keys=sorted(set.intersection(*(set(rows) for rows in common.values())))
     return dict(cohort="same historical race keys; M1 A original ticket counts, other models flat stakes; observation windows differ",
                 matched_races=len(keys),coverage={m:len(rows) for m,rows in common.items()},
+                budget_100_per_purchased_race={
+                    m:stats([(pred,100,100*paid/cost) if cost else (pred,cost,paid)
+                             for pred,cost,paid in (rows[k] for k in keys)])
+                    for m,rows in common.items()},
                 monthly={month:{m:stats([rows[k] for k in keys if k[0].startswith(month)]) for m,rows in common.items()} for month in sorted({k[0][:7] for k in keys})},
                 venue={venue:{m:stats([rows[k] for k in keys if k[1]==venue]) for m,rows in common.items()} for venue in sorted({k[1] for k in keys})},
                 scores={m:stats([rows[k] for k in keys]) for m,rows in common.items()})
