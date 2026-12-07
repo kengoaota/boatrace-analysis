@@ -1,0 +1,43 @@
+{
+  "version": "prospective-research-v1",
+  "created_jst": "2026-12-08",
+  "historical_data_explored_through": "2026-12-07",
+  "historical_results_status": "exploratory_only",
+  "first_possible_prospective_day": "2026-12-08",
+  "research_only": true,
+  "production_change": false,
+  "odds_features": false,
+  "exclude_unfavorable_races": false,
+  "cohort": "all scheduled races with verified official settled outcomes; explicit cancellations/refunds reported separately; missing predictions remain denominator and are reported, no retrospective filling",
+  "candidate_registration": "before first evaluation race and before its date; immutable model/code/input definitions and fixed evaluation window; only new unobserved races after actual registration",
+  "evaluation": {
+    "minimum_complete_calendar_days": 60,
+    "minimum_settled_races": 5000,
+    "blocks": "two consecutive nonoverlapping 30-day calendar blocks; extension only if specified before observing outcomes; report each block",
+    "prediction_timestamp": "strictly earlier than official deadline with independently verifiable saved timestamp",
+    "primary": "paired probability logloss against frozen reference, with day-block uncertainty",
+    "secondary": [
+      "Brier",
+      "calibration",
+      "accuracy",
+      "coverage",
+      "descriptive simulated return, with uncertainty"
+    ],
+    "no_tuning_on_evaluation": true,
+    "missing_prediction": "fail completeness; report all scheduled and settled counts and missingness",
+    "model_selection": "chronological rolling training/validation only; no odds or payout objective; preregister limited candidates; report all trials including failures",
+    "decision": "no automatic production promotion; independent prospective assessment required; past return cannot establish future return"
+  },
+  "last_verified": {
+    "run": 47869647552,
+    "selected": "conditional_logit_0.03",
+    "evaluation_n": 9193,
+    "logloss": 1.23694,
+    "accuracy_pct": 54.607,
+    "escape_binary_accuracy_pct": 64.288,
+    "escape_auc": 0.69234,
+    "non_escape_recall_pct": 57.012,
+    "baseline_logloss": 1.257002
+  },
+  "state": "awaiting_registered_prospective_candidate_and_verified_predictions"
+}
