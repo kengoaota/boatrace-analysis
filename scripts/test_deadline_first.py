@@ -37,3 +37,7 @@ for n in ast.walk(tree):
     if isinstance(n,ast.Import): assert all(not x.name.startswith(('model','subprocess')) for x in n.names)
     if isinstance(n,ast.ImportFrom): assert not (n.module or '').startswith(('model','subprocess'))
 print('PASS: four slots, isolated request pools, strict timing, immediate partial records and audit compatibility')
+
+source=(Path(__file__).resolve().parents[1]/'fast_live.py').read_text()
+assert source.index('in sorted(due,key=') < source.index('for key,row,deadline in entries:') < source.index('if reference_pending and not (now.time()<time(8) and entries):')
+print('PASS: timed requests first, entry collection before nonessential reference odds')

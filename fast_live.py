@@ -190,9 +190,14 @@ def run(root,minutes,venue=None,recover_days=0):
                         due.append((slot!=8,planned,page in OPTIONAL,ident,row,page,deadline))
             for _,planned,_,ident,row,page,deadline in sorted(due,key=lambda x:x[:3]):
                 if submit(group(page),ident,fetch_guard,row,page,deadline,planned):attempts[ident]+=1
+            # Timed requests first, then missing entry pages; odds reference reacquisition is last.
+            for key,row,deadline in entries:
+                folder='morning_entries' if now.time()<time(8) else 'recovery_entries'
+                ident=('entry',key,folder)
+                if tick>=retry_at.get(ident,0):submit('entry',ident,fetch_page,day,row['venue'],row['race'],'racelist',deadline)
             # A bounded independent reference queue uses at most two browser requests.
             # Timed submissions go first; references never write timed records.
-            if reference_pending:
+            if reference_pending and not (now.time()<time(8) and entries):
                 for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
                     if sum(i[0]=='reference' for i in tasks)>=LIMITS['reference']:break
                     if venue and row['venue']!=venue:continue
@@ -209,11 +214,6 @@ def run(root,minutes,venue=None,recover_days=0):
                         if submit('reference',ident,fetch_page,day,row['venue'],row['race'],page,deadline):
                             reference_seen[ident]=tick+3600
                         if sum(i[0]=='reference' for i in tasks)>=LIMITS['reference']:break
-            # Entries and results cannot consume reserved odds capacity.
-            for key,row,deadline in entries:
-                folder='morning_entries' if now.time()<time(8) else 'recovery_entries'
-                ident=('entry',key,folder)
-                if tick>=retry_at.get(ident,0):submit('entry',ident,fetch_page,day,row['venue'],row['race'],'racelist',deadline)
             for key,row in results:
                 ident=('result',key)
                 if tick>=retry_at.get(ident,0):submit('result',ident,save_result,root,day,key,row)

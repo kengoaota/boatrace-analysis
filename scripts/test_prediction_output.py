@@ -34,3 +34,25 @@ odds[0]=12.
 buy=choose(p,odds,ratio,{'cap':20,'cutoff':1.0})
 assert buy['decision']=='buy' and buy['stake_yen']==100
 print('prediction output tests PASS')
+
+# The entry-only reference is timestamped and never promotes recovery to morning.
+from model.runtime import entry_only_reference
+entry={'status':'saved','source_kind':'official_B_program','fetched_at':'2026-12-07T07:00:00+09:00',
+       'archive_boats':{str(i):[4000+i,'A2',5.0,5.0,35.0,35.0] for i in range(1,7)}}
+cut=datetime(2026,12,7,12,0,tzinfo=JST)
+am=datetime(2026,12,7,7,30,tzinfo=JST)
+late=datetime(2026,12,7,9,0,tzinfo=JST)
+w={'late_base_global':np.zeros((3,18)),'late_base_19':np.zeros((3,18))}
+with patch('model.runtime.assets',return_value=(w,{}, {},{})):
+    a=entry_only_reference(entry,'19-01',cut,{},'20261205',am,'morning')
+    assert a['phase']=='morning_observed' and a['odds_used'] is False and a['research_only'] is True
+    assert a['history_status']=='stale_reference'
+    assert np.isclose(a['trio']['probability'],1/20)
+    assert np.isclose(a['trifecta']['probability'],1/120)
+    assert set(a['trio']['combination'].split('-'))==set(a['trifecta']['combination'].split('-'))
+    assert entry_only_reference(entry,'19-01',cut,{},'20261205',late,'morning')['phase']=='intraday_reference'
+    assert entry_only_reference(entry,'19-01',cut,{},'20261205',late,'recovery')['phase']=='intraday_reference'
+    assert entry_only_reference(entry,'19-01',cut,{},'20261207',am,'morning') is None
+    assert entry_only_reference(entry,'19-01',cut,{},'20261205',cut,'recovery') is None
+    assert entry_only_reference(dict(entry,fetched_at='2026-12-07T10:00:00+09:00'),'19-01',cut,{},'20261205',late,'recovery') is None
+print('entry-only reference timestamps and native probabilities PASS')

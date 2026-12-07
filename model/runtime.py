@@ -103,11 +103,49 @@ def features(boats, venue, history, preview=None, weather=None):
     return ba,ex_only,full
 
 
-def probabilities(x, weights):
+def ordered_probabilities(x, weights):
     s=np.exp(np.clip(x@weights.T,-30,30))
     p=s[:,0]/s[:,0].sum()
-    return (p[I]*s[J,1]/(s[:,1].sum()-s[I,1]) *
-            s[K,2]/(s[:,2].sum()-s[I,2]-s[J,2]))@GROUP
+    return p[I]*s[J,1]/(s[:,1].sum()-s[I,1]) * s[K,2]/(s[:,2].sum()-s[I,2]-s[J,2])
+
+
+def probabilities(x, weights):
+    return ordered_probabilities(x, weights)@GROUP
+
+
+def entry_only_reference(entry, key, cutoff, history, through, now, source):
+    """Independent entry-only research reference; never relabel late captures or use odds."""
+    try:
+        fetched=datetime.fromisoformat(entry['fetched_at'])
+        if not through or through>=cutoff.strftime('%Y%m%d'):
+            return None
+        if fetched.tzinfo is None or fetched.astimezone(JST).date()!=cutoff.astimezone(JST).date():
+            return None
+        if not (fetched<=now<cutoff) or entry.get('status')!='saved':
+            return None
+        venue,race=map(int,key.split('-'))
+        ba,_,_=features(boat_data(entry),venue,history)
+        w,_,_,choices=assets()
+        late=choices.get(venue,'base_global').split('_')[-1]
+        mix=float(late) if late!='global' else 0.0
+        q=(1-mix)*ordered_probabilities(ba,w['late_base_global'])+mix*ordered_probabilities(ba,w[f'late_base_{venue}'])
+        if not np.isfinite(q).all() or np.any(q<0) or not np.isclose(q.sum(),1):
+            return None
+        p=q@GROUP
+        j=int(p.argmax())
+        ii=np.flatnonzero(GROUP[:,j])
+        k=int(ii[q[ii].argmax()])
+        morning=source=='morning' and fetched.astimezone(JST).hour<8 and now.astimezone(JST).hour<8
+        return {'venue':venue,'race':race,'cutoff':stamp(cutoff),'calculated_at':stamp(now),
+                'entry_at':stamp(fetched),'entry_source':source,
+                'phase':'morning_observed' if morning else 'intraday_reference',
+                'model':'v0.3-entry-only-native-order-reference-v1','history_through':through,
+                'history_status':'prior_day' if through==(cutoff-timedelta(days=1)).strftime('%Y%m%d') else 'stale_reference',
+                'odds_used':False,'research_only':True,
+                'trio':{'combination':KEYS[j],'probability':float(p[j])},
+                'trifecta':{'combination':'-'.join(map(str,ORDERS[k])),'probability':float(q[k])}}
+    except (ValueError,KeyError,TypeError,IndexError):
+        return None
 
 
 def normalization(x):
@@ -341,6 +379,12 @@ def publish_day(root, only_key=None, summary_only=False):
             if now>=cutoff-timedelta(minutes=8):
                 write_hold(output,key,cutoff,now,'official entry data missing')
             continue
+        # This is separate from the immutable legacy morning and formal records.
+        entry_ref=output/f'entry-only-{revision}.json'
+        if not entry_ref.exists():
+            reference=entry_only_reference(entry,key,cutoff,history,through,datetime.now(JST),source)
+            if reference is not None:
+                write_json(entry_ref,reference)
         try:
             save_reference(root,key,entry,records,cutoff,history,through,now,source)
         except (ValueError, KeyError, TypeError) as exc:
@@ -388,6 +432,7 @@ def publish_day(root, only_key=None, summary_only=False):
         forecast=read(output/f'formal-{deadline}.json') or read(output/f'reference-{deadline}.json')
         am=read(output/'morning.json')
         latest.append({**row,'key':key,'morning':am,
+                       'entry_only_reference':read(output/f'entry-only-{deadline}.json') if deadline else None,
                        'comparison_weather_free':read(root/'comparison_weather_free'/key/f'{deadline}.json') if deadline else None,
                        'selected_venue_prediction':aligned_summary(root,key,selected_rows.get(key),deadline,read),
                        'venue_ev_prediction':venue_rows.get(key,{}).get('ev_latest'),
@@ -397,6 +442,11 @@ def publish_day(root, only_key=None, summary_only=False):
         } if forecast else None)})
     payload={'date':root.name,'model':'v0.3','primary_reference_policy':POLICY,
              'legacy_prediction_field':'prediction','feature_history_through':through,
+             'entry_only_coverage':{'scheduled':len(latest),
+                                    'legacy_morning':sum(bool(r['morning']) for r in latest),
+                                    'reference':sum(bool(r['entry_only_reference']) for r in latest),
+                                    'morning_observed':sum((r['entry_only_reference'] or {}).get('phase')=='morning_observed' for r in latest),
+                                    'intraday_reference':sum((r['entry_only_reference'] or {}).get('phase')=='intraday_reference' for r in latest)},
              'races':sorted(latest,key=lambda r:(r.get('deadline_jst') or '99:99',r['key']))}
     if read(root/'predictions_latest.json')!=payload:
         write_json(root/'predictions_latest.json',payload)
