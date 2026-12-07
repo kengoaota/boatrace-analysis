@@ -1,0 +1,36 @@
+name: Predeadline exhibition evidence coverage audit
+on:
+  push:
+    branches: [unified-research]
+    paths:
+      - 'analysis/preview_coverage_audit.py'
+      - '.github/workflows/preview-coverage-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: preview-coverage-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/unified-research'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore verified snapshot
+        run: |
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+      - name: Audit archived exhibition evidence
+        run: |
+          python analysis/preview_coverage_audit.py boatrace_master.sqlite > preview-coverage-audit.json
+          cat preview-coverage-audit.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-coverage-audit
+          path: preview-coverage-audit.json
+          retention-days: 30
