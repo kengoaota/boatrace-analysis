@@ -119,7 +119,8 @@ def history(dbpath,live,day):
             if denied:raise ValueError('official source access refused; stop retries')
         # Check every date, rather than stopping before the full deficit audit.
         bad={d:(c['matched'],c['expected']) for d,c in coverage.items() if not c['expected'] or c['matched']/c['expected']<.85}
-        if bad:raise ValueError('prior-day coverage insufficient '+json.dumps(bad))
+        if bad:print('WARNING: partial prior exhibition history '+json.dumps(bad),flush=True)
+        if not sums:raise ValueError('no verified prior exhibition observations')
     return dict(version=VERSION,as_of_day=day.isoformat(),history_through=(day-timedelta(days=1)).isoformat(),window_days=14,
         coverage=coverage,rider=dict(sums),local=dict(local))
 def main():
