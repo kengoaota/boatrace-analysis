@@ -79,6 +79,35 @@ def fetch_page(day, venue, race, page, deadline=None, planned=None, closing=Fals
     return value
 
 
+def fetch_exhibition(day, venue, race, deadline):
+    """Flexible observation; missing ST does not invalidate six exhibition times."""
+    from race_pages import clean
+    import re
+    from math import isfinite
+    value={'page':'beforeinfo','requested_at':stamp(datetime.now(JST)),'deadline':stamp(deadline),'purpose':'flexible_exhibition'}
+    try:
+        if datetime.now(JST)>=deadline:raise ValueError('cutoff passed')
+        doc,received,url=request('beforeinfo',day,venue,race)
+        value.update(fetched_at=stamp(received),source=url)
+        if received>=deadline:raise ValueError('preview arrived after cutoff')
+        try:value['preview']=parse_preview(doc)
+        except ValueError:
+            times={}
+            for tr in doc.select('tr'):
+                cells=tr.find_all(['td','th'],recursive=False)
+                if len(cells)<6:continue
+                lane,raw=clean(cells[0]),clean(cells[4])
+                if not re.fullmatch('[1-6]',lane) or not re.fullmatch(r'[5-8]\.\d{2}',raw):continue
+                lane=int(lane);x=float(raw)
+                if lane in times or not isfinite(x) or not 5<x<9:raise ValueError('invalid or duplicate exhibition time')
+                times[lane]=x
+            if set(times)!=set(range(1,7)):raise ValueError('six exhibition times not yet published')
+            value['preview']={'boats':[{'boat':l,'exhibition_time':times[l]} for l in range(1,7)],'time_only':True}
+        value['status']='saved'
+    except (OSError,ValueError) as exc:value.update(status='missing',reason=str(exc),finished_at=stamp(datetime.now(JST)))
+    return value
+
+
 def schedule(root, day, previous):
     from race_timetable import enrich
     index, received, url = request('pay', day)

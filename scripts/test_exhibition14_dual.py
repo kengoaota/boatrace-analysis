@@ -16,3 +16,18 @@ assert settle('1-2-3',r)==(0,0,0) and settle_trio('1-2-3',r)==(230,1,0)
 assert settle_trio('1-2-4',r)==(0,0,0)
 assert settle_trio('1-2-3',{'status':'cancelled'})==(100,0,1)
 print('exhibition14 feature and dual settlement checks passed')
+
+from tempfile import TemporaryDirectory
+from datetime import datetime,timedelta
+from model.exhibition14_dual import tick
+from model.runtime import write_json,JST
+class Fixed:
+    def get(self,day):return ({'weights':np.zeros((3,173)).tolist(),'training_end':'2026-06-30'},{'rider':{},'local':{},'history_through':'2026-12-06'},'test')
+with TemporaryDirectory() as td:
+    root=Path(td)/'2026-12-07';cut=datetime.fromisoformat('2026-12-07T19:25:00+09:00');now=cut-timedelta(minutes=12)
+    write_json(root/'schedule.json',{'races':{'01-01':{'deadline_jst':'19:25','status':'scheduled'}}})
+    write_json(root/'exhibition_live'/'01-01'/'1925.json',{'deadline':cut.isoformat(),'pages':{'beforeinfo':{'status':'saved','fetched_at':now.isoformat(),'preview':{'boats':[{'boat':i,'exhibition_time':6.8} for i in range(1,7)]}}}})
+    write_json(root/'recovery_entries'/'01-01.json',{'status':'saved','source_kind':'official_B_program','fetched_at':now.isoformat(),'archive_boats':{str(i):list(x) for i,x in b.items()}})
+    tick(root,Fixed(),lambda:now)
+    assert (root/'exhibition14_dual'/'01-01'/'1925.json').exists()
+print('flexible exhibition before 10-minute window inference PASS')

@@ -44,10 +44,10 @@ def tick(root,ref,clock=lambda:datetime.now(JST)):
         except (ValueError,KeyError,TypeError):continue
         now=clock();rev=cut.strftime('%H%M');path=root/'exhibition14_dual'/key/f'{rev}.json';p=read(path,{})
         reason=None
-        if not p and r.get('status')=='scheduled' and cut-timedelta(minutes=10)<=now<cut:
+        if not p and r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
             if not state:reason='same-day verified model/history state unavailable'
             else:
-                records=[read(root/'timed'/key/f'{rev}-{s:02}.json',{}) for s in (20,15,10,8)]
+                records=[read(root/'timed'/key/f'{rev}-{s:02}.json',{}) for s in (20,15,10,8)]+[read(root/'exhibition_live'/key/f'{rev}.json',{})]
                 preview=select_preview(records,cut,now)
                 choices=[read(root/f/f'{key}.json',{}) for f in ('morning_entries','recovery_entries')]+[a.get('pages',{}).get('racelist',{}) for a in records]
                 boats={}
@@ -68,7 +68,7 @@ def tick(root,ref,clock=lambda:datetime.now(JST)):
                             status='saved',decision='virtual_only')
                         write_json(path,p)
                     else:p={};reason='cutoff passed'
-        rows.append(p or dict(key=key,cutoff=cut.isoformat(),status='unavailable' if now>=cut else 'pending',reason=reason or ('no saved prediction' if now>=cut else 'waiting for 10-minute window')))
+        rows.append(p or dict(key=key,cutoff=cut.isoformat(),status='unavailable' if now>=cut else 'pending',reason=reason or ('no saved prediction' if now>=cut else 'waiting for exhibition window')))
     payload=dict(date=root.name,policy=VERSION,primary_prediction_method='rider_14d',virtual_only=True,races=sorted(rows,key=lambda p:(p['cutoff'],p['key'])))
     target=root/'exhibition14_dual_latest.json'
     if read(target)!=payload:write_json(target,payload)

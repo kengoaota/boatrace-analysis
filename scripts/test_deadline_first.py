@@ -41,3 +41,15 @@ print('PASS: four slots, isolated request pools, strict timing, immediate partia
 source=(Path(__file__).resolve().parents[1]/'fast_live.py').read_text()
 assert source.index('in sorted(due,key=') < source.index('for key,row,deadline in entries:') < source.index('if reference_pending and not (now.time()<time(8) and entries):')
 print('PASS: timed requests first, entry collection before nonessential reference odds')
+
+from fast_live import flexible_saved,admission_limit
+v={'status':'saved','deadline':cutoff.isoformat(),'fetched_at':(cutoff-timedelta(minutes=3)).isoformat(),'preview':{'boats':[{'boat':i,'exhibition_time':6.8} for i in range(1,7)]}}
+assert flexible_saved(v,cutoff,cutoff-timedelta(minutes=2))
+assert not flexible_saved(v,cutoff,cutoff)
+assert not flexible_saved(v,cutoff,cutoff-timedelta(minutes=4))
+busy=[('slot','a'),('slot','b'),('reference','c')]
+assert not admission_limit('odds3f',('slot','d'),busy,False)
+assert admission_limit('exhibition',('exhibition','d'),busy,False)
+assert not admission_limit('exhibition',('exhibition','d'),busy,True)
+assert source.index("submit('exhibition',ident") < source.index("submit('schedule',('schedule',)")
+print('PASS: reserved exhibition capacity, flexible pre-cutoff validation and exhibition-first ordering')

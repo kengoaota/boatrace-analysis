@@ -75,7 +75,7 @@ def live_identity(root,day):
         b=next((a for e in choices if e.get('status')=='saved' and (a:=boat_data(e)) and set(a)==set(range(1,7))),{})
         if not b:continue
         ids[v,n]={l:z[0] for l,z in b.items()}
-        p=select_preview(rec,cut,cut-timedelta(microseconds=1))
+        p=select_preview(rec+[read(path/'exhibition_live'/k/f'{rev}.json',{})],cut,cut-timedelta(microseconds=1))
         if p:previews[v,n]=[(int(x['boat']),ids[v,n][int(x['boat'])],float(x['exhibition_time'])) for x in p['preview']['boats']]
     return ids,previews,len(schedule),settled,cancelled
 def history(dbpath,live,day):
