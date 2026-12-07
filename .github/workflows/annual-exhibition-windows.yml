@@ -1,0 +1,46 @@
+name: Annual exhibition rider window audit
+on:
+  push:
+    branches: [unified-research]
+    paths:
+      - 'analysis/annual_exhibition_windows_audit.py'
+      - '.github/workflows/annual-exhibition-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: annual-exhibition-windows
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/unified-research'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore verified snapshot
+        run: |
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m pip install numpy==2.2.6 scipy==1.15.3
+      - name: Rebuild historical exhibition sidecar
+        run: |
+          python analysis/historical_exhibition_import.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" coverage.json > coverage.log
+          python -c 'import json;d=json.load(open("coverage.json"));assert d["matched_result_races"]>=50000 and d["integrity_check"]=="ok";print(d["matched_result_races"])'
+      - name: Compare prior-day rider windows
+        run: |
+          python analysis/annual_exhibition_windows_audit.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" annual-exhibition-windows.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annual-exhibition-windows-research
+          path: |
+            annual-exhibition-windows.json
+            coverage.json
+          retention-days: 30
