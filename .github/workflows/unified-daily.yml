@@ -1,0 +1,11 @@
+name: Daily unified research checkpoint
+on:
+  schedule:
+    - cron: '35 22 * * *' # 07:35 JST, following the daily archive collector
+permissions:
+  contents: write
+jobs:
+  research:
+    uses: kengoaota/boatrace-analysis/.github/workflows/unified-research.yml@6c478ecf1ed5cf82f6be40e6ffeff69da3e7d998
+    with:
+      research_sha: 6c478ecf1ed5cf82f6be40e6ffeff69da3e7d998
