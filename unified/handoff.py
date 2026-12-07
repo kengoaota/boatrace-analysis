@@ -17,6 +17,7 @@ def compact(summary):
            "learning_date":learning.get("date"),"settled":learning.get("settled"),
            "decisions":dict(Counter(learning.get("decisions",{}).values())),
            "missing_days":learning.get("missing_days"),"issues":summary["issues"]}
+    state["research_questions"]=[q["reason"] for q in summary.get("research_questions",[])]
     state["detail_hash"]=hashlib.sha256(encode(summary)).hexdigest()
     return state
 

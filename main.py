@@ -15,6 +15,8 @@ from models import ARCHIVE, BASE_DATA, PAIR, run_pair
 from unified.archive import connect,verify
 from unified.live import project as live_project
 from unified.cache import cached
+from unified.legacy import verify_import
+from unified.review import review
 from unified.query import lookup,paired_cohort,NAMES
 from unified.recovery_test import run as test_recovery
 from unified.normalize import project
@@ -46,6 +48,7 @@ def generation(db,refs,report_dir):
         need_commit(sha)
         if not db.execute("SELECT 1 FROM snapshots WHERE generation=?",(gen,)).fetchone():
             import_refs(db,{ref:sha})
+    m1=verify_import(db)
     project(db)
     live_project(db)
     test_recovery()
@@ -57,15 +60,15 @@ def generation(db,refs,report_dir):
     unique_days,venues,first,last=db.execute("SELECT count(DISTINCT day),count(DISTINCT venue),min(day),max(day) FROM races").fetchone()
     verify(db)
     summary=dict(counts=info,days=unique_days,venues=venues,first=first,last=last,flat_stake=scores["all"]["all"],
-                 learning=learning,status="research_checkpoint",issues=[
-                 "M1 v0.2 original formula and reference outputs unverified; previous is v0.3-E",
+                 legacy_parity=m1,research_questions=review(plan),learning=learning,status="research_checkpoint",issues=[
+                 "M1 A and B are original retrospective trio studies; B ledger has no per-ticket order",
                  "Annual ledger coverage differs by model and observation type",
-                 "Five-model same-cohort parity and scheduled handover pending"])
+                 "Native variants use different observation times; scheduled handover awaits approval"])
     report_dir.mkdir(parents=True,exist_ok=True)
     save(report_dir/"backtest.json",scores)
     save(report_dir/"summary.json",summary)
     (report_dir/"handoff.json").write_bytes(json.dumps(compact(summary),ensure_ascii=False,separators=(",",":")).encode())
-    manifest.update(extra_pins=sorted(set(extra)),counts=info,code_commit=subprocess.check_output(
+    manifest.update(restored_release=os.environ.get("RESTORED_TAG"),extra_pins=sorted(set(extra)),counts=info,code_commit=subprocess.check_output(
         ["git","rev-parse","HEAD"],text=True).strip(),run_id=os.environ.get("GITHUB_RUN_ID"),
         status="research_checkpoint",complete=False)
     save(report_dir/"manifest.json",manifest)

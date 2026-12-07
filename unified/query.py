@@ -34,10 +34,13 @@ def lookup(db,refs,models,key):
         if m=="M4" and quant_exists(db):
             q=db.execute("SELECT combination FROM quant_races WHERE version=? AND day=? AND venue=? AND race=?",
                          (quant_version(db,refs),*key)).fetchone()
-        output[m]=dict(name=NAMES[m],archived_trio=historical,live_evidence=forecasts,
+        legacy=[]
+        if m=="M1":
+            legacy=db.execute("SELECT study,prediction,result,stake,paid FROM legacy_v02 WHERE day=? AND venue=? AND race=? ORDER BY study",key).fetchall()
+        output[m]=dict(legacy_studies=legacy,name=NAMES[m],archived_trio=historical,live_evidence=forecasts,
                        native_replay_trio=q[0] if q else None,
-                       state="available" if historical or forecasts or q else
-                       ("original_not_identified" if m=="M1" else "no matching evidence"))
+                       state="available" if historical or forecasts or q or legacy else
+                       "no matching evidence")
     return output
 
 
@@ -47,7 +50,12 @@ def paired_cohort(db,refs,models):
     common={}
     version=quant_version(db,refs)
     for m in models:
-        if m in LABELS:
+        if m=="M1":
+            # Preserve native multi-ticket exposure. B has separate dates and distinct conditions.
+            rows=db.execute("""SELECT day,venue,race,CASE WHEN stake=0 THEN '見送り'
+                WHEN paid>0 THEN '○' ELSE '×' END,stake,paid FROM legacy_v02
+                WHERE study='A' ORDER BY day,venue,race""")
+        elif m in LABELS:
             rows=db.execute("""SELECT day,venue,race,prediction,stake,paid FROM ledger
               WHERE input=? AND model=? AND stake IS NOT NULL ORDER BY day,venue,race""",
               (annual_source(db,refs),m))
@@ -59,6 +67,8 @@ def paired_cohort(db,refs,models):
             rows=()
         common[m]={tuple(row[:3]):row[3:] for row in rows}
     keys=sorted(set.intersection(*(set(rows) for rows in common.values())))
-    return dict(cohort="historical flat-stake; observation types and cutoffs vary",
+    return dict(cohort="same historical race keys; M1 A original ticket counts, other models flat stakes; observation windows differ",
                 matched_races=len(keys),coverage={m:len(rows) for m,rows in common.items()},
+                monthly={month:{m:stats([rows[k] for k in keys if k[0].startswith(month)]) for m,rows in common.items()} for month in sorted({k[0][:7] for k in keys})},
+                venue={venue:{m:stats([rows[k] for k in keys if k[1]==venue]) for m,rows in common.items()} for venue in sorted({k[1] for k in keys})},
                 scores={m:stats([rows[k] for k in keys]) for m,rows in common.items()})
