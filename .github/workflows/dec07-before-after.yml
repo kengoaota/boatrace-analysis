@@ -1,0 +1,65 @@
+name: December 7 frozen before-after comparison
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/dec07_before_after.py', '.github/workflows/dec07-before-after.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: dec07-before-after
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: 2eb1986b0cc2e620a771e8215294a18b915759cc
+          path: live-snapshot
+          sparse-checkout: live/2026-12-07
+      - uses: actions/checkout@v4
+        with:
+          ref: c4eb94d9a1f763aaec77d89c5b8bb4419d586950
+          path: main-code
+      - uses: actions/checkout@v4
+        with:
+          ref: 99f8a3f5d696c2aa240263f0e8978ee669d79be1
+          path: state
+      - name: Restore original artifacts
+        run: |
+          set -euo pipefail
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          gh run download 47866534882 -n conditional-order-audit -D conditional
+          gh run download 47868537219 -n winning-technique-audit -D technique
+          gh run download 47880215349 -n dec07-final-audit -D dec07-frozen
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
+      - name: Recover original historical feature inputs
+        run: |
+          set -euo pipefail
+          python analysis/historical_exhibition_import.py boatrace_master.sqlite exhibition.sqlite coverage.json > coverage.log
+          python -c 'import json;d=json.load(open("coverage.json"));assert d["integrity_check"]=="ok" and d["matched_result_races"]>50000;print(d["matched_result_races"])'
+      - name: Compare frozen variants on common Dec7 cohort
+        run: |
+          set -euo pipefail
+          python analysis/dec07_before_after.py | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s dec07-before-after.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dec07-before-after
+          path: dec07-before-after.json
+          if-no-files-found: error
+          retention-days: 30
