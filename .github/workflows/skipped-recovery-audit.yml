@@ -1,0 +1,55 @@
+name: Skipped race recovery audit
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/skipped_recovery_audit.py', '.github/workflows/skipped-recovery-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: skipped-recovery-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: b4f41a4b91795caf304a285857b9fb395bdddfbd
+          path: live-snapshot
+          sparse-checkout: live/2026-12-07
+      - uses: actions/checkout@v4
+        with:
+          ref: c4eb94d9a1f763aaec77d89c5b8bb4419d586950
+          path: main-code
+      - uses: actions/checkout@v4
+        with:
+          ref: 99f8a3f5d696c2aa240263f0e8978ee669d79be1
+          path: state
+      - name: Restore frozen inputs only
+        run: |
+          set -euo pipefail
+          gh run download 47843527487 -n intraday-dynamic-audit -D previous
+          gh run download 47842856651 -n exhibition14-bias-audit -D correction
+          gh run download 47846171128 -n intraday-hybrid-grid -D grid
+          python -m pip install numpy==2.2.6 scipy==1.15.3 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
+      - name: Compare switching and abstention
+        run: |
+          set -euo pipefail
+          python analysis/skipped_recovery_audit.py previous/intraday-dynamic-audit.json correction/exhibition14-bias-audit.json live-snapshot/live/2026-12-07 main-code state grid/intraday-hybrid-grid.json | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s skipped-recovery-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skipped-recovery-audit
+          path: skipped-recovery-audit.json
+          if-no-files-found: error
+          retention-days: 30
