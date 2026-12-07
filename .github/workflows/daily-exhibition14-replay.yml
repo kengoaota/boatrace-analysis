@@ -41,9 +41,13 @@ jobs:
           ref: 99f8a3f5d696c2aa240263f0e8978ee669d79be1
           path: state
       - name: Chronological daily replay
-        run: python analysis/daily_exhibition14_replay.py boatrace_master.sqlite live-snapshot/live main-code state | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -euo pipefail
+          python analysis/daily_exhibition14_replay.py boatrace_master.sqlite live-snapshot/live main-code state | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s daily-exhibition14-replay.json
       - uses: actions/upload-artifact@v4
         with:
           name: daily-exhibition14-replay
           path: daily-exhibition14-replay.json
+          if-no-files-found: error
           retention-days: 30

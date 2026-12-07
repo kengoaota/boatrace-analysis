@@ -66,8 +66,8 @@ with sqlite3.connect('file:'+dbpath+'?mode=ro',uri=True) as db:
                 except (ValueError,TypeError,KeyError,AttributeError):pass
             if a is None and k in sv:a=sv[k];source['saved']+=1
             if a:matched[k]=a
-        recovered,errors,denied=recover_official(ds,sorted((set(ids)&settled)-set(matched)),ids)
-        if denied:raise ValueError('official access denied')
+        # Official source denied access in the previous run. Do not retry or bypass.
+        recovered,errors,denied={}, {'skipped_after_access_denial':len((set(ids)&settled)-set(matched))},False
         matched.update(recovered);source['official']=len(recovered)
         obs[ds]=matched;entries[ds]={k:b for k,b in all_b.items() if k in ids and good(b)};pay[ds]=pp;results[ds]=rr
         coverage[ds]=dict(settled=len(settled),matched_settled=len(set(matched)&settled),observed=len(matched),sources=dict(source),missing_exhibition=len(settled-set(matched)),missing_identity=len(settled-set(ids)),source_error=err,official_errors=errors,source_sha=sha)
@@ -110,6 +110,6 @@ for day in days:
             s=(pt if hit else 0,int(hit),0);q=(pf if hitf else 0,int(hitf),0)
         rows.append(dict(day=ds,venue=v,race=r,prediction=p['trifecta'],paid3t=s[0],paid3f=q[0],hit3t=s[1],hit3f=q[1],refunds=s[2]+q[2],settlement='live' if raw else 'archive'))
     allrows+=rows;out[ds]=dict(**summarize(rows),coverage=coverage[ds],excluded=dict(excluded),history_through=state[1]['history_through'],history_observed=sum(len(obs[(day-timedelta(days=i)).isoformat()]) for i in range(1,15)),archive_only_settlements=sum(r['settlement']=='archive' for r in rows))
-report=dict(days=out,total=summarize(allrows),coverage=coverage,rows=allrows,model_state='99f8a3f5d696c2aa240263f0e8978ee669d79be1',limitations=['retrospective replay using fixed Jan-Jun weights, earlier calendar days only for history','archive settlement uses single winning payouts and may not represent refunds; live result settlement includes refunds','missing inputs excluded; virtual 100 yen per market'])
+report=dict(days=out,total=summarize(allrows),coverage=coverage,rows=allrows,model_state='99f8a3f5d696c2aa240263f0e8978ee669d79be1',limitations=['retrospective replay using fixed Jan-Jun weights, earlier calendar days only for history','archive settlement uses single winning payouts and may not represent refunds; live result settlement includes refunds','missing inputs excluded; virtual 100 yen per market','official fallback disabled after access denial; use independently saved observations and public historical day files only'])
 Path('daily-exhibition14-replay.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
 print(json.dumps({k:v for k,v in report.items() if k not in ('rows','coverage')},ensure_ascii=False),flush=True)
