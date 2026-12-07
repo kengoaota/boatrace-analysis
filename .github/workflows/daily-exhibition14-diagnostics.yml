@@ -1,0 +1,41 @@
+name: Diagnose Dec 1-6 exhibition14 replay
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/daily_exhibition14_diagnostics.py', '.github/workflows/daily-exhibition14-diagnostics.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: daily-exhibition14-diagnostics
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 8554fea7b49899d8df60695623f621cde168c66c
+          path: live-snapshot
+          sparse-checkout: |
+            live/2026-12-01
+            live/2026-12-02
+            live/2026-12-03
+            live/2026-12-04
+            live/2026-12-05
+            live/2026-12-06
+      - run: |
+          set -euo pipefail
+          gh run download 47837758583 -n daily-exhibition14-replay -D replay
+          python analysis/daily_exhibition14_diagnostics.py replay/daily-exhibition14-replay.json live-snapshot/live | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s daily-exhibition14-diagnostics.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daily-exhibition14-diagnostics
+          path: daily-exhibition14-diagnostics.json
+          if-no-files-found: error
