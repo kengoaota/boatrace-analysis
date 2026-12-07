@@ -143,7 +143,7 @@ def independent_weights(root,key,now):
     return weights_from_history(scores),len(scores)
 
 
-def build(root,key,entry,record,base,cutoff,history,now):
+def build(root,key,entry,record,base,cutoff,history,now,preview_records=()):
     from .runtime import (assets,features,boat_data,probabilities,normalization,market_inputs,KEYS)
     if now>=cutoff:return None
     venue,race=map(int,key.split('-'))
@@ -152,13 +152,9 @@ def build(root,key,entry,record,base,cutoff,history,now):
     rule=rules.get(venue,{}).get('mixed')
     # Preserve fitted coefficients. Zero the four weather features; no weather read or missing-weather gate.
     exact=exact_record(record,cutoff,now)
-    page=record.get('pages',{}).get('beforeinfo',{})
-    preview=None
-    if exact and page.get('status')=='saved':
-        try:
-            received=datetime.fromisoformat(page['fetched_at'])
-            if cutoff-timedelta(minutes=8)<=received<=cutoff-timedelta(minutes=8)+timedelta(seconds=55) and received<=now:preview=page['preview']
-        except (KeyError,ValueError,TypeError):pass
+    from .preview_policy import select_preview
+    page=select_preview([record,*preview_records],cutoff,now)
+    preview=page['preview'] if page else None
     ba,ex,full=features(boat_data(entry),venue,history,preview,(0,0,None))
     pA=probabilities(ba,w['odds_base_global'])
     pB=probabilities(full,w['odds_full_global']) if full is not None else None
@@ -216,16 +212,16 @@ def build(root,key,entry,record,base,cutoff,history,now):
             t['expectation_kind']='probability_times_estimated_payout_odds'
             t['prior_policy_monthly']=prior_months(root,venue,day,'fixed' if mode=='current' else 'E')
     return {'policy':POLICY,'venue':venue,'race':race,'cutoff':cutoff.isoformat(),'calculated_at':now.isoformat(),'exact8':exact,
-            'weather_used':False,'methods':methods,'expert_probabilities':{k:q.tolist() for k,q in zip('ABCD',p) if q is not None},'quality':'reference','purchase_policy':'comparison_only_not_validated_purchase'}
+            'weather_used':False,'exhibition_fetched_at':page.get('fetched_at') if page else None,'methods':methods,'expert_probabilities':{k:q.tolist() for k,q in zip('ABCD',p) if q is not None},'quality':'reference','purchase_policy':'comparison_only_not_validated_purchase'}
 
-def save(root,key,entry,record,base,cutoff,history,now):
+def save(root,key,entry,record,base,cutoff,history,now,preview_records=()):
     from .runtime import read,write_json
     if now<cutoff-timedelta(minutes=8) or now>=cutoff:return
     path=root/'comparison_weather_free'/key/f'{cutoff:%H%M}.json'
     old=read(path,{})
     if old and old.get('policy')!=POLICY:return  # Preserve historical v1 forecasts.
     if old.get('exact8') and all(old.get('methods',{}).get(m,{}).get('combination') and not old['methods'][m].get('fallback') for m in MODES):return
-    update=build(root,key,entry,record,base,cutoff,history,now)
+    update=build(root,key,entry,record,base,cutoff,history,now,preview_records=preview_records)
     if update and (not old or update['exact8'] or not old.get('exact8')):
         # Never replace an exact observation with a late or incomplete calculation.
         if old.get('exact8'):

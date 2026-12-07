@@ -14,6 +14,7 @@ import numpy as np
 from collect_live import JST, stamp, write_json
 from .history import load_history
 from .wind import reference_weather
+from .preview_policy import select_preview
 
 DIR = Path(__file__).parent
 COMBOS = list(combinations(range(1, 7), 3))
@@ -246,13 +247,13 @@ def adaptation(root, key, fixed, now):
     return weights,counts
 
 
-def make_prediction(root, key, entry, records, cutoff, history, now, prediction_slot=8):
+def make_prediction(root, key, entry, records, cutoff, history, now, prediction_slot=8, preview_records=()):
     venue,race=map(int,key.split('-'))
     w, coeff, rules, choices=assets()
     rule=rules.get(venue,{}).get('mixed')
     default=2 if rule and rule['type']=='base' else 3
-    preview=next((r['pages']['beforeinfo']['preview'] for r in records
-                  if r.get('pages',{}).get('beforeinfo',{}).get('status')=='saved'),None)
+    preview_page=select_preview([*records,*preview_records],cutoff,now)
+    preview=preview_page['preview'] if preview_page else None
     # Wind direction is reference metadata; speed and wave are still inputs.
     weather,weather_status,wind_reference=reference_weather(root,venue,race,preview)
     ba,ex,full=features(boat_data(entry),venue,history,preview,weather)
@@ -303,6 +304,7 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
         'wind_direction_reference':wind_reference,
         'feature_policy':'v0.3-direction-neutral-v1',
         'source_slot':selected.get('slot') if selected else None,
+        'exhibition_fetched_at':preview_page.get('fetched_at') if preview_page else None,
         'data_timestamps': {p: selected['pages'][p]['fetched_at'] for p in ('odds3f','odds3t')} if selected else {},
         'model_history_through': history_state(os.environ.get('BOATRACE_RAW'))[0],
         'source_odds':selected['pages']['odds3f']['fetched_at'] if selected else None,
@@ -364,6 +366,7 @@ def publish_day(root, only_key=None, summary_only=False):
         revision=cutoff.strftime('%H%M')
         output=root/'prediction_timed'/key
         records=[read(root/'timed'/key/f'{revision}-{slot:02}.json',{}) for slot in (8,15,20)]
+        preview10=read(root/'timed'/key/f'{revision}-10.json',{})
         update_aligned(root,key,selected_rows.get(key),records,cutoff,now,read,write_json)
         archived=read(root/'morning_entries'/f'{key}.json',{})
         recovered=read(root/'recovery_entries'/f'{key}.json',{})
@@ -392,7 +395,7 @@ def publish_day(root, only_key=None, summary_only=False):
         # New comparison is independent of the immutable legacy official output.
         from .comparison import save as save_comparison
         try:
-            save_comparison(root,key,entry,records[0],selected_rows.get(key),cutoff,history,now)
+            save_comparison(root,key,entry,records[0],selected_rows.get(key),cutoff,history,now,preview_records=[*records,preview10])
         except (ValueError, KeyError, TypeError) as exc:
             print(f'{key}: comparison unavailable: {exc}',flush=True)
         if (output/f'formal-{revision}.json').exists():
@@ -400,7 +403,7 @@ def publish_day(root, only_key=None, summary_only=False):
         if (output/'morning.json').is_file() and now < cutoff-timedelta(minutes=15):
             continue
         try:
-            prediction=make_prediction(root,key,entry,records,cutoff,history,now)
+            prediction=make_prediction(root,key,entry,records,cutoff,history,now,preview_records=[preview10])
         except ValueError as exc:
             if now>=cutoff-timedelta(minutes=8):
                 write_hold(output,key,cutoff,now,str(exc))

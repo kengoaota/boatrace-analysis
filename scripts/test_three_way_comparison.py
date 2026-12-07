@@ -31,3 +31,23 @@ with TemporaryDirectory() as d:
         save(root,'05-12',entry,{},None,cutoff,{},now+timedelta(seconds=5))
         assert read(f)==old
 print('PASS: no weather read, no-rule venue candidate, exact8, three-way separate reference, four-month unknowns preserved')
+
+# Exhibition timestamps need not match the exact odds capture window.
+from model.preview_policy import select_preview
+import copy
+older=copy.deepcopy(rec);older['slot']=20
+older['pages']['beforeinfo']['fetched_at']=(cutoff-timedelta(minutes=20)).isoformat()
+no8=copy.deepcopy(rec);del no8['pages']['beforeinfo']
+future=copy.deepcopy(rec);future['pages']['beforeinfo']['fetched_at']=(now+timedelta(seconds=1)).isoformat()
+assert select_preview([future,older],cutoff,now)==older['pages']['beforeinfo']
+assert select_preview([older,rec],cutoff,now)==rec['pages']['beforeinfo']
+assert select_preview([future],cutoff,now) is None
+assert select_preview([rec],cutoff,cutoff) is None
+wrong=copy.deepcopy(older);wrong['deadline']=(cutoff+timedelta(minutes=1)).isoformat()
+assert select_preview([wrong],cutoff,now) is None
+with TemporaryDirectory() as d:
+    root=Path(d)/'2026-12-04'
+    result=build(root,'05-12',entry,no8,None,cutoff,{},now,preview_records=[older])
+    assert result['exact8'] and result['exhibition_fetched_at']==older['pages']['beforeinfo']['fetched_at']
+    assert 'B' in result['expert_probabilities']
+print('PASS: earlier complete exhibition accepted independently of exact odds; future/cutoff mismatches excluded')

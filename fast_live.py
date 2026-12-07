@@ -13,9 +13,11 @@ from early_odds_policy import reference_due,reference_class,choose_reference,cho
 from stable_transport import allowed as transport_allowed,snapshot as transport_snapshot
 
 SLOTS={20:('odds3f','odds3t','racelist','beforeinfo'),
-       15:('odds3f','odds3t'),10:('odds3f','odds3t'),
+       15:('odds3f','odds3t'),10:('odds3f','odds3t','beforeinfo'),
        8:('odds3f','odds3t','beforeinfo','odds2tf')}
 OPTIONAL={'odds2tf'}
+def optional_page(slot,page):
+    return page in OPTIONAL or (slot==10 and page=='beforeinfo')
 LIMITS={'odds3f':4,'odds3t':4,'preview':2,'entry':2,'result':2,'schedule':1,'timetable':2,'archive':1}
 def group(page):
     return page if page in ('odds3f','odds3t') else 'entry' if page=='racelist' else 'preview'
@@ -28,12 +30,12 @@ def eligible(page,planned,deadline):
 
 def record(root,day,key,deadline,slot,pages,attempts):
     planned=deadline-timedelta(minutes=slot)
-    required=[p for p in SLOTS[slot] if p not in OPTIONAL]
+    required=[p for p in SLOTS[slot] if not optional_page(slot,p)]
     ok=all(eligible(pages.get(p,{}),planned,deadline) for p in required)
     payload={'slot':slot,'deadline':stamp(deadline),'planned_at':stamp(planned),
              'status':'complete' if ok else 'partial' if pages else 'missed',
              'pages':pages,'attempts':attempts,'required_pages':required,
-             'optional_pages':[p for p in SLOTS[slot] if p in OPTIONAL],
+             'optional_pages':[p for p in SLOTS[slot] if optional_page(slot,p)],
              'page_status':{p:pages.get(p,{}).get('status','missing') for p in SLOTS[slot]}}
     pair=[pages.get(p,{}) for p in ('odds3f','odds3t')]
     if all(eligible(p,planned,deadline) and p.get('publisher_at') for p in pair):
@@ -186,8 +188,8 @@ def run(root,minutes,venue=None,recover_days=0):
                     for page in pages_needed:
                         ident=('slot',key,deadline,slot,page)
                         if eligible(pages.get(page,{}),planned,deadline) or attempts[ident]>=3 or tick<retry_at.get(ident,0):continue
-                        if page in OPTIONAL and attempts[ident]:continue
-                        due.append((slot!=8,planned,page in OPTIONAL,ident,row,page,deadline))
+                        if optional_page(slot,page) and attempts[ident]:continue
+                        due.append((slot!=8,planned,optional_page(slot,page),ident,row,page,deadline))
             for _,planned,_,ident,row,page,deadline in sorted(due,key=lambda x:x[:3]):
                 if submit(group(page),ident,fetch_guard,row,page,deadline,planned):attempts[ident]+=1
             # Timed requests first, then missing entry pages; odds reference reacquisition is last.
