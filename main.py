@@ -17,7 +17,7 @@ from unified.live import project as live_project
 from unified.cache import cached
 from unified.legacy import verify_import
 from unified.review import review
-from unified import triple
+from unified import evidence,triple
 from unified.query import lookup,paired_cohort,NAMES
 from unified.recovery_test import run as test_recovery
 from unified.normalize import project
@@ -33,6 +33,10 @@ def save(path,obj):
     tmp=path.with_suffix(path.suffix+".tmp")
     tmp.write_text(json.dumps(obj,ensure_ascii=False,sort_keys=True,indent=2,allow_nan=False)+"\n")
     tmp.replace(path)
+
+
+def file_hash(name):
+    return hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
 
 
 def generation(db,refs,report_dir):
@@ -52,16 +56,20 @@ def generation(db,refs,report_dir):
     m1=verify_import(db)
     project(db)
     live_project(db)
+    evidence.project(db)
+    orders=evidence.ordered(db,"boatrace-live@"+refs["boatrace-live"])
     test_recovery()
     branch="three-model-replay-20261204"
-    scores=reconcile(db,branch+"@"+refs[branch])
-    learning=audit(db,plan)
+    replay_gen=branch+"@"+refs[branch]
+    inputs=[row[0] for row in db.execute("SELECT sha FROM sources WHERE generation=? AND path IN ('three_model_report.json','annual_race_ledger.csv.gz') ORDER BY path",(replay_gen,))]
+    scores=cached(db,"annual-ledger-reconciliation",[file_hash("backtest.py"),*inputs],lambda:reconcile(db,replay_gen))
+    learning=cached(db,"frozen-venue-plan-audit",[file_hash("learning.py"),plan],lambda:audit(db,plan))
     info={name:db.execute("SELECT count(*) FROM "+name).fetchone()[0] for name in
-          ["objects","sources","races","entries","finishes","payouts","observations","live_records","ledger","forecasts","preview","research_catalog"]}
+          ["objects","sources","races","entries","finishes","payouts","observations","live_records","ledger","forecasts","preview","research_catalog","study_races","legacy_v02"]}
     unique_days,venues,first,last=db.execute("SELECT count(DISTINCT day),count(DISTINCT venue),min(day),max(day) FROM races").fetchone()
     verify(db)
     summary=dict(counts=info,days=unique_days,venues=venues,first=first,last=last,flat_stake=scores["all"]["all"],
-                 legacy_parity=m1,research_questions=review(plan),learning=learning,status="research_checkpoint",issues=[
+                 ordered_reference=orders,legacy_parity=m1,research_questions=review(plan),learning=learning,status="research_checkpoint",issues=[
                  "M1 A and B are original retrospective trio studies; B ledger has no per-ticket order",
                  "Annual ledger coverage differs by model and observation type",
                  "Native variants use different observation times; scheduled handover awaits approval"])

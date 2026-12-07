@@ -33,6 +33,8 @@ def run():
         expected=csv.reader(f)
         header=next(expected)
         count=0
+        mismatch_count=0
+        examples=[]
         from itertools import zip_longest
         for race,row in zip_longest(ledger,expected):
             if race is None or row is None:
@@ -43,11 +45,13 @@ def run():
             fields.extend(str(t) if t is not None else "—" for x in xs for t in x[3:])
             fields.append(src)
             if row!=fields:
-                raise ValueError(f"Native annual row mismatch {day} {v} {r}")
+                mismatch_count+=1
+                if len(examples)<3:
+                    examples.append({"race":[day,v,r],"fields":[(h,a,b) for h,a,b in zip(header,row,fields) if a!=b]})
             count+=1
     if not saved:
         pair_file.write_bytes(gzip.compress(json.dumps(pairs,separators=(",",":")).encode(),mtime=0))
-    print(json.dumps({"verified_races":count,"fixed_external_pairs":sum(map(len,pairs.values()))}))
+    print(json.dumps({"rows":count,"verified_races":count-mismatch_count,"mismatch_count":mismatch_count,"examples":examples,"fixed_external_pairs":sum(map(len,pairs.values()))}))
 
 
 if __name__=="__main__":

@@ -70,8 +70,8 @@ def replay(db,external):
                 for suffix in (".json.gz",".manifest.json"):
                     (root/"historical-odds"/f"2026-04-{day}{suffix}").unlink(missing_ok=True)
             shutil.copyfile(worker,root/worker.name)
-            output=subprocess.check_output([sys.executable,worker.name],cwd=root,text=True,
-                env={**os.environ,"UNIFIED_PREVIEWS":str(previews),"OPENBLAS_NUM_THREADS":"1"})
+            output=subprocess.check_output([os.environ.get("NATIVE_REPLAY_PYTHON",sys.executable),worker.name],cwd=root,text=True,
+                env={k:v for k,v in {**os.environ,"UNIFIED_PREVIEWS":str(previews)}.items() if k!="OPENBLAS_NUM_THREADS"})
             value=json.loads(output.splitlines()[-1])
             blob=pair.read_bytes()
             sha=hashlib.sha256(blob).hexdigest()

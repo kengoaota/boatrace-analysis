@@ -37,6 +37,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - name: Match the original Ubuntu Python runtime for the historical replay
+        run: |
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/original-python"
+          "$RUNNER_TEMP/original-python/bin/python" -m pip install numpy==2.2.6 beautifulsoup4 requests
+          echo "NATIVE_REPLAY_PYTHON=$RUNNER_TEMP/original-python/bin/python" >> "$GITHUB_ENV"
       - name: Install research dependencies
         run: python -m pip install numpy==2.2.6 scipy==1.15.3 beautifulsoup4 requests
       - name: Restore verified database generation
@@ -70,6 +75,14 @@ jobs:
           python main.py pair-replay --manifest unified-output/manifest.json > unified-output/paired-current.json
           python main.py native-replay --manifest unified-output/manifest.json --public-checkout "$PWD/public-observations" > unified-output/native.json
           python main.py compare --manifest unified-output/manifest.json > unified-output/common-cohort.json
+      - name: Gate publication on exact native row parity
+        run: |
+          python - <<'PYTHON'
+          import json
+          d=json.load(open("unified-output/native.json"))["M2/M3/M5"]
+          if d["mismatch_count"]:
+              raise SystemExit("Native row parity: "+json.dumps(d,ensure_ascii=False))
+          PYTHON
       - name: Publish verified research checkpoint and checksum
         run: |
           set -euo pipefail
@@ -101,3 +114,14 @@ jobs:
           git add latest.json handoff.json
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -m "Verified research run $GITHUB_RUN_ID"
           git push origin "HEAD:refs/heads/$name"
+      - name: Preserve failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: migration-exception-${{ github.run_id }}
+          path: |
+            unified-output/native.json
+            unified-output/handoff.json
+            unified-output/manifest.json
+          retention-days: 1
+          if-no-files-found: ignore

@@ -16,7 +16,7 @@ def receipt(folder):
     return dict(commit=manifest["code_commit"],run_id=manifest["run_id"],
                 release=f"unified-db-{manifest['run_id']}-{os.environ['GITHUB_RUN_ATTEMPT']}",
                 parent_release=manifest["restored_release"],branches=len(manifest["refs"]),
-                counts=manifest["counts"],native=native,common_races=cohort["matched_races"],
+                ordered_reference=summary["ordered_reference"],counts=manifest["counts"],native=native,common_races=cohort["matched_races"],
                 annual_range=[summary["first"],summary["last"]],learning=summary["learning"],
                 stake_and_return={m:[x["bets"],x["stake"],x["return"],x["roi_percent"]]
                                   for m,x in cohort["scores"].items()},
