@@ -1,0 +1,81 @@
+name: Annual research continuation
+on:
+  push:
+    branches: [unified-research]
+    paths:
+      - 'research-audit/**'
+      - '.github/workflows/annual-research-continuation.yml'
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: annual-research-continuation
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/unified-research' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check generation and recover pinned evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/unified-reports
+          reports="$RUNNER_TEMP/reports"
+          git worktree add --detach "$reports" FETCH_HEAD
+          sig=$(sha256sum research-audit/evaluate.py analysis/v_course_live_adapter.py .github/workflows/annual-research-continuation.yml | sha256sum | cut -d' ' -f1)
+          prior=$(cat "$reports/annual-research/latest.txt" 2>/dev/null || true)
+          {
+            echo "AUDIT_SIGNATURE=$sig"
+            echo "PARENT_GENERATION=$prior"
+            echo "REPORTS=$reports"
+          } >> "$GITHUB_ENV"
+          if [[ -f "$reports/annual-research/$sig/manifest.json" ]]; then
+            echo "RUN_AUDIT=false" >> "$GITHUB_ENV"
+            echo "Reusing verified generation $sig" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "RUN_AUDIT=true" >> "$GITHUB_ENV"
+          python -m pip install numpy==2.2.6 scipy==1.15.3
+          mkdir inputs
+          gh release download unified-db-47982395376-1 -p SHA256SUMS -p boatrace_master.sqlite.zst -D inputs
+          (cd inputs && awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -)
+          zstd -dq inputs/boatrace_master.sqlite.zst -o inputs/boatrace_master.sqlite
+          gh run download 47856977906 -n independent-markets-audit -D inputs/independent
+          gh run download 47985287033 -n conditional-context-audit -D inputs/Q
+          gh run download 47988982283 -n multiwindow-trend-audit -D inputs/T
+          gh run download 47990310251 -n conditional-mixture-audit -D inputs/U
+          gh run download 48053645412 -n weekly-recovery-replay -D inputs/weekly
+          gh run download 47772935784 -n historical-exhibition-coverage -D inputs/exhibition
+          git fetch --depth=1 --no-tags origin 3ec6f71b7a97e73c3b65ad52776809a001094d7e 07b81b50d27ecf7f2b0218c803404161467f7893
+          mkdir inputs/v inputs/fixed
+          git show 3ec6f71b7a97e73c3b65ad52776809a001094d7e:course_migration_0.01.json > inputs/v/course_migration_0.01.json
+          git show 07b81b50d27ecf7f2b0218c803404161467f7893:manifest.json > inputs/fixed/manifest.json
+      - name: Run annual connection checks and forward comparison
+        if: env.RUN_AUDIT == 'true'
+        run: python research-audit/evaluate.py inputs "output/$AUDIT_SIGNATURE" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Persist and reread verified research generation
+        run: |
+          set -euo pipefail
+          path="annual-research/$AUDIT_SIGNATURE"
+          if [[ "$RUN_AUDIT" == true ]]; then
+            mkdir -p "$REPORTS/annual-research"
+            cp -r "output/$AUDIT_SIGNATURE" "$REPORTS/$path"
+            printf '%s\n' "$AUDIT_SIGNATURE" > "$REPORTS/annual-research/latest.txt"
+            git -C "$REPORTS" add "$path" annual-research/latest.txt
+            git -C "$REPORTS" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -m "Save annual research generation $GITHUB_RUN_ID"
+            git -C "$REPORTS" push origin HEAD:refs/heads/unified-reports
+          fi
+          git fetch --depth=1 origin refs/heads/unified-reports
+          git -C "$REPORTS" checkout --detach FETCH_HEAD
+          git -C "$REPORTS" show "HEAD:$path/manifest.json" > "$RUNNER_TEMP/reread-manifest.json"
+          cmp "$RUNNER_TEMP/reread-manifest.json" "$REPORTS/$path/manifest.json"
+          python research-audit/evaluate.py verify "$REPORTS/$path"
