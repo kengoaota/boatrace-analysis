@@ -1,0 +1,79 @@
+name: Hit value balance frozen backtest
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/hit_value_balance_backtest.py', '.github/workflows/hit-value-balance-backtest.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: hit-value-balance-report
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: 55a131ea65430e8a515069e824531ad5030262c3
+          path: existing-index
+          sparse-checkout: |
+            annual_observation_index.jsonl.gz
+            alternate_untimed_odds
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: seeeek-debug/boatracecsv.github.io
+          ref: 576d1cee3498043207bec0d8915f422e608aa0eb
+          path: existing-csv
+          sparse-checkout: |
+            data/previews/od1/2026
+            data/previews/od3/2026
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 2eb1986b0cc2e620a771e8215294a18b915759cc
+          path: live-snapshot
+          sparse-checkout: live
+      - name: Restore frozen probability data
+        run: |
+          set -euo pipefail
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          test -d existing-csv/data/previews/od1/2026
+          test -d existing-csv/data/previews/od3/2026
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m pip install numpy==2.2.6 scipy==1.15.3
+      - name: Compare three fixed selection rules on common races
+        run: |
+          set -euo pipefail
+          python analysis/hit_value_balance_backtest.py frozen/independent-market-probabilities.npz frozen/independent-markets-audit.json existing-index/annual_observation_index.jsonl.gz existing-index/alternate_untimed_odds existing-csv/data/previews live-snapshot/live boatrace_master.sqlite | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s hit-value-balance-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hit-value-balance-report
+          path: hit-value-balance-report.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Persist separate research report
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/hit-value-report"
+          cp hit-value-balance-report.json "$RUNNER_TEMP/hit-value-report/"
+          cd "$RUNNER_TEMP/hit-value-report"
+          git init -b research-hit-value-balance-20261208
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add hit-value-balance-report.json
+          git commit -m "Save fixed hit value balance comparison"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/research-hit-value-balance-20261208
