@@ -17,7 +17,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       OPENBLAS_NUM_THREADS: '1'
-      OMP_NUM_THREADS: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,7 +29,7 @@ jobs:
           awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
           zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
           gh run download 47856977906 -n independent-markets-audit -D frozen
-          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0
       - uses: actions/checkout@v4
         with:
           ref: c4eb94d9a1f763aaec77d89c5b8bb4419d586950
@@ -41,7 +40,7 @@ jobs:
           path: state
       - uses: actions/checkout@v4
         with:
-          ref: 214a505ee47ab09bfda40e9bc0392ff3c6fbb99a
+          ref: 5a65c746941b6cfb923bba22c308678249db3282
           path: pinned-research
       - name: Restore historical exhibition and ledger
         run: |
@@ -64,3 +63,4 @@ jobs:
           git add .
           git commit -m "Frozen independent component parameters"
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/research-component-state
+          jq -e '(.unverified|length)==0' manifest.json >/dev/null || { echo "::warning::Some components did not reproduce. Only verified components saved; dependent models blocked."; }
