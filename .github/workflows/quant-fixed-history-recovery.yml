@@ -68,7 +68,16 @@ jobs:
           git init -b quant-fixed-history-recovered
           git config user.name github-actions
           git config user.email github-actions@github.com
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git add .
           git commit -m "Quant fixed history provenance recovery"
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/quant-fixed-history-recovered
+          if git ls-remote --exit-code "$remote" refs/heads/quant-fixed-history-recovered >/dev/null; then
+            git fetch --depth=1 "$remote" refs/heads/quant-fixed-history-recovered
+            old=$(git rev-parse FETCH_HEAD)
+            tree=$(git rev-parse HEAD^{tree})
+            new=$(echo "Quant fixed history recovery snapshot" | git commit-tree "$tree" -p "$old")
+            git push "$remote" "$new:refs/heads/quant-fixed-history-recovered"
+          else
+            git push "$remote" HEAD:refs/heads/quant-fixed-history-recovered
+          fi
           jq -e '.status=="verified_saved_history"' manifest.json >/dev/null

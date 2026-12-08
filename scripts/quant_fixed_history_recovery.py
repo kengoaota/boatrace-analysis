@@ -18,7 +18,7 @@ def web_result(p,d,v,r,cut,markets):
     if not cut<=dt.datetime.fromisoformat(x['fetched_at']):raise ValueError('result timestamp')
     if x['status']=='cancelled':return None
     if x['status']!='confirmed':raise ValueError('result unconfirmed')
-    lanes={};starts={};pays=collections.defaultdict(dict);bad=False
+    lanes={};starts={};pays=collections.defaultdict(dict);market_names={norm(m):m for m in markets}
     for table in x['tables']:
         if not table:continue
         header=norm(table[0][0]);market=''
@@ -40,14 +40,15 @@ def web_result(p,d,v,r,cut,markets):
             for row in table[1:]:
                 c=list(map(norm,row))
                 if not c:continue
-                if c[0] in markets:market=c.pop(0)
+                if c[0] in market_names:market=c.pop(0)
                 elif not c[0]:c.pop(0)
-                if market not in markets or len(c)<2:continue
+                if market not in market_names or len(c)<2:continue
                 a=tuple(map(int,re.findall('[1-6]',c[0])));y=re.sub('[^0-9]','',c[1])
                 if market in ('2連複','3連複','拡連複'):a=tuple(sorted(a))
                 if a and y and int(y)>0:
-                    if a in pays[market] and pays[market][a]!=int(y):raise ValueError('payout conflict')
-                    pays[market][a]=int(y)
+                    original=market_names[market]
+                    if a in pays[original] and pays[original][a]!=int(y):raise ValueError('payout conflict')
+                    pays[original][a]=int(y)
     if set(lanes)!=set(range(1,7)):raise ValueError('missing lanes')
     if set(starts)!=set(range(1,7)) and all(isinstance(x[1],int) for x in lanes.values()):raise ValueError('missing ST')
     lanes={a:(reg,f,0,starts.get(a)) for a,(reg,f,_,_) in lanes.items()}
@@ -66,6 +67,7 @@ def db_day(db,d):
         m=norm(m);a=tuple(map(int,re.findall('[1-6]',norm(c))))
         if m in ('2連複','3連複','拡連複'):a=tuple(sorted(a))
         if not a or not y or y<=0:continue
+        m=m.translate(str.maketrans('23','２３'))
         k=(v,r)
         if a in pays[k][m] and pays[k][m][a]!=int(y):bad.add(k)
         pays[k][m][a]=int(y)
