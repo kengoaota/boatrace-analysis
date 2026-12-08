@@ -74,7 +74,7 @@ jobs:
           ref: boatrace-live
           path: live-snapshot
           sparse-checkout: live
-      - name: Separate prospective predictions and virtual scoring
+      - name: Refresh prospective predictions and virtual scoring repeatedly
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/research-output"
@@ -85,12 +85,22 @@ jobs:
             git worktree add --detach "$out" HEAD
             git -C "$out" switch --orphan research-shadow-live
           fi
-          source="$(git -C live-snapshot rev-parse HEAD)"
-          python scripts/research_shadow.py "$RUNNER_TEMP/research-model" live-snapshot/live "$out" "$source" | tee -a "$GITHUB_STEP_SUMMARY"
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
-          git -C "$out" add .
-          if ! git -C "$out" diff --cached --quiet; then
-            git -C "$out" commit -m "Prospective research-only shadow snapshot"
-            git -C "$out" push origin HEAD:refs/heads/research-shadow-live
-          fi
+          # One worker, short repeated snapshots: do not depend on every scheduled
+          # Actions invocation starting on time. Never backfill after cutoff.
+          for cycle in $(seq 1 10); do
+            if git -C live-snapshot fetch --depth=1 origin boatrace-live; then
+              git -C live-snapshot reset --hard FETCH_HEAD
+              source="$(git -C live-snapshot rev-parse HEAD)"
+              python scripts/research_shadow.py "$RUNNER_TEMP/research-model" live-snapshot/live "$out" "$source" | tee -a "$GITHUB_STEP_SUMMARY"
+              git -C "$out" add .
+              if ! git -C "$out" diff --cached --quiet; then
+                git -C "$out" commit -m "Prospective research-only shadow snapshot"
+                git -C "$out" push origin HEAD:refs/heads/research-shadow-live
+              fi
+            else
+              echo "Live snapshot fetch failed; no forecast from stale inputs" >&2
+            fi
+            if [ "$cycle" -lt 10 ]; then sleep 55; fi
+          done
