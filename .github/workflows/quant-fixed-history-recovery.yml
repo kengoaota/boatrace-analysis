@@ -50,6 +50,18 @@ jobs:
           ref: boatrace-live
           path: live-snapshot
           sparse-checkout: live
+      - name: Integrate five verified official result transcriptions
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/recovered-results-20261206
+          for key in 07-11 07-12 15-12 24-11 24-12; do
+            path="live/2026-12-06/results/$key.json"
+            if [ ! -e "live-snapshot/$path" ]; then
+              mkdir -p "live-snapshot/$(dirname "$path")"
+              git show "FETCH_HEAD:$path" > "live-snapshot/$path"
+            fi
+          done
+          echo "Recovered source commit: $(git rev-parse FETCH_HEAD)" >> "$GITHUB_STEP_SUMMARY"
       - name: Recover only missing historical official result pages
         run: |
           set -euo pipefail
