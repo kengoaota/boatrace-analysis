@@ -1,0 +1,61 @@
+name: X research adapter parity
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/x_frozen_feature_adapter.py','analysis/x_adapter_parity_audit.py','.github/workflows/x-adapter-parity.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: x-adapter-parity
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore immutable research artifacts
+        run: |
+          set -euo pipefail
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          gh run download 48091285936 -n consensus-exclusion-report -D consensus
+          gh run download 48098647853 -n x-frozen-state-report -D xstate
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m pip install numpy==2.2.6 scipy==1.15.3
+      - name: Verify historical feature parity
+        run: |
+          set -euo pipefail
+          python analysis/historical_exhibition_import.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" coverage.json > coverage.log
+          python -c 'import json;d=json.load(open("coverage.json"));assert d["matched_result_races"]>=50000 and d["integrity_check"]=="ok"'
+          python -m py_compile analysis/x_frozen_feature_adapter.py analysis/x_adapter_parity_audit.py
+          python analysis/x_adapter_parity_audit.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" frozen/independent-market-probabilities.npz consensus/consensus-exclusion-probabilities.npz xstate/x-frozen-research-state.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x-adapter-parity-report
+          path: |
+            x-adapter-parity-report.json
+            x-history-180d.json.gz
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish isolated parity report
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/x-adapter-parity"
+          cp x-adapter-parity-report.json "$RUNNER_TEMP/x-adapter-parity/"
+          cd "$RUNNER_TEMP/x-adapter-parity"
+          git init -b research-x-adapter-parity-20261209
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add .
+          git commit -m "Save X adapter parity and history checksum"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/research-x-adapter-parity-20261209
