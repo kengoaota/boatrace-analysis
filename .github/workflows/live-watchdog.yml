@@ -5,7 +5,7 @@ on:
     paths: ['.github/workflows/live-watchdog.yml', 'scripts/saved_data_status.py']
   workflow_run:
     workflows: ['BOAT RACE intraday collection']
-    types: [completed]
+    types: [in_progress, completed]
   schedule:
     - cron: '10 18-20 * * *' # Early window recovery at 03:10, 04:10, 05:10 JST
     - cron: '4,14,24,34,44,54 0-14,21-23 * * *'
@@ -116,3 +116,49 @@ jobs:
           path: saved-data-status.json
           retention-days: 7
           if-no-files-found: error
+
+  history-guard:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Verify daily model history independent of collection
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          day="$(TZ=Asia/Tokyo date +%F)"
+          yesterday="$(TZ=Asia/Tokyo date -d yesterday +%F)"
+          hour="$(TZ=Asia/Tokyo date +%H)"
+          if (( 10#$hour < 2 || 10#$hour >= 23 )); then echo 'Outside daily history recovery window'; exit 0; fi
+          # Fail closed on repository errors; no dispatch based on unreadable state.
+          gh api "repos/$GH_REPO/contents/history.json?ref=exhibition14-state" --jq .content | base64 -d > /tmp/model-history.json
+          if jq -e --arg d "$day" --arg y "$yesterday" '.as_of_day==$d and .history_through==$y and .coverage_policy=="settled-races-v2"' /tmp/model-history.json >/dev/null; then
+            echo 'Current daily state verified'; exit 0
+          fi
+          echo "Stale state: $(jq -r .history_through /tmp/model-history.json); expected $yesterday"
+          # Avoid repeated network attempts following a failed build on the same JST day.
+          # The ordinary scheduled/manual state workflow remains available.
+          gh run list --workflow exhibition14-state.yml --limit 30 --json status,conclusion,createdAt > /tmp/state-runs.json
+          if jq -e 'any(.[]; .status!="completed")' /tmp/state-runs.json >/dev/null; then
+            echo 'History builder already active'; exit 0
+          fi
+          if python3 - <<'PY'
+          import json,datetime
+          from zoneinfo import ZoneInfo
+          tz=ZoneInfo('Asia/Tokyo')
+          day=datetime.datetime.now(tz).date()
+          rows=json.load(open('/tmp/state-runs.json'))
+          failed=any(r.get('conclusion')=='failure' and datetime.datetime.fromisoformat(r['createdAt'].replace('Z','+00:00')).astimezone(tz).date()==day for r in rows)
+          raise SystemExit(0 if failed else 1)
+          PY
+          then echo 'Same-day history build failed; inspect cause before retry'; exit 0; fi
+          active="$(gh run list --workflow exhibition14-state.yml --limit 30 --json status --jq '[.[]|select(.status!="completed")]|length')"
+          if [ "$active" = 0 ]; then
+            gh workflow run exhibition14-state.yml --ref main
+            echo "Dispatched missing history build for $day"
+          fi

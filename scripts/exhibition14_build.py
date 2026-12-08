@@ -124,7 +124,9 @@ def history(dbpath,live,day):
             # Keep valid observed historical exhibition rows, matching the research model.
             # Retry only missing races independently known to have been conducted.
             missing=sorted((set(ids)&settled)-set(matched))
-            recovered,official_errors,denied=recover_official(ds,missing,ids)
+            # Historical public archive and saved previews are the regular inputs.
+            # Do not retry the restricted official transport to fill missing rows.
+            recovered,official_errors,denied={},({'official_recovery_disabled':len(missing)} if missing else {}),False
             matched.update(recovered);sources['official_recovered']=len(recovered)
             for (v,r),a in matched.items():
                 tm=sum(z[2] for z in a)/6
@@ -142,6 +144,8 @@ def history(dbpath,live,day):
         # Check every date, rather than stopping before the full deficit audit.
         bad={d:(c['matched'],c['expected']) for d,c in coverage.items() if not c['expected'] or c['matched']/c['expected']<.85}
         if bad:print('WARNING: partial prior exhibition history '+json.dumps(bad),flush=True)
+        prior=(day-timedelta(days=1)).isoformat()
+        if not coverage[prior]['expected'] or not coverage[prior]['matched']:raise ValueError('no verified previous-day exhibition observations')
         if not sums:raise ValueError('no verified prior exhibition observations')
     return dict(version=VERSION,coverage_policy=COVERAGE_POLICY,as_of_day=day.isoformat(),history_through=(day-timedelta(days=1)).isoformat(),window_days=14,
         coverage=coverage,rider=dict(sums),local=dict(local))
