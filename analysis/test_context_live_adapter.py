@@ -18,7 +18,12 @@ h=history(json.loads(gzip.decompress(verified(chain,'course_history.json.gz').re
 k=json.loads(verified(chain,'K.json').read_text());n=joblib.load(verified(chain,'N.joblib'));o=json.loads(verified(chain,'O4.json').read_text())
 qp=json.loads(verified(chain,'Q.json').read_text());mix=json.loads(verified(chain,'mixtures.json').read_text())
 m1=joblib.load(verified(t1state,'T1.joblib'));m2=joblib.load(verified(chain,'T2.joblib'))
-day=date(2026,12,6);t=day.toordinal()
+with np.load(base,allow_pickle=False) as frozen:
+    final_day=str(max(frozen['keys'][:,0]))
+    expected_count=int((frozen['keys'][:,0]==final_day).sum())
+    assert expected_count>0
+day=date.fromisoformat(final_day);t=day.toordinal()
+print(json.dumps(dict(source_day=str(day),expected_count=expected_count)),flush=True)
 _,doc,url,sha,err=fetch(day);assert not err and doc
 cv=json.loads(coverage.read_text())['days'][str(day)];assert cv['sha256']==sha
 cards=defaultdict(dict);bad=set()
@@ -46,7 +51,7 @@ with np.load(base,allow_pickle=False) as z,np.load(o4,allow_pickle=False) as oz,
         for name,p,ref in [('O4',op,oz['q3t'][i]),('Q',q,qz['q3t'][i]),('T3',t3,tz['q3t'][i]),('U',u,uz['q3t'][i])]:
             diffs[name]=max(diffs[name],float(np.max(np.abs(p-ref))));changed[name]+=int(p.argmax()!=ref.argmax())
         count+=1
-assert count>50
+assert count==expected_count and count>0,(count,expected_count)
 result=dict(version='context-live-parity-v1',n=count,source_day=str(day),max_abs=diffs,changed_modes=changed,verified=[name for name in diffs if diffs[name]<2e-6 and changed[name]==0])
 result['status']='exact_replay' if len(result['verified'])==len(diffs) else 'partial_replay'
 out.write_text(json.dumps(result,indent=2));print(json.dumps(result))
