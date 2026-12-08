@@ -1,0 +1,75 @@
+name: Research weekly settlement recovery
+on:
+  push:
+    branches: [unified-research]
+    paths: ['research-quant/**', '.github/workflows/research-weekly-settlement.yml']
+permissions:
+  contents: write
+concurrency:
+  group: research-weekly-settlement
+  cancel-in-progress: false
+jobs:
+  settle:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/unified-research' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TARGET: '2026-12-08'
+      QUANT: bff3796423e226d18da0648b6731541261009a2e
+      OFFICIAL: ddf8248917966514bd7d9eaf81b52ba645eace28
+      SHADOW: c844307d32751779a4583303f0926c22b01c4e98
+      LIVE: a534e7c7363d9f2f51c407ac640f7fedeea48ae6
+      RECOVERY: 85a146322bf5fb555d9b03cc352357291b203794
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reconcile the saved ledger and verify the saved generation
+        shell: bash
+        run: |
+          set -euo pipefail
+          export WEEKLY_SIGNATURE WEEKLY_PARENT WEEKLY_INPUTS
+          WEEKLY_SIGNATURE=$(sha256sum research-quant/reconcile_weekly.py .github/workflows/research-weekly-settlement.yml | sha256sum | cut -d' ' -f1)
+          path="weekly-settlement/$WEEKLY_SIGNATURE"
+          reports="$RUNNER_TEMP/weekly-reports"
+          git fetch --depth=1 origin refs/heads/unified-reports
+          git worktree add --detach "$reports" FETCH_HEAD
+          WEEKLY_PARENT=$(cat "$reports/weekly-settlement/latest.txt" 2>/dev/null || true)
+          if [[ ! -f "$reports/$path/manifest.json" ]]; then
+            python -m pip install numpy==2.2.6
+            git fetch --depth=1 --no-tags origin "$QUANT" "$OFFICIAL" "$SHADOW" "$LIVE" "$RECOVERY"
+            mkdir -p pinned official shadow live-snapshot recovered
+            git archive "$QUANT" generations/v3.0-weekly-live-20261205 generations/v3.0-saved-input-connector-20261205 | tar -x -C pinned
+            git archive "$OFFICIAL" scripts/quant_weekly_recovery.py | tar -x -C official
+            git archive "$SHADOW" shadow/2026-12-05/races shadow/2026-12-06/races | tar -x -C shadow
+            git archive "$LIVE" live/2026-12-06/schedule.json live/2026-12-06/results | tar -x -C live-snapshot
+            git archive "$RECOVERY" live/2026-12-06 | tar -x -C recovered
+            WEEKLY_INPUTS=$(jq -cn --arg target "$TARGET" --arg quant "$QUANT" --arg official "$OFFICIAL" --arg shadow "$SHADOW" --arg live "$LIVE" --arg recovery "$RECOVERY" '{target:$target,quant:$quant,official:$official,shadow:$shadow,live:$live,recovery:$recovery}')
+            python research-quant/reconcile_weekly.py pinned official shadow/shadow live-snapshot/live recovered/live "$TARGET" "$reports/$path" | tee -a "$GITHUB_STEP_SUMMARY"
+            printf '%s\n' "$WEEKLY_SIGNATURE" > "$reports/weekly-settlement/latest.txt"
+            git -C "$reports" add "$path" weekly-settlement/latest.txt
+            git -C "$reports" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -m "Save weekly settlement generation $GITHUB_RUN_ID"
+            if ! git -C "$reports" push origin HEAD:refs/heads/unified-reports; then
+              git -C "$reports" fetch --depth=1 origin refs/heads/unified-reports
+              git -C "$reports" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com rebase FETCH_HEAD
+              git -C "$reports" push origin HEAD:refs/heads/unified-reports
+            fi
+          fi
+          git -C "$reports" fetch --depth=1 origin refs/heads/unified-reports
+          ref=$(git -C "$reports" rev-parse FETCH_HEAD)
+          mkdir "$RUNNER_TEMP/reread"
+          git -C "$reports" archive "$ref" "$path" | tar -x -C "$RUNNER_TEMP/reread"
+          python - "$RUNNER_TEMP/reread/$path" "$WEEKLY_SIGNATURE" <<'PY'
+          from pathlib import Path
+          import hashlib, json, sys
+          p = Path(sys.argv[1])
+          m = json.loads((p / "manifest.json").read_text())
+          if m["signature"] != sys.argv[2] or set(m["files"]) != {"summary.json", "plan.json", "settled-candidates.json"}:
+              raise ValueError("Unexpected weekly generation")
+          for f, h in m["files"].items():
+              raw = (p / f).read_bytes()
+              if hashlib.sha256(raw).hexdigest() != h:
+                  raise ValueError(f"Checksum mismatch: {f}")
+              json.loads(raw)
+          PY
