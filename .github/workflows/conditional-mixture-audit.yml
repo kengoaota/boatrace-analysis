@@ -1,0 +1,49 @@
+name: Conditional probability mixture audit
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/conditional_mixture_audit.py', '.github/workflows/conditional-mixture-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: conditional-mixture-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore immutable source and probability artifacts
+        run: |
+          set -euo pipefail
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          gh run download 47985287033 -n conditional-context-audit -D prior
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1
+      - name: Reconstruct historical exhibition sidecar and test features
+        run: |
+          set -euo pipefail
+          python analysis/historical_exhibition_import.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" coverage.json > coverage.log
+          python -c 'import json;d=json.load(open("coverage.json"));assert d["matched_result_races"]>=50000 and d["integrity_check"]=="ok"'
+          python -m py_compile analysis/conditional_mixture_audit.py
+          python analysis/conditional_mixture_audit.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" frozen/independent-market-probabilities.npz prior/conditional-context-probabilities.npz | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conditional-mixture-audit
+          path: |
+            conditional-mixture-audit.json
+            conditional-mixture-probabilities.npz
+            coverage.json
+          if-no-files-found: error
+          retention-days: 30
