@@ -78,3 +78,14 @@ with tempfile.TemporaryDirectory() as tmp:
         else:raise AssertionError('invalid identity accepted')
         assert not (root/'results'/'19-03.json').exists()
 print('PASS: final result reservation, independent writes, identity and no duplicate retrieval')
+
+assert not admission_limit('exhibition',('exhibition','d'),[('slot','a'),('result','b'),('reference','c')],False,True,True)
+assert admission_limit('schedule',('schedule',),[('slot','a'),('exhibition','b')],False,False,True)
+from settlement_worker import score_once
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)/now.date().isoformat();root.mkdir()
+    with patch('settlement_worker.write_day',side_effect=ValueError('baseline test')),patch('settlement_worker.score_trifecta') as tri,patch('settlement_worker.score_dual') as dual,patch('settlement_worker.audit',return_value={}):
+        errors=score_once(root)
+        assert 'baseline' in errors
+        tri.assert_called_once_with(root);dual.assert_called_once_with(root)
+print('PASS: overdue schedule reservation and independent settlement fault isolation')

@@ -6,7 +6,7 @@ from time import sleep,monotonic
 from model.exhibition14_dual import StateRef,tick,score
 from model.runtime import JST,read,write_json
 
-def run(root,stop):
+def run(root,stop,external_score=False):
     ref=StateRef()
     started=datetime.now(JST).isoformat()
     root.mkdir(parents=True,exist_ok=True)
@@ -17,11 +17,12 @@ def run(root,stop):
         try:
             tick(root,ref)
             if monotonic()>=next_score or final:
-                score(root);next_score=monotonic()+45
+                if not external_score:score(root)
+                next_score=monotonic()+45
                 write_json(status,dict(started_at=started,at=datetime.now(JST).isoformat(),
                     status='finished' if final else 'running',state_sha=ref.sha,
                     research_only=True))
-            if final:
+            if final and not external_score:
                 for offset in (1,2,3):
                     old=root.parent/(datetime.fromisoformat(root.name).date()-timedelta(days=offset)).isoformat()
                     if (old/'schedule.json').exists():score(old)
@@ -34,4 +35,5 @@ def run(root,stop):
         sleep(5)
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('root',type=Path);p.add_argument('stop',type=Path)
-    a=p.parse_args();run(a.root,a.stop)
+    p.add_argument('--external-score',action='store_true')
+    a=p.parse_args();run(a.root,a.stop,a.external_score)

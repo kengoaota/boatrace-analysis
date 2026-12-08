@@ -80,7 +80,7 @@ jobs:
           git show origin/boatrace-live:live/2026-12-02/timed/19-12/2245-08.json > "$RUNNER_TEMP/wind-replay.json"
           "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_wind_replay.py "$RUNNER_TEMP/wind-replay.json"
       - name: Probe official sites without persisting data
-        if: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[run-live]') && !contains(github.event.head_commit.message, '[calibrate-wind]') && !contains(github.event.head_commit.message, '[result-repair]')) || inputs.probe == true }}
+        if: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[run-live]') && !contains(github.event.head_commit.message, '[calibrate-wind]') && !contains(github.event.head_commit.message, '[result-repair]') && !contains(github.event.head_commit.message, '[parallel-workers]')) || inputs.probe == true }}
         run: |
           BOATRACE_TRANSPORT=http_first "$RUNNER_TEMP/boat-venv/bin/python" scripts/check_sources.py
       - name: Calibrate physical wind direction against historical official archives
@@ -145,13 +145,16 @@ jobs:
           fi
           stop_collect="$RUNNER_TEMP/collector-finished"
           stop_publish="$RUNNER_TEMP/analysis-finished"
-          rm -f "$stop_collect" "$stop_publish"
+          stop_settle="$RUNNER_TEMP/recorders-finished"
+          rm -f "$stop_collect" "$stop_publish" "$stop_settle"
           # Start acquisition BEFORE fetching the large research archives.
           "$python" fast_live.py "${args[@]}" &
           collector=$!
           # Start virtual forecast recorder without waiting for historical archives.
-          "$python" dual_analysis_worker.py "$data_dir/live/$jst_day" "$stop_collect" &
+          "$python" dual_analysis_worker.py "$data_dir/live/$jst_day" "$stop_collect" --external-score &
           dual_worker=$!
+          "$python" settlement_worker.py "$data_dir/live/$jst_day" "$stop_settle" &
+          settlement=$!
           bash scripts/publish-live-independent.sh "$data_dir" "$stop_publish" &
           publisher=$!
           (
@@ -167,17 +170,19 @@ jobs:
               git archive origin/odds-history-import historical-odds | tar -xf - -C "$RUNNER_TEMP/odds-archive"
               export BOATRACE_HISTORICAL_ODDS="$RUNNER_TEMP/odds-archive/historical-odds"
             fi
-            exec "$python" live_analysis_worker.py "$data_dir/live/$jst_day" "$stop_collect" --external-dual
+            exec "$python" live_analysis_worker.py "$data_dir/live/$jst_day" "$stop_collect" --external-dual --external-score
           ) &
           analyst=$!
-          trap 'kill "$collector" "$analyst" "$publisher" "$dual_worker" 2>/dev/null || true' EXIT
-          collector_rc=0; analyst_rc=0; publisher_rc=0; dual_rc=0
+          trap 'kill "$collector" "$analyst" "$publisher" "$dual_worker" "$settlement" 2>/dev/null || true' EXIT
+          collector_rc=0; analyst_rc=0; publisher_rc=0; dual_rc=0; settlement_rc=0
           wait "$collector" || collector_rc=$?
           touch "$stop_collect"
           wait "$analyst" || analyst_rc=$?
           wait "$dual_worker" || dual_rc=$?
+          touch "$stop_settle"
+          wait "$settlement" || settlement_rc=$?
           touch "$stop_publish"
           wait "$publisher" || publisher_rc=$?
-          echo "collector=$collector_rc analysis=$analyst_rc exhibition_recorder=$dual_rc publisher=$publisher_rc" | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$collector_rc" = 0 && test "$analyst_rc" = 0 && test "$dual_rc" = 0 && test "$publisher_rc" = 0
+          echo "collector=$collector_rc analysis=$analyst_rc exhibition_recorder=$dual_rc settlement=$settlement_rc publisher=$publisher_rc" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$collector_rc" = 0 && test "$analyst_rc" = 0 && test "$dual_rc" = 0 && test "$publisher_rc" = 0 && test "$settlement_rc" = 0
 

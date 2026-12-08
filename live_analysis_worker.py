@@ -12,7 +12,7 @@ from model.trifecta import QuantRef, tick as trifecta_tick, score_to_file as sco
 
 from model.exhibition14_dual import StateRef, tick as dual_tick, score as dual_score
 
-def run(root,stop,external_dual=False):
+def run(root,stop,external_dual=False,external_score=False):
     signatures={}; research_at=summary_at=score_at=0
     quant=QuantRef(enabled=True)
     dual=None if external_dual else StateRef();dual_at=0
@@ -53,7 +53,7 @@ def run(root,stop,external_dual=False):
                     print(f'trifecta reference unavailable: {exc}',flush=True)
                 publish_day(root,summary_only=True)
                 summary_at=monotonic()+10
-            if tick>=score_at or stop.exists():
+            if not external_score and (tick>=score_at or stop.exists()):
                 write_day(root)
                 try:
                     score_trifecta(root)
@@ -64,7 +64,7 @@ def run(root,stop,external_dual=False):
                 write_json(root/'manifest_timed.json',audit(root,races,issues))
                 score_at=monotonic()+45
             if stop.exists():
-                for offset in (1,2,3):
+                for offset in (() if external_score else (1,2,3)):
                     old=root.parent/(datetime.fromisoformat(root.name).date()-timedelta(days=offset)).isoformat()
                     if (old/'schedule.json').exists():
                         write_day(old)
@@ -82,4 +82,4 @@ def run(root,stop,external_dual=False):
             sleep(2)
         sleep(1)
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('root',type=Path);p.add_argument('stop',type=Path);p.add_argument('--external-dual',action='store_true');a=p.parse_args();run(a.root,a.stop,a.external_dual)
+    p=argparse.ArgumentParser();p.add_argument('root',type=Path);p.add_argument('stop',type=Path);p.add_argument('--external-dual',action='store_true');p.add_argument('--external-score',action='store_true');a=p.parse_args();run(a.root,a.stop,a.external_dual,a.external_score)
