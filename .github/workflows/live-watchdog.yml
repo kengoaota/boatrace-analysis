@@ -1,5 +1,8 @@
 name: BOAT RACE live watchdog
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/live-watchdog.yml', 'scripts/saved_data_status.py']
   workflow_run:
     workflows: ['BOAT RACE intraday collection']
     types: [completed]
@@ -15,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   restart:
-    if: github.repository == 'kengoaota/boatrace-analysis'
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -32,6 +35,27 @@ jobs:
           if ! gh api "repos/$GH_REPO/contents/live/$day/schedule.json?ref=boatrace-live" --jq .content | base64 -d > /tmp/races.json; then
             echo '{}' > /tmp/races.json
           fi
+          # A persisted access cooldown is binding even after a job exits.
+          # Never dispatch an alternate transport to bypass a denial.
+          for name in http_transport_state collector_status; do
+            if gh api "repos/$GH_REPO/contents/live/$day/$name.json?ref=boatrace-live" --jq .content | base64 -d > "/tmp/$name.json"; then
+              :
+            else
+              echo '{}' > "/tmp/$name.json"
+            fi
+          done
+          if python3 - <<'PY'
+          import json,time
+          def read(p):
+              try:return json.load(open(p))
+              except (OSError,ValueError):return {}
+          states=[read('/tmp/http_transport_state.json'),read('/tmp/collector_status.json').get('transport',{})]
+          active=[s for s in states if float(s.get('pause_until_epoch',0) or 0)>time.time()]
+          if active:
+              print('Persisted access cooldown; no dispatch:',max(float(s['pause_until_epoch']) for s in active))
+          raise SystemExit(0 if active else 1)
+          PY
+          then exit 0; fi
           mode="$(python3 - <<'PY'
           from datetime import datetime,timedelta
           from zoneinfo import ZoneInfo
@@ -66,3 +90,29 @@ jobs:
             gh workflow run collect-live.yml --ref main -f mode="$mode"
             echo "Dispatched $mode collector"
           fi
+
+  saved-data-status:
+    if: github.repository == 'kengoaota/boatrace-analysis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/saved_data_status.py
+          sparse-checkout-cone-mode: false
+      - name: Inspect saved data independently of collector
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 scripts/saved_data_status.py --self-test
+          python3 scripts/saved_data_status.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saved-data-status
+          path: saved-data-status.json
+          retention-days: 7
+          if-no-files-found: error
