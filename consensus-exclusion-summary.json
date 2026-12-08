@@ -1,0 +1,745 @@
+{
+  "research_only": true,
+  "virtual_only": true,
+  "production_eligible": false,
+  "source": "context_exclusion_audit.py",
+  "selection_n": 4553,
+  "test_n": 9795,
+  "test_dates": [
+    "2026-10-01",
+    "2026-12-05"
+  ],
+  "limitations": [
+    "Five related methods share frozen G reference; agreement is not independent evidence",
+    "Venue calibration fit September only; Oct-Dec has been used in earlier research and is not untouched prospective evidence",
+    "Historical exhibition timestamps not individually verified",
+    "Agreement subgroups are descriptive; all-race results retained",
+    "Position-specific diagnostics reweight frozen G conditional order; not a separately trained position model",
+    "No real wagering, payout analysis or production changes"
+  ],
+  "exclusion": {
+    "1": {
+      "G_reference": {
+        "all": {
+          "n": 9795,
+          "success": 8227,
+          "success_pct": 83.99183256763655,
+          "coverage_pct": 100.0,
+          "mean_confidence_pct": 77.96822089284484,
+          "brier": 0.1307022310292818
+        }
+      },
+      "majority_vote": {
+        "all": {
+          "n": 9795,
+          "success": 8206,
+          "success_pct": 83.77743746809597,
+          "coverage_pct": 100.0
+        }
+      },
+      "mean_probability": {
+        "all": {
+          "n": 9795,
+          "success": 8210,
+          "success_pct": 83.81827462991322,
+          "coverage_pct": 100.0,
+          "mean_confidence_pct": 80.51694862947778,
+          "brier": 0.12906287580269354
+        }
+      },
+      "venue_calibrated_mean": {
+        "all": {
+          "n": 9795,
+          "success": 8255,
+          "success_pct": 84.27769270035732,
+          "coverage_pct": 100.0,
+          "mean_confidence_pct": 82.96248819299801,
+          "brier": 0.12499820327195771
+        }
+      },
+      "agreement": {
+        "1": {
+          "n": 1,
+          "success": 1,
+          "success_pct": 100.0,
+          "coverage_pct": 0.010209290454313425
+        },
+        "2": {
+          "n": 76,
+          "success": 58,
+          "success_pct": 76.31578947368422,
+          "coverage_pct": 0.7759060745278203
+        },
+        "3": {
+          "n": 783,
+          "success": 567,
+          "success_pct": 72.41379310344827,
+          "coverage_pct": 7.993874425727412
+        },
+        "4": {
+          "n": 869,
+          "success": 662,
+          "success_pct": 76.17951668584581,
+          "coverage_pct": 8.871873404798366
+        },
+        "5": {
+          "n": 8066,
+          "success": 6918,
+          "success_pct": 85.76741879494173,
+          "coverage_pct": 82.34813680449209
+        }
+      },
+      "agreement_at_least": {
+        "3": {
+          "n": 9718,
+          "success": 8147,
+          "success_pct": 83.834122247376,
+          "coverage_pct": 99.21388463501786
+        },
+        "4": {
+          "n": 8935,
+          "success": 7580,
+          "success_pct": 84.83491885842194,
+          "coverage_pct": 91.22001020929045
+        },
+        "5": {
+          "n": 8066,
+          "success": 6918,
+          "success_pct": 85.76741879494173,
+          "coverage_pct": 82.34813680449209
+        }
+      },
+      "disagreement_vs_G": {
+        "same_pick": {
+          "vote": {
+            "n": 9392,
+            "success": 7932,
+            "success_pct": 84.45485519591142,
+            "coverage_pct": 95.88565594691168
+          },
+          "G": {
+            "n": 9392,
+            "success": 7932,
+            "success_pct": 84.45485519591142,
+            "coverage_pct": 95.88565594691168
+          }
+        },
+        "different_pick": {
+          "vote": {
+            "n": 403,
+            "success": 274,
+            "success_pct": 67.99007444168734,
+            "coverage_pct": 4.114344053088311
+          },
+          "G": {
+            "n": 403,
+            "success": 295,
+            "success_pct": 73.20099255583126,
+            "coverage_pct": 4.114344053088311
+          }
+        }
+      },
+      "calibrated_confidence_bins": [
+        {
+          "lo": 0,
+          "hi": 0.5,
+          "n": 0,
+          "success": 0,
+          "success_pct": null
+        },
+        {
+          "lo": 0.5,
+          "hi": 0.6,
+          "n": 16,
+          "success": 11,
+          "success_pct": 68.75,
+          "coverage_pct": 0.1633486472690148,
+          "mean_confidence_pct": 58.92695799627254,
+          "brier": 0.22566556945615532
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.7,
+          "n": 757,
+          "success": 509,
+          "success_pct": 67.23910171730515,
+          "coverage_pct": 7.728432873915263,
+          "mean_confidence_pct": 67.0947787051212,
+          "brier": 0.2198710788102668
+        },
+        {
+          "lo": 0.7,
+          "hi": 0.8,
+          "n": 3133,
+          "success": 2419,
+          "success_pct": 77.21034152569423,
+          "coverage_pct": 31.985706993363962,
+          "mean_confidence_pct": 75.51659826108221,
+          "brier": 0.17565366607010655
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.9,
+          "n": 3403,
+          "success": 2954,
+          "success_pct": 86.8057596238613,
+          "coverage_pct": 34.742215416028586,
+          "mean_confidence_pct": 84.60698237578069,
+          "brier": 0.11394237930198352
+        },
+        {
+          "lo": 0.9,
+          "hi": 0.95,
+          "n": 1041,
+          "success": 960,
+          "success_pct": 92.21902017291066,
+          "coverage_pct": 10.627871362940276,
+          "mean_confidence_pct": 92.46504528979187,
+          "brier": 0.0717474456145983
+        },
+        {
+          "lo": 0.95,
+          "hi": 1,
+          "n": 1445,
+          "success": 1402,
+          "success_pct": 97.0242214532872,
+          "coverage_pct": 14.7524247064829,
+          "mean_confidence_pct": 96.96665572268027,
+          "brier": 0.028751835177207356
+        }
+      ]
+    },
+    "2": {
+      "G_reference": {
+        "all": {
+          "n": 9795,
+          "success": 5410,
+          "success_pct": 55.23226135783563,
+          "coverage_pct": 100.0,
+          "mean_confidence_pct": 44.68350819038916,
+          "brier": 0.24704929367944867
+        }
+      },
+      "majority_vote": {
+        "all": {
+          "n": 9795,
+          "success": 5393,
+          "success_pct": 55.058703420112295,
+          "coverage_pct": 100.0
+        }
+      },
+      "mean_probability": {
+        "all": {
+          "n": 9795,
+          "success": 5385,
+          "success_pct": 54.97702909647779,
+          "coverage_pct": 100.0,
+          "mean_confidence_pct": 48.91687423908401,
+          "brier": 0.23909764829982816
+        }
+      },
+      "venue_calibrated_mean": {
+        "all": {
+          "n": 9795,
+          "success": 5402,
+          "success_pct": 55.15058703420112,
+          "coverage_pct": 100.0,
+          "mean_confidence_pct": 52.55737735407131,
+          "brier": 0.23472172848502984
+        }
+      },
+      "agreement": {
+        "1": {
+          "n": 1,
+          "success": 0,
+          "success_pct": 0.0,
+          "coverage_pct": 0.010209290454313425
+        },
+        "2": {
+          "n": 244,
+          "success": 93,
+          "success_pct": 38.114754098360656,
+          "coverage_pct": 2.491066870852476
+        },
+        "3": {
+          "n": 1433,
+          "success": 683,
+          "success_pct": 47.662247034194,
+          "coverage_pct": 14.629913221031138
+        },
+        "4": {
+          "n": 1650,
+          "success": 794,
+          "success_pct": 48.12121212121212,
+          "coverage_pct": 16.84532924961715
+        },
+        "5": {
+          "n": 6467,
+          "success": 3823,
+          "success_pct": 59.115509509819084,
+          "coverage_pct": 66.02348136804493
+        }
+      },
+      "agreement_at_least": {
+        "3": {
+          "n": 9550,
+          "success": 5300,
+          "success_pct": 55.497382198952884,
+          "coverage_pct": 97.49872383869321
+        },
+        "4": {
+          "n": 8117,
+          "success": 4617,
+          "success_pct": 56.880620919058764,
+          "coverage_pct": 82.86881061766208
+        },
+        "5": {
+          "n": 6467,
+          "success": 3823,
+          "success_pct": 59.115509509819084,
+          "coverage_pct": 66.02348136804493
+        }
+      },
+      "disagreement_vs_G": {
+        "same_pick": {
+          "vote": {
+            "n": 8992,
+            "success": 5029,
+            "success_pct": 55.92749110320284,
+            "coverage_pct": 91.80193976518632
+          },
+          "G": {
+            "n": 8992,
+            "success": 5029,
+            "success_pct": 55.92749110320284,
+            "coverage_pct": 91.80193976518632
+          }
+        },
+        "different_pick": {
+          "vote": {
+            "n": 803,
+            "success": 364,
+            "success_pct": 45.33001245330012,
+            "coverage_pct": 8.198060234813681
+          },
+          "G": {
+            "n": 803,
+            "success": 381,
+            "success_pct": 47.447073474470734,
+            "coverage_pct": 8.198060234813681
+          }
+        }
+      },
+      "calibrated_confidence_bins": [
+        {
+          "lo": 0,
+          "hi": 0.5,
+          "n": 4255,
+          "success": 1919,
+          "success_pct": 45.09988249118684,
+          "coverage_pct": 43.44053088310363,
+          "mean_confidence_pct": 43.798460964453604,
+          "brier": 0.24413224823448387
+        },
+        {
+          "lo": 0.5,
+          "hi": 0.6,
+          "n": 3481,
+          "success": 2001,
+          "success_pct": 57.48348175811549,
+          "coverage_pct": 35.538540071465036,
+          "mean_confidence_pct": 54.596004906650705,
+          "brier": 0.24436240745511062
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.7,
+          "n": 1516,
+          "success": 1035,
+          "success_pct": 68.27176781002639,
+          "coverage_pct": 15.477284328739152,
+          "mean_confidence_pct": 64.07058116592164,
+          "brier": 0.21727583869032405
+        },
+        {
+          "lo": 0.7,
+          "hi": 0.8,
+          "n": 441,
+          "success": 357,
+          "success_pct": 80.95238095238095,
+          "coverage_pct": 4.50229709035222,
+          "mean_confidence_pct": 73.87347951074264,
+          "brier": 0.15849102273235868
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.9,
+          "n": 89,
+          "success": 77,
+          "success_pct": 86.51685393258427,
+          "coverage_pct": 0.9086268504338948,
+          "mean_confidence_pct": 84.10396310531434,
+          "brier": 0.1159259362536163
+        },
+        {
+          "lo": 0.9,
+          "hi": 0.95,
+          "n": 13,
+          "success": 13,
+          "success_pct": 100.0,
+          "coverage_pct": 0.13272077590607453,
+          "mean_confidence_pct": 91.83911316766621,
+          "brier": 0.00684254737116619
+        },
+        {
+          "lo": 0.95,
+          "hi": 1,
+          "n": 0,
+          "success": 0,
+          "success_pct": null
+        }
+      ]
+    },
+    "3": {
+      "G_reference": {
+        "all": {
+          "n": 9795,
+          "success": 2479,
+          "success_pct": 25.308831036242978,
+          "coverage_pct": 100.0,
+          "mean_confidence_pct": 15.331977442830805,
+          "brier": 0.19475504650709538
+        }
+      },
+      "majority_vote": {
+        "all": {
+          "n": 9795,
+          "success": 2409,
+          "success_pct": 24.59418070444104,
+          "coverage_pct": 100.0
+        }
+      },
+      "mean_probability": {
+        "all": {
+          "n": 9795,
+          "success": 2412,
+          "success_pct": 24.624808575803982,
+          "coverage_pct": 100.0,
+          "mean_confidence_pct": 18.229396335515275,
+          "brier": 0.18431759556649974
+        }
+      },
+      "venue_calibrated_mean": {
+        "all": {
+          "n": 9795,
+          "success": 2442,
+          "success_pct": 24.931087289433385,
+          "coverage_pct": 100.0,
+          "mean_confidence_pct": 20.647632118230522,
+          "brier": 0.18277190245407005
+        }
+      },
+      "agreement": {
+        "1": {
+          "n": 3,
+          "success": 0,
+          "success_pct": 0.0,
+          "coverage_pct": 0.030627871362940276
+        },
+        "2": {
+          "n": 474,
+          "success": 62,
+          "success_pct": 13.080168776371309,
+          "coverage_pct": 4.839203675344564
+        },
+        "3": {
+          "n": 1913,
+          "success": 361,
+          "success_pct": 18.870883429168845,
+          "coverage_pct": 19.530372639101582
+        },
+        "4": {
+          "n": 2142,
+          "success": 504,
+          "success_pct": 23.52941176470588,
+          "coverage_pct": 21.868300153139355
+        },
+        "5": {
+          "n": 5263,
+          "success": 1482,
+          "success_pct": 28.158844765342963,
+          "coverage_pct": 53.731495661051554
+        }
+      },
+      "agreement_at_least": {
+        "3": {
+          "n": 9318,
+          "success": 2347,
+          "success_pct": 25.187808542605712,
+          "coverage_pct": 95.1301684532925
+        },
+        "4": {
+          "n": 7405,
+          "success": 1986,
+          "success_pct": 26.819716407832544,
+          "coverage_pct": 75.59979581419091
+        },
+        "5": {
+          "n": 5263,
+          "success": 1482,
+          "success_pct": 28.158844765342963,
+          "coverage_pct": 53.731495661051554
+        }
+      },
+      "disagreement_vs_G": {
+        "same_pick": {
+          "vote": {
+            "n": 8642,
+            "success": 2229,
+            "success_pct": 25.792640592455452,
+            "coverage_pct": 88.22868810617662
+          },
+          "G": {
+            "n": 8642,
+            "success": 2229,
+            "success_pct": 25.792640592455452,
+            "coverage_pct": 88.22868810617662
+          }
+        },
+        "different_pick": {
+          "vote": {
+            "n": 1153,
+            "success": 180,
+            "success_pct": 15.611448395490028,
+            "coverage_pct": 11.771311893823379
+          },
+          "G": {
+            "n": 1153,
+            "success": 250,
+            "success_pct": 21.68256721595837,
+            "coverage_pct": 11.771311893823379
+          }
+        }
+      },
+      "calibrated_confidence_bins": [
+        {
+          "lo": 0,
+          "hi": 0.5,
+          "n": 9790,
+          "success": 2438,
+          "success_pct": 24.902962206332994,
+          "coverage_pct": 99.94895354772844,
+          "mean_confidence_pct": 20.63059412122979,
+          "brier": 0.1827548101767478
+        },
+        {
+          "lo": 0.5,
+          "hi": 0.6,
+          "n": 4,
+          "success": 3,
+          "success_pct": 75.0,
+          "coverage_pct": 0.0408371618172537,
+          "mean_confidence_pct": 51.316991281566715,
+          "brier": 0.2392732550130106
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.7,
+          "n": 1,
+          "success": 1,
+          "success_pct": 100.0,
+          "coverage_pct": 0.010209290454313425,
+          "mean_confidence_pct": 64.77218610203607,
+          "brier": 0.124099887202958
+        },
+        {
+          "lo": 0.7,
+          "hi": 0.8,
+          "n": 0,
+          "success": 0,
+          "success_pct": null
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.9,
+          "n": 0,
+          "success": 0,
+          "success_pct": null
+        },
+        {
+          "lo": 0.9,
+          "hi": 0.95,
+          "n": 0,
+          "success": 0,
+          "success_pct": null
+        },
+        {
+          "lo": 0.95,
+          "hi": 1,
+          "n": 0,
+          "success": 0,
+          "success_pct": null
+        }
+      ]
+    }
+  },
+  "position": {
+    "1": {
+      "G_reference": {
+        "n": 9795,
+        "success": 9648,
+        "success_pct": 98.49923430321593,
+        "coverage_pct": 100.0,
+        "mean_confidence_pct": 98.12874676849472,
+        "brier": 0.01469998224655051
+      },
+      "mean_probability": {
+        "n": 9795,
+        "success": 9651,
+        "success_pct": 98.52986217457887,
+        "coverage_pct": 100.0,
+        "mean_confidence_pct": 98.3795017761031,
+        "brier": 0.014407292830326499
+      },
+      "venue_calibrated_mean": {
+        "n": 9795,
+        "success": 9655,
+        "success_pct": 98.57069933639612,
+        "coverage_pct": 100.0,
+        "mean_confidence_pct": 98.73224487684507,
+        "brier": 0.013981617278233984
+      },
+      "fixed_lane6": {
+        "n": 9795,
+        "success": 9540,
+        "success_pct": 97.39663093415007,
+        "coverage_pct": 100.0
+      }
+    },
+    "2": {
+      "G_reference": {
+        "n": 9795,
+        "success": 9128,
+        "success_pct": 93.19040326697294,
+        "coverage_pct": 100.0,
+        "mean_confidence_pct": 94.43658201892809,
+        "brier": 0.06218323880257463
+      },
+      "mean_probability": {
+        "n": 9795,
+        "success": 9183,
+        "success_pct": 93.7519142419602,
+        "coverage_pct": 100.0,
+        "mean_confidence_pct": 94.90913997809612,
+        "brier": 0.05726861165921802
+      },
+      "venue_calibrated_mean": {
+        "n": 9795,
+        "success": 9257,
+        "success_pct": 94.50740173557938,
+        "coverage_pct": 100.0,
+        "mean_confidence_pct": 95.4324343453456,
+        "brier": 0.05064534184122497
+      },
+      "fixed_lane6": {
+        "n": 9795,
+        "success": 9119,
+        "success_pct": 93.09851965288412,
+        "coverage_pct": 100.0
+      }
+    },
+    "3": {
+      "G_reference": {
+        "n": 9795,
+        "success": 9045,
+        "success_pct": 92.34303215926492,
+        "coverage_pct": 100.0,
+        "mean_confidence_pct": 95.65677658294524,
+        "brier": 0.07098112138269953
+      },
+      "mean_probability": {
+        "n": 9795,
+        "success": 9069,
+        "success_pct": 92.58805513016846,
+        "coverage_pct": 100.0,
+        "mean_confidence_pct": 95.66827531295522,
+        "brier": 0.06872701882668981
+      },
+      "venue_calibrated_mean": {
+        "n": 9795,
+        "success": 9088,
+        "success_pct": 92.78203164880041,
+        "coverage_pct": 100.0,
+        "mean_confidence_pct": 95.42013062985289,
+        "brier": 0.06686475242584093
+      },
+      "fixed_lane6": {
+        "n": 9795,
+        "success": 8280,
+        "success_pct": 84.53292496171517,
+        "coverage_pct": 100.0
+      }
+    }
+  },
+  "disagreement_features": {
+    "agree_G": {
+      "n": 9392,
+      "vote_lane_counts": [
+        21,
+        314,
+        542,
+        1119,
+        2285,
+        5111
+      ],
+      "G_lane_counts": [
+        21,
+        314,
+        542,
+        1119,
+        2285,
+        5111
+      ],
+      "vote_prior_14d_centered_outside_rate": 0.05704830334499879,
+      "G_prior_14d_centered_outside_rate": 0.05704830334499879,
+      "vote_pair_history_mean": 0.1090511375802599,
+      "G_pair_history_mean": 0.1090511375802599,
+      "vote_exhibition_time_gap": 0.16354876490630327,
+      "G_exhibition_time_gap": 0.16354876490630327
+    },
+    "disagree_G": {
+      "n": 403,
+      "vote_lane_counts": [
+        8,
+        63,
+        63,
+        97,
+        138,
+        34
+      ],
+      "G_lane_counts": [
+        0,
+        7,
+        22,
+        29,
+        77,
+        268
+      ],
+      "vote_prior_14d_centered_outside_rate": 0.040437624856575996,
+      "G_prior_14d_centered_outside_rate": -0.019725801604441946,
+      "vote_pair_history_mean": 0.13822132158782421,
+      "G_pair_history_mean": 0.13833731195057342,
+      "vote_exhibition_time_gap": 0.26799007444168693,
+      "G_exhibition_time_gap": -0.0029776674937970135
+    }
+  },
+  "joint_logloss": {
+    "G_reference": 2.417841555514524,
+    "X_recent": 2.376329736870279,
+    "X_opponents": 2.409681695196867,
+    "X_exhibition": 2.4061500279215786,
+    "X_combined": 2.369805354807479,
+    "mean_probability": 2.3831874477506174,
+    "venue_calibrated_mean": 2.3634994274643764
+  }
+}
