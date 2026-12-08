@@ -1,0 +1,125 @@
+name: Research I direct-trio state and adapter
+on:
+  push:
+    branches: [unified-research]
+    paths: ['research-i/export.py', 'research-i/inference.py', '.github/workflows/research-i-state.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: research-i-state
+  cancel-in-progress: false
+jobs:
+  export:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/unified-research' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PINNED_RESEARCH: 5a65c746941b6cfb923bba22c308678249db3282
+      PINNED_CODE: c4eb94d9a1f763aaec77d89c5b8bb4419d586950
+      PINNED_WEIGHTS: 99f8a3f5d696c2aa240263f0e8978ee669d79be1
+      PINNED_STATE: 2601991f978cb7b6b299a04656560351c4b353dd
+      FROZEN_RUN: '47856977906'
+      DATA_RELEASE: unified-db-47743891460-1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check prior generation
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/unified-reports
+          reports="$RUNNER_TEMP/i-reports"
+          git worktree add --detach "$reports" FETCH_HEAD
+          signature=$(sha256sum research-i/export.py research-i/inference.py analysis/independent_live_features.py .github/workflows/research-i-state.yml | sha256sum | cut -d' ' -f1)
+          {
+            echo "REPORTS=$reports"
+            echo "SIGNATURE=$signature"
+            echo "PARENT=$(cat "$reports/i-state/latest.txt" 2>/dev/null || true)"
+            echo "RUN_EXPORT=$([[ -f "$reports/i-state/$signature/manifest.json" ]] && echo false || echo true)"
+          } >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        if: env.RUN_EXPORT == 'true'
+        with:
+          ref: ${{ env.PINNED_RESEARCH }}
+          path: pinned-research
+      - uses: actions/checkout@v4
+        if: env.RUN_EXPORT == 'true'
+        with:
+          ref: ${{ env.PINNED_CODE }}
+          path: pinned-code
+      - uses: actions/checkout@v4
+        if: env.RUN_EXPORT == 'true'
+        with:
+          ref: ${{ env.PINNED_WEIGHTS }}
+          path: pinned-weights
+      - uses: actions/checkout@v4
+        if: env.RUN_EXPORT == 'true'
+        with:
+          ref: ${{ env.PINNED_STATE }}
+          path: pinned-state
+      - name: Recover frozen I state and verify the shared live adapter
+        if: env.RUN_EXPORT == 'true'
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1
+          gh run download "$FROZEN_RUN" -n independent-markets-audit -D frozen
+          gh release download "$DATA_RELEASE" -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python pinned-research/analysis/historical_exhibition_import.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" coverage.json > coverage.log
+          python - <<'PY'
+          import json
+          left=json.load(open("frozen/coverage.json"))["days"]
+          right=json.load(open("coverage.json"))["days"]
+          if left.keys()!=right.keys() or any(left[d].get(k)!=right[d].get(k) for d in left for k in ("status","sha256","matched")):
+              raise ValueError("Pinned exhibition evidence has changed")
+          PY
+          python research-i/export.py pinned-research boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" pinned-code pinned-weights frozen/independent-market-probabilities.npz pinned-state "$RUNNER_TEMP/i-export" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Write and reread the generation
+        run: |
+          set -euo pipefail
+          path="i-state/$SIGNATURE"
+          if [[ "$RUN_EXPORT" == true ]]; then
+            mkdir -p "$REPORTS/i-state"
+            cp -r "$RUNNER_TEMP/i-export" "$REPORTS/$path"
+            python - "$REPORTS/$path" <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          d={"schema":1,"source_commit":os.environ["GITHUB_SHA"],"run_id":os.environ["GITHUB_RUN_ID"],
+             "signature":os.environ["SIGNATURE"],"parent_generation":os.getenv("PARENT") or None,
+             "inputs":{k.lower():os.environ[k] for k in ("PINNED_RESEARCH","PINNED_CODE","PINNED_WEIGHTS","PINNED_STATE","FROZEN_RUN","DATA_RELEASE")},
+             "files":{name:hashlib.sha256((p/name).read_bytes()).hexdigest() for name in ("weights.json","parity.json")}}
+          (p/"manifest.json").write_text(json.dumps(d,indent=2)+"\n")
+          PY
+            printf '%s\n' "$SIGNATURE" > "$REPORTS/i-state/latest.txt"
+            git -C "$REPORTS" add "$path" i-state/latest.txt
+            git -C "$REPORTS" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -m "Save verified I research state $GITHUB_RUN_ID"
+            if ! git -C "$REPORTS" push origin HEAD:refs/heads/unified-reports; then
+              git -C "$REPORTS" fetch --depth=1 origin refs/heads/unified-reports
+              git -C "$REPORTS" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com rebase FETCH_HEAD
+              git -C "$REPORTS" push origin HEAD:refs/heads/unified-reports
+            fi
+          fi
+          git -C "$REPORTS" fetch --depth=1 origin refs/heads/unified-reports
+          ref=$(git -C "$REPORTS" rev-parse FETCH_HEAD)
+          mkdir "$RUNNER_TEMP/i-reread"
+          git -C "$REPORTS" archive "$ref" "$path" | tar -x -C "$RUNNER_TEMP/i-reread"
+          python - "$RUNNER_TEMP/i-reread/$path" <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          d=json.loads((p/"manifest.json").read_text())
+          if d["signature"]!=os.environ["SIGNATURE"] or set(d["files"])!={"weights.json","parity.json"}:
+              raise ValueError("Wrong I generation")
+          for name, expected in d["files"].items():
+              raw=(p/name).read_bytes()
+              if hashlib.sha256(raw).hexdigest()!=expected:
+                  raise ValueError(f"I checksum mismatch: {name}")
+              json.loads(raw)
+          PY
