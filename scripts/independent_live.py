@@ -40,7 +40,7 @@ def append_history(st,base,live,today,now,recovered=None):
         if not sch:c['result_missing']=1
         supplement=read(recovered/str(d)/'history.json',{}) if recovered else {}
         if supplement.get('date')!=str(d) or not supplement.get('retrospective') or not supplement.get('source_sha256'):supplement={}
-        c['recovered_exhibition']=0
+        c['recovered_exhibition']=0;c['official_absence_excluded']=0
         for key,r in sorted(sch.items()):
             try:cut=datetime.fromisoformat(f"{d}T{r['deadline_jst']}:00+09:00");v,n=map(int,key.split('-'))
             except (KeyError,ValueError,TypeError):c['result_missing']+=1;continue
@@ -64,7 +64,20 @@ def append_history(st,base,live,today,now,recovered=None):
                     ex=[x[2] for x in sorted(exrow)]
                     st['exhibitions'].append([d.toordinal(),v,n,[[l,b[l][0],ex[l-1]] for l in range(1,7)]])
                     c['exhibition']+=1;c['recovered_exhibition']+=1
-                else:c['exhibition_missing']+=1
+                else:
+                    exc=supplement.get('verified_nonstandard_exhibition',{}).get(key,{})
+                    declared=exc.get('absent_lanes',[])
+                    official_absent=[]
+                    if valid:
+                        for tab in raw.get('tables',[]):
+                            if not tab or list(map(norm,tab[0][:3]))!=['着','枠','ボートレーサー']:continue
+                            for row in tab[1:]:
+                                if len(row)>=3 and norm(row[0])=='欠' and norm(row[1]) in ('1','2','3','4','5','6'):
+                                    official_absent.append(int(norm(row[1])))
+                    evidence=exc.get('exhibition',[])
+                    verified_absence=(exc.get('status')=='official_confirmed_absence' and declared and sorted(declared)==sorted(official_absent) and len(evidence)==6 and {x['lane'] for x in evidence}==set(b) and all(b[x['lane']][0]==x['registration'] and (x['exhibition_time'] is None if x['lane'] in declared else isinstance(x['exhibition_time'],(int,float)) and 5<x['exhibition_time']<9) for x in evidence))
+                    if verified_absence:c['official_absence_excluded']+=1
+                    else:c['exhibition_missing']+=1
             else:c['exhibition_missing']+=1
             if not valid:continue
             try:parsed=parse_results(raw)

@@ -57,7 +57,17 @@ def main(a):
         if rec:rows[key]=rec
         if why:missing[key]=why
     audit.update(venues={str(v):dict(c) for v,c in counts.items()},recovered_exhibition=sum(c['recovered_exhibition'] for c in counts.values()),verified_actual_course=sum(c['verified_actual_course'] for c in counts.values()),missing=missing)
-    put(a.out/str(day)/'history.json',dict(**audit,races=rows))
+    # Preserve manually verified official absence evidence on reruns.
+    previous=read(a.out/str(day)/'history.json',{})
+    confirmed={}
+    for key,e in previous.get('verified_nonstandard_exhibition',{}).items():
+        if key in missing and e.get('status')=='official_confirmed_absence' and e.get('retrospective') and e.get('eligible_six_boat_model') is False:
+            confirmed[key]=e
+            missing.pop(key)
+    audit['confirmed_exhibition_exclusions']=len(confirmed)
+    audit['unresolved_exhibition_missing']=sum(any(r.startswith('exhibition:') or r.startswith('source:') for r in reasons) for reasons in missing.values())
+    audit['exhibition_coverage']={'scheduled':len(sch),'complete_six_boat':sum(c['live_exhibition']+c['recovered_exhibition'] for c in counts.values()),'official_absence':len(confirmed),'unresolved':audit['unresolved_exhibition_missing']}
+    put(a.out/str(day)/'history.json',dict(**audit,races=rows,verified_nonstandard_exhibition=confirmed))
     put(a.out/str(day)/'manifest.json',audit)
     print(json.dumps({k:v for k,v in audit.items() if k!='missing'},ensure_ascii=False))
 if __name__=='__main__':
