@@ -66,14 +66,25 @@ jobs:
           set -euo pipefail
           python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0 joblib==1.6.0
           git fetch --depth=1 origin "$FIXED_SHA" "$PREVIOUS_SHA"
-          mkdir -p "fixed/$TARGET_DAY"
-          git show "$FIXED_SHA:$TARGET_DAY/latest.json" > "fixed/$TARGET_DAY/latest.json"
+          mkdir -p fixed
+          git archive "$FIXED_SHA" "$TARGET_DAY" | tar -x -C fixed
           git show "$PREVIOUS_SHA:2026-12-07/manifest.json" > "$RUNNER_TEMP/prior.json"
           export PYTHONPATH="$PWD/official-code"
           export BRIDGE_INPUTS
           BRIDGE_INPUTS=$(jq -cn --arg live "$LIVE_SHA" --arg predictions "$PREDICTION_SHA" --arg fixed "$FIXED_SHA" --arg recovery "$PREVIOUS_SHA" --arg official "$OFFICIAL_CODE_SHA" '{live:$live,predictions:$predictions,fixed:$fixed,recovery:$recovery,official_code:$official}')
           out="$RUNNER_TEMP/bridge-output"
-          python research-bridge/recover_day.py --day "$TARGET_DAY" --adapter "$PWD" --live live-source/live --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          prior="$REPORTS/history-bridge/$BRIDGE_PARENT"
+          if [[ -n "$BRIDGE_PARENT" && -f "$prior/generation.json" ]] &&
+             jq -e --arg live "$LIVE_SHA" --arg code "$OFFICIAL_CODE_SHA" --arg day "$TARGET_DAY" '
+               .inputs.live == $live and .inputs.official_code == $code and
+               .files[$day+"/history.json"] != null and .files[$day+"/manifest.json"] != null' "$prior/generation.json" >/dev/null &&
+             jq -e '.source_error == null' "$prior/$TARGET_DAY/manifest.json" >/dev/null; then
+            python research-bridge/audit_saved.py verify "$prior"
+            mkdir -p "$out"
+            cp -r "$prior/$TARGET_DAY" "$out/"
+          else
+            python research-bridge/recover_day.py --day "$TARGET_DAY" --adapter "$PWD" --live live-source/live --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           python research-bridge/audit_saved.py "$TARGET_DAY" live-source/live saved-predictions fixed "$RUNNER_TEMP/prior.json" "$out" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save and reread the history generation
         shell: bash

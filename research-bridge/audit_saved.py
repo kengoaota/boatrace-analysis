@@ -45,10 +45,14 @@ def selection(row, key, cut, model, day):
     calculated = stamp(row["calculated_at"])
     if not (stamp(row["entry_fetched_at"]) <= calculated < cut) or calculated.date() != day:
         raise ValueError("entry/forecast timestamp")
-    if "exhibition_fetched_at" in row and not stamp(row["exhibition_fetched_at"]) <= calculated:
+    exhibition = row.get("exhibition_fetched_at")
+    if exhibition is not None and not stamp(exhibition) <= calculated:
         raise ValueError("exhibition timestamp")
-    if date.fromisoformat(row["history_through"]) >= day:
-        raise ValueError("current/future history")
+    if model in ("D_equipment", "E_venue"):
+        if row.get("history_status") != "not_required" or row.get("history_through") is not None:
+            raise ValueError("unexpected history for entry-only model")
+    elif exhibition is None or date.fromisoformat(row["history_through"]) >= day:
+        raise ValueError("exhibition absent or current/future history")
     if not re.fullmatch(r"[0-9a-f]{40}", row["source_sha"]):
         raise ValueError("missing source provenance")
     q = np.asarray(row["probabilities"], dtype=float)
@@ -97,12 +101,50 @@ def result(src, key, cut):
     return actual, next(iter(payouts["3連単"].values())), next(iter(payouts["3連複"].values()))
 
 
+def validate_fixed(row, key, cut, day, official, stats):
+    try:
+        calculated = stamp(row["calculated_at"])
+        odds = row["odds_at"]
+        if (row["key"] != key or stamp(row["cutoff"]) != cut or not stamp(row["entry_at"]) <= calculated < cut
+                or row["history_through"] != str(day - timedelta(days=1))
+                or row["history_status"] != "verified_saved_history" or set(odds) != {"odds3f", "odds3t"}
+                or any(not cut - timedelta(minutes=20) <= stamp(t) <= calculated for t in odds.values())
+                or row["status"] != "saved" or row["order_kind"] != "conditional_market_reference"
+                or row["history_state_sha"] != "07b81b50d27ecf7f2b0218c803404161467f7893"):
+            raise ValueError("fixed cutoff, identity or prior history")
+        picks = tuple(map(int, row["trio"].split("-")))
+        if len(picks) != 3 or len(set(picks)) != 3 or not set(picks) <= set(range(1, 7)):
+            raise ValueError("fixed trio")
+    except (KeyError, ValueError, TypeError):
+        stats["invalid"] += 1
+        return
+    stats["precutoff_verified"] += 1
+    original = row.get("original_rule_pass") is True
+    if original:
+        stats["original_rule_pass"] += 1
+    if official is None:
+        return
+    actual, _, paid = official
+    hit = set(picks) == set(actual)
+    stats["settled_all_references"] += 1
+    stats["trio_hits_all_references"] += int(hit)
+    stats["trio_payout_all_references"] += paid if hit else 0
+    if original:
+        stats["settled_original_rule"] += 1
+        stats["trio_hits_original_rule"] += int(hit)
+        stats["trio_payout_original_rule"] += paid if hit else 0
+
+
 def audit(day, source, predictions, fixed):
     schedule = read(source / "schedule.json")["races"]
     outputs = {model: Counter() for model in METHODS}
+    fixed_verified = Counter()
     for key, spec in schedule.items():
         cut = datetime.fromisoformat(f"{day}T{spec['deadline_jst']}:00+09:00")
         official = result(source, key, cut)
+        path = fixed / "predictions" / key / f"{cut:%H%M}.json"
+        if path.is_file():
+            validate_fixed(read(path), key, cut, day, official, fixed_verified)
         for model, stats in outputs.items():
             path = predictions / "predictions" / key / cut.strftime("%H%M") / f"{model}.json"
             if not path.is_file():
@@ -114,7 +156,9 @@ def audit(day, source, predictions, fixed):
             except (KeyError, ValueError, TypeError) as error:
                 stats[f"invalid: {str(error)}"] += 1
                 continue
-            if row.get("status") != "saved" or row.get("history_status") != "verified_prior_day" or row["history_through"] != str(day - timedelta(days=1)):
+            history_valid = model in ("D_equipment", "E_venue") or (
+                row.get("history_status") == "verified_prior_day" and row["history_through"] == str(day - timedelta(days=1)))
+            if row.get("status") != "saved" or not history_valid:
                 stats["coverage_limited_reference"] += 1
                 continue
             stats["precutoff_verified"] += 1
@@ -133,10 +177,10 @@ def audit(day, source, predictions, fixed):
             stats["trifecta_hits"] += int(pick == actual)
             stats["trifecta_payout"] += paid if pick == actual else 0
             stats["trio_payout"] += trio_paid if overlap == 3 else 0
-    fixed_output = read(fixed)
+    fixed_output = read(fixed / "latest.json")
     fixed_counts = dict(Counter(r.get("status") for r in fixed_output["races"]))
     return {"day": str(day), "schedule_races": len(schedule), "models": outputs,
-            "fixed_saved_status": fixed_counts, "fixed_history_through": fixed_output["history_through"],
+            "fixed_saved_status": fixed_counts, "fixed_verified": fixed_verified, "fixed_history_through": fixed_output["history_through"],
             "I_output": "I direct trio is present in archive; no ordered or timestamped I output in this snapshot."}
 
 
@@ -163,11 +207,13 @@ def main():
     day, source, preds, fixed, old, out = sys.argv[1:]
     day = date.fromisoformat(day)
     out = Path(out)
-    latest = audit(day, Path(source) / str(day), Path(preds) / str(day), Path(fixed) / str(day) / "latest.json")
+    latest = audit(day, Path(source) / str(day), Path(preds) / str(day), Path(fixed) / str(day))
     recovery = read(out / str(day) / "manifest.json")
     if recovery["source_error"] or recovery["unresolved_exhibition_missing"]:
         latest["unresolved"] = recovery["missing"]
-    latest["exhibition_coverage"] = recovery["exhibition_coverage"]
+    latest["exhibition_coverage"] = recovery["exhibition_coverage"] | {
+        "entry_identity_missing": sum(v.get("entry_missing", 0) for v in recovery["venues"].values())
+    }
     latest["verified_actual_course"] = recovery["verified_actual_course"]
     prior = read(Path(old))
     latest["prior_recovery"] = {k: prior[k] for k in ("date", "exhibition_coverage", "verified_actual_course")}
