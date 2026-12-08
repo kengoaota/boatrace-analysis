@@ -1,0 +1,54 @@
+name: X candidate coverage calibration research
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/coverage_calibration_audit.py', '.github/workflows/coverage-calibration.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: coverage-calibration-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reuse saved probability artifacts
+        run: |
+          set -euo pipefail
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          gh run download 48091285936 -n consensus-exclusion-report -D consensus
+          python -m pip install numpy==2.2.6 scipy==1.15.3
+      - name: Compare equal-size candidate sets and calibrated coverage
+        run: |
+          set -euo pipefail
+          python -m py_compile analysis/coverage_calibration_audit.py
+          python analysis/coverage_calibration_audit.py frozen/independent-market-probabilities.npz consensus/consensus-exclusion-probabilities.npz | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s coverage-calibration-summary.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-calibration-report
+          path: coverage-calibration-*.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save isolated research results
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/coverage-calibration"
+          cp coverage-calibration-*.json "$RUNNER_TEMP/coverage-calibration/"
+          cd "$RUNNER_TEMP/coverage-calibration"
+          git init -b research-coverage-calibration-20261209
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add .
+          git commit -m "Save candidate coverage calibration diagnostics"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/research-coverage-calibration-20261209
