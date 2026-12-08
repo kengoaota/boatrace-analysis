@@ -1,0 +1,92 @@
+{
+  "version": "G-provenance-reconstruction-v1",
+  "status": "G_exact_recovered",
+  "source_comparison": {
+    "original_vs_market": {
+      "days": 340,
+      "changed": 0,
+      "training_changed": 0,
+      "evaluation_changed": 0,
+      "differences": []
+    },
+    "market_vs_current": {
+      "days": 340,
+      "changed": 0,
+      "training_changed": 0,
+      "evaluation_changed": 0,
+      "differences": []
+    }
+  },
+  "feature_sha256": {
+    "training": "a4771fa27afe1cafd0f3ab07ff6a27fec2aac4831c7a0b0f98787ec3a5a6a268",
+    "evaluation": "97c285f25b4c24075b45c858ab94affea41b2278cf819705ede741771c769624",
+    "labels": "260a42bfa5fe85698a7d13c832a75c33e1a66dd8f61d038cc15cde7da34def33"
+  },
+  "training_rows": 164598,
+  "evaluation_races": 24078,
+  "max_abs": 7.434594384569948e-09,
+  "changed_modes": 0,
+  "H_max_abs": 8.930174127952384e-09,
+  "comparison": {
+    "jul_aug": {
+      "n": 9730,
+      "old_logloss": 3.938514471054077,
+      "candidate_logloss": 3.9385144461734174,
+      "changed_modes": 0
+    },
+    "sep": {
+      "n": 4553,
+      "old_logloss": 3.905897378921509,
+      "candidate_logloss": 3.9058969402035593,
+      "changed_modes": 0
+    },
+    "oct_dec": {
+      "n": 9795,
+      "old_logloss": 3.926058053970337,
+      "candidate_logloss": 3.926058011819906,
+      "changed_modes": 0
+    }
+  },
+  "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+  "cpu": "x86_64",
+  "numpy": "2.2.6",
+  "threadpools": [
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 1,
+      "prefix": "libscipy_openblas",
+      "filepath": "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/scipy.libs/libscipy_openblas-68440149.so",
+      "version": "0.3.28",
+      "threading_layer": "pthreads",
+      "architecture": "SkylakeX"
+    },
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 1,
+      "prefix": "libscipy_openblas",
+      "filepath": "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/numpy.libs/libscipy_openblas64_-56d6093b.so",
+      "version": "0.3.29",
+      "threading_layer": "pthreads",
+      "architecture": "SkylakeX"
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 1,
+      "prefix": "libgomp",
+      "filepath": "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/scikit_learn.libs/libgomp-a34b3233.so.1.0.0",
+      "version": null
+    }
+  ],
+  "files": {
+    "candidate_probabilities.npz": "9c0af06a359904952bf404dd8dc0ce4711b4d485dbde2b439ef89e1203307d63",
+    "G_exact_recovered.joblib": "1da100a3b4d2416bda3f70e017ae7e1d5c73795eea4f65688d23710b1e15f378"
+  },
+  "limitations": [
+    "Only training dates through June 30 supply labels. Historical evaluation is not a prospective test.",
+    "A-F verified state and original G/H records are not changed.",
+    "An unmatched reconstructed candidate is never silently substituted into K/Q/T3/U/V."
+  ]
+}
