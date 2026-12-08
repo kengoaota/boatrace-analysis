@@ -39,6 +39,7 @@ def run(root,stop,external_dual=False,external_score=False):
                 hhmm=cutoff.replace(':','')
                 paths=[root/'timed'/key/f'{hhmm}-{n:02}.json' for n in (20,15,10,8)]
                 paths.extend(root/f/f'{key}.json' for f in ('morning_entries','recovery_entries'))
+                paths.append(root/'exhibition_live'/key/f'{hhmm}.json')
                 sig=tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in paths)
                 if signatures.get(key)!=(cutoff,sig):changed.append((d,key,cutoff,sig))
             for d,key,cutoff,sig in sorted(changed):

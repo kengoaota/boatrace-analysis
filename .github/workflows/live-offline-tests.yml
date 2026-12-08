@@ -40,6 +40,6 @@ jobs:
       - name: Run isolated offline regression tests
         run: |
           set -euo pipefail
-          for test in test_fast_collection test_deadline_first test_stable_transport test_exhibition14_dual test_live_coverage test_prediction_output test_economy; do
+          for test in test_fast_collection test_deadline_first test_stable_transport test_exhibition14_dual test_live_coverage test_prediction_output test_economy test_odds_free_trifecta; do
             python "scripts/$test.py"
           done
