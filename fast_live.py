@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime,timedelta,time
 from pathlib import Path
 from time import sleep,monotonic
-from scheduled_live import JST,clock_at,read,write_json,fetch_page,fetch_exhibition,schedule,save_result,WINDOW
+from scheduled_live import JST,clock_at,read,write_json,fetch_page,fetch_exhibition,schedule,save_result,save_result_detail,save_closing_odds,WINDOW
 from collect_live import stamp
 from race_timetable import fetch_timetable,merge_missing
 from early_odds_policy import reference_due,reference_class,choose_reference,choose_timed_quote
@@ -18,7 +18,7 @@ SLOTS={20:('odds3f','odds3t','racelist','beforeinfo'),
 OPTIONAL={'odds2tf'}
 def optional_page(slot,page):
     return page in OPTIONAL or (slot==10 and page=='beforeinfo')
-LIMITS={'odds3f':4,'odds3t':4,'preview':2,'exhibition':2,'entry':2,'result':2,'schedule':1,'timetable':2,'archive':1}
+LIMITS={'odds3f':4,'odds3t':4,'preview':2,'exhibition':2,'entry':2,'result':1,'closing':1,'schedule':1,'timetable':2,'archive':1}
 def group(page):
     return page if page in ('odds3f','odds3t') else 'entry' if page=='racelist' else 'preview'
 
@@ -33,12 +33,14 @@ def flexible_saved(page,deadline,now):
                 and all(isfinite(float(b['exhibition_time'])) and 5<float(b['exhibition_time'])<9 for b in boats))
     except (KeyError,ValueError,TypeError,AttributeError):return False
 
-def admission_limit(g,ident,official,recovery_busy):
+def admission_limit(g,ident,official,recovery_busy,result_due=False):
     # One of four places is always reserved for flexible exhibition; the host limit is unchanged.
     cap=4-int(recovery_busy)
     if len(official)>=cap:return False
     if ident[0]=='exhibition':return True
     if sum(i[0]!='exhibition' for i in official)>=max(0,cap-1):return False
+    # Reserve one non-exhibition place for a due final result. Do not increase the host cap.
+    if result_due and ident[0]!='result' and not any(i[0]=='result' for i in official) and sum(i[0]!='exhibition' for i in official)>=max(0,cap-2):return False
     if ident[0]!='slot' and sum(i[0] not in ('slot','exhibition') for i in official)>=max(0,2-int(recovery_busy)):return False
     return True
 
@@ -80,6 +82,7 @@ def run(root,minutes,venue=None,recover_days=0):
         LIMITS['reference']=2
         pools['reference']=ThreadPoolExecutor(max_workers=2)
     http_first=os.environ.get('BOATRACE_TRANSPORT')=='http_first'
+    result_due=False
     def submit(g,ident,fn,*args):
         if http_first and g!='archive':
             if not transport_allowed():return False
@@ -87,9 +90,19 @@ def run(root,minutes,venue=None,recover_days=0):
             official=[i for i in tasks if i[0]!='archive']
             # A running historical recovery worker occupies one shared HTTP place.
             recovery_busy=past_future is not None and not past_future.done()
-            if not admission_limit(g,ident,official,recovery_busy):return False
+            if not admission_limit(g,ident,official,recovery_busy,result_due):return False
         if ident in tasks or sum(v[0]==g for v in jobs.values())>=LIMITS[g]:return False
         jobs[pools[g].submit(fn,*args)]=(g,ident);tasks.add(ident);return True
+    def result_backlog():
+        posted=[(key,row) for key,row in active.items() if row.get('status')=='result_posted' and (not venue or row['venue']==venue)]
+        missing=[(key,row) for key,row in posted if not (root/'results'/f'{key}.json').is_file()]
+        return posted,sorted(missing,key=lambda x:(x[1].get('deadline_jst') or '99:99',x[0]))
+    def result_status():
+        posted,missing=result_backlog()
+        return {'posted':len(posted),'saved':len(posted)-len(missing),'missing':len(missing),
+                'missing_keys':[key for key,_ in missing],
+                'active':sum(i[0]=='result' for i in tasks),
+                'errors':{k:v for k,v in errors.items() if k.startswith("('result',")}}
     def slot_data(key,deadline,slot):
         ident=(key,deadline,slot)
         if ident not in cache:
@@ -142,13 +155,15 @@ def run(root,minutes,venue=None,recover_days=0):
                         pages[page]=choose_timed_quote(pages.get(page,{}),value,planned,deadline,WINDOW) if page.startswith('odds') else value
                     log.append({k:v for k,v in value.items() if k not in ('odds','tables','preview')})
                     record(root,day,key,deadline,slot,pages,log)
+                elif ident[0]=='result':
+                    if value.get('status') not in ('confirmed','cancelled'):raise ValueError('result save not confirmed')
                 elif ident[0]=='entry':
                     _,key,folder=ident
                     if value.get('status')=='saved':write_json(root/folder/f'{key}.json',value)
                 # result/recovery writes are in independent workers.
             except Exception as exc:
                 errors[str(ident)]=f'{type(exc).__name__}: {exc}'
-            retry_at[ident]=monotonic()+ (8 if ident[0]=='exhibition' else 2 if ident[0]=='slot' else 60 if ident[0]=='timetable' else 30)
+            retry_at[ident]=monotonic()+ (8 if ident[0]=='exhibition' else 2 if ident[0]=='slot' else 60 if ident[0] in ('timetable','result','closing') else 30)
     def recovery():
         for offset in range(1,recover_days+1):
             if http_first and not transport_allowed():break
@@ -174,6 +189,8 @@ def run(root,minutes,venue=None,recover_days=0):
             # The timetable worker writes only its own venue file; schedule merges are serialized.
             if ('schedule',) not in tasks:
                 active=merge_missing(root,day,active,read,now)
+            posted,missing=result_backlog()
+            result_due=any(tick>=retry_at.get(('result',key),0) for key,_ in missing)
             # Independent exhibition queue, before schedule refresh, odds and reference jobs.
             for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
                 if venue and row['venue']!=venue:continue
@@ -185,6 +202,10 @@ def run(root,minutes,venue=None,recover_days=0):
                 if flexible_saved(saved,deadline,now):continue
                 if any(flexible_saved(slot_data(key,deadline,slot)[0].get('beforeinfo',{}),deadline,now) for slot in (20,10,8)):continue
                 if tick>=retry_at.get(ident,0):submit('exhibition',ident,fetch_exhibition,day,row['venue'],row['race'],deadline)
+            # A confirmed result gets the reserved non-exhibition place before odds and entries.
+            for key,row in missing:
+                ident=('result',key)
+                if tick>=retry_at.get(ident,0) and submit('result',ident,save_result_detail,root,day,key,row):break
             venues={r['venue'] for r in active.values() if not r.get('deadline_jst')}
             if now.hour<8:
                 venues.update(r['venue'] for r in active.values() if r['venue'] not in timetable_checked and not (root/'venue_timetables'/f"{r['venue']:02}.json").exists())
@@ -253,9 +274,12 @@ def run(root,minutes,venue=None,recover_days=0):
                         if submit('reference',ident,fetch_page,day,row['venue'],row['race'],page,deadline):
                             reference_seen[ident]=tick+3600
                         if sum(i[0]=='reference' for i in tasks)>=LIMITS['reference']:break
-            for key,row in results:
-                ident=('result',key)
-                if tick>=retry_at.get(ident,0):submit('result',ident,save_result,root,day,key,row)
+            # Optional closing matrices never occupy the dedicated result worker.
+            if not missing:
+                for key,row in results:
+                    if not (root/'results'/f'{key}.json').is_file():continue
+                    ident=('closing',key)
+                    if tick>=retry_at.get(ident,0) and submit('closing',ident,save_closing_odds,root,day,key,row):break
             if tick>=status_at:
                 if reference_pending:
                     stats={p:{'saved':0,'partial':0,'unavailable':0,'missing':0} for p in ('odds3f','odds3t')}
@@ -267,7 +291,7 @@ def run(root,minutes,venue=None,recover_days=0):
                         if p in stats:stats[p][status]+=1
                     for p in stats:stats[p]['not_attempted']=max(0,len(active)-sum(stats[p].values()))
                     write_json(root/'current_odds_reference'/'status.json',{'at':stamp(now),'scope':'actual_capture_time_reference_only','total_races':len(active),'by_page':stats,'active_requests':sum(i[0]=='reference' for i in tasks)})
-                write_json(root/'collector_status.json',{'policy':'exhibition-first-v2','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors,'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
+                write_json(root/'collector_status.json',{'policy':'exhibition-first-v2','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors,'result_coverage':result_status(),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
                 status_at=tick+15
             if any(row.get('status')=='scheduled' and (not row.get('deadline_jst') or clock_at(day,row['deadline_jst'])>=now-timedelta(minutes=15)) for row in active.values()) or results:
                 last_work=tick
@@ -277,7 +301,7 @@ def run(root,minutes,venue=None,recover_days=0):
         for pool in pools.values():pool.shutdown(wait=True)
         poll()
         recovery_pool.shutdown(wait=True)
-        write_json(root/'collector_status.json',{'policy':'exhibition-first-v2','at':stamp(datetime.now(JST)),'status':'finished','races':len(active),'issues':errors,'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
+        write_json(root/'collector_status.json',{'policy':'exhibition-first-v2','at':stamp(datetime.now(JST)),'status':'finished','races':len(active),'issues':errors,'result_coverage':result_status(),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('destination',type=Path);p.add_argument('--minutes',type=int,default=180);p.add_argument('--venue',type=int);p.add_argument('--recover-days',type=int,default=0)

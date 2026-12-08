@@ -193,16 +193,30 @@ def read(path, default=None):
     return json.loads(path.read_text()) if path.is_file() else default
 
 
-def save_result(root, day, key, row):
+def save_result_detail(root, day, key, row):
+    """Save official final result independently of optional closing odds."""
     path = root/'results'/f'{key}.json'
     if not path.is_file():
-        write_json(path, result(day, row['venue'], row['race']))
+        data = result(day, row['venue'], row['race'])
+        if (data.get('venue'), data.get('race')) != (row['venue'], row['race']) or data.get('status') not in ('confirmed','cancelled'):
+            raise ValueError('invalid result identity or status')
+        write_json(path, data)
+    return read(path, {})
+
+
+def save_closing_odds(root, day, key, row):
     for page in ('odds3f', 'odds3t'):
         path = root/'closing'/key/f'{page}.json'
         if not path.is_file():
             observation = fetch_page(day, row['venue'], row['race'], page, closing=True)
             if observation['status'] == 'saved':
                 write_json(path, observation)
+
+
+def save_result(root, day, key, row):
+    # Compatibility for the older recovery collector.
+    save_result_detail(root, day, key, row)
+    save_closing_odds(root, day, key, row)
 
 
 def recover_past(destination, today, days):

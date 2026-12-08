@@ -53,3 +53,28 @@ assert admission_limit('exhibition',('exhibition','d'),busy,False)
 assert not admission_limit('exhibition',('exhibition','d'),busy,True)
 assert source.index("submit('exhibition',ident") < source.index("submit('schedule',('schedule',)")
 print('PASS: reserved exhibition capacity, flexible pre-cutoff validation and exhibition-first ordering')
+
+# Result queue reservation within existing 4-request cap (no extra traffic).
+assert not admission_limit('odds3f',('slot','d'),[('slot','a'),('reference','b')],False,True)
+assert admission_limit('result',('result','c'),[('slot','a'),('reference','b')],False,True)
+assert admission_limit('exhibition',('exhibition','d'),[('slot','a'),('reference','b'),('result','c')],False,True)
+assert not admission_limit('result',('result','c'),[('slot','a'),('reference','b'),('exhibition','d')],True,True)
+assert source.index("submit('result',ident,save_result_detail") < source.index('in sorted(due,key=')
+assert "if not missing:" in source and "submit('closing',ident,save_closing_odds" in source
+from scheduled_live import save_result_detail
+from unittest.mock import patch
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    row={'venue':19,'race':1}
+    raw={'venue':19,'race':1,'status':'confirmed','fetched_at':now.isoformat(),'tables':[]}
+    with patch('scheduled_live.result',return_value=raw) as fetch,patch('scheduled_live.fetch_page') as closing:
+        assert save_result_detail(root,now.date(),'19-01',row)==raw
+        assert save_result_detail(root,now.date(),'19-01',row)==raw
+        fetch.assert_called_once()
+        closing.assert_not_called()
+    with patch('scheduled_live.result',return_value={**raw,'race':2}):
+        try:save_result_detail(root,now.date(),'19-03',{'venue':19,'race':3})
+        except ValueError:pass
+        else:raise AssertionError('invalid identity accepted')
+        assert not (root/'results'/'19-03.json').exists()
+print('PASS: final result reservation, independent writes, identity and no duplicate retrieval')
