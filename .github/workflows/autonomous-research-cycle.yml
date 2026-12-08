@@ -1,0 +1,40 @@
+name: Autonomous research cycle (isolated)
+on:
+  push:
+    branches: [unified-research]
+    paths:
+      - 'research-cycle/**'
+      - '.github/workflows/autonomous-research-cycle.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: autonomous-forward-research
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/unified-research' && github.event.repository.private == false
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the audit rules
+        run: python research-cycle/forward.py --self-test
+      - name: Evaluate changed race-day inputs and persist research
+        shell: bash
+        run: |
+          set -euo pipefail
+          live=$(python -c 'import json; print(json.load(open("research-cycle/request.json"))["live_sha"])')
+          [[ "$live" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --depth=1 --no-tags origin "$live"
+          git fetch --depth=1 --no-tags origin refs/heads/unified-reports
+          base=$(git rev-parse FETCH_HEAD)
+          dir="$RUNNER_TEMP/research-report"
+          git worktree add --detach "$dir" "$base"
+          RESEARCH_OUT="$dir" python research-cycle/forward.py | tee -a "$GITHUB_STEP_SUMMARY"
+          git -C "$dir" add autonomous-state.json autonomous-summary.json autonomous-days
+          if git -C "$dir" diff --cached --quiet; then exit 0; fi
+          git -C "$dir" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -m "Publish isolated forward research cycle $GITHUB_RUN_ID"
+          git -C "$dir" push origin HEAD:refs/heads/unified-reports

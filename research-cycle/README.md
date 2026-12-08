@@ -1,0 +1,8 @@
+# Autonomous research, no live changes
+Read `unified-reports/autonomous-state.json` before authoring the next hypothesis. The existing `unified-reports/latest.json` and `handoff.json` belong to the verified database and are not overwritten.
+ 
+H-FWD-01 checks duration, race identity and chronology on saved forward picks, then compares all four virtual markets and market-order references on both available and matched races. The top-two projections are diagnostic and are not native two-boat models. Its annual date grid explicitly reports all missing schedule days, and does not treat narrower common cohorts as full availability. Keep the existing historical research in its native reports. Reconcile cohort and provenance before using an annual comparison to promote anything.
+ 
+The daily caller may change only the pinned live input SHA and last closed JST date in `request.json` after checking the Actions queue. Code changes run once on the isolated branch. A state receipt stores the program and per-date Git object identities, the prior run and next hypothesis. Deterministic bad dates are not reattempted with identical data/code. Raw forward rows live only in the reports branch, never in the chat. Do not run if the repository is private. No production rollout or real wagering.
+ 
+Next research: verify the identity and publication times of I and Q/T/U/V; compare native predictions on both wider coverage and identical holdout race keys. Investigate short-history failures and split first/second/third position errors separately. Experimental candidates require a fixed subsequent-period evaluation, adequate coverage and scrutiny of dependence on top payouts before requesting approval for production.
