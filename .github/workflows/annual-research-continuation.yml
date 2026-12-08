@@ -87,4 +87,17 @@ jobs:
           git -C "$REPORTS" checkout --detach "$(git -C "$REPORTS" rev-parse FETCH_HEAD)"
           git -C "$REPORTS" show "HEAD:$path/manifest.json" > "$RUNNER_TEMP/reread-manifest.json"
           cmp "$RUNNER_TEMP/reread-manifest.json" "$REPORTS/$path/manifest.json"
-          python research-audit/evaluate.py verify "$REPORTS/$path"
+          python - "$REPORTS/$path" "$AUDIT_SIGNATURE" <<'PYTHON'
+          from pathlib import Path
+          import hashlib, json, sys
+          root = Path(sys.argv[1])
+          manifest = json.loads((root / "manifest.json").read_text())
+          if manifest["signature"] != sys.argv[2] or set(manifest["files"]) != {"report.json", "weekly-plan.json"}:
+              raise ValueError("Unexpected saved research generation")
+          for name, sha in manifest["files"].items():
+              data = (root / name).read_bytes()
+              if hashlib.sha256(data).hexdigest() != sha:
+                  raise ValueError(f"Checksum mismatch: {name}")
+              json.loads(data)
+          print(f"Verified persisted research generation {manifest['signature']}")
+          PYTHON
