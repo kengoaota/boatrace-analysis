@@ -1,0 +1,107 @@
+name: Research history bridge and saved output validation
+on:
+  push:
+    branches: [unified-research]
+    paths:
+      - 'research-bridge/**'
+      - '.github/workflows/research-history-bridge.yml'
+permissions:
+  contents: write
+concurrency:
+  group: research-history-bridge
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/unified-research' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TARGET_DAY: '2026-12-08'
+      LIVE_SHA: a534e7c7363d9f2f51c407ac640f7fedeea48ae6
+      PREDICTION_SHA: 6f236947cc8024aee53330172d5d218ed68a655f
+      FIXED_SHA: 481296514334bf2a4cf7ea9923aff7cdcaa2d3b4
+      PREVIOUS_SHA: 9e4ee98d41f610fb09d1cf38281fc7876bc3ce00
+      OFFICIAL_CODE_SHA: ddf8248917966514bd7d9eaf81b52ba645eace28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check the source signature and reuse a completed generation
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/unified-reports
+          reports="$RUNNER_TEMP/reports"
+          git worktree add --detach "$reports" FETCH_HEAD
+          sig=$(sha256sum research-bridge/*.py .github/workflows/research-history-bridge.yml analysis/historical_exhibition_import.py | sha256sum | cut -d' ' -f1)
+          parent=$(cat "$reports/history-bridge/latest.txt" 2>/dev/null || true)
+          {
+            echo "BRIDGE_SIGNATURE=$sig"
+            echo "BRIDGE_PARENT=$parent"
+            echo "REPORTS=$reports"
+            echo "RUN_BRIDGE=$([[ -f "$reports/history-bridge/$sig/generation.json" ]] && echo false || echo true)"
+          } >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        if: env.RUN_BRIDGE == 'true'
+        with:
+          ref: ${{ env.OFFICIAL_CODE_SHA }}
+          path: official-code
+      - uses: actions/checkout@v4
+        if: env.RUN_BRIDGE == 'true'
+        with:
+          ref: ${{ env.LIVE_SHA }}
+          path: live-source
+          sparse-checkout: live/2026-12-08
+      - uses: actions/checkout@v4
+        if: env.RUN_BRIDGE == 'true'
+        with:
+          ref: ${{ env.PREDICTION_SHA }}
+          path: saved-predictions
+          sparse-checkout: '2026-12-08'
+      - name: Recover the missing day and verify timestamped outputs
+        if: env.RUN_BRIDGE == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0 joblib==1.6.0
+          git fetch --depth=1 origin "$FIXED_SHA" "$PREVIOUS_SHA"
+          mkdir -p "fixed/$TARGET_DAY"
+          git show "$FIXED_SHA:$TARGET_DAY/latest.json" > "fixed/$TARGET_DAY/latest.json"
+          git show "$PREVIOUS_SHA:2026-12-07/manifest.json" > "$RUNNER_TEMP/prior.json"
+          export PYTHONPATH="$PWD/official-code"
+          export BRIDGE_INPUTS
+          BRIDGE_INPUTS=$(jq -cn --arg live "$LIVE_SHA" --arg predictions "$PREDICTION_SHA" --arg fixed "$FIXED_SHA" --arg recovery "$PREVIOUS_SHA" --arg official "$OFFICIAL_CODE_SHA" '{live:$live,predictions:$predictions,fixed:$fixed,recovery:$recovery,official_code:$official}')
+          out="$RUNNER_TEMP/bridge-output"
+          python research-bridge/recover_day.py --day "$TARGET_DAY" --adapter "$PWD" --live live-source/live --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          python research-bridge/audit_saved.py "$TARGET_DAY" live-source/live saved-predictions fixed "$RUNNER_TEMP/prior.json" "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save and reread the history generation
+        shell: bash
+        run: |
+          set -euo pipefail
+          path="history-bridge/$BRIDGE_SIGNATURE"
+          if [[ "$RUN_BRIDGE" == true ]]; then
+            mkdir -p "$REPORTS/history-bridge"
+            cp -r "$RUNNER_TEMP/bridge-output" "$REPORTS/$path"
+            printf '%s\n' "$BRIDGE_SIGNATURE" > "$REPORTS/history-bridge/latest.txt"
+            git -C "$REPORTS" add "$path" history-bridge/latest.txt
+            git -C "$REPORTS" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -m "Save research history generation $GITHUB_RUN_ID"
+            if ! git -C "$REPORTS" push origin HEAD:refs/heads/unified-reports; then
+              git -C "$REPORTS" fetch --depth=1 origin refs/heads/unified-reports
+              git -C "$REPORTS" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com rebase FETCH_HEAD
+              git -C "$REPORTS" push origin HEAD:refs/heads/unified-reports
+            fi
+          fi
+          git -C "$REPORTS" fetch --depth=1 origin refs/heads/unified-reports
+          ref=$(git -C "$REPORTS" rev-parse FETCH_HEAD)
+          mkdir "$RUNNER_TEMP/reread"
+          git -C "$REPORTS" archive "$ref" "$path" | tar -x -C "$RUNNER_TEMP/reread"
+          python - "$RUNNER_TEMP/reread/$path" <<'PY'
+          from pathlib import Path
+          import hashlib, json, sys
+          p = Path(sys.argv[1])
+          m = json.loads((p / 'generation.json').read_text())
+          assert m['files']
+          for f, h in m['files'].items():
+              assert hashlib.sha256((p / f).read_bytes()).hexdigest() == h
+          PY

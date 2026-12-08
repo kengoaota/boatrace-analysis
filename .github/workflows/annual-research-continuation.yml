@@ -31,7 +31,16 @@ jobs:
           git fetch --depth=1 origin refs/heads/unified-reports
           reports="$RUNNER_TEMP/reports"
           git worktree add --detach "$reports" FETCH_HEAD
-          sig=$(sha256sum research-audit/evaluate.py analysis/v_course_live_adapter.py .github/workflows/annual-research-continuation.yml | sha256sum | cut -d' ' -f1)
+          workflow=.github/workflows/annual-research-continuation.yml
+          original=103b413e40037238ed990004b0ae70ac6b85c07a
+          git fetch --depth=1 origin "$original"
+          pinned_inputs() { sed -n '/^          python -m pip install/,/^      - name: Run annual connection/p'; }
+          sig=$({ sha256sum research-audit/evaluate.py analysis/v_course_live_adapter.py; pinned_inputs < "$workflow"; } | sha256sum | cut -d' ' -f1)
+          if git diff --quiet "$original" HEAD -- research-audit/evaluate.py analysis/v_course_live_adapter.py &&
+             diff -q <(git show "$original:$workflow" | pinned_inputs) <(pinned_inputs < "$workflow") >/dev/null &&
+             [[ -f "$reports/annual-research/bf1aee747f7fb0163a400527784a1ee69abab8e2cb0a3d5458f3d2c4a96d4a1d/manifest.json" ]]; then
+            sig=bf1aee747f7fb0163a400527784a1ee69abab8e2cb0a3d5458f3d2c4a96d4a1d
+          fi
           prior=$(cat "$reports/annual-research/latest.txt" 2>/dev/null || true)
           {
             echo "AUDIT_SIGNATURE=$sig"
@@ -74,8 +83,8 @@ jobs:
             git -C "$REPORTS" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -m "Save annual research generation $GITHUB_RUN_ID"
             git -C "$REPORTS" push origin HEAD:refs/heads/unified-reports
           fi
-          git fetch --depth=1 origin refs/heads/unified-reports
-          git -C "$REPORTS" checkout --detach FETCH_HEAD
+          git -C "$REPORTS" fetch --depth=1 origin refs/heads/unified-reports
+          git -C "$REPORTS" checkout --detach "$(git -C "$REPORTS" rev-parse FETCH_HEAD)"
           git -C "$REPORTS" show "HEAD:$path/manifest.json" > "$RUNNER_TEMP/reread-manifest.json"
           cmp "$RUNNER_TEMP/reread-manifest.json" "$REPORTS/$path/manifest.json"
           python research-audit/evaluate.py verify "$REPORTS/$path"
