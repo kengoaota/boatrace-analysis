@@ -167,6 +167,6 @@ def run(a):
         if day.exists():put(day/'score.json',dict(date=str(dd),virtual_only=True,models={n:met([x for x in rows if x['model']==n and x['history_status']!='coverage_limited_reference']) for n in NAMES},coverage_limited={n:met([x for x in rows if x['model']==n and x['history_status']=='coverage_limited_reference']) for n in NAMES},races=rows))
 if __name__=='__main__':
     p=argparse.ArgumentParser()
-    for k in ('adapter','state','linear','live','out','recovered','chain','context_parity','t1','vstate'):p.add_argument('--'+k,type=Path,required=True)
+    for k in ('adapter','state','linear','live','out','recovered','chain','context_parity','t1','vstate'):p.add_argument('--'+k.replace('_','-'),dest=k,type=Path,required=True)
     p.add_argument('--source-sha',required=True)
     run(p.parse_args())
