@@ -1,0 +1,50 @@
+name: Historical exhibition and actual course recovery
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/recover_research_history.py','.github/workflows/recover-research-history.yml']
+  schedule:
+    - cron: '20 21 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: recover-research-history
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0 joblib==1.6.0
+      - uses: actions/checkout@v4
+        with:
+          ref: 5a65c746941b6cfb923bba22c308678249db3282
+          path: adapter
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/history-out"
+          if git ls-remote --exit-code --heads origin research-history-recovered >/dev/null; then
+            git fetch --depth=1 origin research-history-recovered:refs/remotes/origin/research-history-recovered
+            git worktree add --detach "$out" origin/research-history-recovered
+          else
+            git worktree add --detach "$out" HEAD
+            git -C "$out" switch --orphan research-history-recovered
+          fi
+          python scripts/recover_research_history.py --adapter adapter --live live-snapshot/live --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          git -C "$out" config user.name github-actions
+          git -C "$out" config user.email github-actions@github.com
+          git -C "$out" add .
+          if ! git -C "$out" diff --cached --quiet; then
+            git -C "$out" commit -m "Historical preview recovery and independently matched actual course"
+            git -C "$out" push origin HEAD:refs/heads/research-history-recovered
+          fi
