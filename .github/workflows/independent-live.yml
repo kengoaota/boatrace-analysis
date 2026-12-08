@@ -2,12 +2,12 @@ name: Independent A-H prospective live references
 on:
   push:
     branches: [main]
-    paths: ['scripts/independent_live.py','.github/workflows/independent-live.yml']
+    paths: ['scripts/independent_live.py','scripts/chain_live_runtime.py','.github/workflows/independent-live.yml']
   schedule:
     - cron: '*/5 0-13,23 * * *'
   workflow_dispatch:
   workflow_run:
-    workflows: ['Independent A-H live feature parity and state export']
+    workflows: ['Independent A-H live feature parity and state export','Historical exhibition and actual course recovery','Q T2 T3 U context live parity']
     types: [completed]
 permissions:
   contents: write
@@ -33,7 +33,7 @@ jobs:
           python -c 'import scripts.independent_live; print("live module import passed")'
       - uses: actions/checkout@v4
         with:
-          ref: 967439feba891a74ea54d587fc11a01da92aa8cf
+          ref: c4b374d49fd49a248fb21bf347774e46426350a9
           path: adapter
       - uses: actions/checkout@v4
         with:
@@ -44,12 +44,26 @@ jobs:
           ref: boatrace-live
           path: live-snapshot
           sparse-checkout: live
+      - uses: actions/checkout@v4
+        with:
+          ref: research-chain-state
+          path: chain
+      - uses: actions/checkout@v4
+        with:
+          ref: research-shadow-model-state
+          path: t1
+      - uses: actions/checkout@v4
+        with:
+          ref: research-v-course-state
+          path: vstate
       - name: Publish predeadline independent forecasts without changing production
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/independent-output"
           state="$RUNNER_TEMP/independent-state"
-          mkdir -p "$state"
+          recovered="$RUNNER_TEMP/recovered-history"
+          context="$RUNNER_TEMP/context-parity"
+          mkdir -p "$state" "$recovered" "$context"
           if git ls-remote --exit-code --heads origin research-independent-live >/dev/null; then
             git fetch --depth=1 origin research-independent-live:refs/remotes/origin/research-independent-live
             git worktree add --detach "$out" origin/research-independent-live
@@ -65,9 +79,16 @@ jobs:
                 git archive origin/research-independent-live-state | tar -xf - -C "$state"
               fi
             fi
+            for item in "research-history-recovered:$recovered" "research-context-live-parity:$context"; do
+              branch="${item%%:*}"
+              folder="${item#*:}"
+              if git ls-remote --exit-code --heads origin "$branch" >/dev/null && git fetch --depth=1 origin "$branch:refs/remotes/origin/$branch"; then
+                git archive "origin/$branch" | tar -xf - -C "$folder"
+              fi
+            done
             if git -C live-snapshot fetch --depth=1 origin boatrace-live; then
               git -C live-snapshot reset --hard FETCH_HEAD
-              python scripts/independent_live.py --adapter adapter --state "$state" --linear linear --live live-snapshot/live --out "$out" --source-sha "$(git -C live-snapshot rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+              python scripts/independent_live.py --adapter adapter --state "$state" --linear linear --recovered "$recovered" --context-parity "$context" --chain chain --t1 t1 --vstate vstate --live live-snapshot/live --out "$out" --source-sha "$(git -C live-snapshot rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
               git -C "$out" add .
               if ! git -C "$out" diff --cached --quiet; then
                 git -C "$out" commit -m "Save independently audited pre-cutoff references"
