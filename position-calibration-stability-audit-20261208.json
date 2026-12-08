@@ -1,0 +1,422 @@
+{
+  "date": "2026-12-08",
+  "research_only": true,
+  "production_eligible": false,
+  "source": "research-position-calibration-20261208/position-calibration-report.json",
+  "method": "Secondary descriptive audit of existing paired rolling-month evaluation; no new forecasts, no model selection, no new backtest. All eight models and all five evaluation months retained.",
+  "period": [
+    "2026-08",
+    "2026-09",
+    "2026-10",
+    "2026-11",
+    "2026-12"
+  ],
+  "limitations": [
+    "Frozen probability model fit Jan-Jun; historical exhibition timestamps not proven for every race",
+    "Repeated historical research, not prospective validation",
+    "July is calibration only; all eligible Aug-Dec races used for every method",
+    "No artificial adjustment of picks to equalize historical lane frequency"
+  ],
+  "rows": [
+    {
+      "model": "A_current14",
+      "n": 19210,
+      "actual_lane1_pct": 54.893284747527325,
+      "mean_probability_lane1_raw": 54.123576235553074,
+      "mean_probability_lane1_corrected": 54.16372444834195,
+      "selected_lane1_pct_raw": 91.03591879229567,
+      "selected_lane1_pct_corrected": 89.42738157209786,
+      "raw_hit_pct": 9.765747006767308,
+      "corrected_hit_pct": 9.609578344612181,
+      "raw_roi": 82.04945340968246,
+      "corrected_roi": 79.83133784487246,
+      "delta_profit": -42610,
+      "raw_nll": 3.8437933335999945,
+      "corrected_nll": 3.840648843698919,
+      "months_roi_improved": 1,
+      "months_nll_improved": 5,
+      "months": [
+        {
+          "month": "2026-08",
+          "n": 4862,
+          "delta_roi_pp": -4.516659810777455,
+          "delta_nll": -0.00154489295985627
+        },
+        {
+          "month": "2026-09",
+          "n": 4553,
+          "delta_roi_pp": -1.5989457500549094,
+          "delta_nll": -0.003815044413133073
+        },
+        {
+          "month": "2026-10",
+          "n": 4673,
+          "delta_roi_pp": -2.20201155574577,
+          "delta_nll": -0.0033627531103213038
+        },
+        {
+          "month": "2026-11",
+          "n": 4386,
+          "delta_roi_pp": -1.4158686730506105,
+          "delta_nll": -0.004309749967311038
+        },
+        {
+          "month": "2026-12",
+          "n": 736,
+          "delta_roi_pp": 4.252717391304344,
+          "delta_nll": -0.0012333907264698851
+        }
+      ]
+    },
+    {
+      "model": "B_skill_course",
+      "n": 19210,
+      "actual_lane1_pct": 54.893284747527325,
+      "mean_probability_lane1_raw": 54.84644355006314,
+      "mean_probability_lane1_corrected": 54.27625345779599,
+      "selected_lane1_pct_raw": 95.12233211868818,
+      "selected_lane1_pct_corrected": 93.90942217595003,
+      "raw_hit_pct": 9.208745445080687,
+      "corrected_hit_pct": 9.370119729307651,
+      "raw_roi": 76.02342529932326,
+      "corrected_roi": 78.39666840187402,
+      "delta_profit": 45590,
+      "raw_nll": 3.883834129254101,
+      "corrected_nll": 3.881230618490538,
+      "months_roi_improved": 4,
+      "months_nll_improved": 5,
+      "months": [
+        {
+          "month": "2026-08",
+          "n": 4862,
+          "delta_roi_pp": -0.09872480460714428,
+          "delta_nll": -0.001512437599309635
+        },
+        {
+          "month": "2026-09",
+          "n": 4553,
+          "delta_roi_pp": 3.505381067428061,
+          "delta_nll": -0.002896698587322888
+        },
+        {
+          "month": "2026-10",
+          "n": 4673,
+          "delta_roi_pp": 4.354804194307732,
+          "delta_nll": -0.0032765211419478746
+        },
+        {
+          "month": "2026-11",
+          "n": 4386,
+          "delta_roi_pp": 2.0953032375741003,
+          "delta_nll": -0.003196919300291423
+        },
+        {
+          "month": "2026-12",
+          "n": 736,
+          "delta_roi_pp": 0.7744565217391255,
+          "delta_nll": -0.00018808443574958034
+        }
+      ]
+    },
+    {
+      "model": "C_exhibition",
+      "n": 19210,
+      "actual_lane1_pct": 54.893284747527325,
+      "mean_probability_lane1_raw": 53.99061809521274,
+      "mean_probability_lane1_corrected": 54.44462679163681,
+      "selected_lane1_pct_raw": 99.98958875585633,
+      "selected_lane1_pct_corrected": 99.97917751171265,
+      "raw_hit_pct": 7.3815720978656945,
+      "corrected_hit_pct": 7.22019781363873,
+      "raw_roi": 81.85684539302447,
+      "corrected_roi": 80.20718375845914,
+      "delta_profit": -31690,
+      "raw_nll": 4.138007392074411,
+      "corrected_nll": 4.134043434943945,
+      "months_roi_improved": 0,
+      "months_nll_improved": 5,
+      "months": [
+        {
+          "month": "2026-08",
+          "n": 4862,
+          "delta_roi_pp": -2.134923899629783,
+          "delta_nll": -0.001978707652369849
+        },
+        {
+          "month": "2026-09",
+          "n": 4553,
+          "delta_roi_pp": -0.6369426751592329,
+          "delta_nll": -0.003792938269104873
+        },
+        {
+          "month": "2026-10",
+          "n": 4673,
+          "delta_roi_pp": -1.570725444040221,
+          "delta_nll": -0.004217691800210588
+        },
+        {
+          "month": "2026-11",
+          "n": 4386,
+          "delta_roi_pp": -1.3383492932056527,
+          "delta_nll": -0.006046630231728578
+        },
+        {
+          "month": "2026-12",
+          "n": 736,
+          "delta_roi_pp": -7.065217391304344,
+          "delta_nll": -0.004114263522335904
+        }
+      ]
+    },
+    {
+      "model": "D_equipment",
+      "n": 19210,
+      "actual_lane1_pct": 54.893284747527325,
+      "mean_probability_lane1_raw": 53.81590279850764,
+      "mean_probability_lane1_corrected": 54.47182310449069,
+      "selected_lane1_pct_raw": 100,
+      "selected_lane1_pct_corrected": 100,
+      "raw_hit_pct": 7.1369078604893295,
+      "corrected_hit_pct": 7.100468505986465,
+      "raw_roi": 79.9901093180635,
+      "corrected_roi": 79.76366475793857,
+      "delta_profit": -4350,
+      "raw_nll": 4.210221449084509,
+      "corrected_nll": 4.206603819138343,
+      "months_roi_improved": 3,
+      "months_nll_improved": 5,
+      "months": [
+        {
+          "month": "2026-08",
+          "n": 4862,
+          "delta_roi_pp": 0.3784450843274385,
+          "delta_nll": -0.00165059702013437
+        },
+        {
+          "month": "2026-09",
+          "n": 4553,
+          "delta_roi_pp": 0.1932791566000418,
+          "delta_nll": -0.003211564804304068
+        },
+        {
+          "month": "2026-10",
+          "n": 4673,
+          "delta_roi_pp": -0.41729081960197334,
+          "delta_nll": -0.004314019283985893
+        },
+        {
+          "month": "2026-11",
+          "n": 4386,
+          "delta_roi_pp": -1.4158686730506105,
+          "delta_nll": -0.005488510653866463
+        },
+        {
+          "month": "2026-12",
+          "n": 736,
+          "delta_roi_pp": 1.4809782608695627,
+          "delta_nll": -0.0035532529321447015
+        }
+      ]
+    },
+    {
+      "model": "E_venue",
+      "n": 19210,
+      "actual_lane1_pct": 54.893284747527325,
+      "mean_probability_lane1_raw": 53.78593687101161,
+      "mean_probability_lane1_corrected": 54.3805403779519,
+      "selected_lane1_pct_raw": 100,
+      "selected_lane1_pct_corrected": 100,
+      "raw_hit_pct": 7.1785528370640295,
+      "corrected_hit_pct": 7.053617907339928,
+      "raw_roi": 78.6892243623113,
+      "corrected_roi": 77.44612181155648,
+      "delta_profit": -23880,
+      "raw_nll": 4.211761996429909,
+      "corrected_nll": 4.208255393198841,
+      "months_roi_improved": 1,
+      "months_nll_improved": 5,
+      "months": [
+        {
+          "month": "2026-08",
+          "n": 4862,
+          "delta_roi_pp": -5.843274372686139,
+          "delta_nll": -0.0014270884420488628
+        },
+        {
+          "month": "2026-09",
+          "n": 4553,
+          "delta_roi_pp": 0,
+          "delta_nll": -0.003091168451624604
+        },
+        {
+          "month": "2026-10",
+          "n": 4673,
+          "delta_roi_pp": 2.546543976032524,
+          "delta_nll": -0.0043003013022664405
+        },
+        {
+          "month": "2026-11",
+          "n": 4386,
+          "delta_roi_pp": -1.5481076151390738,
+          "delta_nll": -0.005508970392282819
+        },
+        {
+          "month": "2026-12",
+          "n": 736,
+          "delta_roi_pp": -0.7880434782608745,
+          "delta_nll": -0.002841850512614208
+        }
+      ]
+    },
+    {
+      "model": "F_recent_form",
+      "n": 19210,
+      "actual_lane1_pct": 54.893284747527325,
+      "mean_probability_lane1_raw": 54.85375346598801,
+      "mean_probability_lane1_corrected": 54.16452387861794,
+      "selected_lane1_pct_raw": 94.1697032795419,
+      "selected_lane1_pct_corrected": 92.90994273815721,
+      "raw_hit_pct": 9.01093180635086,
+      "corrected_hit_pct": 9.01093180635086,
+      "raw_roi": 73.76054138469547,
+      "corrected_roi": 73.62623633524206,
+      "delta_profit": -2580,
+      "raw_nll": 3.8884365105672067,
+      "corrected_nll": 3.8857580999578105,
+      "months_roi_improved": 2,
+      "months_nll_improved": 5,
+      "months": [
+        {
+          "month": "2026-08",
+          "n": 4862,
+          "delta_roi_pp": 2.439325380501856,
+          "delta_nll": -0.0013956379891553183
+        },
+        {
+          "month": "2026-09",
+          "n": 4553,
+          "delta_roi_pp": -0.6808697562047001,
+          "delta_nll": -0.002584872931250093
+        },
+        {
+          "month": "2026-10",
+          "n": 4673,
+          "delta_roi_pp": -2.281189813824085,
+          "delta_nll": -0.0033007288162019144
+        },
+        {
+          "month": "2026-11",
+          "n": 4386,
+          "delta_roi_pp": 0.8413132694938383,
+          "delta_nll": -0.0038989741266637346
+        },
+        {
+          "month": "2026-12",
+          "n": 736,
+          "delta_roi_pp": -5.9375,
+          "delta_nll": -0.0005061727847612829
+        }
+      ]
+    },
+    {
+      "model": "G_independent_positions",
+      "n": 19210,
+      "actual_lane1_pct": 54.893284747527325,
+      "mean_probability_lane1_raw": 59.32842022792417,
+      "mean_probability_lane1_corrected": 54.49194501872881,
+      "selected_lane1_pct_raw": 93.269130661114,
+      "selected_lane1_pct_corrected": 81.70744403956273,
+      "raw_hit_pct": 8.72982821447163,
+      "corrected_hit_pct": 9.016137428422697,
+      "raw_roi": 78.68558042686101,
+      "corrected_roi": 78.82300884955752,
+      "delta_profit": 2640,
+      "raw_nll": 3.926009913966936,
+      "corrected_nll": 3.864566118387371,
+      "months_roi_improved": 3,
+      "months_nll_improved": 5,
+      "months": [
+        {
+          "month": "2026-08",
+          "n": 4862,
+          "delta_roi_pp": 0.318798848210605,
+          "delta_nll": -0.06048702820657015
+        },
+        {
+          "month": "2026-09",
+          "n": 4553,
+          "delta_roi_pp": 3.235229518998466,
+          "delta_nll": -0.065410211799668
+        },
+        {
+          "month": "2026-10",
+          "n": 4673,
+          "delta_roi_pp": -5.974748555531775,
+          "delta_nll": -0.06207938925955503
+        },
+        {
+          "month": "2026-11",
+          "n": 4386,
+          "delta_roi_pp": 4.056087551299598,
+          "delta_nll": -0.05811961737006888
+        },
+        {
+          "month": "2026-12",
+          "n": 736,
+          "delta_roi_pp": -4.769021739130437,
+          "delta_nll": -0.05900143997851215
+        }
+      ]
+    },
+    {
+      "model": "H_ensemble",
+      "n": 19210,
+      "actual_lane1_pct": 54.893284747527325,
+      "mean_probability_lane1_raw": 54.96352160588195,
+      "mean_probability_lane1_corrected": 55.89063273784745,
+      "selected_lane1_pct_raw": 99.08381051535659,
+      "selected_lane1_pct_corrected": 88.71941697032796,
+      "raw_hit_pct": 9.651223321186881,
+      "corrected_hit_pct": 9.713690786048932,
+      "raw_roi": 77.91202498698594,
+      "corrected_roi": 77.43727225403435,
+      "delta_profit": -9120,
+      "raw_nll": 3.918491618056031,
+      "corrected_nll": 3.8346705992293804,
+      "months_roi_improved": 1,
+      "months_nll_improved": 5,
+      "months": [
+        {
+          "month": "2026-08",
+          "n": 4862,
+          "delta_roi_pp": -6.890168654874543,
+          "delta_nll": -0.08360900291235485
+        },
+        {
+          "month": "2026-09",
+          "n": 4553,
+          "delta_roi_pp": 8.398857895892817,
+          "delta_nll": -0.09021415603765615
+        },
+        {
+          "month": "2026-10",
+          "n": 4673,
+          "delta_roi_pp": -2.231970896640277,
+          "delta_nll": -0.08052927098212681
+        },
+        {
+          "month": "2026-11",
+          "n": 4386,
+          "delta_roi_pp": -0.46055631554946785,
+          "delta_nll": -0.08210891785693208
+        },
+        {
+          "month": "2026-12",
+          "n": 736,
+          "delta_roi_pp": -1.9157608695652186,
+          "delta_nll": -0.07677547559874798
+        }
+      ]
+    }
+  ]
+}
