@@ -8,11 +8,11 @@ from scipy.optimize import minimize
 from annual_order_audit import data,ORD
 dbpath,prob=sys.argv[1:]
 with sqlite3.connect('file:'+dbpath+'?mode=ro',uri=True) as db:
-    keys,x,y,_,coverage=data(db)
+    keys,x,y,pay,coverage=data(db)
 dates=np.array([k[0] for k in keys]);venues=np.array([k[1] for k in keys])
 train=dates<='2026-06-30';test=dates>='2026-08-01'
 assert train.sum()>5000 and test.sum()>5000
-assert dates[train].max()<dates[test].min()
+assert max(dates[train])<min(dates[test])
 absent=~(y[:,:,None]==np.arange(6)).any(1)
 # Raw entry features, race-relative strength, and strongest other entrant.
 # Pre-race entry features only. No payouts, odds or actual starts as predictors.
@@ -59,7 +59,7 @@ ord_abs=~(np.asarray(ORD)[:,:,None]==np.arange(6)).any(1)
 frozen_events={k:ord_abs[:,a].all(2).astype(float) for k,a in c.items()}
 report={'research_only':True,'virtual_only':True,'production_eligible':False,
 'train_n':int(train.sum()),'coverage':coverage,'test_n':int(test.sum()),'common_n':len(ii),
-'train_through':'2026-06-30','test_from':'2026-08-01','test_through':str(dates[test].max()),
+'train_through':'2026-06-30','test_from':'2026-08-01','test_through':str(max(dates[test])),
 'limitations':['Historical entry publication timestamps not proven individually','Common cohort restricts to complete historical rows, report full eligible cohort separately','No profitability or live promotion; previously studied historical period, not independent prospective evidence','Joint model uses additive boat scores conditioned on exactly three exclusions, not explicit racer-pair identities'],
 'models':{}}
 def metrics(k,pick,idx,confidence=None):
@@ -83,6 +83,24 @@ def describe(k,idx,score,valid_prob):
     m['venue']={str(v):metrics(k,pick[b],idx[b],conf[b] if conf is not None else None) for v in sorted(set(venues[idx])) for b in [venues[idx]==v]}
     return m
 allidx=np.flatnonzero(test)
+# Descriptive venue volatility audit: equal time range, no selections using payouts.
+# Payout values are actual 100-yen winning trifecta payouts; no betting simulation.
+def venue_profile(idx):
+    a=y[idx]; b=pay[idx]
+    return {'n':len(idx),'lane1_loss_pct':float(100*(a[:,0]!=0).mean()),
+      'lane_top3_pct':(100*(a[:,:,None]==np.arange(6)).any(1).mean(0)).tolist(),
+      'outer_any_top3_pct':float(100*(a>=3).any(1).mean()),
+      'outer_win_pct':float(100*(a[:,0]>=3).mean()),
+      'mean_trifecta_yen':float(b.mean()),'median_trifecta_yen':float(np.median(b)),
+      'p90_trifecta_yen':float(np.quantile(b,.9)),'odds100plus_pct':float(100*(b>=10000).mean())}
+def venue_cohort(idx):
+    return {'all':venue_profile(idx),'venues':{str(v):venue_profile(idx[venues[idx]==v]) for v in sorted(set(venues[idx]))},
+      'monthly':{m:{str(v):venue_profile(idx[(venues[idx]==v)&np.char.startswith(dates[idx],m)]) for v in sorted(set(venues[idx][np.char.startswith(dates[idx],m)]))} for m in sorted(set(d[:7] for d in dates[idx]))}}
+volatility={'research_only':True,'test_from':'2026-08-01','test_through':str(max(dates[test])),
+  'all_eligible':venue_cohort(allidx),'common':venue_cohort(ii),
+  'limitations':['Complete entry and single winning payout records only; excludes incomplete or ambiguous races','Venue statistics are descriptive and do not demonstrate forecast profitability','Payouts are finalized, not pre-deadline odds']}
+Path('direct-exclusion-venue-volatility.json').write_text(json.dumps(volatility,ensure_ascii=False,indent=2))
+
 for name,features,joint in [('X_binary_entry',X.shape[2]-12,False),('X_binary_relative',X.shape[2],False),('X_joint_entry',X.shape[2]-12,True),('X_joint_relative',X.shape[2],True)]:
     w=fit_joint(features) if joint else fit_binary(features)
     scores=X[:,:,:features]@w
