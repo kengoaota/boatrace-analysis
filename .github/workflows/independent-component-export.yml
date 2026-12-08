@@ -1,0 +1,66 @@
+name: Independent component parameter export
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/independent_component_export.py','.github/workflows/independent-component-export.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: independent-component-export
+  cancel-in-progress: false
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore verified inputs
+        run: |
+          set -euo pipefail
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1
+      - uses: actions/checkout@v4
+        with:
+          ref: c4eb94d9a1f763aaec77d89c5b8bb4419d586950
+          path: main-code
+      - uses: actions/checkout@v4
+        with:
+          ref: 99f8a3f5d696c2aa240263f0e8978ee669d79be1
+          path: state
+      - uses: actions/checkout@v4
+        with:
+          ref: 214a505ee47ab09bfda40e9bc0392ff3c6fbb99a
+          path: pinned-research
+      - name: Restore historical exhibition and ledger
+        run: |
+          set -euo pipefail
+          gh run download 47850081273 -n independent-model-audit -D pinned-research/shadow
+          python analysis/historical_exhibition_import.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" coverage.json > coverage.log
+          python -c 'import json;d=json.load(open("coverage.json"));assert d["integrity_check"]=="ok" and d["matched_result_races"]>50000'
+      - name: Export components and verify frozen predictions
+        run: |
+          set -euo pipefail
+          python -m py_compile analysis/independent_component_export.py
+          python analysis/independent_component_export.py pinned-research "$PWD/boatrace_master.sqlite" "$RUNNER_TEMP/exhibition.sqlite" "$PWD/main-code" "$PWD/state" "$PWD/frozen/independent-market-probabilities.npz" "$RUNNER_TEMP/component-state" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Persist verified state
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/component-state"
+          git init -b research-component-state
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add .
+          git commit -m "Frozen independent component parameters"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/research-component-state
