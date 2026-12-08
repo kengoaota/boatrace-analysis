@@ -1,0 +1,55 @@
+name: Rolling position probability calibration
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/position_calibration.py', '.github/workflows/position-calibration.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: position-calibration-report
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore frozen data
+        run: |
+          set -euo pipefail
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m pip install numpy==2.2.6 scipy==1.15.3
+      - name: Evaluate strictly forward monthly calibration
+        run: |
+          set -euo pipefail
+          python analysis/position_calibration.py frozen/independent-market-probabilities.npz boatrace_master.sqlite | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s position-calibration-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: position-calibration-report
+          path: position-calibration-report.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save isolated research report
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/position-report"
+          cp position-calibration-report.json "$RUNNER_TEMP/position-report/"
+          cd "$RUNNER_TEMP/position-report"
+          git init -b research-position-calibration-20261208
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add position-calibration-report.json
+          git commit -m "Save rolling position probability diagnostics"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/research-position-calibration-20261208
