@@ -1,0 +1,74 @@
+name: Quant fixed verified history recovery
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/quant_fixed_history_recovery.py','.github/workflows/quant-fixed-history-recovery.yml']
+  schedule:
+    - cron: '15 21 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: quant-fixed-history-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Restore verified archive and immutable database
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.3.5
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          mkdir -p "$RUNNER_TEMP/raw"
+          for branch in research-archive boatrace-data; do
+            git fetch --depth=1 origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+            mkdir -p "$RUNNER_TEMP/$branch"
+            git archive "origin/$branch" raw | tar -xf - -C "$RUNNER_TEMP/$branch"
+            find "$RUNNER_TEMP/$branch/raw" -name '*.lzh' -print0 | while IFS= read -r -d '' f; do
+              target="$RUNNER_TEMP/raw/$(basename "$f")"
+              if [ -f "$target" ]; then cmp "$f" "$target"; else cp "$f" "$target"; fi
+            done
+          done
+      - uses: actions/checkout@v4
+        with:
+          ref: bff3796423e226d18da0648b6731541261009a2e
+          path: pinned
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - name: Verify missing history and save independent state
+        run: |
+          set -euo pipefail
+          sha=$(git -C live-snapshot rev-parse HEAD)
+          python -m py_compile scripts/quant_fixed_history_recovery.py
+          python scripts/quant_fixed_history_recovery.py --pinned pinned --raw "$RUNNER_TEMP/raw" --live live-snapshot/live --db boatrace_master.sqlite --out "$RUNNER_TEMP/recovered" --source-commit "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quant-fixed-history-recovery
+          path: ${{ runner.temp }}/recovered/
+          retention-days: 30
+      - name: Save recovery state separately, never relabel as B/K
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/recovered"
+          git init -b quant-fixed-history-recovered
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add .
+          git commit -m "Quant fixed history provenance recovery"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/quant-fixed-history-recovered
+          jq -e '.status=="verified_saved_history"' manifest.json >/dev/null
