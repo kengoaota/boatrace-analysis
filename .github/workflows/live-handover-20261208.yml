@@ -1,0 +1,54 @@
+name: Controlled collection handover 2026-12-08
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/live-handover-20261208.yml']
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: controlled-handover-20261208
+  cancel-in-progress: false
+jobs:
+  handover:
+    if: github.repository == 'kengoaota/boatrace-analysis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OLD: '47952690610'
+      NEW: '47965773045'
+      TEST: '47967560808'
+    steps:
+      - name: Verify exact old and replacement runs and recent published checkpoint
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$OLD" > /tmp/old.json
+          gh api "repos/$GH_REPO/actions/runs/$NEW" > /tmp/new.json
+          gh api "repos/$GH_REPO/actions/runs/$TEST" > /tmp/test.json
+          jq -e '.head_sha=="d10ded67774b4c1a6acf6a8872e2706dfbc6dae3" and .path==".github/workflows/collect-live.yml"' /tmp/old.json
+          if jq -e '.status=="completed"' /tmp/old.json >/dev/null; then
+            echo "Old collection already ended; no cancellation needed" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          jq -e '.status=="in_progress"' /tmp/old.json
+          jq -e '.head_sha=="d7cec74d1131815c0a06d42961f026f28581058c" and .path==".github/workflows/collect-live.yml" and (.status=="pending" or .status=="queued")' /tmp/new.json
+          jq -e '.head_sha=="a43e13f6573f53daeec04bda244dc410de504a9b" and .conclusion=="success"' /tmp/test.json
+          day="$(TZ=Asia/Tokyo date +%F)"
+          test "$day" = 2026-12-08
+          sha="$(gh api "repos/$GH_REPO/branches/boatrace-live" --jq .commit.sha)"
+          gh api "repos/$GH_REPO/contents/live/$day/collector_status.json?ref=$sha" --jq .content | base64 -d > /tmp/checkpoint.json
+          python3 - <<'PY'
+          import datetime,json
+          s=json.load(open('/tmp/checkpoint.json'))
+          age=(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(s['at'])).total_seconds()
+          assert 0<=age<=60, f'Published checkpoint too old: {age}'
+          assert not s.get('transport',{}).get('paused'), 'Access cooldown active; leave current process untouched'
+          print('Checkpoint age seconds:',age)
+          PY
+          echo "Published checkpoint: $sha" >> "$GITHUB_STEP_SUMMARY"
+          # Cancel only the verified old run; existing concurrency serializes replacement.
+          # Cancellation is not a graceful drain: in-flight unsaved observations may be lost.
+          gh api "repos/$GH_REPO/actions/runs/$OLD/cancel" --method POST
+          echo "Cancellation requested for old run $OLD; existing queued replacement $NEW will start when concurrency permits. No extra dispatch." >> "$GITHUB_STEP_SUMMARY"
