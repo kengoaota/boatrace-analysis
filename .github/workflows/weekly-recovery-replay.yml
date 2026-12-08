@@ -1,0 +1,82 @@
+name: Weekly 36-rule historical replay audit
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/weekly_recovery_replay.py','.github/workflows/weekly-recovery-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: weekly-recovery-replay
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: bff3796423e226d18da0648b6731541261009a2e
+          path: pinned
+          sparse-checkout: generations
+      - uses: actions/checkout@v4
+        with:
+          ref: fa0d89f7d3a8938b016013ac47758167c2659ceb
+          path: research-archive
+          sparse-checkout: raw
+      - uses: actions/checkout@v4
+        with:
+          ref: 453d2bc3729d86d29a6350275933d58c730cea18
+          path: data-archive
+          sparse-checkout: raw
+      - uses: actions/checkout@v4
+        with:
+          ref: be6051820811f3f14b454d871ab62aea3b9130da
+          path: live-snapshot
+          sparse-checkout: live
+      - uses: actions/checkout@v4
+        with:
+          repository: seeeek-debug/boatracecsv.github.io
+          ref: 576d1cee3498043207bec0d8915f422e608aa0eb
+          path: existing-csv
+          sparse-checkout: |
+            data/previews/od1/2026/11
+            data/previews/od1/2026/12
+            data/previews/od3/2026/11
+            data/previews/od3/2026/12
+          persist-credentials: false
+      - name: Validate original rule implementation
+        run: |
+          python -m pip install numpy==2.2.6
+          python pinned/generations/v3.0-weekly-live-20261205/test_weekly.py
+      - name: Reconstruct historical candidates as replay only
+        run: |
+          set -euo pipefail
+          python analysis/weekly_recovery_replay.py pinned research-archive data-archive live-snapshot existing-csv/data/previews | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s weekly-replay-report.json
+          test -s weekly-replay-candidates.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weekly-recovery-replay
+          path: weekly-replay-*.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Persist separate research output
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/weekly-replay"
+          cp weekly-replay-*.json "$RUNNER_TEMP/weekly-replay/"
+          cd "$RUNNER_TEMP/weekly-replay"
+          git init -b research-weekly-recovery-20261208
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add .
+          git commit -m "Save isolated retrospective weekly audit"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/research-weekly-recovery-20261208
