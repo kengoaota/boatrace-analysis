@@ -28,8 +28,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
           python -m py_compile scripts/independent_live.py
+          python -c 'import scripts.independent_live; print("live module import passed")'
       - uses: actions/checkout@v4
         with:
           ref: 967439feba891a74ea54d587fc11a01da92aa8cf
