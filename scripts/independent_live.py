@@ -1,0 +1,155 @@
+"""Read-only prospective A-H reference inference, with explicit per-family history coverage."""
+import argparse,sys,json,gzip,hashlib,re,unicodedata
+from pathlib import Path
+from datetime import date,datetime,timedelta
+import numpy as np,joblib
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from scripts.research_shadow import records,entry,parse_results,put,read,summarize
+from model.preview_policy import select_preview
+from model.runtime import JST
+from model.trifecta import settle
+from model.exhibition14_dual import settle_trio
+POLICY='independent-AH-live-v1'
+NAMES=('A_current14','B_skill_course','C_exhibition','D_equipment','E_venue','F_recent_form','G_independent_positions','H_ensemble')
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def norm(x):return unicodedata.normalize('NFKC',str(x)).strip()
+def winners(raw):
+    """Return unique positive 3t/3f winners; no inferred winners from finishes."""
+    out={'3連単':set(),'3連複':set()}
+    for tab in raw.get('tables',[]):
+        if not tab or not tab[0] or norm(tab[0][0])!='勝式':continue
+        market=''
+        for row in tab[1:]:
+            c=list(map(norm,row))
+            if not c:continue
+            if c[0] in ('3連単','3連複','2連単','2連複','拡連複','単勝','複勝'):market=c.pop(0)
+            elif not c[0]:c.pop(0)
+            if market not in out or len(c)<2:continue
+            a=tuple(map(int,re.findall('[1-6]',c[0])));p=re.sub('[^0-9]','',c[1])
+            if len(a)==len(set(a))==3 and p and int(p)>0:out[market].add(a if market=='3連単' else tuple(sorted(a)))
+    if len(out['3連単'])==len(out['3連複'])==1:
+        a=next(iter(out['3連単']));b=next(iter(out['3連複']))
+        if tuple(sorted(a))==b:return a
+    return None
+def append_history(st,base,live,today,now):
+    """Extend frozen state with actual saved data, never fabricate a missing exhibition."""
+    coverage={};d=base+timedelta(days=1)
+    while d<today:
+        root=live/str(d);sch=read(root/'schedule.json',{}).get('races',{})
+        c=dict(scheduled=len(sch),normal=0,exhibition=0,short=0,cancelled=0,result_missing=0,entry_missing=0,exhibition_missing=0,payout_missing=0)
+        if not sch:c['result_missing']=1
+        for key,r in sorted(sch.items()):
+            try:cut=datetime.fromisoformat(f"{d}T{r['deadline_jst']}:00+09:00");v,n=map(int,key.split('-'))
+            except (KeyError,ValueError,TypeError):c['result_missing']+=1;continue
+            rev=cut.strftime('%H%M');rr=records(root,key,rev)
+            b,_=entry(root,key,rr,cut-timedelta(microseconds=1))
+            raw=read(root/'results'/f'{key}.json',{})
+            try:valid=raw.get('status') in ('confirmed','cancelled') and cut<=datetime.fromisoformat(raw['fetched_at'])<=now
+            except (ValueError,KeyError,TypeError):valid=False
+            if not valid:c['result_missing']+=1
+            elif raw['status']=='cancelled':c['cancelled']+=1;continue
+            preview=select_preview(rr,cut,cut-timedelta(microseconds=1))
+            ex=None
+            if not b:c['entry_missing']+=1
+            if b and preview:
+                ex=[float(x['exhibition_time']) for x in sorted(preview['preview']['boats'],key=lambda a:int(a['boat']))]
+                st['exhibitions'].append([d.toordinal(),v,n,[[l,b[l][0],ex[l-1]] for l in range(1,7)]])
+                c['exhibition']+=1
+            else:c['exhibition_missing']+=1
+            if not valid:continue
+            try:parsed=parse_results(raw)
+            except (ValueError,TypeError,KeyError):c['result_missing']+=1;continue
+            if parsed:
+                # Historical annual_form_audit uses all normal six-finisher results,
+                # not just the complete exhibition cohort.
+                st['finishes'].append([d.toordinal(),v,n,[[l,*parsed[l]] for l in range(1,7)]])
+                c['normal']+=1
+            win=winners(raw)
+            if not win:
+                c['payout_missing']+=1;continue
+            if b and ex is not None:
+                if parsed and any(b[l][0]!=parsed[l][0] for l in b):
+                    c['entry_missing']+=1;continue
+                st['short'].append([d.toordinal(),v,n,[[l,b[l][0],int(l==win[0]),int(l in win)] for l in range(1,7)]])
+                c['short']+=1
+        coverage[str(d)]=c;d+=timedelta(days=1)
+    return coverage
+def run(a):
+    sys.path.insert(0,str(a.adapter.resolve()/'analysis'))
+    from independent_live_features import indices,build,predict,base,ORD,rel
+    today=datetime.now(JST).date();root=a.live/str(today);dest=a.out/str(today)
+    m=read(a.linear/'manifest.json',{});lp=a.linear/'linear.json'
+    if sha(lp)!=m['files']['linear.json']:raise ValueError('linear checksum mismatch')
+    weights=read(lp);verified=set(m['verified'])
+    state_manifest=read(a.state/'manifest.json',{});state_ready=False;models=None;idx=None;coverage={};history_error=None
+    if state_manifest:
+        try:
+            for name in ('history.json.gz','linear.json','G.joblib'):
+                if sha(a.state/name)!=state_manifest['files'][name]:raise ValueError('state checksum mismatch')
+            if sha(a.state/'linear.json')!=sha(lp):raise ValueError('linear state differs')
+            st=json.loads(gzip.decompress((a.state/'history.json.gz').read_bytes()))
+            coverage=append_history(st,date.fromisoformat(state_manifest['history_through']),a.live,today,datetime.now(JST))
+            idx=indices(st);models=joblib.load(a.state/'G.joblib');state_ready=True
+        except (OSError,ValueError,KeyError,TypeError) as e:history_error=str(e)
+    else:history_error='full feature parity state not yet exported'
+    sch=read(root/'schedule.json',{}).get('races',{});latest=[]
+    def linear_predict(x,w):
+        i,j,k=ORD.T;z=np.exp(np.clip(np.asarray(w)@x.T,-30,30));q=z[0,i]/z[0].sum();q*=z[1,j]/(z[1].sum()-z[1,i]);q*=z[2,k]/(z[2].sum()-z[2,i]-z[2,j]);return q
+    for key,r in sch.items():
+        try:cut=datetime.fromisoformat(f"{today}T{r['deadline_jst']}:00+09:00");v,n=map(int,key.split('-'))
+        except (KeyError,TypeError,ValueError):continue
+        rev=cut.strftime('%H%M');now=datetime.now(JST);saved={};reason='waiting for predeadline observations'
+        for name in NAMES:
+            p=dest/'predictions'/key/rev/(name+'.json')
+            s=read(p,{})
+            if s:saved[name]=s
+        if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut and len(saved)<len(NAMES):
+            rr=records(root,key,rev);b,e=entry(root,key,rr,now);preview=select_preview(rr,cut,now)
+            if b:
+                x=base(b,v);q={}
+                if 'E_venue' in verified:q['E_venue']=linear_predict(np.concatenate([x[:,:6],x[:,13:157]],axis=1),weights['E_venue'])
+                if preview:
+                    times=np.array([float(z['exhibition_time']) for z in sorted(preview['preview']['boats'],key=lambda z:int(z['boat']))])
+                    raw=(times.mean()-times)/.1
+                    if 'D_equipment' in verified:q['D_equipment']=linear_predict(np.concatenate([x[:,:6],rel(x[:,11:13]),raw[:,None]],axis=1),weights['D_equipment'])
+                    if state_ready:
+                        zz=build(b,v,times,idx,today.toordinal())
+                        full=predict(zz,weights,models)
+                        for name in state_manifest['verified']:
+                            if name in full:q[name]=full[name]
+                    else:reason=history_error
+                else:reason='exhibition not saved'
+                at=datetime.now(JST)
+                if now<=at<cut:
+                    for name,p in q.items():
+                        if name in saved:continue
+                        ex=preview['fetched_at'] if name!='E_venue' and preview else None
+                        history_dependent=name not in ('E_venue','D_equipment')
+                        incomplete=history_dependent and any(c['result_missing'] or c['entry_missing'] or c['exhibition_missing'] or c['payout_missing'] for c in coverage.values())
+                        row=dict(key=key,model=name,policy=POLICY,status='saved',virtual_only=True,odds_used=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex,history_through=str(today-timedelta(days=1)) if history_dependent and not incomplete else state_manifest.get('history_through') if history_dependent else None,history_status='coverage_limited_reference' if incomplete else 'verified_prior_day' if history_dependent else 'not_required',history_coverage=coverage if history_dependent else {},source_sha=a.source_sha,**summarize(p))
+                        put(dest/'predictions'/key/rev/(name+'.json'),row,immutable=True);saved[name]=row
+            else:reason='entry unavailable'
+        latest.append(dict(key=key,cutoff=cut.isoformat(),methods={n:({k:v for k,v in saved[n].items() if k!='probabilities'} if n in saved else dict(status='pending' if now<cut else 'unavailable',reason=reason)) for n in NAMES}))
+    put(dest/'latest.json',dict(date=str(today),policy=POLICY,virtual_only=True,history_coverage=coverage,feature_state_ready=state_ready,history_error=history_error,races=sorted(latest,key=lambda x:(x['cutoff'],x['key']))))
+    print(json.dumps(dict(date=str(today),feature_state_ready=state_ready,history_error=history_error,coverage=coverage,saved={n:sum(r['methods'][n]['status']=='saved' for r in latest) for n in NAMES}),ensure_ascii=False))
+    for dd in (today-timedelta(days=1),today):
+        day=dest.parent/str(dd);rr=a.live/str(dd);rows=[]
+        for file in day.glob('predictions/*/*/*.json'):
+            p=read(file,{});raw=read(rr/'results'/f"{p.get('key')}.json",{})
+            try:
+                at=datetime.fromisoformat(p['calculated_at']);cut=datetime.fromisoformat(p['cutoff'])
+                if not datetime.fromisoformat(p['entry_fetched_at'])<=at<cut<=datetime.fromisoformat(raw['fetched_at']):continue
+                if p.get('exhibition_fetched_at') and datetime.fromisoformat(p['exhibition_fetched_at'])>at:continue
+                aa=settle(p['trifecta'],raw);bb=settle_trio(p['trio'],raw)
+                if aa is None or bb is None:continue
+                rows.append(dict(key=p['key'],model=p['model'],history_status=p['history_status'],trifecta=p['trifecta'],trio=p['trio'],trifecta_paid=aa[0],trio_paid=bb[0],trifecta_hit=aa[1],trio_hit=bb[1]))
+            except (KeyError,TypeError,ValueError):continue
+        def met(xs):
+            n=len(xs);t=sum(x['trifecta_paid'] for x in xs);f=sum(x['trio_paid'] for x in xs)
+            return dict(n=n,trifecta_hits=sum(x['trifecta_hit'] for x in xs),trio_hits=sum(x['trio_hit'] for x in xs),trifecta_paid=t,trio_paid=f,trifecta_roi=t/n if n else None,trio_roi=f/n if n else None)
+        if day.exists():put(day/'score.json',dict(date=str(dd),virtual_only=True,models={n:met([x for x in rows if x['model']==n and x['history_status']!='coverage_limited_reference']) for n in NAMES},coverage_limited={n:met([x for x in rows if x['model']==n and x['history_status']=='coverage_limited_reference']) for n in NAMES},races=rows))
+if __name__=='__main__':
+    p=argparse.ArgumentParser()
+    for k in ('adapter','state','linear','live','out'):p.add_argument('--'+k,type=Path,required=True)
+    p.add_argument('--source-sha',required=True)
+    run(p.parse_args())
