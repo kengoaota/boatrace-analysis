@@ -50,6 +50,18 @@ jobs:
           ref: boatrace-live
           path: live-snapshot
           sparse-checkout: live
+      - name: Recover only missing historical official result pages
+        run: |
+          set -euo pipefail
+          python -m pip install beautifulsoup4 lxml requests
+          if git ls-remote --exit-code origin refs/heads/quant-fixed-history-recovered >/dev/null; then
+            git fetch --depth=1 origin +refs/heads/quant-fixed-history-recovered:refs/remotes/origin/quant-fixed-history-recovered
+            if git cat-file -e origin/quant-fixed-history-recovered:recovered_results 2>/dev/null; then
+              mkdir -p "$RUNNER_TEMP/old-recovery"
+              git archive origin/quant-fixed-history-recovered recovered_results | tar -xf - -C "$RUNNER_TEMP/old-recovery"
+            fi
+          fi
+          python scripts/quant_missing_results.py --live live-snapshot/live --cache "$RUNNER_TEMP/recovered/recovered_results" --previous "$RUNNER_TEMP/old-recovery/recovered_results"
       - name: Verify missing history and save independent state
         run: |
           set -euo pipefail
