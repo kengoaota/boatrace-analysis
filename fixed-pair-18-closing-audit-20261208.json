@@ -1,0 +1,190 @@
+{
+  "date": "2026-12-08",
+  "research_only": true,
+  "virtual_only": true,
+  "production_eligible": false,
+  "source_prediction": "boatrace-live/live/2026-12-08/exhibition14_dual_latest.json",
+  "source_odds": "boatrace-live/live/2026-12-08/closing/{race_key}/odds3t.json",
+  "source_payout": "https://www.boatrace.jp/owpc/pc/race/pay?hd=20261208",
+  "baseline": {
+    "n": 124,
+    "stake_unit": 100,
+    "rows": [
+      [
+        "fixed12_exclude_third",
+        18,
+        35,
+        223200,
+        90640
+      ],
+      [
+        "fixed13_exclude_second",
+        18,
+        22,
+        223200,
+        117380
+      ],
+      [
+        "fixed23_exclude_first",
+        18,
+        10,
+        223200,
+        86510
+      ],
+      [
+        "fixed12_include_third",
+        24,
+        72,
+        297600,
+        187610
+      ],
+      [
+        "any_exactly_two",
+        54,
+        67,
+        669600,
+        294530
+      ],
+      [
+        "any_at_least_two",
+        60,
+        104,
+        744000,
+        391500
+      ]
+    ],
+    "columns": [
+      "rule",
+      "tickets_per_race",
+      "hits",
+      "stake",
+      "paid_including_refunds"
+    ]
+  },
+  "closing_odds_test": {
+    "rule": "first two predicted positions fixed; exactly one boat outside prediction; all 18 closing quotes >=18",
+    "excluded_refund_races": [
+      "15-06",
+      "19-04"
+    ],
+    "missing_prediction_count": 8,
+    "totals": {
+      "n": 122,
+      "qualifying": 20,
+      "hits": 3,
+      "paid": 13230,
+      "stake": 36000,
+      "profit": -22770,
+      "roi_pct": 36.75
+    },
+    "venue_rows": [
+      [
+        "03",
+        12,
+        3,
+        0,
+        0
+      ],
+      [
+        "05",
+        12,
+        2,
+        0,
+        0
+      ],
+      [
+        "07",
+        12,
+        2,
+        0,
+        0
+      ],
+      [
+        "08",
+        12,
+        0,
+        0,
+        0
+      ],
+      [
+        "10",
+        8,
+        5,
+        2,
+        10430
+      ],
+      [
+        "13",
+        12,
+        4,
+        0,
+        0
+      ],
+      [
+        "14",
+        8,
+        2,
+        0,
+        0
+      ],
+      [
+        "15",
+        11,
+        2,
+        1,
+        2800
+      ],
+      [
+        "18",
+        12,
+        0,
+        0,
+        0
+      ],
+      [
+        "19",
+        11,
+        0,
+        0,
+        0
+      ],
+      [
+        "22",
+        12,
+        0,
+        0,
+        0
+      ]
+    ],
+    "columns": [
+      "venue",
+      "evaluated",
+      "qualifying",
+      "hits",
+      "paid"
+    ],
+    "winning_races": [
+      [
+        "10-06",
+        "1-2-5",
+        7830
+      ],
+      [
+        "10-09",
+        "3-2-1",
+        2600
+      ],
+      [
+        "15-03",
+        "1-3-2",
+        2800
+      ]
+    ]
+  },
+  "limitations": [
+    "One day only",
+    "Closing odds known retrospectively; not a prospective decision-time test",
+    "No annual extension or adaptive pair-selection tested",
+    "No real wagering or production changes"
+  ]
+}
