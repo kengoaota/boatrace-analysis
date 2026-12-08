@@ -5,9 +5,9 @@ import json
 from pathlib import Path
 import sys
 import unicodedata
+from urllib.parse import parse_qs, urlsplit
 
-from collect_live import JST, request, result, tables
-from model.runtime import boat_data
+from collect_live import JST
 from scripts.research_shadow import entry, parse_results, records
 
 
@@ -37,7 +37,7 @@ def main():
             continue
         card, _ = entry(root, key, records(root, key, cutoff.strftime("%H%M")), cutoff - timedelta(microseconds=1))
         if not card:
-            targets.append((key, raw))
+            targets.append((key, cutoff, raw))
     required = sum(x.get("entry_missing", 0) for x in previous["venues"].values())
     if len(targets) != required:
         raise ValueError(f"Original missing race cohort differs: {len(targets)} vs {required}")
@@ -50,28 +50,20 @@ def main():
     outcomes = {}
     recovered = {}
     absences = {}
-    for key, raw in targets:
+    for key, cutoff, raw in targets:
         v, r = map(int, key.split("-"))
         meta = {}
         outcomes[key] = meta
         try:
-            if raw.get("status") not in ("confirmed", "cancelled"):
-                raw = result(day, v, r)
-            if raw.get("status") == "cancelled":
-                meta.update(status="official_cancelled", source=raw["source"], retrieved_at=raw["fetched_at"])
-                continue
-            soup, at, url = request("racelist", day, v, r)
-            grids = tables(soup)
-            cards = [boat_data({"tables": [table]}) for table in grids]
-            complete = [c for c in cards if set(c) == set(range(1, 7)) and len({c[l][0] for l in c}) == 6]
-            if len(complete) != 1:
-                raise ValueError("official historical program has no unique six-boat card")
-            card = complete[0]
-            meta.update(entry_source=url, entry_retrieved_at=at.isoformat())
+            url = urlsplit(raw["source"])
+            captured = datetime.fromisoformat(raw["fetched_at"])
+            if (raw.get("status") != "confirmed" or captured.tzinfo is None or not cutoff <= captured <= now
+                    or url.hostname != "www.boatrace.jp" or not url.path.endswith("/raceresult")
+                    or parse_qs(url.query) != {"hd": [day.strftime("%Y%m%d")], "jcd": [f"{v:02}"], "rno": [str(r)]}
+                    or (int(raw["venue"]), int(raw["race"])) != (v, r)):
+                raise ValueError("official result identity or timestamp is unverified")
             race = doc["programs"]["stadiums"][str(v)]["races"][str(r)]
             result_rows = parse_results(raw)
-            if result_rows and any(result_rows[l][0] != card[l][0] for l in card):
-                raise ValueError("official entry/result identity mismatch")
             excluded = []
             n = lambda value: unicodedata.normalize("NFKC", str(value)).strip()
             for table in raw["tables"]:
@@ -85,17 +77,17 @@ def main():
             if not result_rows:
                 raise ValueError("official race lacks six identifiable finishers")
             exhibition = normalize(str(day), v, r, race)
-            if any(card[l][0] != reg for l, reg, *_ in exhibition):
-                raise ValueError("archive exhibition/official entry identity mismatch")
+            if any(result_rows[l][0] != reg for l, reg, *_ in exhibition):
+                raise ValueError("archive exhibition/official result identity mismatch")
             official_source = raw["source"]
-            record = dict(exhibition=[list(x) for x in exhibition], official_program=card,
-                          official_entry_url=url, official_result_url=official_source,
-                          entry_retrieved_at=at.isoformat())
+            record = dict(exhibition=[list(x) for x in exhibition],
+                          official_result_url=official_source, result_retrieved_at=captured.isoformat(),
+                          retrospective_identity_source="official_result_registrations")
             meta["status"] = "recovered_exhibition"
             recovered[key] = record
             official = race.get("result", {})
             actual = []
-            if (official.get("date"), official.get("stadium_number"), official.get("race_number")) == (str(day), v, r):
+            if (official.get("date"), int(official.get("stadium_number", 0)), int(official.get("race_number", 0))) == (str(day), v, r):
                 try:
                     for l, (reg, finish, start) in sorted(result_rows.items()):
                         a = official["racers"][str(l)]
