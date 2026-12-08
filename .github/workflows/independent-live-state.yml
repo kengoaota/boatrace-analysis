@@ -1,0 +1,87 @@
+name: Independent A-H live feature parity and state export
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/independent_live_features.py','analysis/independent_live_state_export.py','.github/workflows/independent-live-state.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: independent-live-state-export
+  cancel-in-progress: false
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore pinned inputs and original frozen comparison
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+      - uses: actions/checkout@v4
+        with:
+          ref: c4eb94d9a1f763aaec77d89c5b8bb4419d586950
+          path: main-code
+      - uses: actions/checkout@v4
+        with:
+          ref: 99f8a3f5d696c2aa240263f0e8978ee669d79be1
+          path: state
+      - uses: actions/checkout@v4
+        with:
+          ref: 5a65c746941b6cfb923bba22c308678249db3282
+          path: pinned-research
+      - uses: actions/checkout@v4
+        with:
+          ref: research-component-state
+          path: linear
+      - uses: actions/checkout@v4
+        with:
+          ref: research-g-provenance-state
+          path: gstate
+      - name: Verify historical exhibition input and adapter probability parity
+        run: |
+          set -euo pipefail
+          python pinned-research/analysis/historical_exhibition_import.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" coverage.json > coverage.log
+          python - <<'PY'
+          import json
+          a=json.load(open('frozen/coverage.json'))['days'];b=json.load(open('coverage.json'))['days']
+          assert a.keys()==b.keys()
+          assert all(all(a[d].get(k)==b[d].get(k) for k in ('status','sha256','matched')) for d in a)
+          PY
+          python analysis/independent_live_state_export.py pinned-research "$PWD/boatrace_master.sqlite" "$RUNNER_TEMP/exhibition.sqlite" "$PWD/main-code" "$PWD/state" "$PWD/frozen/independent-market-probabilities.npz" linear gstate "$RUNNER_TEMP/independent-live" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: independent-live-feature-parity
+          path: ${{ runner.temp }}/independent-live/
+          retention-days: 30
+      - name: Save audited adapter state without changing existing models
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/independent-live"
+          git init -b research-independent-live-state
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add .
+          git commit -m "Frozen independent live feature replay state"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code "$remote" refs/heads/research-independent-live-state >/dev/null; then
+            git fetch --depth=1 "$remote" refs/heads/research-independent-live-state
+            new=$(echo 'Update verified independent feature state' | git commit-tree HEAD^{tree} -p FETCH_HEAD)
+            git push "$remote" "$new:refs/heads/research-independent-live-state"
+          else
+            git push "$remote" HEAD:refs/heads/research-independent-live-state
+          fi
+          jq -e '.status=="exact_replay"' manifest.json >/dev/null
