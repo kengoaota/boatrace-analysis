@@ -1,0 +1,96 @@
+name: Prospective research shadow
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/research_shadow.py'
+      - 'scripts/research_shadow_export.py'
+      - 'scripts/test_research_shadow.py'
+      - '.github/workflows/research-shadow.yml'
+  schedule:
+    - cron: '*/5 0-12,23 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: prospective-research-shadow
+  cancel-in-progress: false
+jobs:
+  shadow:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned dependencies and offline contract tests
+        run: |
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
+          python scripts/test_research_shadow.py
+      - name: Locate persistent model state
+        id: state
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin research-shadow-model-state >/dev/null; then
+            git fetch --depth=1 origin research-shadow-model-state:refs/remotes/origin/research-shadow-model-state
+            git worktree add --detach "$RUNNER_TEMP/research-model" origin/research-shadow-model-state
+            jq -e '.version=="research-shadow-T1-v1" and .evaluation_hits==941' "$RUNNER_TEMP/research-model/manifest.json" >/dev/null
+            echo 'needed=false' >> "$GITHUB_OUTPUT"
+          else
+            git worktree add --detach "$RUNNER_TEMP/research-model" HEAD
+            git -C "$RUNNER_TEMP/research-model" switch --orphan research-shadow-model-state
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.state.outputs.needed == 'true'
+        with:
+          ref: 5dbdf1d7d474984597685387bf7071bbacadd12e
+          path: research-src
+      - name: One-time exact historical model export
+        if: steps.state.outputs.needed == 'true'
+        run: |
+          set -euo pipefail
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          gh run download 47985287033 -n conditional-context-audit -D prior
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python research-src/analysis/historical_exhibition_import.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" coverage.json > coverage.log
+          python scripts/research_shadow_export.py research-src boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" frozen/independent-market-probabilities.npz prior/conditional-context-probabilities.npz "$RUNNER_TEMP/research-model" | tee -a "$GITHUB_STEP_SUMMARY"
+          git -C "$RUNNER_TEMP/research-model" config user.name github-actions
+          git -C "$RUNNER_TEMP/research-model" config user.email github-actions@github.com
+          git -C "$RUNNER_TEMP/research-model" add manifest.json T1.joblib history.json.gz
+          git -C "$RUNNER_TEMP/research-model" commit -m "Frozen verified T1 research shadow artifact"
+          git -C "$RUNNER_TEMP/research-model" push origin HEAD:refs/heads/research-shadow-model-state
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - name: Separate prospective predictions and virtual scoring
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/research-output"
+          if git ls-remote --exit-code --heads origin research-shadow-live >/dev/null; then
+            git fetch --depth=1 origin research-shadow-live:refs/remotes/origin/research-shadow-live
+            git worktree add --detach "$out" origin/research-shadow-live
+          else
+            git worktree add --detach "$out" HEAD
+            git -C "$out" switch --orphan research-shadow-live
+          fi
+          source="$(git -C live-snapshot rev-parse HEAD)"
+          python scripts/research_shadow.py "$RUNNER_TEMP/research-model" live-snapshot/live "$out" "$source" | tee -a "$GITHUB_STEP_SUMMARY"
+          git -C "$out" config user.name github-actions
+          git -C "$out" config user.email github-actions@github.com
+          git -C "$out" add .
+          if ! git -C "$out" diff --cached --quiet; then
+            git -C "$out" commit -m "Prospective research-only shadow snapshot"
+            git -C "$out" push origin HEAD:refs/heads/research-shadow-live
+          fi
