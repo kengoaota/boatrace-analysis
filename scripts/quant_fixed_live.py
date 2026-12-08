@@ -6,6 +6,7 @@ from datetime import datetime,timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import numpy as np
+import quant_weekly_recovery as weekly_recovery
 JST=ZoneInfo('Asia/Tokyo')
 POLICY='quant-fixed-verified-history-flex-window-v1'
 def read(p,default=None):
@@ -59,13 +60,17 @@ def run(a,clock=lambda:datetime.now(JST)):
         for v,r,rows in state['histories']:
             hist[int(v),int(r)].extend((st,tuple(lf)) for st,lf in rows)
     keys={'odds3f':{core.KEY(x) for x in core.C},'odds3t':{core.KEY(x) for x in core.O}}
-    report=read(reportpath);latest=[]
+    report=read(reportpath);latest=[];weekly_latest=[]
+    sys.path.insert(0,str(pinned/'generations/v3.0-weekly-live-20261205'))
+    import weekly
+    weekly_plan=weekly_recovery.plan(a.out,a.live,today,weekly,clock)
     for key,r in sorted(sch.items()):
         try:cut=datetime.fromisoformat(f"{today}T{r['deadline_jst']}:00+09:00");v,n=map(int,key.split('-'))
         except (KeyError,TypeError,ValueError):continue
         rev=cut.strftime('%H%M');path=dest/'predictions'/key/f'{rev}.json';saved=read(path,{});now=clock();reason='waiting for valid predeadline inputs'
         if not saved and not status:reason='prior-day history not verified'
-        if not saved and status and r.get('status')=='scheduled' and cut-timedelta(minutes=12)<=now<cut:
+        wp=dest/'weekly_candidates'/key/f'{rev}.json';ws=read(wp,{})
+        if (not saved or not ws) and status and r.get('status')=='scheduled' and cut-timedelta(minutes=12)<=now<cut:
             records=[read(root/'timed'/key/f'{rev}-{slot:02}.json',{}) for slot in (8,10,15,20)]
             usable=[x for x in records if pair(x,cut,now,keys)]
             if usable:
@@ -81,17 +86,24 @@ def run(a,clock=lambda:datetime.now(JST)):
                 if accepted and all(canonical(x[1])==canonical(accepted[0][1]) for x in accepted):
                     try:
                         et,boats,entry=max(accepted,key=lambda x:x[0])
-                        prediction=compute(core.features(boats,v,hist),v,rec,report,core)
+                        features=core.features(boats,v,hist)
+                        prediction=compute(features,v,rec,report,core)
                         at=clock()
-                        if now<=at<cut and pair(rec,cut,at,keys):
+                        if not ws and now<=at<cut and pair(rec,cut,at,keys):
+                            try:ws=weekly_recovery.capture(dest,key,cut,now,rec,features,v,report,weekly,core,weekly_plan,through,a.source_sha,a.state_sha,clock)
+                            except (KeyError,TypeError,ValueError,ArithmeticError) as ex:reason='weekly: '+str(ex)
+                        at=clock()
+                        if not saved and now<=at<cut and pair(rec,cut,at,keys):
                             saved=dict(key=key,model='quant-v3.0-fixed-rule',policy=POLICY,status='saved',research_only=True,virtual_only=True,odds_used=True,history_through=through,history_status='verified_saved_history',history_state_sha=a.state_sha,source_sha=a.source_sha,cutoff=cut.isoformat(),calculated_at=at.isoformat(),entry_at=et.isoformat(),odds_at={k:rec['pages'][k]['fetched_at'] for k in keys},publisher_at={k:rec['pages'][k]['publisher_at'] for k in keys},source_slot=rec['slot'],**prediction)
                             put(path,saved)
                     except (KeyError,TypeError,ValueError,ArithmeticError) as ex:reason=str(ex)
                 else:reason='entry unavailable or conflicting'
             else:reason='complete timestamped odds pair unavailable'
         latest.append(saved or dict(key=key,cutoff=cut.isoformat(),status='pending' if now<cut else 'unavailable',reason=reason))
+        weekly_latest.append(weekly_recovery.display(ws) if ws else dict(key=key,cutoff=cut.isoformat(),status='pending' if now<cut else 'unavailable',reason=reason,prior_bets=weekly_plan['venues'][str(v)]['prior_bets'],plan_status=weekly_plan['venues'][str(v)]['status']))
     put(dest/'latest.json',dict(date=str(today),policy=POLICY,history_through=manifest.get('history_through'),history_verified=status,research_only=True,races=sorted(latest,key=lambda x:(x['cutoff'],x['key']))))
-    print(json.dumps(dict(date=str(today),history_verified=status,saved=sum(x['status']=='saved' for x in latest)),ensure_ascii=False))
+    put(dest/'weekly_latest.json',dict(date=str(today),policy=weekly_recovery.POLICY,research_only=True,week_start=weekly_plan['week_start'],settled_prior_races=weekly_plan['settled_races'],races=sorted(weekly_latest,key=lambda x:(x['cutoff'],x['key']))))
+    print(json.dumps(dict(date=str(today),history_verified=status,saved=sum(x['status']=='saved' for x in latest),weekly_recorded=sum(x.get('calculated_at') is not None for x in weekly_latest),weekly_selected=sum(x['status']=='saved' for x in weekly_latest),weekly_prior_races=weekly_plan['settled_races']),ensure_ascii=False))
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     for k in ('state','pinned','live','out'):p.add_argument('--'+k,type=Path,required=True)
