@@ -1,0 +1,76 @@
+name: Q T2 T3 U context live parity
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/context_live_adapter.py','analysis/test_context_live_adapter.py','.github/workflows/context-live-parity.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: context-live-parity
+  cancel-in-progress: false
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          gh run download 47981187384 -n venue-order-calibration-audit -D o4
+          gh run download 47985287033 -n conditional-context-audit -D q
+          gh run download 47988982283 -n multiwindow-trend-audit -D t
+          gh run download 47990310251 -n conditional-mixture-audit -D u
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+      - uses: actions/checkout@v4
+        with:
+          ref: research-chain-state
+          path: chain
+      - uses: actions/checkout@v4
+        with:
+          ref: research-shadow-model-state
+          path: t1
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-code
+      - name: Test the reconstructed context and mixtures without fitting
+        run: |
+          set -euo pipefail
+          python analysis/test_context_live_adapter.py boatrace_master.sqlite chain t1 main-code frozen/independent-market-probabilities.npz o4/venue-order-calibration-probabilities.npz q/conditional-context-probabilities.npz t/multiwindow-trend-probabilities.npz u/conditional-mixture-probabilities.npz frozen/coverage.json parity.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-live-parity
+          path: parity.json
+      - name: Publish exact replay marker
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/parity"
+          cp parity.json "$RUNNER_TEMP/parity/"
+          cd "$RUNNER_TEMP/parity"
+          git init -b research-context-live-parity
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add parity.json
+          git commit -m "Context live parity verification"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code "$remote" refs/heads/research-context-live-parity >/dev/null; then
+            git fetch --depth=1 "$remote" refs/heads/research-context-live-parity
+            new=$(echo "Context live parity update" | git commit-tree HEAD^{tree} -p FETCH_HEAD)
+            git push "$remote" "$new:refs/heads/research-context-live-parity"
+          else
+            git push "$remote" HEAD:refs/heads/research-context-live-parity
+          fi
