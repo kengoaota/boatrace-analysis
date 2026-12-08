@@ -1,0 +1,69 @@
+name: G model input provenance audit
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/g_model_provenance.py','.github/workflows/g-model-provenance.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: g-model-provenance
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore fixed historical artifacts
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0
+          gh run download 47850081273 -n independent-model-audit -D original
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+      - uses: actions/checkout@v4
+        with:
+          ref: c4eb94d9a1f763aaec77d89c5b8bb4419d586950
+          path: main-code
+      - uses: actions/checkout@v4
+        with:
+          ref: 99f8a3f5d696c2aa240263f0e8978ee669d79be1
+          path: state
+      - uses: actions/checkout@v4
+        with:
+          ref: 5a65c746941b6cfb923bba22c308678249db3282
+          path: pinned-research
+      - name: Verify exhibition source identity and reconstruct only G
+        run: |
+          set -euo pipefail
+          python pinned-research/analysis/historical_exhibition_import.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" coverage.json > coverage.log
+          python -c 'import json;d=json.load(open("coverage.json"));assert d["integrity_check"]=="ok" and d["matched_result_races"]>50000'
+          python -m py_compile analysis/g_model_provenance.py
+          python analysis/g_model_provenance.py pinned-research "$PWD/boatrace_master.sqlite" "$RUNNER_TEMP/exhibition.sqlite" "$PWD/main-code" "$PWD/state" "$PWD/frozen/independent-market-probabilities.npz" original/coverage.json frozen/coverage.json coverage.json "$RUNNER_TEMP/g-audit" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g-model-provenance
+          path: ${{ runner.temp }}/g-audit
+          if-no-files-found: error
+          retention-days: 30
+      - name: Persist candidate and input audit separately
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/g-audit"
+          git init -b research-g-provenance-state
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add manifest.json *.joblib
+          git commit -m "G model provenance and separate reconstructed state"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/research-g-provenance-state
