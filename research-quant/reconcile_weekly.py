@@ -1,6 +1,6 @@
 """Settle saved weekly candidates against confirmed official results."""
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from hashlib import sha256
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -36,6 +36,7 @@ def valid(candidate):
 
 def ledger(source, live, recovery, weekly, settle, start):
     lo = start - timedelta(days=28)
+    as_of = datetime.combine(start, time.min, JST)
     rules = {weekly.rule_key(*rule) for rule in weekly.RULES}
     eligible = {}
     diagnostics = Counter()
@@ -57,6 +58,7 @@ def ledger(source, live, recovery, weekly, settle, start):
             if (row["quality"] != "prospective_research_only" or row["history_mode"] != "complete_BK"
                     or row["history_through"] != str(day - timedelta(days=1)) or cut.date() != day
                     or not 540 <= (cut - calc).total_seconds() <= 720
+                    or not calc <= stamp(row["save_attempt_at"]) < cut
                     or len(odds) != 2 or any(not 540 <= (cut - t).total_seconds() <= 720 or t > calc for t in odds)
                     or set(candidates) != rules or not all(valid(c) for c in candidates.values())
                     or not re.fullmatch("[0-9a-f]{40}", row["input_commit"])):
@@ -78,6 +80,9 @@ def ledger(source, live, recovery, weekly, settle, start):
             if (uri.hostname != "www.boatrace.jp" or not uri.path.endswith("/raceresult")
                     or parse_qs(uri.query) != {"hd": [day.strftime("%Y%m%d")], "jcd": [f"{v:02}"], "rno": [str(r)]}):
                 diagnostics["official_result_missing_or_wrong_identity"] += 1
+                continue
+            if stamp(raw["fetched_at"]) >= as_of:
+                diagnostics["official_result_arrived_after_week_start"] += 1
                 continue
             result = settle(raw, cut)
             if result is None:
@@ -120,7 +125,8 @@ def main():
                "by_day": Counter(x["date"] for x in rows), "rejections": reasons,
                "venue_status": Counter(v["status"] for v in plan["venues"].values()),
                "largest_prior_bets": max(v["prior_bets"] for v in plan["venues"].values()),
-               "settlement_source": "Saved confirmed official web results; no retrospective forecasts are inserted."}
+               "settlement_as_of": datetime.combine(start, time.min, JST).isoformat(),
+               "settlement_source": "Only official results fetched before the target week enter the plan."}
     dump(out / "summary.json", summary)
     dump(out / "manifest.json", {"schema": 1, "signature": os.environ["WEEKLY_SIGNATURE"],
          "parent_generation": os.environ.get("WEEKLY_PARENT") or None, "run_id": os.environ["GITHUB_RUN_ID"],
