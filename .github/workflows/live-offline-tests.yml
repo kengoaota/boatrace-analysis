@@ -1,0 +1,45 @@
+name: BOAT RACE offline collector tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/live-offline-tests.yml'
+      - 'fast_live.py'
+      - 'scheduled_live.py'
+      - 'stable_transport.py'
+      - 'collect_live.py'
+      - 'dual_analysis_worker.py'
+      - 'live_analysis_worker.py'
+      - 'settlement_worker.py'
+      - 'model/**'
+      - 'scripts/test_*.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: boatrace-offline-tests-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  offline:
+    if: github.repository == 'kengoaota/boatrace-analysis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned runtime
+        run: python -m pip install beautifulsoup4==4.13.5 numpy==2.2.6 lxml==5.4.0 requests==2.32.5 playwright==1.52.0
+      - name: Compile modified modules
+        run: python -m py_compile fast_live.py scheduled_live.py dual_analysis_worker.py live_analysis_worker.py settlement_worker.py
+      - name: Run isolated offline regression tests
+        run: |
+          set -euo pipefail
+          for test in test_fast_collection test_deadline_first test_stable_transport test_exhibition14_dual test_live_coverage test_prediction_output test_economy; do
+            python "scripts/$test.py"
+          done
