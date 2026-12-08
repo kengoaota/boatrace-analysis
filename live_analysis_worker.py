@@ -9,6 +9,7 @@ from model.venue_research import publish
 from model.score_day import write_day
 from race_notify import Notifier
 from model.trifecta import QuantRef, tick as trifecta_tick, score_to_file as score_trifecta
+from model.flexible_market import score as score_flexible
 
 from model.exhibition14_dual import StateRef, tick as dual_tick, score as dual_score
 
@@ -58,6 +59,7 @@ def run(root,stop,external_dual=False,external_score=False):
                 write_day(root)
                 try:
                     score_trifecta(root)
+                    score_flexible(root)
                     if not external_dual:dual_score(root)
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     print(f'trifecta scoring unavailable: {exc}',flush=True)
@@ -71,6 +73,7 @@ def run(root,stop,external_dual=False,external_score=False):
                         write_day(old)
                         try:
                             score_trifecta(old)
+                            score_flexible(old)
                             if not external_dual:dual_score(old)
                         except (OSError, ValueError, KeyError, TypeError) as exc:
                             print(f'trifecta scoring unavailable: {exc}',flush=True)

@@ -10,11 +10,12 @@ from collect_live import JST,write_json
 from model.runtime import read,audit
 from model.score_day import write_day
 from model.trifecta import score_to_file as score_trifecta
+from model.flexible_market import score as score_flexible
 from model.exhibition14_dual import score as score_dual
 
 def score_once(root):
     errors={}
-    for name,fn in [('baseline',write_day),('trifecta',score_trifecta),('dual',score_dual)]:
+    for name,fn in [('baseline',write_day),('trifecta',score_trifecta),('flexible_market',score_flexible),('dual',score_dual)]:
         try:fn(root)
         except Exception as e:errors[name]=f'{type(e).__name__}: {str(e)[:180]}'
     races=read(root/'schedule.json',{}).get('races',{})

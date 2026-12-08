@@ -143,7 +143,7 @@ def independent_weights(root,key,now):
     return weights_from_history(scores),len(scores)
 
 
-def build(root,key,entry,record,base,cutoff,history,now,preview_records=()):
+def build(root,key,entry,record,base,cutoff,history,now,preview_records=(),flexible_market=False):
     from .runtime import (assets,features,boat_data,probabilities,normalization,market_inputs,KEYS)
     if now>=cutoff:return None
     venue,race=map(int,key.split('-'))
@@ -152,6 +152,10 @@ def build(root,key,entry,record,base,cutoff,history,now,preview_records=()):
     rule=rules.get(venue,{}).get('mixed')
     # Preserve fitted coefficients. Zero the four weather features; no weather read or missing-weather gate.
     exact=exact_record(record,cutoff,now)
+    valid_market=exact
+    if flexible_market:
+        from .flexible_market import market_pair
+        valid_market=market_pair(record,cutoff,now)
     from .preview_policy import select_preview
     page=select_preview([record,*preview_records],cutoff,now)
     preview=page['preview'] if page else None
@@ -159,7 +163,7 @@ def build(root,key,entry,record,base,cutoff,history,now,preview_records=()):
     pA=probabilities(ba,w['odds_base_global'])
     pB=probabilities(full,w['odds_full_global']) if full is not None else None
     odds=ratio=pC=pD=None
-    if exact:
+    if valid_market:
         odds,market,p3,correction=market_inputs([record['pages'][k] for k in ('odds3f','odds3t')])
         local=coef['venue'].get(str(venue),{})
         kind=rule['kind'] if rule else 'global';adj=rule['adj'] if rule else 'global'
@@ -194,9 +198,9 @@ def build(root,key,entry,record,base,cutoff,history,now,preview_records=()):
                 alternative=base.get('candidates',{}).get(alternate)
                 if alternative:
                     new.update(fallback_reference={'combination':alternative,'method':alternate},reason='selected scope abstained; no substitution')
-            if exact and new.get('combination') in KEYS:
+            if valid_market and new.get('combination') in KEYS:
                 new['observed_odds']=float(odds[KEYS.index(new['combination'])])
-            if exact and new.get('combination') in KEYS and new.get('probability') is not None:
+            if valid_market and new.get('combination') in KEYS and new.get('probability') is not None:
                 quote=float(odds[KEYS.index(new['combination'])])
                 new.update(observed_odds=quote,expected_return=float(new['probability']*quote),
                            expectation_kind='probability_times_observed_odds',reason=base.get('reason') if base.get('history_status')=='stale_reference' or base.get('probability_kind')=='unvalidated_raw_reference' else 'reference; prospective validation pending')
@@ -211,7 +215,7 @@ def build(root,key,entry,record,base,cutoff,history,now,preview_records=()):
         if mode!='new':
             t['expectation_kind']='probability_times_estimated_payout_odds'
             t['prior_policy_monthly']=prior_months(root,venue,day,'fixed' if mode=='current' else 'E')
-    return {'policy':POLICY,'venue':venue,'race':race,'cutoff':cutoff.isoformat(),'calculated_at':now.isoformat(),'exact8':exact,
+    return {'policy':POLICY,'venue':venue,'race':race,'cutoff':cutoff.isoformat(),'calculated_at':now.isoformat(),'exact8':exact,'flexible_market':bool(flexible_market and valid_market),
             'weather_used':False,'exhibition_fetched_at':page.get('fetched_at') if page else None,'methods':methods,'expert_probabilities':{k:q.tolist() for k,q in zip('ABCD',p) if q is not None},'quality':'reference','purchase_policy':'comparison_only_not_validated_purchase'}
 
 def save(root,key,entry,record,base,cutoff,history,now,preview_records=()):

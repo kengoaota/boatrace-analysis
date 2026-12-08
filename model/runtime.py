@@ -398,6 +398,11 @@ def publish_day(root, only_key=None, summary_only=False):
             save_odds_free(root,key,entry,[*records,preview10,read(root/'exhibition_live'/key/f'{revision}.json',{})],cutoff,history,through,datetime.now(JST))
         except (OSError,ValueError,KeyError,TypeError) as exc:
             print(f'{key}: odds-free native reference unavailable: {exc}',flush=True)
+        from .flexible_market import save as save_flexible_market
+        try:
+            save_flexible_market(root,key,entry,[*records,preview10,read(root/'exhibition_live'/key/f'{revision}.json',{})],selected_rows.get(key),cutoff,history,through,datetime.now(JST))
+        except (OSError,ValueError,KeyError,TypeError) as exc:
+            print(f'{key}: flexible market reference unavailable: {exc}',flush=True)
         # New comparison is independent of the immutable legacy official output.
         from .comparison import save as save_comparison
         try:
@@ -434,6 +439,8 @@ def publish_day(root, only_key=None, summary_only=False):
         return
     from .odds_free_trifecta import publish as publish_odds_free
     publish_odds_free(root,races)
+    from .flexible_market import publish as publish_flexible_market
+    publish_flexible_market(root,races)
     venue_summary(root,races,read)
     venue_rows={x['key']:x for x in read(root/'venue_fixed_latest.json',{}).get('races',[])}
     latest=[]
@@ -446,6 +453,7 @@ def publish_day(root, only_key=None, summary_only=False):
         latest.append({**row,'key':key,'morning':am,
                        'primary_exhibition14_dual':dual_rows.get(key),
                        'entry_only_reference':read(output/f'entry-only-{deadline}.json') if deadline else None,
+                       'flexible_market_trifecta':read(root/'flexible_market_trifecta'/key/f'{deadline}.json') if deadline else None,
                        'odds_free_trifecta':read(root/'odds_free_trifecta'/key/f'{deadline}.json') if deadline else None,
                        'comparison_weather_free':read(root/'comparison_weather_free'/key/f'{deadline}.json') if deadline else None,
                        'selected_venue_prediction':aligned_summary(root,key,selected_rows.get(key),deadline,read),
