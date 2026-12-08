@@ -1,0 +1,75 @@
+name: Entry only verified prior day reference
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/entry_only_verified.py','.github/workflows/entry-only-verified.yml']
+  schedule:
+    - cron: '*/5 0-13,23 * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['BOAT RACE intraday collection','Quant fixed verified history recovery']
+    types: [in_progress, completed]
+permissions:
+  contents: write
+concurrency:
+  group: entry-only-verified
+  cancel-in-progress: false
+jobs:
+  monitor:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.name == 'BOAT RACE intraday collection' || (github.event.action == 'completed' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install numpy==2.2.6 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
+          python scripts/entry_only_verified.py --self-test
+      - uses: actions/checkout@v4
+        with:
+          ref: quant-fixed-history-recovered
+          path: recovered
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - name: Publish forward-only entry references
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/entry-output"
+          if git ls-remote --exit-code --heads origin entry-only-verified-live >/dev/null; then
+            git fetch --depth=1 origin entry-only-verified-live:refs/remotes/origin/entry-only-verified-live
+            git worktree add --detach "$out" origin/entry-only-verified-live
+          else
+            git worktree add --detach "$out" HEAD
+            git -C "$out" switch --orphan entry-only-verified-live
+          fi
+          git -C "$out" config user.name github-actions
+          git -C "$out" config user.email github-actions@github.com
+          end=$((SECONDS+10800))
+          last=''
+          while (( SECONDS < end )); do
+            if git -C live-snapshot fetch --depth=1 origin boatrace-live && git -C recovered fetch --depth=1 origin quant-fixed-history-recovered; then
+              git -C live-snapshot reset --hard FETCH_HEAD
+              git -C recovered reset --hard FETCH_HEAD
+              if ! python scripts/research_monitor_window.py live-snapshot/live; then break; fi
+              live="$(git -C live-snapshot rev-parse HEAD)"
+              state="$(git -C recovered rev-parse HEAD)"
+              sig="$live:$state:$(date -u +%Y%m%d%H%M)"
+              if [[ "$sig" != "$last" ]]; then
+                if ! python scripts/entry_only_verified.py --state recovered --live live-snapshot/live --out "$out" --source-sha "$live" --state-sha "$state" | tee -a "$GITHUB_STEP_SUMMARY"; then
+                  echo "::warning::Entry recorder failed, retry on changed input"
+                fi
+                last="$sig"
+              fi
+              git -C "$out" add .
+              if ! git -C "$out" diff --cached --quiet; then git -C "$out" commit -m "Save verified entry-only pre-cutoff references"; fi
+              if ! git -C "$out" push origin HEAD:refs/heads/entry-only-verified-live; then echo "::warning::Publish failed; retry next cycle"; fi
+            fi
+            sleep 35
+          done

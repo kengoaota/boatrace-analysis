@@ -185,7 +185,7 @@ jobs:
           mkdir -p "/tmp/research-live/$day"
           gh api "repos/$GH_REPO/contents/live/$day/schedule.json?ref=boatrace-live" --jq .content | base64 -d > "/tmp/research-live/$day/schedule.json" || exit 0
           if ! python3 scripts/research_monitor_window.py /tmp/research-live; then exit 0; fi
-          for workflow in independent-live.yml quant-fixed-live.yml; do
+          for workflow in independent-live.yml quant-fixed-live.yml entry-only-verified.yml; do
             active="$(gh run list --workflow "$workflow" --limit 30 --json status --jq '[.[]|select(.status!="completed")]|length')"
             if [[ "$active" == 0 ]]; then
               gh workflow run "$workflow" --ref main
