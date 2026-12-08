@@ -1,7 +1,7 @@
 """Previous-day historical-only exhibition/course recovery. Never populate live snapshots."""
 import sys,json,hashlib,math
 from pathlib import Path
-from datetime import datetime,date
+from datetime import datetime,date,timedelta
 from collections import Counter,defaultdict
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from scripts.research_shadow import records,entry,parse_results,read,put

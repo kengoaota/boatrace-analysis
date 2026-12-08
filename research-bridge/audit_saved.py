@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import unicodedata
+from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 
@@ -66,7 +67,11 @@ def result(src, key, cut):
     raw = read(p)
     if raw.get("status") != "confirmed":
         return None
-    if raw.get("source", "").split("?", 1)[-1] != f"hd={cut:%Y%m%d}&jcd={key[:2]}&rno={int(key[-2:])}":
+    origin = urlsplit(raw.get("source", ""))
+    args = parse_qs(origin.query)
+    if (origin.hostname != "www.boatrace.jp" or not origin.path.endswith("/raceresult")
+            or args.get("hd") != [cut.strftime("%Y%m%d")]
+            or args.get("jcd") != [key[:2]] or args.get("rno") != [str(int(key[-2:]))]):
         return None
     if (int(raw["venue"]), int(raw["race"])) != tuple(map(int, key.split("-"))) or stamp(raw["fetched_at"]) < cut:
         return None
@@ -164,7 +169,8 @@ def main():
         latest["unresolved"] = recovery["missing"]
     latest["exhibition_coverage"] = recovery["exhibition_coverage"]
     latest["verified_actual_course"] = recovery["verified_actual_course"]
-    latest["prior_recovery"] = {k: read(Path(old))[k] for k in ("date", "exhibition_coverage", "verified_actual_course")}
+    prior = read(Path(old))
+    latest["prior_recovery"] = {k: prior[k] for k in ("date", "exhibition_coverage", "verified_actual_course")}
     dump(out / "audit.json", latest)
     dump(out / "generation.json", {
         "schema": 1, "signature": os.environ["BRIDGE_SIGNATURE"], "run_id": os.environ["GITHUB_RUN_ID"],
