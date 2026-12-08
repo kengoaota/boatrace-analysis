@@ -2,13 +2,13 @@ name: Independent A-H prospective live references
 on:
   push:
     branches: [main]
-    paths: ['scripts/independent_live.py','scripts/chain_live_runtime.py','.github/workflows/independent-live.yml']
+    paths: ['scripts/independent_live.py','scripts/chain_live_runtime.py','scripts/research_monitor_window.py','.github/workflows/independent-live.yml']
   schedule:
     - cron: '*/5 0-13,23 * * *'
   workflow_dispatch:
   workflow_run:
-    workflows: ['Independent A-H live feature parity and state export','Historical exhibition and actual course recovery','Q T2 T3 U context live parity']
-    types: [completed]
+    workflows: ['Independent A-H live feature parity and state export','Historical exhibition and actual course recovery','Q T2 T3 U context live parity','BOAT RACE intraday collection']
+    types: [in_progress, completed]
 permissions:
   contents: write
 concurrency:
@@ -16,9 +16,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   monitor:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.name == 'BOAT RACE intraday collection' || (github.event.action == 'completed' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 200
     env:
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
@@ -29,6 +29,7 @@ jobs:
           python-version: '3.12'
       - run: |
           python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
+          python scripts/research_monitor_window.py --self-test
           python -m py_compile scripts/independent_live.py
           python -c 'import scripts.independent_live; print("live module import passed")'
           python scripts/independent_live.py --help | grep -- --context-parity
@@ -74,7 +75,9 @@ jobs:
           fi
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
-          for cycle in $(seq 1 10); do
+          end=$((SECONDS+10800))
+          last_signature=''
+          while (( SECONDS < end )); do
             if git ls-remote --exit-code --heads origin research-independent-live-state >/dev/null; then
               if git fetch --depth=1 origin research-independent-live-state:refs/remotes/origin/research-independent-live-state; then
                 git archive origin/research-independent-live-state | tar -xf - -C "$state"
@@ -89,12 +92,24 @@ jobs:
             done
             if git -C live-snapshot fetch --depth=1 origin boatrace-live; then
               git -C live-snapshot reset --hard FETCH_HEAD
-              python scripts/independent_live.py --adapter adapter --state "$state" --linear linear --recovered "$recovered" --context-parity "$context" --chain chain --t1 t1 --vstate vstate --live live-snapshot/live --out "$out" --source-sha "$(git -C live-snapshot rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+              if ! python scripts/research_monitor_window.py live-snapshot/live; then echo 'Race window finished'; break; fi
+              signature="$(git -C live-snapshot rev-parse HEAD):$(date -u +%Y%m%d%H%M):$(git rev-parse origin/research-independent-live-state 2>/dev/null || true):$(git rev-parse origin/research-history-recovered 2>/dev/null || true):$(git rev-parse origin/research-context-live-parity 2>/dev/null || true)"
+              if [[ "$signature" != "$last_signature" ]]; then
+              if python scripts/independent_live.py --adapter adapter --state "$state" --linear linear --recovered "$recovered" --context-parity "$context" --chain chain --t1 t1 --vstate vstate --live live-snapshot/live --out "$out" --source-sha "$(git -C live-snapshot rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"; then
+                last_signature="$signature"
+              else
+                echo "::warning::Research computation failed; preserve existing files and retry only after new input or next minute"
+                last_signature="$signature"
+              fi
+              fi
               git -C "$out" add .
               if ! git -C "$out" diff --cached --quiet; then
                 git -C "$out" commit -m "Save independently audited pre-cutoff references"
-                git -C "$out" push origin HEAD:refs/heads/research-independent-live
+              fi
+              # Publish pending commits even when the input did not change. Never force push.
+              if ! git -C "$out" push origin HEAD:refs/heads/research-independent-live; then
+                echo "::warning::Research publish failed; will retry without rewriting existing forecasts"
               fi
             fi
-            if [ "$cycle" -lt 10 ]; then sleep 35; fi
+            sleep 35
           done

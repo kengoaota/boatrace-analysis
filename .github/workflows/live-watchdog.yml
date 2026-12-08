@@ -162,3 +162,35 @@ jobs:
             gh workflow run exhibition14-state.yml --ref main
             echo "Dispatched missing history build for $day"
           fi
+
+  research-monitor-guard:
+    if: github.repository == 'kengoaota/boatrace-analysis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/research_monitor_window.py
+          sparse-checkout-cone-mode: false
+      - name: Restart only inactive research recorders during race window
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          day="$(TZ=Asia/Tokyo date +%F)"
+          mkdir -p "/tmp/research-live/$day"
+          gh api "repos/$GH_REPO/contents/live/$day/schedule.json?ref=boatrace-live" --jq .content | base64 -d > "/tmp/research-live/$day/schedule.json" || exit 0
+          if ! python3 scripts/research_monitor_window.py /tmp/research-live; then exit 0; fi
+          for workflow in independent-live.yml quant-fixed-live.yml; do
+            active="$(gh run list --workflow "$workflow" --limit 30 --json status --jq '[.[]|select(.status!="completed")]|length')"
+            if [[ "$active" == 0 ]]; then
+              gh workflow run "$workflow" --ref main
+              echo "Restarted inactive $workflow"
+            else
+              echo "$workflow already active or queued"
+            fi
+          done
