@@ -1,0 +1,44 @@
+name: Two-head winner probability audit
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/two_head_winner_audit.py', '.github/workflows/two-head-winner-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: two-head-winner-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore frozen probability artifacts
+        run: |
+          set -euo pipefail
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          gh run download 47866534882 -n conditional-order-audit -D conditional
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1
+      - name: Evaluate separate probability heads on historical chronological split
+        run: |
+          set -euo pipefail
+          python analysis/two_head_winner_audit.py frozen/independent-market-probabilities.npz frozen/independent-markets-audit.json conditional/conditional-order-probabilities.npz | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s two-head-winner-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: two-head-winner-audit
+          path: |
+            two-head-winner-audit.json
+            two-head-winner-probabilities.npz
+          if-no-files-found: error
+          retention-days: 30
