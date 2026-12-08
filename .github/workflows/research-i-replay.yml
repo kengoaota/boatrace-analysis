@@ -1,0 +1,92 @@
+name: Research I timed input replay
+on:
+  push:
+    branches: [unified-research]
+    paths: ['research-i/capture.py', '.github/workflows/research-i-replay.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: research-i-timed-input
+  cancel-in-progress: false
+jobs:
+  replay:
+    if: github.repository == 'kengoaota/boatrace-analysis' && github.ref == 'refs/heads/unified-research' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      I_EXPORT_RUN: '48098430591'
+      OPENBLAS_NUM_THREADS: '1'
+      TARGET: '2026-12-08'
+      OFFICIAL: ddf8248917966514bd7d9eaf81b52ba645eace28
+      LIVE: a534e7c7363d9f2f51c407ac640f7fedeea48ae6
+      SHARED: 2601991f978cb7b6b299a04656560351c4b353dd
+      RECOVERY: 9e4ee98d41f610fb09d1cf38281fc7876bc3ce00
+      REFERENCE: 6f236947cc8024aee53330172d5d218ed68a655f
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Resolve verified state and save exactly one replay generation
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run watch "$I_EXPORT_RUN" --exit-status --interval 15
+          git fetch --depth=1 origin refs/heads/unified-reports
+          reports="$RUNNER_TEMP/i-replay-reports"
+          git worktree add --detach "$reports" FETCH_HEAD
+          export model candidate parent
+          model=$(cat "$reports/i-state/latest.txt")
+          jq -e --arg run "$I_EXPORT_RUN" '.run_id == $run' "$reports/i-state/$model/manifest.json" >/dev/null
+          candidate=$({ sha256sum research-i/{capture,inference}.py analysis/independent_live_features.py .github/workflows/research-i-replay.yml; printf '%s\n' "$model"; } | sha256sum | cut -d' ' -f1)
+          path="i-timed-replay/$candidate"
+          parent=$(cat "$reports/i-timed-replay/latest.txt" 2>/dev/null || true)
+          if [[ ! -f "$reports/$path/manifest.json" ]]; then
+            python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0 beautifulsoup4==4.13.5 requests==2.32.5
+            git fetch --no-tags --depth=1 origin "$OFFICIAL" "$LIVE" "$SHARED" "$RECOVERY" "$REFERENCE"
+            mkdir official saved-live shared recovered reference
+            git archive "$OFFICIAL" | tar -x -C official
+            git archive "$LIVE" live/2026-12-07 "live/$TARGET" | tar -x -C saved-live
+            git archive "$SHARED" manifest.json history.json.gz | tar -x -C shared
+            git archive "$RECOVERY" 2026-12-07 | tar -x -C recovered
+            git archive "$REFERENCE" "$TARGET" | tar -x -C reference
+            python research-i/capture.py --replay --day "$TARGET" --code official --model "$reports/i-state/$model" --shared shared --live saved-live/live --recovered recovered --references reference --output "$reports/$path" | tee -a "$GITHUB_STEP_SUMMARY"
+            jq -e '.retrospective and .verified_outputs > 0' "$reports/$path/capture-summary.json" >/dev/null
+            python - "$reports/$path" <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          m={"schema":1,"signature":os.environ["candidate"],"parent_generation":os.getenv("parent") or None,
+             "model_generation":os.environ["model"],"run_id":os.environ["GITHUB_RUN_ID"],"source_commit":os.environ["GITHUB_SHA"],
+             "inputs":{x.lower():os.environ[x] for x in ("TARGET","OFFICIAL","LIVE","SHARED","RECOVERY","REFERENCE")},
+             "files":{n:hashlib.sha256((p/n).read_bytes()).hexdigest() for n in ("capture-summary.json","replay.json")}}
+          (p/"manifest.json").write_text(json.dumps(m,indent=2)+"\n")
+          PY
+            printf '%s\n' "$candidate" > "$reports/i-timed-replay/latest.txt"
+            git -C "$reports" add "$path" i-timed-replay/latest.txt
+            git -C "$reports" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -m "Save timed I adapter replay $GITHUB_RUN_ID"
+            if ! git -C "$reports" push origin HEAD:refs/heads/unified-reports; then
+              git -C "$reports" fetch --depth=1 origin refs/heads/unified-reports
+              git -C "$reports" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com rebase FETCH_HEAD
+              git -C "$reports" push origin HEAD:refs/heads/unified-reports
+            fi
+          fi
+          git -C "$reports" fetch --depth=1 origin refs/heads/unified-reports
+          ref=$(git -C "$reports" rev-parse FETCH_HEAD)
+          mkdir "$RUNNER_TEMP/i-capture-reread"
+          git -C "$reports" archive "$ref" "$path" | tar -x -C "$RUNNER_TEMP/i-capture-reread"
+          python - "$RUNNER_TEMP/i-capture-reread/$path" <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          m=json.loads((p/"manifest.json").read_text())
+          if m["signature"]!=os.environ["candidate"] or set(m["files"])!={"capture-summary.json","replay.json"}:
+              raise ValueError("Unexpected replay generation")
+          for n, h in m["files"].items():
+              raw=(p/n).read_bytes()
+              if hashlib.sha256(raw).hexdigest()!=h:
+                  raise ValueError(f"Invalid checksum: {n}")
+              json.loads(raw)
+          PY
