@@ -72,7 +72,7 @@ def run(root,minutes,venue=None,recover_days=0):
     end=min(datetime.now(JST)+timedelta(minutes=minutes),datetime.combine(day+timedelta(days=1),time(0),JST))
     root.mkdir(parents=True,exist_ok=True)
     policy=root/'collection_policy.json'
-    if read(policy,{}).get('version')!='exhibition-first-v2':write_json(policy,{'version':'exhibition-first-v2','slots':SLOTS,'flexible_preview_window_minutes':20,'started_at':stamp(datetime.now(JST))})
+    if read(policy,{}).get('version')!='exhibition-first-v3':write_json(policy,{'version':'exhibition-first-v3','slots':SLOTS,'required_pages':{n:[p for p in pages if not optional_page(n,p)] for n,pages in SLOTS.items()},'flexible_preview_window_minutes':20,'started_at':stamp(datetime.now(JST))})
     active=read(root/'schedule.json',{}).get('races',{})
     pools={k:ThreadPoolExecutor(max_workers=n) for k,n in LIMITS.items()}
     jobs={}; tasks=set(); attempts=defaultdict(int); retry_at={}; cache={}; errors={}
@@ -148,7 +148,7 @@ def run(root,minutes,venue=None,recover_days=0):
                 elif ident[0]=='exhibition':
                     _,key,deadline=ident
                     target=root/'exhibition_live'/key/f'{deadline:%H%M}.json'
-                    if flexible_saved(value,deadline,datetime.now(JST)):
+                    if flexible_saved(value,deadline,min(datetime.now(JST),deadline-timedelta(microseconds=1))):
                         write_json(target,{'deadline':stamp(deadline),'pages':{'beforeinfo':value}})
                     else:write_json(root/'exhibition_attempts'/key/f'{deadline:%H%M}.json',value)
                 elif ident[0]=='slot':
@@ -163,7 +163,12 @@ def run(root,minutes,venue=None,recover_days=0):
                     if value.get('status') not in ('confirmed','cancelled'):raise ValueError('result save not confirmed')
                 elif ident[0]=='entry':
                     _,key,folder=ident
-                    if value.get('status')=='saved':write_json(root/folder/f'{key}.json',value)
+                    if value.get('status')=='saved':
+                        fetched=datetime.fromisoformat(value['fetched_at'])
+                        actual_folder='morning_entries' if fetched.astimezone(JST).time()<time(8) else 'recovery_entries'
+                        target=root/actual_folder/f'{key}.json'
+                        if not target.exists() or read(target,{}).get('status')!='saved':write_json(target,value)
+                    else:errors[str(ident)]=value.get('reason','entry not saved')
                 # result/recovery writes are in independent workers.
             except Exception as exc:
                 errors[str(ident)]=f'{type(exc).__name__}: {exc}'
@@ -260,10 +265,11 @@ def run(root,minutes,venue=None,recover_days=0):
             for key,row,deadline in entries:
                 folder='morning_entries' if now.time()<time(8) else 'recovery_entries'
                 ident=('entry',key,folder)
+                if any(t[0]=='entry' and t[1]==key for t in tasks):continue
                 if tick>=retry_at.get(ident,0):submit('entry',ident,fetch_page,day,row['venue'],row['race'],'racelist',deadline)
             # A bounded independent reference queue uses at most two browser requests.
             # Timed submissions go first; references never write timed records.
-            if reference_pending and not (now.time()<time(8) and entries):
+            if reference_pending and not (now.time()<time(8) and entries) and not any(i[0] in ('exhibition','entry') for i in tasks) and not due:
                 for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
                     if sum(i[0]=='reference' for i in tasks)>=LIMITS['reference']:break
                     if venue and row['venue']!=venue:continue
@@ -297,7 +303,7 @@ def run(root,minutes,venue=None,recover_days=0):
                         if p in stats:stats[p][status]+=1
                     for p in stats:stats[p]['not_attempted']=max(0,len(active)-sum(stats[p].values()))
                     write_json(root/'current_odds_reference'/'status.json',{'at':stamp(now),'scope':'actual_capture_time_reference_only','total_races':len(active),'by_page':stats,'active_requests':sum(i[0]=='reference' for i in tasks)})
-                write_json(root/'collector_status.json',{'policy':'exhibition-first-v2','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
+                write_json(root/'collector_status.json',{'policy':'exhibition-first-v3','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
                 status_at=tick+15
             if any(row.get('status')=='scheduled' and (not row.get('deadline_jst') or clock_at(day,row['deadline_jst'])>=now-timedelta(minutes=15)) for row in active.values()) or results:
                 last_work=tick
