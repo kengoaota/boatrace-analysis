@@ -2,7 +2,7 @@ name: Independent A-H prospective live references
 on:
   push:
     branches: [main]
-    paths: ['scripts/independent_live.py','scripts/chain_live_runtime.py','scripts/research_monitor_window.py','.github/workflows/independent-live.yml']
+    paths: ['scripts/independent_live.py','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/research_monitor_window.py','.github/workflows/independent-live.yml']
   schedule:
     - cron: '*/5 0-13,23 * * *'
   workflow_dispatch:
@@ -31,7 +31,7 @@ jobs:
       - run: |
           python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
           python scripts/research_monitor_window.py --self-test
-          python -m py_compile scripts/independent_live.py
+          python -m py_compile scripts/independent_live.py scripts/x20_research_bridge.py
           python -c 'import scripts.independent_live; print("live module import passed")'
           python scripts/independent_live.py --help | grep -- --context-parity
       - uses: actions/checkout@v4
@@ -77,6 +77,8 @@ jobs:
             echo "::warning::X20 frozen inputs unavailable; existing A-H research continues"
           fi
       - name: Publish predeadline independent forecasts without changing production
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/independent-output"
@@ -95,7 +97,19 @@ jobs:
           git -C "$out" config user.email github-actions@github.com
           end=$((SECONDS+10800))
           last_signature=''
+          last_x_restore=-600
           while (( SECONDS < end )); do
+            # A transient artifact download failure must not disable X20 for the whole monitor.
+            if [[ ! -f "$RUNNER_TEMP/x-ready" ]] && (( SECONDS - last_x_restore >= 600 )); then
+              last_x_restore=$SECONDS
+              mkdir -p "$RUNNER_TEMP/x-state" "$RUNNER_TEMP/x-history"
+              if gh run download 48098647853 -n x-frozen-state-report -D "$RUNNER_TEMP/x-state" && gh run download 48102499529 -n x-adapter-parity-report -D "$RUNNER_TEMP/x-history"; then
+                touch "$RUNNER_TEMP/x-ready"
+                echo 'X20 inputs recovered' >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "::warning::X20 inputs still unavailable; retry in 10 minutes"
+              fi
+            fi
             if git ls-remote --exit-code --heads origin research-independent-live-state >/dev/null; then
               if git fetch --depth=1 origin research-independent-live-state:refs/remotes/origin/research-independent-live-state; then
                 git archive origin/research-independent-live-state | tar -xf - -C "$state"
