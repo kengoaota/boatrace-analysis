@@ -11,16 +11,19 @@ from scipy.special import logsumexp
 from scipy.optimize import minimize
 from sklearn.ensemble import HistGradientBoostingClassifier
 
-def main(a):
-    sys.path.insert(0,str(a.adapter.resolve()/'analysis'))
+def main(args):
+    sys.path.insert(0,str(args.adapter.resolve()/'analysis'))
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     import annual_order_audit as order_audit
-    order_audit.END=a.end
+    order_audit.END=args.end
     from annual_order_audit import data,ORD,fit,GROUP,TRIOS
     from annual_form_audit import histories
     from model.exhibition14_features import shape_and_raw,past_row,extra
-    dbpath=str(a.db);expath=str(a.side)
-    a.out.mkdir(parents=True,exist_ok=True)
+    import ast
+    main_node=next(n for n in ast.parse(Path(__file__).read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='main')
+    assert not any(isinstance(n,ast.Name) and n.id=='args' and isinstance(n.ctx,ast.Store) for n in ast.walk(main_node)), 'CLI arguments overwritten'
+    dbpath=str(args.db);expath=str(args.side)
+    args.out.mkdir(parents=True,exist_ok=True)
     with sqlite3.connect('file:'+dbpath+'?mode=ro',uri=True) as db:
         keys,x,y,p3t,_=data(db)
         hist,matched=histories(db,keys)
@@ -32,7 +35,6 @@ def main(a):
         rows=defaultdict(dict)
         for d,v,r,l,reg,t in db.execute('SELECT day,venue,race,lane,registration,time FROM preview WHERE time IS NOT NULL ORDER BY day,venue,race,lane'):
             rows[d,v,r][l]=(reg,t)
-    all_keys=list(keys);all_x=x;all_y=y;all_p3t=p3t
     ix=[i for i,k in enumerate(keys) if matched[i] and set(rows[k])==set(range(1,7)) and len(payouts[k])==1 and next(iter(payouts[k]))[0]==tuple(sorted(y[i]))]
     keys=[keys[i] for i in ix];x=x[ix];hist=hist[ix];y=y[ix];p3t=p3t[ix];p3f=np.array([next(iter(payouts[k]))[1] for k in keys])
     dd=np.array([k[0] for k in keys]);vv=np.array([k[1] for k in keys])
@@ -152,14 +154,14 @@ def main(a):
                     if l!=j:P[reg,other].append((t,float(f>fo)-.5,float(f>3 and fo>3)-.2))
     
     # Use independently saved official refund evidence. Absence of a row is not zero refund.
-    ckpath=a.checkpoint/'targeted-evidence.jsonl';meta=json.loads((a.checkpoint/'checkpoint.json').read_text())
+    ckpath=args.checkpoint/'targeted-evidence.jsonl';meta=json.loads((args.checkpoint/'checkpoint.json').read_text())
     assert hashlib.sha256(ckpath.read_bytes()).hexdigest()==meta['sha256']
     checkpoint={tuple(z['key']):z for z in map(json.loads,ckpath.read_text().splitlines())}
     assert len(checkpoint)==meta['done']
     with sqlite3.connect('file:'+dbpath+'?mode=ro',uri=True) as db:
-        universe={tuple(k) for k in db.execute("SELECT day,venue,race FROM races WHERE day BETWEEN ? AND ?",(a.start,a.end))}
+        universe={tuple(k) for k in db.execute("SELECT day,venue,race FROM races WHERE day BETWEEN ? AND ?",(args.start,args.end))}
         normal=defaultdict(set)
-        for d,v,r,l,f in db.execute("SELECT DISTINCT day,venue,race,lane,finish FROM finishes WHERE day BETWEEN ? AND ?",(a.start,a.end)):
+        for d,v,r,l,f in db.execute("SELECT DISTINCT day,venue,race,lane,finish FROM finishes WHERE day BETWEEN ? AND ?",(args.start,args.end)):
             normal[d,v,r].add((l,f))
     def refund(k,truth,yt,yf):
         f=normal[k]
@@ -227,7 +229,6 @@ def main(a):
         assert np.allclose(q.sum(1),1)
         return q
     resultrows=[];periods=[];g=np.full((N,120),np.nan,dtype=np.float32)
-    firstday=np.datetime64('2026-01-01')
     def record(name,ix,q=None,fq=None):
         if fq is None:fq=q@mapping
         if q is not None:
@@ -235,7 +236,7 @@ def main(a):
         tr=fq.argmax(1)
         for j,i in enumerate(ix):
             k=keys[i]
-            if k[0]<a.start:continue
+            if k[0]<args.start:continue
             rr=refund(k,y[i],p3t[i],p3f[i]);scored=rr is not None
             row={'key':k,'model':name,'trio':[int(z)+1 for z in trios[tr[j]]],'actual':[int(z)+1 for z in y[i]],'settlement_verified':scored}
             actual=set(row['actual'])
@@ -258,9 +259,10 @@ def main(a):
         if not len(ix) or train.sum()<1000:continue
         assert max(dd[train])<min(dd[ix])
         qs={}
-        for name,z in families.items():
-            w=[fit(z[train],y[train],stage) for stage in range(3)]
-            qs[name]=probs(np.stack([z[ix]@a for a in w],axis=1))
+        if m>=args.start[:7]:
+            for name,z in families.items():
+                w=[fit(z[train],y[train],stage) for stage in range(3)]
+                qs[name]=probs(np.stack([z[ix]@w0 for w0 in w],axis=1))
         a0=gfeat[train].reshape(-1,gfeat.shape[-1]);b0=gfeat[ix].reshape(-1,gfeat.shape[-1]);pp=[]
         for stage in range(3):
             target=(np.arange(6)[None,:]==y[train,stage,None]).astype(int).ravel()
@@ -269,7 +271,7 @@ def main(a):
         i,j,k=ORD.T;q=pp[0][:,i]*pp[1][:,j]*pp[2][:,k];q/=q.sum(1,keepdims=True)
         qs['G_refit_independent_positions']=q;g[ix]=q
         qs['H_refit_ensemble']=np.mean(list(qs.values()),axis=0)
-        if m>=a.start[:7]:
+        if m>=args.start[:7]:
             for name,q in qs.items():record(name,ix,q)
             record('I_refit_direct_trio',ix,fq=direct_trio(train,ix))
             prior=train&np.isfinite(g[:,0])
@@ -298,11 +300,11 @@ def main(a):
     for name in names:
         rr=[r for r in resultrows if r['model']==name]
         models[name]={'all':metrics(rr),'monthly':{m:metrics([r for r in rr if r['key'][0].startswith(m)]) for m in sorted(set(r['key'][0][:7] for r in rr))},'venue':{str(v):metrics([r for r in rr if r['key'][1]==v]) for v in range(1,25)}}
-    target_keys={k for k in universe if a.start<=k[0]<=a.end}
+    target_keys={k for k in universe if args.start<=k[0]<=args.end}
     covered={tuple(r['key']) for r in resultrows}
-    report={'research_only':True,'retrospective':True,'requested_period':[a.start,a.end],'actual_last_input':str(max(dd)),'target_n':len(target_keys),'common_feature_predicted_n':len(covered),'uncovered_target_n':len(target_keys-covered),'periods':periods,'models':models,'unavailable_exact_models':['K','N','O4','Q','T1','T2','T3','U','V','frozen X20','legacy five modes','quant fixed','quant weekly'],'limitations':['Monthly refits of A-I feature families, not old frozen forecasts. X context refit has no exact rolling venue/order calibration; not X20.','February G out-of-fold warmup; all model fits strictly earlier months.','Complete entry/history/time common cohort only; uncovered target races explicitly counted.','Historical exhibition timestamps not established for all rows.','No 2025 data; history windows truncated at Jan1.','Only normal official or explicitly refund-verified settlements scored.','Daily and weekly fit comparison not performed in this first run.','No production activation.']}
-    (a.out/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,default=lambda x:x.item())+'\n')
-    with gzip.open(a.out/'race-rows.json.gz','wt',encoding='utf8') as f:
+    report={'research_only':True,'retrospective':True,'requested_period':[args.start,args.end],'actual_last_input':str(max(dd)),'target_n':len(target_keys),'common_feature_predicted_n':len(covered),'uncovered_target_n':len(target_keys-covered),'periods':periods,'models':models,'unavailable_exact_models':['K','N','O4','Q','T1','T2','T3','U','V','frozen X20','legacy five modes','quant fixed','quant weekly'],'limitations':['Monthly refits of A-I feature families, not old frozen forecasts. X context refit has no exact rolling venue/order calibration; not X20.','February G out-of-fold warmup; all model fits strictly earlier months.','Complete entry/history/time common cohort only; uncovered target races explicitly counted.','Historical exhibition timestamps not established for all rows.','No 2025 data; history windows truncated at Jan1.','Only normal official or explicitly refund-verified settlements scored.','Daily and weekly fit comparison not performed in this first run.','No production activation.']}
+    (args.out/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,default=lambda x:x.item())+'\n')
+    with gzip.open(args.out/'race-rows.json.gz','wt',encoding='utf8') as f:
         for row in resultrows:f.write(json.dumps(row,ensure_ascii=False,separators=(',',':'),default=lambda x:x.item())+'\n')
     print(json.dumps({**report,'models':{m:x['all'] for m,x in models.items()}},ensure_ascii=False,default=lambda x:x.item()),flush=True)
 if __name__=='__main__':
