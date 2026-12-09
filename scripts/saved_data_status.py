@@ -14,11 +14,17 @@ def request(endpoint):
 def snapshot(branch):
     return request('repos/'+os.environ['GH_REPO']+'/branches/'+branch)['commit']['sha']
 def get(path,ref):
-    import base64
-    a=request('repos/'+os.environ['GH_REPO']+'/contents/'+path+'?ref='+ref)
-    if a is None:return None
-    if a.get('encoding')!='base64':raise ValueError('unexpected saved data encoding')
-    return json.loads(base64.b64decode(a['content']))
+    # Raw media supports files over the Contents API base64 size threshold.
+    # Keep the immutable commit ref so all coverage comes from one snapshot.
+    endpoint='repos/'+os.environ['GH_REPO']+'/contents/'+path+'?ref='+ref
+    p=subprocess.run(['gh','api','-H','Accept: application/vnd.github.raw+json',endpoint],
+                     capture_output=True,text=True,timeout=45)
+    if p.returncode:
+        if 'HTTP 404' in p.stderr:return None
+        raise RuntimeError('GitHub raw saved-data read failed: '+p.stderr[:200])
+    a=json.loads(p.stdout)
+    if not isinstance(a,dict):raise ValueError('unexpected saved data structure')
+    return a
 def summarize(day,schedule,status,latest,score,predictions=None):
     races=(schedule or {}).get('races',{})
     # Only date-matching records may be counted. Missing remains unknown.
