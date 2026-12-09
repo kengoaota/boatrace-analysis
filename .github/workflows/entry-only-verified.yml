@@ -64,6 +64,7 @@ jobs:
               state="$(git -C recovered rev-parse HEAD)"
               if signature="$(python scripts/monitor_input_signature.py --repo live-snapshot --mode entry --state "$state")"; then
                 if delta_ready "$signature" "$last_ok" "$last_failed" "$retry_after"; then
+                  DELTA_DIRTY=1
                   if python scripts/entry_only_verified.py --state recovered --live live-snapshot/live --out "$out" --source-sha "$live" --state-sha "$state" | tee -a "$GITHUB_STEP_SUMMARY"; then
                     last_ok="$signature"
                     last_failed=''
