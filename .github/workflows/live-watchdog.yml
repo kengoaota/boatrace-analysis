@@ -37,7 +37,7 @@ jobs:
           fi
           # Inspect genuine saved morning coverage before deciding to restart.
           # This reads only GitHub metadata; it never rewrites a capture timestamp.
-          if ! gh api "repos/$GH_REPO/contents/live/$day/predictions_latest.json?ref=boatrace-live" --jq .content | base64 -d > /tmp/predictions.json; then
+          if ! gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/live/$day/predictions_latest.json?ref=boatrace-live" > /tmp/predictions.json; then
             echo '{}' > /tmp/predictions.json
           fi
           # A persisted access cooldown is binding even after a job exits.
