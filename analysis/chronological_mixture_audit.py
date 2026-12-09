@@ -40,7 +40,7 @@ def score(p,y,mask):
         if take.any():bins.append(dict(n=int(take.sum()),confidence=float(conf[take].mean()),accuracy=float(hit[take].mean())))
     return dict(n=len(b),logloss=float(-np.log(np.maximum(v,1e-30)).mean()),brier=float(brier.mean()),top1_pct=100*float(hit.mean()),
         ece=float(sum(r['n']*abs(r['confidence']-r['accuracy']) for r in bins)/len(b)),bins=bins)
-report=dict(n=n,period=[str(days.min()),str(days.max())],families=['X20']+names,research_only=True,production_eligible=False,
+report=dict(n=n,period=[str(dt.min()),str(dt.max())],families=['X20']+names,research_only=True,production_eligible=False,
     limitations=['Same historical cohort repeatedly studied; no independent prospective proof','Only earlier dates are used for fitting mixture weights; first dates use fixed prior','Payout groups are descriptive post-result diagnostics and never model inputs','No current odds used; no claim of future returns'],markets={})
 for market,pp,y,ks,mi in [('3t',preds,truth,(1,6,12,18,24),0),('3f',preds@mapping,tf,(1,2,3,4),1)]:
     likelihood=pp[idx,:,y]
