@@ -1,0 +1,151 @@
+name: Annual historical supplement and X20 replay
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['.github/workflows/annual-gap-replay.yml','scripts/annual_history_gap_audit.py','scripts/x20_retrospective_replay.py','scripts/annual_x20_archive_replay.py']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: annual-gap-replay-20261209
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  historical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: 5a65c746941b6cfb923bba22c308678249db3282
+          path: adapter
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - name: Restore existing database and audit historical gaps
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0 joblib==1.6.0 threadpoolctl==3.8.0
+          gh release download unified-db-47982395376-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m py_compile scripts/annual_history_gap_audit.py
+          python scripts/annual_history_gap_audit.py --db boatrace_master.sqlite --adapter adapter --live live-snapshot/live --out "$RUNNER_TEMP/history-output" | tee -a "$GITHUB_STEP_SUMMARY"
+          cd "$RUNNER_TEMP/history-output"
+          zstd -q -T2 historical-supplement.sqlite -o historical-supplement.sqlite.zst
+          sha256sum coverage.json historical-supplement.sqlite.zst > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annual-historical-supplement
+          path: |
+            ${{ runner.temp }}/history-output/coverage.json
+            ${{ runner.temp }}/history-output/historical-supplement.sqlite.zst
+            ${{ runner.temp }}/history-output/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+      - name: Persist and reread isolated annual generation
+        run: |
+          set -euo pipefail
+          branch=research-annual-gap-results
+          target="$RUNNER_TEMP/annual-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/history-output/"{coverage.json,historical-supplement.sqlite.zst,SHA256SUMS} "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save audited historical supplement $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/coverage.json" | cmp - "$gen/coverage.json"
+          (cd "$gen" && sha256sum -c SHA256SUMS)
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: dda524a261d4f25b310e40f85b8bb7503a539ab6
+          path: adapter
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - uses: actions/checkout@v4
+        with:
+          ref: research-independent-live
+          path: forecasts
+          sparse-checkout: '2026-12-09'
+      - name: Reuse pinned probability and model artifacts
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0 joblib==1.6.0 threadpoolctl==3.8.0
+          mkdir -p inputs/{state,history,independent,consensus}
+          gh run download 48098647853 -n x-frozen-state-report -D inputs/state
+          gh run download 48102499529 -n x-adapter-parity-report -D inputs/history
+          gh run download 47856977906 -n independent-markets-audit -D inputs/independent
+          gh run download 48091285936 -n consensus-exclusion-report -D inputs/consensus
+          gh release download unified-db-47982395376-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+      - name: Reproduce closed-day X20 and historical eligible cohort
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/replay-output"
+          mkdir -p "$out"
+          python -m py_compile scripts/x20_retrospective_replay.py scripts/annual_x20_archive_replay.py
+          python scripts/x20_retrospective_replay.py --adapter adapter --state inputs/state --history inputs/history --live live-snapshot/live --forecasts forecasts --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          python scripts/annual_x20_archive_replay.py --consensus inputs/consensus/consensus-exclusion-probabilities.npz --independent inputs/independent/independent-market-probabilities.npz --db boatrace_master.sqlite --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          cd "$out"
+          sha256sum *.json *.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x20-retrospective-replay
+          path: ${{ runner.temp }}/replay-output/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save and reread replay results without modifying forecasts
+        run: |
+          set -euo pipefail
+          branch=research-annual-x20-replay-results
+          target="$RUNNER_TEMP/replay-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/replay-output/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save retrospective X20 replay $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/x20-replay.json" | cmp - "$gen/x20-replay.json"
+          (cd "$gen" && sha256sum -c SHA256SUMS)
