@@ -45,6 +45,21 @@ def signature(repo,now,state,mode):
     else:schedule={}
     payload=[1,mode,inputs,state,phase(schedule,now)]
     return hashlib.sha256(json.dumps(payload,separators=(",",":"),sort_keys=True).encode()).hexdigest()
+SETTLEMENT_INPUTS=("schedule.json","results","prediction_timed","venue_fixed",
+                   "research_selected","research_venue_only","trifecta_reference",
+                   "flexible_market_trifecta","exhibition14_dual")
+def local_settlement_signature(root):
+    """Local atomic observation revisions; no file contents or generated score files."""
+    parts=[]
+    for name in SETTLEMENT_INPUTS:
+        path=root/name
+        files=([path] if path.is_file() else sorted(path.rglob("*.json")))
+        for p in files:
+            try:
+                st=p.stat()
+                parts.append((str(p.relative_to(root)),st.st_size,st.st_mtime_ns,st.st_ino))
+            except FileNotFoundError:continue
+    return hashlib.sha256(json.dumps(parts,separators=(",",":")).encode()).hexdigest()
 def test():
     t=datetime(2026,12,9,9,35,tzinfo=JST)
     s={"22-01":{"deadline_jst":"10:00","status":"scheduled"}}
