@@ -75,9 +75,9 @@ def recover_day(a,day):
     # Preserve manually verified official absence evidence on reruns.
     confirmed={}
     for key,e in previous.get('verified_nonstandard_exhibition',{}).items():
-        if key in missing and e.get('status')=='official_confirmed_absence' and e.get('retrospective') and e.get('eligible_six_boat_model') is False:
+        if key in target and not target[key][3] and len(rows.get(key,{}).get('exhibition',[]))!=6 and e.get('status')=='official_confirmed_absence' and e.get('retrospective') and e.get('eligible_six_boat_model') is False:
             confirmed[key]=e
-            missing.pop(key)
+            missing.pop(key,None)
     # Retain prior verified evidence when a source is unavailable or a new run is partial.
     for key,old in previous.get('races',{}).items():
         if key not in sch:continue
@@ -87,12 +87,16 @@ def recover_day(a,day):
     audit['unresolved_exhibition_missing']=sum(any(r.startswith('exhibition:') or r.startswith('source:') for r in reasons) for reasons in missing.values())
     complete={key for key,(_,_,_,preview,_) in target.items() if preview or len(rows.get(key,{}).get('exhibition',[]))==6}
     cancelled=sum(c['cancelled'] for c in counts.values())
+    confirmed={k:v for k,v in confirmed.items() if k not in complete}
+    audit['confirmed_exhibition_exclusions']=len(confirmed)
     audit['exhibition_coverage']={'scheduled':len(sch),'complete_six_boat':len(complete),'official_absence':len(confirmed),'cancelled':cancelled,'unresolved':len(sch)-len(complete)-len(confirmed)-cancelled}
     audit['entry_identity_recovered']=sum('historical_entry_identity' in rec for rec in rows.values())
     audit['verified_actual_course']=sum('actual_result' in rec for rec in rows.values())
     if err and previous.get('source_sha256'):
+        audit['retained_source_sha256']=previous['source_sha256']
         audit['source_sha256']=previous['source_sha256']
         audit['source_error']=err
+    audit['unresolved_exhibition_missing']=audit['exhibition_coverage']['unresolved']
     put(a.out/str(day)/'history.json',dict(**audit,races=rows,verified_nonstandard_exhibition=confirmed))
     put(a.out/str(day)/'manifest.json',audit)
     print(json.dumps({k:v for k,v in audit.items() if k!='missing'},ensure_ascii=False))
