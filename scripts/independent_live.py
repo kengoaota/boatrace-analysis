@@ -53,6 +53,12 @@ def append_history(st,base,live,today,now,recovered=None):
             elif raw['status']=='cancelled':c['cancelled']+=1;continue
             preview=select_preview(rr,cut,cut-timedelta(microseconds=1))
             ex=None
+            if not b and valid:
+                identities=supplement.get('races',{}).get(key,{}).get('historical_entry_identity',[])
+                parsed_identity=parse_results(raw)
+                if parsed_identity and len(identities)==6 and {l for l,reg in identities}==set(range(1,7)) and all(parsed_identity[l][0]==reg for l,reg in identities):
+                    b={l:(reg,) for l,reg in identities}
+                    c['recovered_entry_identity']=c.get('recovered_entry_identity',0)+1
             if not b:c['entry_missing']+=1
             if b and preview:
                 ex=[float(x['exhibition_time']) for x in sorted(preview['preview']['boats'],key=lambda a:int(a['boat']))]

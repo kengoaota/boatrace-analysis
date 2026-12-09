@@ -1,7 +1,7 @@
 name: Historical exhibition and actual course recovery
 on:
   push:
-    branches: [main]
+    branches: [main, fix-history-gaps-20261209]
     paths: ['scripts/recover_research_history.py','.github/workflows/recover-research-history.yml']
   schedule:
     - cron: '20 21 * * *'
@@ -14,7 +14,7 @@ concurrency:
 jobs:
   recover:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,7 +40,20 @@ jobs:
             git worktree add --detach "$out" HEAD
             git -C "$out" switch --orphan research-history-recovered
           fi
-          python scripts/recover_research_history.py --adapter adapter --live live-snapshot/live --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          python -m py_compile scripts/recover_research_history.py scripts/independent_live.py
+          # Closed current day may be processed as research history, never as a live forecast.
+          end=$(TZ=Asia/Tokyo date +%F)
+          if ! python - "$end" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=Path('live-snapshot/live')/sys.argv[1]/'schedule.json'
+          if not p.exists():raise SystemExit(1)
+          r=json.loads(p.read_text()).get('races',{})
+          raise SystemExit(0 if r and all(x.get('status') in ('result_posted','cancelled','postponed') for x in r.values()) else 1)
+          PY
+          then end=$(TZ=Asia/Tokyo date -d yesterday +%F); fi
+          start=$(TZ=Asia/Tokyo date -d "$end - 3 days" +%F)
+          python scripts/recover_research_history.py --adapter adapter --live live-snapshot/live --out "$out" --start-date "$start" --end-date "$end" | tee -a "$GITHUB_STEP_SUMMARY"
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
           git -C "$out" add .
