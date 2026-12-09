@@ -1,0 +1,66 @@
+name: Venue feature chronological stability
+on:
+  push:
+    branches: [research-venue-feature-stability-20261210]
+    paths: ['scripts/venue_feature_stability.py','.github/workflows/venue-feature-stability.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: venue-feature-stability-20261210
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: 9b462b0ee5105329f1c5e15395109c81948e892b
+          path: immutable-results
+          sparse-checkout: generations/48361996507-1
+      - name: Verify saved predictions and compare chronological policies
+        run: |
+          set -euo pipefail
+          src="$PWD/immutable-results/generations/48361996507-1"
+          (cd "$src" && sha256sum -c SHA256SUMS)
+          python -m pip install numpy==2.2.6
+          python -m py_compile scripts/venue_feature_stability.py
+          python -u scripts/venue_feature_stability.py "$src/race-rows.json.gz" "$src/report.json" "$RUNNER_TEMP/venue-output" | tee -a "$GITHUB_STEP_SUMMARY"
+          git -C immutable-results rev-parse HEAD > "$RUNNER_TEMP/venue-output/input-commit.txt"
+          (cd "$RUNNER_TEMP/venue-output" && sha256sum report.json input-commit.txt > SHA256SUMS)
+      - name: Save and verify isolated results
+        run: |
+          set -euo pipefail
+          branch=research-venue-feature-stability-results
+          target="$RUNNER_TEMP/venue-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$target/$gen"
+          cp "$RUNNER_TEMP/venue-output/"* "$target/$gen/"
+          printf '%s\n' "$gen" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -m "Save venue feature stability research $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:$gen/report.json" | cmp - "$target/$gen/report.json"
+          (cd "$target/$gen" && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: venue-feature-stability
+          path: ${{ runner.temp }}/venue-output/
+          if-no-files-found: error
+          retention-days: 30
