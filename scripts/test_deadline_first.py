@@ -31,6 +31,10 @@ with tempfile.TemporaryDirectory() as tmp:
     a=audit(root,{key:{'deadline_jst':cutoff.strftime('%H:%M'),'status':'scheduled'}},{})
     assert set(a['slots'])=={'20','15','10','8'}
     assert 'odds3f' in a['coverage']['20']['by_page']
+    write_json(root/'collection_policy.json',{'version':'exhibition-first-v3','slots':SLOTS})
+    a=audit(root,{key:{'deadline_jst':cutoff.strftime('%H:%M'),'status':'scheduled'}},{})
+    assert set(a['slots'])=={'20','15','10','8'}
+    assert set(a['coverage']['10']['by_page'])=={'odds3f','odds3t','beforeinfo'}
 # Ensure the collector itself does not import prediction, scoring or subprocess.
 tree=ast.parse((Path(__file__).resolve().parents[1]/'fast_live.py').read_text())
 for n in ast.walk(tree):
@@ -39,7 +43,7 @@ for n in ast.walk(tree):
 print('PASS: four slots, isolated request pools, strict timing, immediate partial records and audit compatibility')
 
 source=(Path(__file__).resolve().parents[1]/'fast_live.py').read_text()
-assert source.index('in sorted(due,key=') < source.index('for key,row,deadline in entries:') < source.index('if reference_pending and not (now.time()<time(8) and entries):')
+assert source.index('in sorted(due,key=') < source.index('for key,row,deadline in entries:') < source.index('if reference_pending and not (now.time()<time(8) and entries)')
 print('PASS: timed requests first, entry collection before nonessential reference odds')
 
 from fast_live import flexible_saved,admission_limit
