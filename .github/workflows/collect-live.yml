@@ -84,10 +84,23 @@ jobs:
           git fetch --depth=1 origin refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
           git show origin/boatrace-live:live/2026-12-02/timed/19-12/2245-08.json > "$RUNNER_TEMP/wind-replay.json"
           "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_wind_replay.py "$RUNNER_TEMP/wind-replay.json"
-      - name: Probe official sites without persisting data
-        if: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[run-live]') && !contains(github.event.head_commit.message, '[calibrate-wind]') && !contains(github.event.head_commit.message, '[result-repair]') && !contains(github.event.head_commit.message, '[parallel-workers]')) || inputs.probe == true }}
+      - name: Explicit connectivity probe (never an automatic deployment test)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.probe == true }}
+        env:
+          BOATRACE_TRANSPORT: http_first
         run: |
-          BOATRACE_TRANSPORT=http_first "$RUNNER_TEMP/boat-venv/bin/python" scripts/check_sources.py
+          set -euo pipefail
+          data_dir="$RUNNER_TEMP/probe-state"
+          git fetch --depth=1 origin refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
+          git worktree add --detach "$data_dir" origin/boatrace-live
+          day="$(TZ=Asia/Tokyo date +%F)"
+          export BOATRACE_TRANSPORT_STATE="$data_dir/live/$day/http_transport_state.json"
+          "$RUNNER_TEMP/boat-venv/bin/python" scripts/transport_cooldown.py "$data_dir/live" "$day"
+          rc=0
+          "$RUNNER_TEMP/boat-venv/bin/python" scripts/check_sources.py || rc=$?
+          # Persist access cooldown even when the explicit check fails.
+          bash scripts/publish-live.sh "$data_dir"
+          exit "$rc"
       - name: Calibrate physical wind direction against historical official archives
         if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[calibrate-wind]') }}
         run: |
@@ -143,6 +156,12 @@ jobs:
           esac
           jst_day="$(TZ=Asia/Tokyo date +%F)"
           export BOATRACE_TRANSPORT_STATE="$data_dir/live/$jst_day/http_transport_state.json"
+          "$python" scripts/transport_cooldown.py "$data_dir/live" "$jst_day"
+          if ! "$python" -c 'from stable_transport import allowed; raise SystemExit(0 if allowed() else 1)'; then
+            echo "::warning::Official access cooldown is active; no requests sent" | tee -a "$GITHUB_STEP_SUMMARY"
+            bash scripts/publish-live.sh "$data_dir"
+            exit 0
+          fi
           if [[ "$MODE" != once && "$(TZ=Asia/Tokyo date +%H)" -ge 23 ]]; then
             # Late-day runs only recover outstanding results, not a new three-hour cycle.
             args=("$data_dir/live" --minutes 3)
