@@ -52,25 +52,35 @@ jobs:
           fi
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
+          source scripts/monitor_delta.sh
           end=$((SECONDS+10800))
-          last=''
+          last_ok='' last_failed='' retry_after=0
           while (( SECONDS < end )); do
             if git -C live-snapshot fetch --depth=1 origin boatrace-live && git -C recovered fetch --depth=1 origin quant-fixed-history-recovered; then
-              git -C live-snapshot reset --hard FETCH_HEAD
-              git -C recovered reset --hard FETCH_HEAD
-              if ! python scripts/research_monitor_window.py live-snapshot/live; then break; fi
+              delta_reset_if_changed live-snapshot
+              delta_reset_if_changed recovered
+              if ! python scripts/research_monitor_window.py live-snapshot/live; then echo 'Race window finished'; break; fi
               live="$(git -C live-snapshot rev-parse HEAD)"
               state="$(git -C recovered rev-parse HEAD)"
-              sig="$live:$state:$(date -u +%Y%m%d%H%M)"
-              if [[ "$sig" != "$last" ]]; then
-                if ! python scripts/entry_only_verified.py --state recovered --live live-snapshot/live --out "$out" --source-sha "$live" --state-sha "$state" | tee -a "$GITHUB_STEP_SUMMARY"; then
-                  echo "::warning::Entry recorder failed, retry on changed input"
+              if signature="$(python scripts/monitor_input_signature.py --repo live-snapshot --mode entry --state "$state")"; then
+                if delta_ready "$signature" "$last_ok" "$last_failed" "$retry_after"; then
+                  if python scripts/entry_only_verified.py --state recovered --live live-snapshot/live --out "$out" --source-sha "$live" --state-sha "$state" | tee -a "$GITHUB_STEP_SUMMARY"; then
+                    last_ok="$signature"
+                    last_failed=''
+                  else
+                    echo "::warning::entry computation failed; retry after changed input or bounded cooldown"
+                    last_failed="$signature"
+                    retry_after=$((SECONDS+90))
+                  fi
                 fi
-                last="$sig"
+              else
+                echo "::warning::Input signature unavailable; no stale forecast"
               fi
-              git -C "$out" add .
-              if ! git -C "$out" diff --cached --quiet; then git -C "$out" commit -m "Save verified entry-only pre-cutoff references"; fi
-              if ! git -C "$out" push origin HEAD:refs/heads/entry-only-verified-live; then echo "::warning::Publish failed; retry next cycle"; fi
+              if ! delta_publish "$out" "entry-only-verified-live" "Save verified pre-cutoff entry references"; then
+                echo "::warning::Publish failed; pending data retained"
+              fi
+            else
+              echo 'Snapshot refresh failed; no stale forecast' >&2
             fi
             sleep 35
           done
