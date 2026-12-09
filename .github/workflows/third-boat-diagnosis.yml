@@ -1,0 +1,67 @@
+name: Third boat chronological error diagnosis
+on:
+  push:
+    branches: [research-third-boat-diagnosis-20261210]
+    paths: ['scripts/third_boat_diagnosis.py','.github/workflows/third-boat-diagnosis.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: third-boat-diagnosis-20261210
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: research-march-walk-forward-results
+          path: immutable-results
+          sparse-checkout: generations/48350617094-1
+      - name: Verify input and run chronological diagnostic
+        run: |
+          set -euo pipefail
+          src="$PWD/immutable-results/generations/48350617094-1"
+          (cd "$src" && sha256sum -c SHA256SUMS)
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1
+          python -m py_compile scripts/third_boat_diagnosis.py
+          python -u scripts/third_boat_diagnosis.py "$src/race-rows.json.gz" "$src/report.json" "$RUNNER_TEMP/third-output" | tee -a "$GITHUB_STEP_SUMMARY"
+          git -C immutable-results rev-parse HEAD > "$RUNNER_TEMP/third-output/input-commit.txt"
+          (cd "$RUNNER_TEMP/third-output" && sha256sum report.json input-commit.txt > SHA256SUMS)
+      - name: Save and verify separate research generation
+        run: |
+          set -euo pipefail
+          branch=research-third-boat-diagnosis-results
+          target="$RUNNER_TEMP/third-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$target/$gen"
+          cp "$RUNNER_TEMP/third-output/"* "$target/$gen/"
+          printf '%s\n' "$gen" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save chronological third-boat diagnosis $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:$gen/report.json" | cmp - "$target/$gen/report.json"
+          (cd "$target/$gen" && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: third-boat-diagnosis
+          path: ${{ runner.temp }}/third-output/
+          if-no-files-found: error
+          retention-days: 30
