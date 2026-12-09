@@ -14,6 +14,7 @@ on:
   schedule:
     - cron: '0 18 * * *' # 03:00 JST: first public entries and odds
     - cron: '50 20 * * *' # 05:50 JST: start next monitor ahead of morning peak
+    - cron: '10 14 * * *' # 23:10 JST: prior-day detail recovery after live collection
     - cron: '0 21 * * *' # 06:00 JST: nationwide schedule, entries and morning forecasts
     - cron: '7,22,37,52 0-14,21-23 * * *' # redundant starts, 06:07–23:52 JST
   workflow_run:
@@ -147,7 +148,7 @@ jobs:
             args=("$data_dir/live" --minutes 3)
             # Only the first late scheduled window starts prior-day detail recovery.
             # The morning monitor has all four official request places available.
-            if [[ "$EVENT" == schedule && "$SCHEDULE" == '7,22,37,52 0-14,21-23 * * *' && "$(TZ=Asia/Tokyo date +%M)" -lt 22 ]]; then
+            if [[ "$EVENT" == schedule && "$SCHEDULE" == '10 14 * * *' ]]; then
               args+=(--recover-days 3)
             fi
             [[ -z "$VENUE" ]] || args+=(--venue "$VENUE")
