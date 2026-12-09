@@ -490,12 +490,17 @@ def audit(root, races, issues):
         slots=(20,15,10,8)
         required={20:('racelist','beforeinfo','odds3f','odds3t'),15:('odds3f','odds3t'),
                   10:('odds3f','odds3t'),8:('odds3f','odds3t','beforeinfo')}
+    elif policy.get('version')=='exhibition-first-v3':
+        slots=(20,15,10,8)
+        required={20:('racelist','beforeinfo','odds3f','odds3t'),15:('odds3f','odds3t'),
+                  10:('odds3f','odds3t'),8:('odds3f','odds3t','beforeinfo')}
+    optional={20:(),15:(),10:('beforeinfo',) if policy.get('version') in ('exhibition-first-v3','deadline-first-v1') else (),8:('odds2tf',)}
     expected_odds={'odds3f':20,'odds3t':120,'odds2tf':15}
     totals={str(n):{} for n in slots}
     coverage={str(n):{'expected':len(races),'on_time':0,'odds_complete':0,
                        'unknown_cutoff':0,'elapsed_without_complete':0,
                        'by_page':{p:{'expected':len(races),'on_time':0,'elapsed_missing':0,'unknown_cutoff':0}
-                                  for p in (*required[n], *(['odds2tf'] if n==8 else []))}} for n in slots}
+                                  for p in (*required[n], *optional[n])}} for n in slots}
     missing=[]
     for key,row in races.items():
         cutoff=row.get('deadline_jst')

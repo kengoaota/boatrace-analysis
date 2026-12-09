@@ -5,7 +5,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 JST=ZoneInfo("Asia/Tokyo")
 def active(races,now):
-    if not 6<=now.hour<23:return False
+    if not 5<=now.hour<23:return False
     if not races:return True  # wait for today's schedule
     times=[]
     for r in races.values():
@@ -16,6 +16,8 @@ def active(races,now):
 def self_test():
     t=datetime(2026,12,8,18,0,tzinfo=JST)
     assert active({},t)
+    assert active({},t.replace(hour=5,minute=15))
+    assert not active({},t.replace(hour=4,minute=59))
     assert active({"a":{"deadline_jst":"18:05","status":"scheduled"}},t)
     assert active({"a":{"deadline_jst":"17:55","status":"finished"}},t)
     assert not active({"a":{"deadline_jst":"17:30","status":"finished"}},t)

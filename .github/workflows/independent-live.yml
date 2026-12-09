@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths: ['scripts/independent_live.py','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/research_monitor_window.py','.github/workflows/independent-live.yml']
   schedule:
+    - cron: '15,35,55 20-22 * * *' # 05:15–07:55 JST warm-up before early races
     - cron: '*/5 0-13,23 * * *'
   workflow_dispatch:
   workflow_run:
@@ -98,6 +99,8 @@ jobs:
           end=$((SECONDS+10800))
           last_signature=''
           last_x_restore=-600
+          last_state_check=-60
+          last_x_signature=''
           while (( SECONDS < end )); do
             # A transient artifact download failure must not disable X20 for the whole monitor.
             if [[ ! -f "$RUNNER_TEMP/x-ready" ]] && (( SECONDS - last_x_restore >= 600 )); then
@@ -110,6 +113,8 @@ jobs:
                 echo "::warning::X20 inputs still unavailable; retry in 10 minutes"
               fi
             fi
+            if (( SECONDS - last_state_check >= 60 )); then
+            last_state_check=$SECONDS
             if git ls-remote --exit-code --heads origin research-independent-live-state >/dev/null; then
               if git fetch --depth=1 origin research-independent-live-state:refs/remotes/origin/research-independent-live-state; then
                 git archive origin/research-independent-live-state | tar -xf - -C "$state"
@@ -122,6 +127,7 @@ jobs:
                 git archive "origin/$branch" | tar -xf - -C "$folder"
               fi
             done
+            fi
             if git -C live-snapshot fetch --depth=1 origin boatrace-live; then
               git -C live-snapshot reset --hard FETCH_HEAD
               if ! python scripts/research_monitor_window.py live-snapshot/live; then echo 'Race window finished'; break; fi
@@ -134,7 +140,7 @@ jobs:
                 last_signature="$signature"
               fi
               fi
-              if [[ -f "$RUNNER_TEMP/x-ready" && "$signature" != "${last_x_signature:-}" ]]; then
+              if [[ -f "$RUNNER_TEMP/x-ready" && "$signature" != "$last_x_signature" ]]; then
                 if python scripts/x20_research_bridge.py --adapter x-adapter --state "$RUNNER_TEMP/x-state" --history "$RUNNER_TEMP/x-history" --live live-snapshot/live --out "$out" --source-sha "$(git -C live-snapshot rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"; then
                   last_x_signature="$signature"
                 else
