@@ -163,8 +163,8 @@ def run(a):
     put(dest/'latest.json',dict(date=str(today),policy=POLICY,virtual_only=True,history_coverage=coverage,feature_state_ready=state_ready,history_error=history_error,chain_status=chain.get('status'),course_coverage=chain.get('coverage'),races=sorted(latest,key=lambda x:(x['cutoff'],x['key']))))
     print(json.dumps(dict(date=str(today),feature_state_ready=state_ready,history_error=history_error,coverage=coverage,saved={n:sum(r['methods'][n]['status']=='saved' for r in latest) for n in NAMES}),ensure_ascii=False))
     for dd in (today-timedelta(days=1),today):
-        day=dest.parent/str(dd);rr=a.live/str(dd);rows=[]
-        for file in day.glob('predictions/*/*/*.json'):
+        day=dest.parent/str(dd);rr=a.live/str(dd);selected={};duplicates=0;conflicts=0
+        for file in sorted(day.glob('predictions/*/*/*.json')):
             p=read(file,{});raw=read(rr/'results'/f"{p.get('key')}.json",{})
             try:
                 at=datetime.fromisoformat(p['calculated_at']);cut=datetime.fromisoformat(p['cutoff'])
@@ -172,12 +172,21 @@ def run(a):
                 if p.get('exhibition_fetched_at') and datetime.fromisoformat(p['exhibition_fetched_at'])>at:continue
                 aa=settle(p['trifecta'],raw);bb=settle_trio(p['trio'],raw)
                 if aa is None or bb is None:continue
-                rows.append(dict(key=p['key'],model=p['model'],history_status=p['history_status'],trifecta=p['trifecta'],trio=p['trio'],trifecta_paid=aa[0],trio_paid=bb[0],trifecta_hit=aa[1],trio_hit=bb[1]))
+                row=dict(key=p['key'],model=p['model'],history_status=p['history_status'],trifecta=p['trifecta'],trio=p['trio'],trifecta_paid=aa[0],trio_paid=bb[0],trifecta_hit=aa[1],trio_hit=bb[1])
+                identity=(p['key'],p['model'])
+                old=selected.get(identity)
+                if old:
+                    duplicates+=1
+                    if old[2]!=row:conflicts+=1
+                # Prefer earliest valid frozen forecast; never count a race/model twice.
+                candidate=(at,str(file),row)
+                if old is None or candidate[:2]<old[:2]:selected[identity]=candidate
             except (KeyError,TypeError,ValueError):continue
+        rows=[v[2] for _,v in sorted(selected.items())]
         def met(xs):
             n=len(xs);t=sum(x['trifecta_paid'] for x in xs);f=sum(x['trio_paid'] for x in xs)
-            return dict(n=n,trifecta_hits=sum(x['trifecta_hit'] for x in xs),trio_hits=sum(x['trio_hit'] for x in xs),trifecta_paid=t,trio_paid=f,trifecta_roi=t/n if n else None,trio_roi=f/n if n else None)
-        if day.exists():put(day/'score.json',dict(date=str(dd),virtual_only=True,models={n:met([x for x in rows if x['model']==n and x['history_status']!='coverage_limited_reference']) for n in NAMES},coverage_limited={n:met([x for x in rows if x['model']==n and x['history_status']=='coverage_limited_reference']) for n in NAMES},races=rows))
+            return dict(n=n,stake_each=n*100,trifecta_profit=t-n*100,trio_profit=f-n*100,trifecta_hits=sum(x['trifecta_hit'] for x in xs),trio_hits=sum(x['trio_hit'] for x in xs),trifecta_paid=t,trio_paid=f,trifecta_roi=t/n if n else None,trio_roi=f/n if n else None)
+        if day.exists():put(day/'score.json',dict(date=str(dd),virtual_only=True,duplicate_rows_removed=duplicates,conflicting_duplicates=conflicts,models={n:met([x for x in rows if x['model']==n and x['history_status']!='coverage_limited_reference']) for n in NAMES},coverage_limited={n:met([x for x in rows if x['model']==n and x['history_status']=='coverage_limited_reference']) for n in NAMES},races=rows))
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     for k in ('adapter','state','linear','live','out','recovered','chain','context_parity','t1','vstate'):p.add_argument('--'+k.replace('_','-'),dest=k,type=Path,required=True)

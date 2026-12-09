@@ -1,0 +1,40 @@
+name: Research coverage regression
+on:
+  push:
+    branches: [fix-research-coverage-20261209]
+  pull_request:
+    paths: ['scripts/independent_live.py','scripts/x20_research_bridge.py','scripts/x20_settlement.py','.github/workflows/research-coverage-regression.yml','.github/workflows/independent-live.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and test settlement
+        run: |
+          set -euo pipefail
+          python -m py_compile scripts/independent_live.py scripts/x20_research_bridge.py scripts/x20_settlement.py
+          python scripts/x20_settlement.py --self-test
+      - name: Validate existing immutable data without publishing
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin research-independent-live:refs/remotes/origin/research-independent-live boatrace-live:refs/remotes/origin/boatrace-live
+          python scripts/x20_settlement.py --forecasts origin/research-independent-live --live origin/boatrace-live --out "$RUNNER_TEMP/x20-regression" | tee -a "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          reports=list((Path(os.environ['RUNNER_TEMP'])/'x20-regression').glob('*/x20_settlement.json'))
+          assert reports, 'no settlement data to validate'
+          for path in reports:
+              d=json.loads(path.read_text())
+              assert len({r['key'] for r in d['races']})==len(d['races'])
+              x=d['exclusion24']
+              assert x['n']==sum(r['status']=='settled' for r in d['races'])
+              assert x['3t']['stake']==2400*x['n'] and x['3f']['stake']==400*x['n']
+              assert sum(v['n'] for v in d['exclusion24_venue'].values())==x['n']
+              print(d['date'],d['saved'],x)
+          assert any(json.loads(p.read_text())['exclusion24']['n']>0 for p in reports)
+          PY
