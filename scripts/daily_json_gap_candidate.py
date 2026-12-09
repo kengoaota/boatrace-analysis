@@ -2,7 +2,7 @@
 Historical supplementation only: never substitute final JSON for live observations.
 No official-site requests, no raw feed republishing, no overwrite of existing evidence.
 """
-import argparse,collections,datetime,hashlib,json,math,re,sqlite3,time,urllib.request,urllib.error
+import argparse,collections,datetime,hashlib,json,math,re,sqlite3,time,unicodedata,urllib.request,urllib.error
 from pathlib import Path
 
 BASE='https://boatraceopenapi.github.io/api/v1'
@@ -84,8 +84,9 @@ def main(a):
         if reg:ids[d,v,r][l].add(reg)
     for d,v,r,l,reg in side.execute('SELECT day,venue,race,lane,registration FROM identity'):
         if reg:ids[d,v,r][l].add(reg)
-    for d,v,r,m,c,y in db.execute("SELECT DISTINCT day,venue,race,market,combination,yen FROM payouts WHERE market IN ('3連単','3連複') AND yen>0"):
-        cs=tuple(map(int,re.findall('[1-6]',str(c))))
+    for d,v,r,m,c,y in db.execute("SELECT DISTINCT day,venue,race,market,combination,yen FROM payouts WHERE market IN ('3連単','３連単','3連複','３連複') AND yen>0"):
+        m=unicodedata.normalize('NFKC',m)
+        cs=tuple(map(int,re.findall('[1-6]',unicodedata.normalize('NFKC',str(c)))))
         if len(cs)==3 and len(set(cs))==3:pay[d,v,r][m].add((cs if m=='3連単' else tuple(sorted(cs)),y))
     for d,v,r,l,reg,t,c,st,src in side.execute('SELECT day,venue,race,lane,registration,time,course,st,source FROM preview'):
         # The side archive may share an upstream provider. Count live parity separately.
@@ -136,8 +137,7 @@ def main(a):
             old=times[k]
             if ident and len(old)==6:
                 try:
-                    c=card(r)
-                    if {x[0]:x[1] for x in c}!=ident:raise ValueError('registration mismatch')
+                    if {l:x.get('number') for l,x in six(r.get('racers')).items()}!=ident:raise ValueError('registration mismatch')
                     q=preview(r,ident,k);counters['preview_compared']+=1
                     pvrows=r['preview']['racers']
                     equal=all(x[:3]==y[:3] and (y[3] is None or x[3]==y[3]) and (y[4] is None or pvrows[str(x[0])]['start_timing']==y[4]) for x,y in zip(q,sorted(old)))
@@ -163,16 +163,21 @@ def main(a):
             if not data:continue
             rr,sha,url,_=data;used.append({'day':d,'source_sha256':sha})
             for k in sorted(targets):
+                if not ((gates['entry'] and k in entry_targets) or (gates['preview'] and k in preview_targets) or (gates['payout'] and k in payout_targets)):continue
                 if k not in rr:pending['race_missing']+=1;continue
                 r=rr[k];ident=uniquely(ids[k]);row={'key':k,'source':url,'source_sha256':sha,'retrospective':True,'provider':'BoatraceOpenAPI','verified_live':False}
                 try:
-                    c=card(r);ci={x[0]:x[1] for x in c}
+                    ci={l:x.get('number') for l,x in six(r.get('racers')).items()}
                     if not ident or ci!=ident:raise ValueError('registration identity not independently verified')
-                    # Do not accept a card contradicting known official numeric fields.
-                    for lane,*vals in c:
-                        for old in cards[k].get(lane,()):
-                            if any(x is not None and x!=y for x,y in zip(old,vals)):raise ValueError('known entry conflict')
-                    if gates['entry'] and k in entry_targets:row['entry_candidate']={'rows':c};recovered['entry']+=1
+                    # Numeric entry differences must never invalidate a separately matched preview.
+                    if gates['entry'] and k in entry_targets:
+                        try:
+                            c=card(r)
+                            for lane,*vals in c:
+                                for old in cards[k].get(lane,()):
+                                    if any(x is not None and x!=y for x,y in zip(old,vals)):raise ValueError('known entry conflict')
+                            row['entry_candidate']={'rows':c};recovered['entry']+=1
+                        except (ValueError,KeyError,TypeError) as e:pending['entry:'+str(e)]+=1
                     if gates['preview'] and k in preview_targets:
                         try:row['preview_candidate']={'rows':preview(r,ident,k),'complete':True};recovered['preview']+=1
                         except (ValueError,KeyError,TypeError) as e:pending['preview:'+str(e)]+=1
@@ -185,7 +190,7 @@ def main(a):
                             row['third_party_refund_candidate']={'actual':q['3連単'][0],'payout3t':q['3連単'][1],'payout3f':q['3連複'][1],'refund_lanes':refund};recovered['refund_candidate']+=1
                         except (KeyError,ValueError,TypeError) as e:pending['refund:'+str(e)]+=1
                     if any(x.endswith('_candidate') for x in row):f.write(json.dumps(row,ensure_ascii=False,separators=(',',':'))+'\n')
-                except (ValueError,TypeError,KeyError) as e:pending['entry:'+str(e)]+=1
+                except (ValueError,TypeError,KeyError) as e:pending['identity:'+str(e)]+=1
             f.flush()
             cache.pop(d,None)
     report={'research_only':True,'retrospective':True,'source':BASE,'sample_counts':dict(counters),'category_read_parity_gates':gates,'checkpoint_rows_reused':len(prev),'target_counts':{'entry':len(entry_targets),'preview':len(preview_targets),'refund':len(payout_targets),'days':len(days)},'recovered_candidates':dict(recovered),'unresolved_reasons':dict(pending),'fetch_errors':dict(errors),'daily_requests':fetch_count,'response_bytes':total_bytes,'elapsed_seconds':time.monotonic()-start,'source_access_stopped':STOP,'source_digests':used,'production_cutover':False,'limitations':['Third-party data; not official confirmation. Historical final previews cannot prove pre-cutoff timing.','Refund candidates never feed official settlement without independent corroboration.','No raw JSON redistributed, no existing data overwritten.','Preview parity against archive may share upstream; live comparisons separately counted.','Only complete independently identity-matched missing rows proposed.']}
