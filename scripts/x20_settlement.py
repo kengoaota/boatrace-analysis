@@ -69,7 +69,14 @@ def run(a):
             try:
                 full,ph=get(a.forecasts,f'{day}/x20_predictions/{key}/{rev}/X20_60d_venue_frozen.json')
                 raw,rh=get(a.live,f'live/{day}/results/{key}.json')
-                if not full or not raw:raise ValueError('prediction or official result not yet saved')
+                if not full:raise ValueError('immutable prediction file missing')
+                if not raw:
+                    schedule,_=get(a.live,f'live/{day}/schedule.json')
+                    race=(schedule or {}).get('races',{}).get(key,{})
+                    if now<cut:reason='before cutoff'
+                    elif race.get('status')=='result_posted':reason='official index posted; detail not yet verified'
+                    else:reason='awaiting official result publication'
+                    raise ValueError(reason)
                 if full['key']!=key or full['cutoff']!=p['cutoff'] or cut.date()!=d:raise ValueError('race identity mismatch')
                 old=rows.get(key)
                 if old and old['prediction_sha256']==ph and old['result_sha256']==rh:continue
