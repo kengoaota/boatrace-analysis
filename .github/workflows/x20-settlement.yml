@@ -1,0 +1,40 @@
+name: X20 research settlement
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/x20_settlement.py','.github/workflows/x20-settlement.yml']
+  schedule:
+    - cron: '17,47 0-14,23 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: x20-research-settlement
+  cancel-in-progress: false
+jobs:
+  settle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and score saved research forecasts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/x20_settlement.py --self-test
+          git fetch --depth=1 origin research-independent-live:refs/remotes/origin/research-independent-live boatrace-live:refs/remotes/origin/boatrace-live
+          out="$RUNNER_TEMP/x20-results"
+          if git ls-remote --exit-code --heads origin research-x20-results >/dev/null; then
+            git fetch --depth=1 origin research-x20-results:refs/remotes/origin/research-x20-results
+            git worktree add --detach "$out" origin/research-x20-results
+          else
+            mkdir "$out"
+            git -C "$out" init -b research-x20-results
+            git -C "$out" remote add origin "$(git remote get-url origin)"
+            git -C "$out" config --local http.https://github.com/.extraheader "$(git config --local --get http.https://github.com/.extraheader)"
+          fi
+          python scripts/x20_settlement.py --forecasts origin/research-independent-live --live origin/boatrace-live --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          git -C "$out" add .
+          if git -C "$out" diff --cached --quiet; then exit 0; fi
+          git -C "$out" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save X20 settled outcomes and exclusion metrics"
+          git -C "$out" push origin HEAD:refs/heads/research-x20-results
