@@ -7,7 +7,7 @@ on:
     workflows: ['BOAT RACE intraday collection']
     types: [in_progress, completed]
   schedule:
-    - cron: '10 18-20 * * *' # Early window recovery at 03:10, 04:10, 05:10 JST
+    - cron: '13,43 18-20 * * *' # Early window recovery at 03:13–05:43 JST, staggered from hour boundary
     - cron: '4,14,24,34,44,54 0-14,21-23 * * *'
   workflow_dispatch:
 permissions:
@@ -34,6 +34,11 @@ jobs:
           day="$(TZ=Asia/Tokyo date +%F)"
           if ! gh api "repos/$GH_REPO/contents/live/$day/schedule.json?ref=boatrace-live" --jq .content | base64 -d > /tmp/races.json; then
             echo '{}' > /tmp/races.json
+          fi
+          # Inspect genuine saved morning coverage before deciding to restart.
+          # This reads only GitHub metadata; it never rewrites a capture timestamp.
+          if ! gh api "repos/$GH_REPO/contents/live/$day/predictions_latest.json?ref=boatrace-live" --jq .content | base64 -d > /tmp/predictions.json; then
+            echo '{}' > /tmp/predictions.json
           fi
           # A persisted access cooldown is binding even after a job exits.
           # Never dispatch an alternate transport to bypass a denial.
@@ -69,8 +74,18 @@ jobs:
               raise SystemExit
           try: rows=json.load(open('/tmp/races.json')).get('races',{})
           except (ValueError,OSError): rows={}
+          if now.hour<8:
+              try:
+                  pred=json.load(open('/tmp/predictions.json'))
+                  coverage=pred.get('entry_only_coverage',{}) if pred.get('date')==str(now.date()) else {}
+                  observed=int(coverage.get('morning_observed',0))
+                  planned=len(rows) or int(coverage.get('scheduled',0))
+              except (ValueError,OSError,TypeError):
+                  observed=planned=0
+              if not planned or observed<planned:
+                  print('morning'); raise SystemExit
           if not rows:
-              print('morning' if now.hour<8 else 'monitor'); raise SystemExit
+              print('monitor'); raise SystemExit
           due=[]
           for r in rows.values():
               if r.get('status')!='scheduled':continue
@@ -88,6 +103,7 @@ jobs:
           active="$(gh run list --workflow collect-live.yml --limit 30 --json status --jq '[.[]|select(.status!="completed")]|length')"
           if [ "$active" = 0 ]; then
             gh workflow run collect-live.yml --ref main -f mode="$mode"
+            echo "Dispatched $mode collector for $day" >> "$GITHUB_STEP_SUMMARY"
             echo "Dispatched $mode collector"
           fi
 
