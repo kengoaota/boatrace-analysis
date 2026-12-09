@@ -1,0 +1,66 @@
+name: Candidate coverage and profit research
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/candidate_coverage_profit_audit.py', '.github/workflows/candidate-coverage-profit.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: candidate-coverage-profit-research
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reuse verified frozen research inputs
+        run: |
+          set -euo pipefail
+          gh run download 48193951053 -n x20-exclusion-report -D x20
+          gh run download 48237554701 -D objective
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m pip install numpy==2.2.6
+      - name: Same-cohort comparison
+        run: |
+          set -euo pipefail
+          p=$(find objective -name objective-second-exclusion-picks.npz -print -quit)
+          test -n "$p"
+          python analysis/candidate_coverage_profit_audit.py x20/x20-exclusion-probabilities.npz "$p" boatrace_master.sqlite | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s candidate-coverage-profit-summary.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-coverage-profit-report
+          path: candidate-coverage-profit-*.json
+          if-no-files-found: error
+      - name: Save results
+        run: |
+          set -euo pipefail
+          branch=research-candidate-coverage-profit-20261209
+          dest="$RUNNER_TEMP/report"
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$url" "$branch" >/dev/null; then
+            git clone --depth 1 --branch "$branch" "$dest"
+          else
+            mkdir "$dest"
+            git -C "$dest" init -b "$branch"
+          fi
+          cp candidate-coverage-profit-*.json "$dest/"
+          cd "$dest"
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add .
+          if ! git diff --cached --quiet; then
+            git commit -m "Save same-cohort candidate coverage and payout audit"
+            git push "$url" HEAD:refs/heads/"$branch"
+          fi
