@@ -13,6 +13,7 @@ on:
       - '.github/workflows/live-handover-20261208.yml'
   schedule:
     - cron: '0 18 * * *' # 03:00 JST: first public entries and odds
+    - cron: '50 20 * * *' # 05:50 JST: start next monitor ahead of morning peak
     - cron: '0 21 * * *' # 06:00 JST: nationwide schedule, entries and morning forecasts
     - cron: '7,22,37,52 0-14,21-23 * * *' # redundant starts, 06:07–23:52 JST
   workflow_run:
@@ -130,7 +131,7 @@ jobs:
               remaining="$("$python" -c 'from datetime import datetime; from zoneinfo import ZoneInfo; n=datetime.now(ZoneInfo("Asia/Tokyo")); print(max(0,min(170,int((n.replace(hour=5,minute=50,second=0,microsecond=0)-n).total_seconds()//60))))')"
               if [[ "$remaining" == 0 ]]; then echo "Early window ended"; exit 0; fi
               args+=(--minutes "$remaining") ;;
-            morning) args+=(--minutes 180 --recover-days 3) ;;
+            morning) args+=(--minutes 180) ;;
             monitor) args+=(--minutes 180) ;;
             legacy)
               result=0
@@ -144,6 +145,11 @@ jobs:
           if [[ "$MODE" != once && "$(TZ=Asia/Tokyo date +%H)" -ge 23 ]]; then
             # Late-day runs only recover outstanding results, not a new three-hour cycle.
             args=("$data_dir/live" --minutes 3)
+            # Only the first late scheduled window starts prior-day detail recovery.
+            # The morning monitor has all four official request places available.
+            if [[ "$EVENT" == schedule && "$SCHEDULE" == '7,22,37,52 0-14,21-23 * * *' && "$(TZ=Asia/Tokyo date +%M)" -lt 22 ]]; then
+              args+=(--recover-days 3)
+            fi
             [[ -z "$VENUE" ]] || args+=(--venue "$VENUE")
           fi
           stop_collect="$RUNNER_TEMP/collector-finished"
