@@ -85,6 +85,12 @@ def test():
         (day/"results").mkdir();(day/"results"/"22-01.json").write_text("{}")
         git("add",".");git("commit","-qm","result")
         assert signature(p,t,["state"],"independent")!=base
+        local=local_settlement_signature(day)
+        (day/"backtest_day.json").write_text("{}")
+        assert local_settlement_signature(day)==local
+        (day/"prediction_timed").mkdir()
+        (day/"prediction_timed"/"22-01.json").write_text("{}")
+        assert local_settlement_signature(day)!=local
     print("PASS: shared input digest, status-only no-op, clock transition, state and result changes")
 if __name__=="__main__":
     p=argparse.ArgumentParser()
