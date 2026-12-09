@@ -1,0 +1,73 @@
+name: Early-season chronological reference verification
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/early_season_walk_forward.py','.github/workflows/early-season-walk-forward.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: early-season-reference-20261209
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: dda524a261d4f25b310e40f85b8bb7503a539ab6
+          path: adapter
+          sparse-checkout: analysis
+      - name: Restore verified annual data
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6 scipy==1.15.3
+          gh release download unified-db-47982395376-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m py_compile scripts/early_season_walk_forward.py
+      - name: Validate earlier months using only prior dates
+        run: |
+          set -euo pipefail
+          python scripts/early_season_walk_forward.py --adapter adapter --db boatrace_master.sqlite --out "$RUNNER_TEMP/early-output" | tee -a "$GITHUB_STEP_SUMMARY"
+          cd "$RUNNER_TEMP/early-output"
+          sha256sum *.json *.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Save separately from live and X20 results
+        run: |
+          set -euo pipefail
+          branch=research-early-season-reference-results
+          target="$RUNNER_TEMP/early-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$target/$gen"
+          cp "$RUNNER_TEMP/early-output/"* "$target/$gen/"
+          printf '%s\n' "$gen" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save early-season chronology verification $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:$gen/early-season.json" | cmp - "$target/$gen/early-season.json"
+          (cd "$target/$gen" && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: early-season-chronology
+          path: ${{ runner.temp }}/early-output/
+          if-no-files-found: error
+          retention-days: 30
