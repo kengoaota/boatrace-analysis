@@ -1,0 +1,56 @@
+name: X20 position exclusion verification
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/x20_exclusion_audit.py', '.github/workflows/x20-exclusion.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: x20-exclusion-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reuse saved probability artifacts
+        run: |
+          set -euo pipefail
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          gh run download 48091285936 -n consensus-exclusion-report -D consensus
+          python -m pip install numpy==2.2.6 scipy==1.15.3
+      - name: Evaluate position-specific exclusion accuracy
+        run: |
+          set -euo pipefail
+          python -m py_compile analysis/x20_exclusion_audit.py
+          python analysis/x20_exclusion_audit.py frozen/independent-market-probabilities.npz consensus/consensus-exclusion-probabilities.npz | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s x20-exclusion-summary.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x20-exclusion-report
+          path: |
+            x20-exclusion-*.json
+            x20-exclusion-probabilities.npz
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save isolated research results
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/x20-exclusion"
+          cp x20-exclusion-*.json "$RUNNER_TEMP/x20-exclusion/"
+          cd "$RUNNER_TEMP/x20-exclusion"
+          git init -b research-x20-exclusion-20261209
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add .
+          git commit -m "Save X20 exclusion accuracy diagnostics"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/research-x20-exclusion-20261209
