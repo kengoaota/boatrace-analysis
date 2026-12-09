@@ -74,6 +74,7 @@ def run(a):
     idx=index_history(history)
     sch=read(root/'schedule.json',{});rows=sch.get('races',{}) if sch.get('date')==str(today) else {}
     latest=[]
+    prior={x['key']:x for x in read(dest/'x20_latest.json',{}).get('races',[]) if 'key' in x}
     for key,r in sorted(rows.items()):
         try:cut=timestamp(f"{today}T{r['deadline_jst']}:00+09:00");v,n=map(int,key.split('-'))
         except (ValueError,TypeError,KeyError):continue
@@ -119,8 +120,16 @@ def run(a):
                     exclusion={'outside_top3':best(absent),'positions':[best(x) for x in positions]},exclusion24=exclusion_summary(q,ORDER),**summarize(q))
                 put(path,row,immutable=True);latest.append({k:x for k,x in row.items() if k!='probabilities'});continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
+        if now>=cut:
+            gp=dest/'predictions'/key/rev/'G_independent_positions.json'
+            if not gp.exists():reason='G forecast missing before cutoff'
+            elif prior.get(key,{}).get('reason') not in (None,'waiting for saved G and matching observations'):reason=prior[key]['reason']
+            else:reason='G saved but X20 snapshot missing before cutoff'
         latest.append(dict(key=key,cutoff=cut.isoformat(),status='pending' if now<cut else 'unavailable',reason=reason))
-    put(dest/'x20_latest.json',dict(date=str(today),research_only=True,production_eligible=False,history_coverage=cov,races=latest))
+    from collections import Counter
+    counts=Counter(r['status'] for r in latest)
+    missing=Counter(r.get('reason','unknown') for r in latest if r['status']=='unavailable')
+    put(dest/'x20_latest.json',dict(date=str(today),research_only=True,production_eligible=False,history_coverage=cov,coverage=dict(counts),unavailable_reasons=dict(missing),races=latest))
     print(json.dumps({'date':str(today),'saved':sum(x['status']=='saved' for x in latest),'scheduled':len(rows),'history_coverage':cov},ensure_ascii=False))
 if __name__=='__main__':
     p=argparse.ArgumentParser()
