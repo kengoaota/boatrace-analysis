@@ -97,10 +97,12 @@ jobs:
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
           end=$((SECONDS+10800))
-          last_signature=''
+          source scripts/monitor_delta.sh
+          last_ok='' last_failed='' retry_after=0
+          last_x_ok='' last_x_failed='' x_retry_after=0
           last_x_restore=-600
           last_state_check=-60
-          last_x_signature=''
+          g_generation=0
           while (( SECONDS < end )); do
             # A transient artifact download failure must not disable X20 for the whole monitor.
             if [[ ! -f "$RUNNER_TEMP/x-ready" ]] && (( SECONDS - last_x_restore >= 600 )); then
@@ -117,44 +119,52 @@ jobs:
             last_state_check=$SECONDS
             if git ls-remote --exit-code --heads origin research-independent-live-state >/dev/null; then
               if git fetch --depth=1 origin research-independent-live-state:refs/remotes/origin/research-independent-live-state; then
-                git archive origin/research-independent-live-state | tar -xf - -C "$state"
+                delta_archive_if_changed origin/research-independent-live-state "$state"
               fi
             fi
             for item in "research-history-recovered:$recovered" "research-context-live-parity:$context"; do
               branch="${item%%:*}"
               folder="${item#*:}"
               if git ls-remote --exit-code --heads origin "$branch" >/dev/null && git fetch --depth=1 origin "$branch:refs/remotes/origin/$branch"; then
-                git archive "origin/$branch" | tar -xf - -C "$folder"
+                delta_archive_if_changed "origin/$branch" "$folder"
               fi
             done
             fi
             if git -C live-snapshot fetch --depth=1 origin boatrace-live; then
-              git -C live-snapshot reset --hard FETCH_HEAD
+              delta_reset_if_changed live-snapshot
               if ! python scripts/research_monitor_window.py live-snapshot/live; then echo 'Race window finished'; break; fi
-              signature="$(git -C live-snapshot rev-parse HEAD):$(date -u +%Y%m%d%H%M):$(git rev-parse origin/research-independent-live-state 2>/dev/null || true):$(git rev-parse origin/research-history-recovered 2>/dev/null || true):$(git rev-parse origin/research-context-live-parity 2>/dev/null || true)"
-              if [[ "$signature" != "$last_signature" ]]; then
-              if python scripts/independent_live.py --adapter adapter --state "$state" --linear linear --recovered "$recovered" --context-parity "$context" --chain chain --t1 t1 --vstate vstate --live live-snapshot/live --out "$out" --source-sha "$(git -C live-snapshot rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"; then
-                last_signature="$signature"
-              else
-                echo "::warning::Research computation failed; preserve existing files and retry only after new input or next minute"
-                last_signature="$signature"
-              fi
-              fi
-              if [[ -f "$RUNNER_TEMP/x-ready" && "$signature" != "$last_x_signature" ]]; then
-                if python scripts/x20_research_bridge.py --adapter x-adapter --state "$RUNNER_TEMP/x-state" --history "$RUNNER_TEMP/x-history" --live live-snapshot/live --out "$out" --source-sha "$(git -C live-snapshot rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"; then
-                  last_x_signature="$signature"
-                else
-                  echo "::warning::X20 bridge unavailable; no substitute predictions"
-                  last_x_signature="$signature"
+              live_sha="$(git -C live-snapshot rev-parse HEAD)"
+              if signature="$(python scripts/monitor_input_signature.py --repo live-snapshot --mode independent --state "$(cat "$state/.delta-source" 2>/dev/null || true)" --state "$(cat "$recovered/.delta-source" 2>/dev/null || true)" --state "$(cat "$context/.delta-source" 2>/dev/null || true)")"; then
+                if delta_ready "$signature" "$last_ok" "$last_failed" "$retry_after"; then
+                  g_generation=$((g_generation+1))
+                  DELTA_DIRTY=1
+                  if python scripts/independent_live.py --adapter adapter --state "$state" --linear linear --recovered "$recovered" --context-parity "$context" --chain chain --t1 t1 --vstate vstate --live live-snapshot/live --out "$out" --source-sha "$live_sha" | tee -a "$GITHUB_STEP_SUMMARY"; then
+                    last_ok="$signature"
+                    last_failed=''
+                  else
+                    echo "::warning::Independent computation failed; retry after changed input or cooldown"
+                    last_failed="$signature"
+                    retry_after=$((SECONDS+90))
+                  fi
                 fi
+                # X20 must see newly recorded G even when the live inputs have not changed.
+                x_signature="$signature:$g_generation"
+                if [[ -f "$RUNNER_TEMP/x-ready" ]] && delta_ready "$x_signature" "$last_x_ok" "$last_x_failed" "$x_retry_after"; then
+                  DELTA_DIRTY=1
+                  if python scripts/x20_research_bridge.py --adapter x-adapter --state "$RUNNER_TEMP/x-state" --history "$RUNNER_TEMP/x-history" --live live-snapshot/live --out "$out" --source-sha "$live_sha" | tee -a "$GITHUB_STEP_SUMMARY"; then
+                    last_x_ok="$x_signature"
+                    last_x_failed=''
+                  else
+                    echo "::warning::X20 bridge unavailable; no substitute predictions"
+                    last_x_failed="$x_signature"
+                    x_retry_after=$((SECONDS+90))
+                  fi
+                fi
+              else
+                echo "::warning::Input signature unavailable; no stale forecast"
               fi
-              git -C "$out" add .
-              if ! git -C "$out" diff --cached --quiet; then
-                git -C "$out" commit -m "Save independently audited pre-cutoff references"
-              fi
-              # Publish pending commits even when the input did not change. Never force push.
-              if ! git -C "$out" push origin HEAD:refs/heads/research-independent-live; then
-                echo "::warning::Research publish failed; will retry without rewriting existing forecasts"
+              if ! delta_publish "$out" research-independent-live "Save independently audited pre-cutoff references"; then
+                echo "::warning::Research publish failed; pending data retained"
               fi
             fi
             sleep 35
