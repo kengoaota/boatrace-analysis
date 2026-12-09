@@ -39,6 +39,23 @@ def extend(history,base,today,live):
             except (KeyError,ValueError,TypeError):c['missing']+=1
         coverage[str(d)]=c;d+=timedelta(days=1)
     return coverage
+def exclusion_summary(q,order):
+    # Only summarize the immutable forecast; no outcome information is used.
+    q=np.asarray(q,dtype=float);order=np.asarray(order,dtype=int)
+    if q.shape!=(120,) or order.shape!=(120,3) or not np.isfinite(q).all() or (q<0).any() or not np.isclose(q.sum(),1):raise ValueError('invalid probability distribution')
+    present=(order[:,:,None]==np.arange(6)).any(1)
+    absent=q@(~present).astype(float)
+    ranked=sorted(range(6),key=lambda k:(-absent[k],k))
+    excluded=ranked[:2];remaining=sorted(set(range(6))-set(excluded))
+    from itertools import combinations
+    pairs=[(a,b,float(q@(present[:,a]&present[:,b]).astype(float))) for a,b in combinations(remaining,2)]
+    pairs.sort(key=lambda x:(-x[2],x[0],x[1]))
+    return dict(excluded=[dict(lane=int(k+1),probability=float(absent[k])) for k in excluded],
+        remaining=[int(k+1) for k in remaining],
+        fixed_pairs=[dict(lanes=[int(a+1),int(b+1)],probability=p) for a,b,p in pairs],
+        combinations=[''.join(str(k+1) for k in c) for c in combinations(remaining,3)],
+        joint_probability=float(q@((~present[:,excluded[0]])&(~present[:,excluded[1]])).astype(float)))
+
 def run(a):
     sys.path.insert(0,str(a.adapter.resolve()/'analysis'))
     from x_frozen_feature_adapter import index_history,build,predict,ORDER
@@ -63,7 +80,12 @@ def run(a):
         rev=cut.strftime('%H%M');path=dest/'x20_predictions'/key/rev/'X20_60d_venue_frozen.json'
         old=read(path,{});now=datetime.now(JST);reason='waiting for saved G and matching observations'
         if old:
-            latest.append({k:x for k,x in old.items() if k!='probabilities'});continue
+            summary={k:x for k,x in old.items() if k!='probabilities'}
+            # Backfill derived display fields in the latest index only, preserving original snapshots.
+            if old.get('status')=='saved' and 'exclusion24' not in summary:
+                try:summary['exclusion24']=exclusion_summary(old['probabilities'],ORDER)
+                except (KeyError,ValueError,TypeError) as exc:summary['exclusion24_error']=str(exc)
+            latest.append(summary);continue
         if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
             try:
                 gp=dest/'predictions'/key/rev/'G_independent_positions.json'
@@ -94,9 +116,9 @@ def run(a):
                     source_sha=a.source_sha,g_source_sha=gg.get('source_sha'),g_file_sha256=sha(gp),state_sha256=parity['state_sha256'],
                     history_base=str(base),history_status='coverage_limited_reference' if limited else 'verified_prior_day_reference',
                     history_coverage=cov,g_history_status=gg.get('history_status'),exhibition_st_missing=sum(x[1] is None for x in ev),
-                    exclusion={'outside_top3':best(absent),'positions':[best(x) for x in positions]},**summarize(q))
+                    exclusion={'outside_top3':best(absent),'positions':[best(x) for x in positions]},exclusion24=exclusion_summary(q,ORDER),**summarize(q))
                 put(path,row,immutable=True);latest.append({k:x for k,x in row.items() if k!='probabilities'});continue
-            except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=str(exc)
+            except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
         latest.append(dict(key=key,cutoff=cut.isoformat(),status='pending' if now<cut else 'unavailable',reason=reason))
     put(dest/'x20_latest.json',dict(date=str(today),research_only=True,production_eligible=False,history_coverage=cov,races=latest))
     print(json.dumps({'date':str(today),'saved':sum(x['status']=='saved' for x in latest),'scheduled':len(rows),'history_coverage':cov},ensure_ascii=False))
