@@ -1,0 +1,79 @@
+name: Daily JSON historical gap candidate verification
+on:
+  push:
+    branches: [research-json-daily-gap-20261210]
+    paths: ['scripts/daily_json_gap_candidate.py','.github/workflows/daily-json-gap.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: daily-json-historical-gap-20261210
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: research-annual-gap-results
+          path: previous-coverage
+          sparse-checkout: generations/48316002547-1
+      - uses: actions/checkout@v4
+        with:
+          ref: research-annual-x20-replay-results
+          path: previous-replay
+          sparse-checkout: generations/48316002547-1
+      - uses: actions/checkout@v4
+        with:
+          ref: e8dccdf687b34f010e64397483f5b3e038159b59
+          path: checkpoint
+          sparse-checkout: |
+            checkpoint.json
+            targeted-evidence.jsonl
+          sparse-checkout-cone-mode: false
+      - name: Restore verified read-only reference data
+        run: |
+          set -euo pipefail
+          gh release download unified-db-47982395376-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          (cd previous-coverage/generations/48316002547-1 && sha256sum -c SHA256SUMS)
+          (cd previous-replay/generations/48316002547-1 && sha256sum -c SHA256SUMS)
+          zstd -dq previous-coverage/generations/48316002547-1/historical-supplement.sqlite.zst -o historical-supplement.sqlite
+          python -m py_compile scripts/daily_json_gap_candidate.py
+      - name: Validate sample and conditionally collect missing historical fields
+        run: |
+          set -euo pipefail
+          python -u scripts/daily_json_gap_candidate.py --db boatrace_master.sqlite --side historical-supplement.sqlite --prior previous-replay/generations/48316002547-1/annual-x20-replay.json --checkpoint checkpoint/targeted-evidence.jsonl --out "$RUNNER_TEMP/daily-json-gap" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save verified report and candidate-only evidence
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/daily-json-gap"
+          test -s "$out/report.json"
+          (cd "$out" && sha256sum report.json candidate-evidence.jsonl > SHA256SUMS && sha256sum -c SHA256SUMS)
+          branch=research-daily-json-gap-results
+          target="$RUNNER_TEMP/json-gap-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$target/$gen"
+          cp "$out/"* "$target/$gen/"
+          printf '%s\n' "$gen" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save historical daily JSON candidate verification $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:$gen/report.json" | cmp - "$target/$gen/report.json"
+          (cd "$target/$gen" && sha256sum -c SHA256SUMS)
