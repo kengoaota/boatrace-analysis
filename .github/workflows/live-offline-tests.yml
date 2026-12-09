@@ -2,7 +2,7 @@ name: BOAT RACE offline collector tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix-collection-timing-20261209]
     paths:
       - '.github/workflows/live-offline-tests.yml'
       - 'fast_live.py'
@@ -14,6 +14,10 @@ on:
       - 'settlement_worker.py'
       - 'model/**'
       - 'scripts/test_*.py'
+      - 'scripts/research_monitor_window.py'
+      - '.github/workflows/collect-live.yml'
+      - '.github/workflows/independent-live.yml'
+      - '.github/workflows/entry-only-verified.yml'
   workflow_dispatch:
 
 permissions:
@@ -40,6 +44,7 @@ jobs:
       - name: Run isolated offline regression tests
         run: |
           set -euo pipefail
+          python scripts/research_monitor_window.py --self-test
           for test in test_fast_collection test_deadline_first test_stable_transport test_exhibition14_dual test_live_coverage test_prediction_output test_economy test_odds_free_trifecta test_flexible_market; do
             python "scripts/$test.py"
           done
