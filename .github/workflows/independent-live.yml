@@ -11,6 +11,7 @@ on:
     types: [in_progress, completed]
 permissions:
   contents: write
+  actions: read
 concurrency:
   group: independent-ah-prospective
   cancel-in-progress: false
@@ -58,6 +59,23 @@ jobs:
         with:
           ref: research-v-course-state
           path: vstate
+      - uses: actions/checkout@v4
+        with:
+          ref: dda524a261d4f25b310e40f85b8bb7503a539ab6
+          path: x-adapter
+      - name: Restore verified X20 state and history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m py_compile scripts/x20_research_bridge.py
+          python scripts/x20_research_bridge.py --help
+          mkdir -p "$RUNNER_TEMP/x-state" "$RUNNER_TEMP/x-history"
+          if gh run download 48098647853 -n x-frozen-state-report -D "$RUNNER_TEMP/x-state" && gh run download 48102499529 -n x-adapter-parity-report -D "$RUNNER_TEMP/x-history"; then
+            touch "$RUNNER_TEMP/x-ready"
+          else
+            echo "::warning::X20 frozen inputs unavailable; existing A-H research continues"
+          fi
       - name: Publish predeadline independent forecasts without changing production
         run: |
           set -euo pipefail
@@ -101,6 +119,14 @@ jobs:
                 echo "::warning::Research computation failed; preserve existing files and retry only after new input or next minute"
                 last_signature="$signature"
               fi
+              fi
+              if [[ -f "$RUNNER_TEMP/x-ready" && "$signature" != "${last_x_signature:-}" ]]; then
+                if python scripts/x20_research_bridge.py --adapter x-adapter --state "$RUNNER_TEMP/x-state" --history "$RUNNER_TEMP/x-history" --live live-snapshot/live --out "$out" --source-sha "$(git -C live-snapshot rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"; then
+                  last_x_signature="$signature"
+                else
+                  echo "::warning::X20 bridge unavailable; no substitute predictions"
+                  last_x_signature="$signature"
+                fi
               fi
               git -C "$out" add .
               if ! git -C "$out" diff --cached --quiet; then
