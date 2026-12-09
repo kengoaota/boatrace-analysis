@@ -1,0 +1,117 @@
+{
+  "schema": "saved-day-single-source-benchmark-v1",
+  "research_only": true,
+  "days": [
+    "2026-12-08",
+    "2026-12-09"
+  ],
+  "source_commits": {
+    "live": "13cc51102af74f8be9287893c70a060330c8737c",
+    "research": "3c813aca84294792424addd57613ae506d3e17ca"
+  },
+  "storage": {
+    "namespaces": {
+      "live": {
+        "files": 8512,
+        "logical_bytes": 29749133
+      },
+      "research": {
+        "files": 2461,
+        "logical_bytes": 15473451
+      }
+    },
+    "paths": 10973,
+    "unique_payloads": 9999,
+    "exact_duplicate_paths": 974,
+    "logical_bytes": 45222584,
+    "unique_payload_bytes": 43727415,
+    "sqlite_bytes": 60600320,
+    "build_seconds": 1.342282307000005
+  },
+  "byte_parity": true,
+  "workloads": {
+    "preview_and_odds": {
+      "equal": true,
+      "output_sha256": "c3808cfb63bd4639302bc8ff9cd8d7eaa8e2fdce793cbc6b5db9129a8a8da8e4",
+      "seconds": {
+        "json": [
+          0.16779288200001474,
+          0.17587913400001298,
+          0.15384852599999022,
+          0.15564664699999753,
+          0.1570215320000159
+        ],
+        "sqlite": [
+          0.2427699129999894,
+          0.2385225099999957,
+          0.24235171699999114,
+          0.2665059390000124,
+          0.2657870520000074
+        ]
+      },
+      "median_seconds": {
+        "json": 0.1570215320000159,
+        "sqlite": 0.2427699129999894
+      },
+      "sqlite_to_json_ratio": 1.5460931370862234
+    },
+    "settlement_four_engines": {
+      "equal": true,
+      "output_sha256": "5908e118a0a1b5bc9d054eebdbc4ef966442e0f80bcd0635b7f909cc5196b3ce",
+      "seconds": {
+        "json": [
+          0.27460539399999107,
+          0.26334382500002107,
+          0.2529603579999957,
+          0.25251358800002777,
+          0.2529376530000036
+        ],
+        "sqlite": [
+          0.46453305100001785,
+          0.4625559840000051,
+          0.4660540879999928,
+          0.47360849199998256,
+          0.4742612880000081
+        ]
+      },
+      "median_seconds": {
+        "json": 0.2529603579999957,
+        "sqlite": 0.4660540879999928
+      },
+      "sqlite_to_json_ratio": 1.842399701221172
+    },
+    "research_predictions": {
+      "equal": true,
+      "output_sha256": "9787776cfe3c2d38a6277388fdc414e1bdb9d0e428db0e29ac4c42cfa8a52fdc",
+      "seconds": {
+        "json": [
+          0.164544047999982,
+          0.17516144000001077,
+          0.17279386399999908,
+          0.16857118400000104,
+          0.20855141100000196
+        ],
+        "sqlite": [
+          0.27611228899999674,
+          0.3061304279999888,
+          0.2639880109999808,
+          0.2731738629999825,
+          0.2649147639999967
+        ]
+      },
+      "median_seconds": {
+        "json": 0.17279386399999908,
+        "sqlite": 0.2731738629999825
+      },
+      "sqlite_to_json_ratio": 1.5809234001502734
+    }
+  },
+  "read_speed_gate_passed": false,
+  "production_eligible": false,
+  "limitations": [
+    "Closed-day immutable snapshot benchmark; no official requests or recalculated forecasts.",
+    "No live write latency, multi-worker concurrency, or whole-day incremental update benchmark yet.",
+    "Existing normalized annual database remains authoritative; this is a disposable hot-read storage prototype.",
+    "Model coefficients and policies are unchanged; distinct definitions are not merged."
+  ]
+}
