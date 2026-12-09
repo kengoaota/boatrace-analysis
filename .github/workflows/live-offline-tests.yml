@@ -2,7 +2,7 @@ name: BOAT RACE offline collector tests
 
 on:
   push:
-    branches: [main, fix-collection-timing-20261209, fix-collection-source-gate-20261209]
+    branches: [main, fix-collection-timing-20261209, fix-collection-source-gate-20261209, fix-unified-delta-runtime-20261210]
     paths:
       - '.github/workflows/live-offline-tests.yml'
       - 'fast_live.py'
@@ -16,6 +16,9 @@ on:
       - 'scripts/test_*.py'
       - 'scripts/research_monitor_window.py'
       - 'scripts/transport_cooldown.py'
+      - 'scripts/monitor_input_signature.py'
+      - 'scripts/monitor_delta.sh'
+      - '.github/workflows/quant-fixed-live.yml'
       - '.github/workflows/collect-live.yml'
       - '.github/workflows/independent-live.yml'
       - '.github/workflows/entry-only-verified.yml'
@@ -47,6 +50,13 @@ jobs:
           set -euo pipefail
           python scripts/research_monitor_window.py --self-test
           python scripts/transport_cooldown.py --self-test
+          python scripts/monitor_input_signature.py --self-test
+          bash -n scripts/monitor_delta.sh
+          source scripts/monitor_delta.sh
+          delta_ready new old '' 0
+          if delta_ready same same '' 0; then exit 1; fi
+          if delta_ready failed old failed "$((SECONDS+90))"; then exit 1; fi
+          delta_ready failed old failed 0
           for test in test_fast_collection test_deadline_first test_stable_transport test_exhibition14_dual test_live_coverage test_prediction_output test_economy test_odds_free_trifecta test_flexible_market; do
             python "scripts/$test.py"
           done

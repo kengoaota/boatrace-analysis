@@ -12,10 +12,11 @@ from model.score_day import write_day
 from model.trifecta import score_to_file as score_trifecta
 from model.flexible_market import score as score_flexible
 from model.exhibition14_dual import score as score_dual
+from scripts.monitor_input_signature import local_settlement_signature
 
-def score_once(root):
+def score_once(root,include_scores=True):
     errors={}
-    for name,fn in [('baseline',write_day),('trifecta',score_trifecta),('flexible_market',score_flexible),('dual',score_dual)]:
+    for name,fn in ([('baseline',write_day),('trifecta',score_trifecta),('flexible_market',score_flexible),('dual',score_dual)] if include_scores else []):
         try:fn(root)
         except Exception as e:errors[name]=f'{type(e).__name__}: {str(e)[:180]}'
     races=read(root/'schedule.json',{}).get('races',{})
@@ -30,16 +31,19 @@ def run(root,stop):
     last=None;next_at=0
     while True:
         final=stop.exists()
-        # Check result-file revisions cheaply; run periodically even if only a forecast changed.
-        signature=tuple(sorted((p.name,p.stat().st_mtime_ns) for p in (root/'results').glob('*.json')))
-        if final or signature!=last or monotonic()>=next_at:
-            errors=score_once(root);last=signature;next_at=monotonic()+45
+        # Check all real score inputs, including newly recorded forecasts; audit on its own cadence.
+        signature=local_settlement_signature(root)
+        changed=signature!=last
+        if final or changed or monotonic()>=next_at:
+            errors=score_once(root,include_scores=final or changed)
+            if not errors:last=signature
+            next_at=monotonic()+45
             if final:
                 for offset in (1,2,3):
                     old=root.parent/(datetime.fromisoformat(root.name).date()-timedelta(days=offset)).isoformat()
                     if (old/'schedule.json').exists():
                         errors.update({f'{old.name}:{k}':v for k,v in score_once(old).items()})
-            write_json(root/'settlement_worker_status.json',{'at':datetime.now(JST).isoformat(),'status':'error' if errors else 'finished' if final else 'running','result_files':len(signature),'errors':errors})
+            write_json(root/'settlement_worker_status.json',{'at':datetime.now(JST).isoformat(),'status':'error' if errors else 'finished' if final else 'running','result_files':sum(1 for _ in (root/'results').glob('*.json')),'errors':errors})
             if final:
                 if errors:raise RuntimeError('one or more settlement tasks failed')
                 return
