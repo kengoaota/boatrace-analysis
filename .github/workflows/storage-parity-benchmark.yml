@@ -1,0 +1,68 @@
+name: Single-source SQLite storage parity and speed benchmark
+on:
+  push:
+    branches: [research-single-source-storage-20261210]
+    paths: ['scripts/storage_parity_benchmark.py','.github/workflows/storage-parity-benchmark.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: single-source-storage-benchmark-20261210
+  cancel-in-progress: false
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: 13cc51102af74f8be9287893c70a060330c8737c
+          path: live-source
+          sparse-checkout: |
+            live/2026-12-08
+            live/2026-12-09
+      - uses: actions/checkout@v4
+        with:
+          ref: 3c813aca84294792424addd57613ae506d3e17ca
+          path: research-source
+          sparse-checkout: |
+            2026-12-08
+            2026-12-09
+      - name: Install pinned model runtime and verify storage parity
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6 beautifulsoup4==4.13.5 lxml==5.4.0 requests==2.32.5
+          python -m py_compile scripts/storage_parity_benchmark.py
+          python scripts/storage_parity_benchmark.py --live live-source/live --research research-source --live-sha "$(git -C live-source rev-parse HEAD)" --research-sha "$(git -C research-source rev-parse HEAD)" --days 2026-12-08 2026-12-09 --rounds 5 --out "$RUNNER_TEMP/storage-benchmark" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Preserve compact result only, not another permanent source database
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/storage-benchmark"
+          test -s "$out/storage-report.json"
+          branch=research-single-source-storage-results
+          target="$RUNNER_TEMP/storage-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$target/$gen"
+          cp "$out/storage-report.json" "$target/$gen/"
+          (cd "$target/$gen" && sha256sum storage-report.json > SHA256SUMS)
+          printf '%s\n' "$gen" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save storage parity benchmark $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:$gen/storage-report.json" | cmp - "$target/$gen/storage-report.json"
+          (cd "$target/$gen" && sha256sum -c SHA256SUMS)
