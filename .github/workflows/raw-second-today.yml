@@ -1,0 +1,90 @@
+name: Dec9 raw second-exclusion retrospective replay
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/raw_second_today_replay.py', '.github/workflows/raw-second-today.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: raw-second-today-research
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: runtime
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: |
+            live/2026-12-06
+            live/2026-12-07
+            live/2026-12-08
+            live/2026-12-09
+      - uses: actions/checkout@v4
+        with:
+          ref: research-independent-live
+          path: forecast-snapshot
+          sparse-checkout: 2026-12-09
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reuse archived inputs
+        run: |
+          set -euo pipefail
+          gh run download 47856977906 -n independent-markets-audit -D frozen
+          gh run download 48091285936 -n consensus-exclusion-report -D consensus
+          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          gh run download 48098647853 -n x-frozen-state-report -D "$RUNNER_TEMP/x-state"
+          gh run download 48102499529 -n x-adapter-parity-report -D "$RUNNER_TEMP/x-history"
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
+      - name: Run chronological comparison
+        run: |
+          set -euo pipefail
+          python analysis/historical_exhibition_import.py boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" coverage.json > coverage.log
+          python -c 'import json;d=json.load(open("coverage.json"));assert d["matched_result_races"]>=50000 and d["integrity_check"]=="ok"'
+          python -m py_compile analysis/raw_second_today_replay.py
+          python analysis/raw_second_today_replay.py frozen/independent-market-probabilities.npz consensus/consensus-exclusion-probabilities.npz boatrace_master.sqlite "$RUNNER_TEMP/exhibition.sqlite" runtime live-snapshot/live forecast-snapshot "$RUNNER_TEMP/x-state" "$RUNNER_TEMP/x-history" | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s raw-second-today-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raw-second-today-report
+          path: |
+            raw-second-today-*.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save research results without rewriting history
+        run: |
+          set -euo pipefail
+          branch=research-raw-second-today-20261209
+          dest="$RUNNER_TEMP/raw-second-today"
+          mkdir "$dest"
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$url" "$branch" >/dev/null; then
+            git clone --depth 1 --branch "$branch" "$url" "$dest"
+          else
+            git -C "$dest" init -b "$branch"
+          fi
+          cp raw-second-today-*.json "$dest/"
+          cd "$dest"
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add .
+          if ! git diff --cached --quiet; then
+            git commit -m "Save chronological raw-second-today comparison"
+            git push "$url" HEAD:refs/heads/"$branch"
+          fi
