@@ -7,9 +7,12 @@ delta_ready() {
 }
 delta_publish() {
   local out="$1" branch="$2" message="$3"
-  git -C "$out" add . || return 1
-  if ! git -C "$out" diff --cached --quiet; then
-    git -C "$out" commit -m "$message" || return 1
+  if [[ "${DELTA_DIRTY:-0}" == 1 ]]; then
+    git -C "$out" add . || return 1
+    if ! git -C "$out" diff --cached --quiet; then
+      git -C "$out" commit -m "$message" || return 1
+    fi
+    DELTA_DIRTY=0
   fi
   local head published
   head="$(git -C "$out" rev-parse --verify HEAD 2>/dev/null)" || return 0
@@ -24,4 +27,25 @@ delta_reset_if_changed() {
   head="$(git -C "$dir" rev-parse HEAD)" || return 1
   incoming="$(git -C "$dir" rev-parse FETCH_HEAD)" || return 1
   [[ "$head" == "$incoming" ]] || git -C "$dir" reset --hard "$incoming"
+}
+delta_archive_if_changed() {
+  local ref="$1" target="$2" sha old temp backup
+  sha="$(git rev-parse --verify "$ref")" || return 1
+  old="$(cat "$target/.delta-source" 2>/dev/null || true)"
+  [[ "$sha" != "$old" ]] || return 0
+  temp="$(mktemp -d "${target}.new.XXXXXX")" || return 1
+  if ! git archive "$sha" | tar -xf - -C "$temp"; then
+    rm -rf -- "$temp"
+    return 1
+  fi
+  printf '%s\n' "$sha" > "$temp/.delta-source" || return 1
+  backup="${target}.previous"
+  # These are temporary runner copies, not persistent source data.
+  if [[ -e "$backup" ]]; then return 1; fi
+  if [[ -d "$target" ]]; then mv "$target" "$backup" || return 1; fi
+  if ! mv "$temp" "$target"; then
+    [[ ! -e "$backup" ]] || mv "$backup" "$target"
+    return 1
+  fi
+  [[ ! -e "$backup" ]] || rm -rf -- "$backup"
 }
