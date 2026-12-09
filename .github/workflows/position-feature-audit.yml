@@ -1,0 +1,89 @@
+name: Third position feature ablation research
+on:
+  push:
+    branches: [research-position-features-20261210]
+    paths: ['scripts/position_feature_audit.py','.github/workflows/position-feature-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: position-feature-audit-20261210
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: dda524a261d4f25b310e40f85b8bb7503a539ab6
+          path: adapter
+          sparse-checkout: analysis
+      - uses: actions/checkout@v4
+        with:
+          ref: research-annual-gap-results
+          path: previous-coverage
+          sparse-checkout: generations/48316002547-1
+      - uses: actions/checkout@v4
+        with:
+          ref: research-annual-targeted-checkpoints
+          path: checkpoint
+          sparse-checkout: |
+            checkpoint.json
+            targeted-evidence.jsonl
+          sparse-checkout-cone-mode: false
+      - name: Restore immutable annual inputs
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1
+          gh release download unified-db-47982395376-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          (cd previous-coverage/generations/48316002547-1 && sha256sum -c SHA256SUMS)
+          zstd -dq previous-coverage/generations/48316002547-1/historical-supplement.sqlite.zst -o historical-supplement.sqlite
+          python -m py_compile scripts/position_feature_audit.py
+      - name: Hold first and second stage fixed and compare third stage
+        run: |
+          set -euo pipefail
+          python -u scripts/position_feature_audit.py --adapter adapter --db boatrace_master.sqlite --side historical-supplement.sqlite --checkpoint checkpoint --start 2026-03-01 --end 2026-12-09 --out "$RUNNER_TEMP/position-output" | tee -a "$GITHUB_STEP_SUMMARY"
+          cd "$RUNNER_TEMP/position-output"
+          sha256sum report.json race-rows.json.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Save report and derived prediction records
+        run: |
+          set -euo pipefail
+          branch=research-position-features-results
+          target="$RUNNER_TEMP/position-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$target/$gen"
+          cp "$RUNNER_TEMP/position-output/"* "$target/$gen/"
+          printf '%s\n' "$gen" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save third position feature research $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:$gen/report.json" | cmp - "$target/$gen/report.json"
+          (cd "$target/$gen" && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: position-feature-audit
+          path: ${{ runner.temp }}/position-output/
+          if-no-files-found: error
+          retention-days: 30
