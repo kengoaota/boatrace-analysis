@@ -139,7 +139,8 @@ def main(a):
                     c=card(r)
                     if {x[0]:x[1] for x in c}!=ident:raise ValueError('registration mismatch')
                     q=preview(r,ident,k);counters['preview_compared']+=1
-                    equal=all(x[:3]==y[:3] and (y[3] is None or x[3]==y[3]) for x,y in zip(q,sorted(old)))
+                    pvrows=r['preview']['racers']
+                    equal=all(x[:3]==y[:3] and (y[3] is None or x[3]==y[3]) and (y[4] is None or pvrows[str(x[0])]['start_timing']==y[4]) for x,y in zip(q,sorted(old)))
                     if equal:counters['preview_equal']+=1
                     if all(x[-1]=='saved_predeadline_live' for x in old):
                         counters['live_preview_compared']+=1
@@ -186,6 +187,7 @@ def main(a):
                     if any(x.endswith('_candidate') for x in row):f.write(json.dumps(row,ensure_ascii=False,separators=(',',':'))+'\n')
                 except (ValueError,TypeError,KeyError) as e:pending['entry:'+str(e)]+=1
             f.flush()
+            cache.pop(d,None)
     report={'research_only':True,'retrospective':True,'source':BASE,'sample_counts':dict(counters),'category_read_parity_gates':gates,'checkpoint_rows_reused':len(prev),'target_counts':{'entry':len(entry_targets),'preview':len(preview_targets),'refund':len(payout_targets),'days':len(days)},'recovered_candidates':dict(recovered),'unresolved_reasons':dict(pending),'fetch_errors':dict(errors),'daily_requests':fetch_count,'response_bytes':total_bytes,'elapsed_seconds':time.monotonic()-start,'source_access_stopped':STOP,'source_digests':used,'production_cutover':False,'limitations':['Third-party data; not official confirmation. Historical final previews cannot prove pre-cutoff timing.','Refund candidates never feed official settlement without independent corroboration.','No raw JSON redistributed, no existing data overwritten.','Preview parity against archive may share upstream; live comparisons separately counted.','Only complete independently identity-matched missing rows proposed.']}
     (a.out/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
     print(json.dumps({k:v for k,v in report.items() if k!='source_digests'},ensure_ascii=False),flush=True)
