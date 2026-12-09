@@ -1,0 +1,65 @@
+name: Saved X20 exclusion 24 point daily audit
+on:
+  push:
+    branches: [unified-research]
+    paths: ['analysis/saved_exclusion24_today.py', '.github/workflows/saved-exclusion24.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: saved-exclusion24-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: runtime
+          sparse-checkout: scripts
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live/2026-12-09
+      - uses: actions/checkout@v4
+        with:
+          ref: research-independent-live
+          path: forecast-snapshot
+          sparse-checkout: 2026-12-09
+      - name: Validate saved predictions and results
+        run: |
+          set -euo pipefail
+          python analysis/saved_exclusion24_today.py runtime live-snapshot forecast-snapshot | tee -a "$GITHUB_STEP_SUMMARY"
+          test -s saved-exclusion24-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saved-exclusion24-report
+          path: saved-exclusion24-report.json
+          if-no-files-found: error
+      - name: Store versioned results
+        run: |
+          set -euo pipefail
+          branch=research-saved-exclusion24-20261209
+          dest="$RUNNER_TEMP/report"
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$url" "$branch" >/dev/null; then
+            git clone --depth 1 --branch "$branch" "$url" "$dest"
+          else
+            mkdir "$dest"
+            git -C "$dest" init -b "$branch"
+          fi
+          cp saved-exclusion24-report.json "$dest/"
+          cd "$dest"
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add .
+          if ! git diff --cached --quiet; then
+            git commit -m "Save verified X20 24 point results"
+            git push "$url" HEAD:refs/heads/"$branch"
+          fi
