@@ -1,0 +1,80 @@
+name: Hybrid annual historical field recovery
+on:
+  push:
+    branches: [fix-hybrid-json-recovery-20261210]
+    paths: ['scripts/hybrid_annual_fields.py','.github/workflows/hybrid-annual-fields.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: hybrid-annual-fields-20261210
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: 5a65c746941b6cfb923bba22c308678249db3282
+          path: adapter
+      - uses: actions/checkout@v4
+        with:
+          ref: research-annual-gap-results
+          path: previous-coverage
+          sparse-checkout: generations/48316002547-1
+      - uses: actions/checkout@v4
+        with:
+          ref: research-daily-json-gap-results
+          path: json-candidates
+          sparse-checkout: generations/48342252170-1
+      - uses: actions/checkout@v4
+        with:
+          ref: research-annual-targeted-checkpoints
+          path: checkpoint
+          sparse-checkout: |
+            checkpoint.json
+            targeted-evidence.jsonl
+          sparse-checkout-cone-mode: false
+      - name: Verify source receipts and collect only unresolved fields
+        run: |
+          set -euo pipefail
+          gh release download unified-db-47982395376-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          (cd previous-coverage/generations/48316002547-1 && sha256sum -c SHA256SUMS)
+          (cd json-candidates/generations/48342252170-1 && sha256sum -c SHA256SUMS)
+          zstd -dq previous-coverage/generations/48316002547-1/historical-supplement.sqlite.zst -o historical-supplement.sqlite
+          python scripts/hybrid_json_fields.py
+          python -m py_compile scripts/hybrid_annual_fields.py
+          python -u scripts/hybrid_annual_fields.py --db boatrace_master.sqlite --side historical-supplement.sqlite --checkpoint checkpoint --candidates json-candidates/generations/48342252170-1 --adapter adapter --out "$RUNNER_TEMP/hybrid-annual" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save compact field supplement and pending queue
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/hybrid-annual"
+          (cd "$out" && sha256sum *.json *.jsonl > SHA256SUMS && sha256sum -c SHA256SUMS)
+          branch=research-hybrid-annual-results
+          target="$RUNNER_TEMP/hybrid-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$target/$gen"
+          cp "$out/"* "$target/$gen/"
+          printf '%s\n' "$gen" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save hybrid annual field evidence $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:$gen/report.json" | cmp - "$target/$gen/report.json"
+          (cd "$target/$gen" && sha256sum -c SHA256SUMS)
