@@ -1,8 +1,8 @@
 name: Historical exhibition and actual course recovery
 on:
   push:
-    branches: [main, fix-history-gaps-20261209]
-    paths: ['scripts/recover_research_history.py','.github/workflows/recover-research-history.yml']
+    branches: [main, fix-history-gaps-20261209, fix-hybrid-json-recovery-20261210]
+    paths: ['scripts/recover_research_history.py','scripts/hybrid_json_fields.py','.github/workflows/recover-research-history.yml']
   schedule:
     - cron: '20 21 * * *'
   workflow_dispatch:
@@ -40,7 +40,8 @@ jobs:
             git worktree add --detach "$out" HEAD
             git -C "$out" switch --orphan research-history-recovered
           fi
-          python -m py_compile scripts/recover_research_history.py scripts/independent_live.py
+          python -m py_compile scripts/recover_research_history.py scripts/independent_live.py scripts/hybrid_json_fields.py
+          python scripts/hybrid_json_fields.py
           # Closed current day may be processed as research history, never as a live forecast.
           end=$(TZ=Asia/Tokyo date +%F)
           if ! python - "$end" <<'PY'
@@ -59,5 +60,9 @@ jobs:
           git -C "$out" add .
           if ! git -C "$out" diff --cached --quiet; then
             git -C "$out" commit -m "Historical preview recovery and independently matched actual course"
-            git -C "$out" push origin HEAD:refs/heads/research-history-recovered
+            if [[ "$GITHUB_REF_NAME" == main ]]; then
+              git -C "$out" push origin HEAD:refs/heads/research-history-recovered
+            else
+              git -C "$out" push origin HEAD:refs/heads/research-history-hybrid-validation
+            fi
           fi
