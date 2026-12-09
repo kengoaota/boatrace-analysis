@@ -162,14 +162,13 @@ jobs:
             bash scripts/publish-live.sh "$data_dir"
             exit 0
           fi
-          if [[ "$MODE" != once && "$(TZ=Asia/Tokyo date +%H)" -ge 23 ]]; then
-            # Late-day runs only recover outstanding results, not a new three-hour cycle.
+          if [[ "$EVENT" == schedule && "$SCHEDULE" == '10 14 * * *' ]]; then
+            # Preserve the dedicated recovery job if GitHub starts it after midnight.
+            args=("$data_dir/live" --minutes 3 --recover-days 3)
+            [[ -z "$VENUE" ]] || args+=(--venue "$VENUE")
+          elif [[ "$MODE" != once && "$(TZ=Asia/Tokyo date +%H)" -ge 23 ]]; then
+            # Other late runs collect outstanding results without a three-hour cycle.
             args=("$data_dir/live" --minutes 3)
-            # Only the first late scheduled window starts prior-day detail recovery.
-            # The morning monitor has all four official request places available.
-            if [[ "$EVENT" == schedule && "$SCHEDULE" == '10 14 * * *' ]]; then
-              args+=(--recover-days 3)
-            fi
             [[ -z "$VENUE" ]] || args+=(--venue "$VENUE")
           fi
           stop_collect="$RUNNER_TEMP/collector-finished"
