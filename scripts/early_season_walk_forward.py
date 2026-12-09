@@ -39,10 +39,10 @@ def main(a):
         if n<1000:
             periods.append({'month':m,'training_n':n,'target_n':len(ix),'status':'warmup_no_prior_training','eligible_n':int(valid[ix].sum())})
             continue
-        assert days[train].max()<days[ix].min()
+        assert max(days[train])<min(days[ix])
         weights=[fit(x[train],y[train],j) for j in range(3)]
         q=prob(x[ix],weights);marg=q@missing.astype(float);joint=q@pair_event.astype(float)
-        periods.append({'month':m,'training_n':n,'train_through':str(days[train].max()),'target_n':len(ix),'eligible_n':int(valid[ix].sum()),'status':'walk_forward'})
+        periods.append({'month':m,'training_n':n,'train_through':str(max(days[train])),'target_n':len(ix),'eligible_n':int(valid[ix].sum()),'status':'walk_forward'})
         for j,i in enumerate(ix):
             if not valid[i]:continue
             truth=set(map(int,y[i]));k=keys[i]
