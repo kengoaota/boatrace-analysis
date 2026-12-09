@@ -1,0 +1,107 @@
+"""Read-only X20 research bridge, using immutable G forecasts and prior-day history."""
+import argparse,gzip,hashlib,json,sys
+from pathlib import Path
+from datetime import datetime,date,timedelta
+import numpy as np
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from scripts.research_shadow import records,entry,parse_results,put,read,summarize
+from model.preview_policy import select_preview
+from model.runtime import JST
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def timestamp(s):
+    t=datetime.fromisoformat(s)
+    if t.tzinfo is None:raise ValueError('naive timestamp')
+    return t
+def st(raw):
+    s=str(raw or '').strip().upper().replace('Ｆ','F')
+    try:
+        v=-float(s[1:]) if s.startswith('F') else float(s)
+        return v if np.isfinite(v) and -.5<=v<=.5 else None
+    except ValueError:return None
+def extend(history,base,today,live):
+    coverage={};d=base+timedelta(days=1)
+    while d<today:
+        root=live/str(d);sch=read(root/'schedule.json',{});rows=sch.get('races',{}) if sch.get('date')==str(d) else {}
+        c={'scheduled':len(rows),'normal':0,'cancelled':0,'nonstandard':0,'missing':0,'unknown_schedule':not bool(rows)}
+        for key,r in rows.items():
+            try:
+                cut=timestamp(f"{d}T{r['deadline_jst']}:00+09:00");v,n=map(int,key.split('-'))
+                raw=read(root/'results'/f'{key}.json',{})
+                if not cut<=timestamp(raw['fetched_at'])<=datetime.now(JST):raise ValueError('result timestamp')
+                if raw.get('status')=='cancelled':c['cancelled']+=1;continue
+                if raw.get('status')!='confirmed':raise ValueError('result not confirmed')
+                parsed=parse_results(raw)
+                if not parsed:c['nonstandard']+=1;continue
+                b,_=entry(root,key,records(root,key,cut.strftime('%H%M')),cut-timedelta(microseconds=1))
+                if not b or any(b[l][0]!=parsed[l][0] for l in range(1,7)):raise ValueError('identity not verified')
+                history.append([d.toordinal(),v,n,[[l,*parsed[l]] for l in range(1,7)]])
+                c['normal']+=1
+            except (KeyError,ValueError,TypeError):c['missing']+=1
+        coverage[str(d)]=c;d+=timedelta(days=1)
+    return coverage
+def run(a):
+    sys.path.insert(0,str(a.adapter.resolve()/'analysis'))
+    from x_frozen_feature_adapter import index_history,build,predict,ORDER
+    state=read(a.state/'x-frozen-research-state.json',{})
+    parity=read(a.history/'x-adapter-parity-report.json',{})
+    hp=a.history/'x-history-180d.json.gz'
+    assert state['schema']=='X-frozen-research-state-v1' and parity['schema']=='x-adapter-parity-v1'
+    assert parity['history_sha256']==sha(hp) and parity['state_sha256']==sha(a.state/'x-frozen-research-state.json')
+    assert parity['history_through']==state['history_through'] and parity['replay_n']>=100
+    assert max(parity['max_abs_probability_difference'].values())<2e-6
+    assert st('F.03')==-.03 and st('.13')==.13 and st('') is None
+    today=datetime.now(JST).date();base=date.fromisoformat(state['history_through']);assert base<today
+    root=a.live/str(today);dest=a.out/str(today);history=json.loads(gzip.decompress(hp.read_bytes()))
+    cov=extend(history,base,today,a.live)
+    incomplete=any(c['unknown_schedule'] or c['missing'] or c['nonstandard'] for c in cov.values())
+    idx=index_history(history)
+    sch=read(root/'schedule.json',{});rows=sch.get('races',{}) if sch.get('date')==str(today) else {}
+    latest=[]
+    for key,r in sorted(rows.items()):
+        try:cut=timestamp(f"{today}T{r['deadline_jst']}:00+09:00");v,n=map(int,key.split('-'))
+        except (ValueError,TypeError,KeyError):continue
+        rev=cut.strftime('%H%M');path=dest/'x20_predictions'/key/rev/'X20_60d_venue_frozen.json'
+        old=read(path,{});now=datetime.now(JST);reason='waiting for saved G and matching observations'
+        if old:
+            latest.append({k:x for k,x in old.items() if k!='probabilities'});continue
+        if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
+            try:
+                gp=dest/'predictions'/key/rev/'G_independent_positions.json'
+                gg=read(gp,{})
+                if gg.get('status')!='saved' or gg.get('model')!='G_independent_positions' or gg.get('key')!=key or not gg.get('virtual_only') or gg.get('odds_used') is not False:raise ValueError('G not saved')
+                gt=timestamp(gg['calculated_at']);et=timestamp(gg['entry_fetched_at']);xt=timestamp(gg['exhibition_fetched_at'])
+                if timestamp(gg['cutoff'])!=cut or not max(et,xt)<=gt<=now<cut:raise ValueError('G timestamp mismatch')
+                rr=records(root,key,rev);b,e=entry(root,key,rr,et)
+                ex=select_preview(rr,cut,xt)
+                if not b or timestamp(e['fetched_at'])!=et or not ex or timestamp(ex['fetched_at'])!=xt:raise ValueError('exact G inputs unavailable')
+                boats=sorted(ex['preview']['boats'],key=lambda x:int(x['boat']))
+                ev=[(float(x['exhibition_time']),st(x.get('exhibition_st_raw'))) for x in boats]
+                regs=[b[l][0] for l in range(1,7)]
+                p=np.array(gg['probabilities'],float)
+                if p.shape!=(120,) or not np.isclose(p.sum(),1) or not np.isfinite(p).all():raise ValueError('G distribution invalid')
+                if '-'.join(str(x+1) for x in ORDER[p.argmax()])!=gg['trifecta']:raise ValueError('G order mismatch')
+                _,out=predict(p,build(regs,ev,idx,today.toordinal()),v,state)
+                q=out['order_60d_venue'];at=datetime.now(JST)
+                if not at<cut:raise ValueError('cutoff elapsed')
+                absent=q@(~(ORDER[:,:,None]==np.arange(6)).any(1)).astype(float)
+                positions=[q@(ORDER[:,j,None]!=np.arange(6)).astype(float) for j in range(3)]
+                def best(x):
+                    k=int(x.argmax());return {'lane':k+1,'probability':float(x[k])}
+                limited=incomplete or gg.get('history_status')!='verified_prior_day' or any(x[1] is None for x in ev)
+                row=dict(key=key,model='X20_60d_venue_frozen',policy='X20-fixed-snapshot-research-v1',status='saved',
+                    virtual_only=True,odds_used=False,production_eligible=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),
+                    entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex['fetched_at'],g_calculated_at=gg['calculated_at'],
+                    source_sha=a.source_sha,g_source_sha=gg.get('source_sha'),g_file_sha256=sha(gp),state_sha256=parity['state_sha256'],
+                    history_base=str(base),history_status='coverage_limited_reference' if limited else 'verified_prior_day_reference',
+                    history_coverage=cov,g_history_status=gg.get('history_status'),exhibition_st_missing=sum(x[1] is None for x in ev),
+                    exclusion={'outside_top3':best(absent),'positions':[best(x) for x in positions]},**summarize(q))
+                put(path,row,immutable=True);latest.append({k:x for k,x in row.items() if k!='probabilities'});continue
+            except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=str(exc)
+        latest.append(dict(key=key,cutoff=cut.isoformat(),status='pending' if now<cut else 'unavailable',reason=reason))
+    put(dest/'x20_latest.json',dict(date=str(today),research_only=True,production_eligible=False,history_coverage=cov,races=latest))
+    print(json.dumps({'date':str(today),'saved':sum(x['status']=='saved' for x in latest),'scheduled':len(rows),'history_coverage':cov},ensure_ascii=False))
+if __name__=='__main__':
+    p=argparse.ArgumentParser()
+    for k in ('adapter','state','history','live','out'):p.add_argument('--'+k,type=Path,required=True)
+    p.add_argument('--source-sha',required=True)
+    run(p.parse_args())
