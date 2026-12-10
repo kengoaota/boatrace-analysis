@@ -1,0 +1,60 @@
+name: Chronological venue coefficient adjustment gate
+on:
+  push:
+    branches: [research-venue-adjustment-gate-20261210]
+    paths: ['scripts/venue_adjustment_gate.py','.github/workflows/venue-adjustment-gate.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: venue-adjustment-gate-20261210
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: 2ebff3a46dc15ce57129754fc88b83656090a2a2
+          path: immutable-results
+          sparse-checkout: generations/48453851183-1
+      - name: Verify input and evaluate paired predictions
+        run: |
+          set -euo pipefail
+          src="$PWD/immutable-results/generations/48453851183-1"
+          (cd "$src" && sha256sum -c SHA256SUMS)
+          python -m pip install numpy==2.2.6
+          python -m py_compile scripts/venue_adjustment_gate.py
+          python -u scripts/venue_adjustment_gate.py "$src" "$RUNNER_TEMP/gate-output"
+          git -C immutable-results rev-parse HEAD > "$RUNNER_TEMP/gate-output/input-commit.txt"
+          (cd "$RUNNER_TEMP/gate-output" && sha256sum report.json input-commit.txt > SHA256SUMS)
+      - name: Save and verify research generation
+        run: |
+          set -euo pipefail
+          branch=research-venue-adjustment-gate-results
+          target="$RUNNER_TEMP/gate-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$target/$gen"
+          cp "$RUNNER_TEMP/gate-output/"* "$target/$gen/"
+          printf '%s\n' "$gen" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save venue adjustment gate $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:$gen/report.json" | cmp - "$target/$gen/report.json"
+          (cd "$target/$gen" && sha256sum -c SHA256SUMS)
