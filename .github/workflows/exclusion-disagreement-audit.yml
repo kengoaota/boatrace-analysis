@@ -1,0 +1,60 @@
+name: Paired exclusion disagreement chronological audit
+on:
+  push:
+    branches: [research-exclusion-disagreement-20261210]
+    paths: ['scripts/exclusion_disagreement_audit.py','.github/workflows/exclusion-disagreement-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: exclusion-disagreement-20261210
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: e6ef0f72239c2b3c089040e4436dda213a0402af
+          path: immutable-results
+          sparse-checkout: generations/48445388239-1
+      - name: Audit frozen predictions
+        run: |
+          set -euo pipefail
+          src="$PWD/immutable-results/generations/48445388239-1"
+          (cd "$src" && sha256sum -c SHA256SUMS)
+          python -m pip install numpy==2.2.6
+          python -m py_compile scripts/exclusion_disagreement_audit.py
+          python -u scripts/exclusion_disagreement_audit.py "$src" "$RUNNER_TEMP/audit-output" | tee -a "$GITHUB_STEP_SUMMARY"
+          git -C immutable-results rev-parse HEAD > "$RUNNER_TEMP/audit-output/input-commit.txt"
+          (cd "$RUNNER_TEMP/audit-output" && sha256sum report.json input-commit.txt > SHA256SUMS)
+      - name: Save and verify research generation
+        run: |
+          set -euo pipefail
+          branch=research-exclusion-disagreement-results
+          target="$RUNNER_TEMP/audit-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$target/$gen"
+          cp "$RUNNER_TEMP/audit-output/"* "$target/$gen/"
+          printf '%s\n' "$gen" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save paired exclusion audit $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:$gen/report.json" | cmp - "$target/$gen/report.json"
+          (cd "$target/$gen" && sha256sum -c SHA256SUMS)
