@@ -5,7 +5,8 @@
     "saved_x20_without_axis": 0
   },
   "coverage": {
-    "pending": 168
+    "pending": 167,
+    "unavailable": 1
   },
   "date": "2026-12-12",
   "history_coverage": {
@@ -999,8 +1000,8 @@
     {
       "cutoff": "2026-12-12T08:35:00+09:00",
       "key": "23-01",
-      "reason": "ValueError: G not saved",
-      "status": "pending"
+      "reason": "G forecast missing before cutoff",
+      "status": "unavailable"
     },
     {
       "cutoff": "2026-12-12T09:01:00+09:00",
@@ -1070,5 +1071,7 @@
     }
   ],
   "research_only": true,
-  "unavailable_reasons": {}
+  "unavailable_reasons": {
+    "G forecast missing before cutoff": 1
+  }
 }
