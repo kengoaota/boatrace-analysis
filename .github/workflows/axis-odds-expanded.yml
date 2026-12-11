@@ -1,0 +1,89 @@
+name: Axis expanded historical odds validation
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/axis_odds_expanded.py','.github/workflows/axis-odds-expanded.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: axis-odds-expanded
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: seeeek-debug/boatracecsv.github.io
+          ref: 576d1cee3498043207bec0d8915f422e608aa0eb
+          path: public_odds
+          persist-credentials: false
+          sparse-checkout: |
+            data/previews/od3/2026
+      - uses: actions/checkout@v4
+        with:
+          repository: AI-boatrace/boatrace-dataset-sample
+          ref: 5cefd36724e10648725ef7fc9dcd0c727f7079ee
+          path: sample_odds
+          persist-credentials: false
+          sparse-checkout: |
+            data/odds_trifecta_snapshots.csv
+          sparse-checkout-cone-mode: false
+      - name: Reuse frozen historical research inputs
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6
+          mkdir -p inputs/{axis,independent}
+          gh run download 48792917634 -n axis-scope-replay -D inputs/axis
+          (cd inputs/axis && sha256sum -c SHA256SUMS)
+          gh run download 47856977906 -n independent-markets-audit -D inputs/independent
+          git fetch --depth=1 origin 9d672d013bc45c08e67bd219ddfde987bf5d72c1
+          git worktree add --detach "$RUNNER_TEMP/live-odds" FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/live-odds" rev-parse HEAD)" = "9d672d013bc45c08e67bd219ddfde987bf5d72c1"
+          git fetch --depth=1 origin ed5e4f6268feaf1768ac2a5df8be8c52a83a9ae9
+          git show FETCH_HEAD:annual_observation_index.jsonl.gz > inputs/index.gz
+          git fetch --depth=1 origin 066eecc50e44e2421270655935d52c7d27dee5b3
+          mkdir -p inputs/biyori
+          git archive FETCH_HEAD biyori-odds | tar -xf - -C inputs/biyori
+          python -m py_compile scripts/axis_odds_expanded.py
+          out="$RUNNER_TEMP/axis-replay"
+          python scripts/axis_odds_expanded.py --rows inputs/axis/rows.json.gz --independent inputs/independent/independent-market-probabilities.npz --live "$RUNNER_TEMP/live-odds" --live-sha 9d672d013bc45c08e67bd219ddfde987bf5d72c1 --public public_odds/data/previews --index inputs/index.gz --sample sample_odds/data/odds_trifecta_snapshots.csv --biyori inputs/biyori/biyori-odds --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json rows.json.gz > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: axis-odds-expanded
+          path: ${{ runner.temp }}/axis-replay/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save isolated research generation
+        run: |
+          set -euo pipefail
+          branch=research-axis-odds-expanded-results
+          target="$RUNNER_TEMP/axis-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/axis-replay/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save expanded odds validation $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
