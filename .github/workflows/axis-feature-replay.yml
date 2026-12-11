@@ -1,0 +1,66 @@
+name: Axis feature and joint exclusion comparison
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/axis_feature_replay.py','.github/workflows/axis-feature-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: axis-feature-replay
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reuse frozen historical research inputs
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6 scipy==1.15.3
+          mkdir -p inputs/{independent,consensus}
+          gh run download 47856977906 -n independent-markets-audit -D inputs/independent
+          gh run download 48091285936 -n consensus-exclusion-report -D inputs/consensus
+          gh release download unified-db-47982395376-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m py_compile scripts/axis_feature_replay.py
+          out="$RUNNER_TEMP/axis-replay"
+          python scripts/axis_feature_replay.py --consensus inputs/consensus/consensus-exclusion-probabilities.npz --independent inputs/independent/independent-market-probabilities.npz --db boatrace_master.sqlite --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json rows.json.gz > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: axis-feature-replay
+          path: ${{ runner.temp }}/axis-replay/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save isolated research generation
+        run: |
+          set -euo pipefail
+          branch=research-axis-feature-results
+          target="$RUNNER_TEMP/axis-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/axis-replay/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save axis feature and joint exclusion comparison $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
