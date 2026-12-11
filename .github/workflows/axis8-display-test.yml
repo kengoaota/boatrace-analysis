@@ -1,0 +1,62 @@
+name: Axis eight isolated display test
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/axis8_display_test.py','.github/workflows/axis8-display-test.yml']
+  workflow_dispatch:
+    inputs:
+      day:
+        description: 'Past saved forecast day'
+        default: '2026-12-11'
+      key:
+        description: 'Race key'
+        default: '07-12'
+permissions:
+  contents: write
+concurrency:
+  group: axis8-isolated-display-test
+  cancel-in-progress: false
+jobs:
+  display:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - uses: actions/checkout@v4
+        with:
+          ref: research-independent-live
+          path: research-snapshot
+      - name: Verify and save isolated display example
+        env:
+          TEST_DAY: ${{ inputs.day || '2026-12-11' }}
+          TEST_KEY: ${{ inputs.key || '07-12' }}
+        run: |
+          set -euo pipefail
+          python scripts/axis_eight.py --self-test
+          python -m scripts.axis8_display_test --day "$TEST_DAY" --key "$TEST_KEY" --live live-snapshot/live --research research-snapshot --out "$RUNNER_TEMP/axis8-display.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          branch=research-axis-display-test
+          target="$RUNNER_TEMP/display-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$target/$gen"
+          cp "$RUNNER_TEMP/axis8-display.json" "$target/$gen/report.json"
+          printf '%s\n' "$gen" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save isolated historical axis8 display test $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:$gen/report.json" | cmp - "$RUNNER_TEMP/axis8-display.json"
