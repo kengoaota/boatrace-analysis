@@ -1,7 +1,8 @@
 name: Annual historical odds scheduled recovery
 on:
   schedule:
-    - cron: '17 */4 * * *'
+    # Keep a successor queued while the single collector is running.
+    - cron: '7,22,37,52 * * * *'
   push:
     branches: [main]
     paths: ['.github/workflows/biyori-annual-unattended.yml']
@@ -13,6 +14,7 @@ on:
         default: false
 permissions:
   contents: write
+  actions: read
 concurrency:
   group: biyori-probe
   cancel-in-progress: false
@@ -21,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
-      BIYORI_BATCH_LIMIT: '240'
+      BIYORI_BATCH_LIMIT: '480'
       BIYORI_BUDGET_SECONDS: '9000'
     steps:
       - uses: actions/checkout@v4
@@ -37,16 +39,21 @@ jobs:
         working-directory: archive
         env:
           RESUME: ${{ github.event_name == 'workflow_dispatch' && inputs.resume_after_review }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # The initial bounded run predates the persisted pause mechanism.
+          # Do not resume after an unreviewed failure of that run.
+          export INITIAL_CONCLUSION="$(gh api repos/$GITHUB_REPOSITORY/actions/runs/48827602682 --jq '.conclusion // \"unknown\"')"
           python3 - <<'PY'
           import json,os
           from pathlib import Path
           p=Path('biyori-unattended-state.json')
           s=json.loads(p.read_text()) if p.exists() else {}
-          allowed=not s.get('paused') or os.environ.get('RESUME')=='true'
+          initial_ok=p.exists() or os.environ.get('INITIAL_CONCLUSION')=='success'
+          allowed=(initial_ok and not s.get('paused')) or os.environ.get('RESUME')=='true'
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('run='+str(allowed).lower()+'\n')
-          if not allowed:print('Paused for review:',s.get('reason'))
+          if not allowed:print('Paused for review:',s.get('reason') or 'initial collector did not complete successfully')
           PY
       - name: Load and extend latest saved gap inventory
         if: steps.gate.outputs.run == 'true'
