@@ -123,6 +123,11 @@ def collect(page,target,rp,pace,events):
     pace.success(max(0.,time.monotonic()-started-waited))
     return result
 
+def priority(x):
+    # Calendar day dominates: never select an older day ahead of a newer gap.
+    missing10=any(y['slot']==10 and y['market']=='tierce' for y in x['missing_exact'])
+    return (x['date'],missing10,int(x['venue']),int(x['race']))
+
 def main():
     rp=urllib.robotparser.RobotFileParser(BASE+'/robots.txt');rp.read()
     floor=max(1.,float(rp.crawl_delay(AGENT) or rp.crawl_delay('*') or 0))
@@ -135,13 +140,15 @@ def main():
     root=Path('biyori-odds')
     source=[json.loads(x) for x in gzip.decompress(Path('gap-input/annual_missing_slots.jsonl.gz').read_bytes()).decode().splitlines()]
     targets=[];seen=set()
-    for x in sorted(source,key=lambda x:(x['date'],x['venue'],x['race']),reverse=True):
-        if not ('2026-11-01'<=x['date']<='2026-12-10'):continue
+    latest=(datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date()-datetime.timedelta(days=1)).isoformat()
+    for x in sorted(source,key=priority,reverse=True):
+        if not ('2026-01-01'<=x['date']<=latest):continue
         if not any(y['slot'] in (10,20) and y['market']=='tierce' for y in x['missing_exact']):continue
         dest=root/x['date']/f"{int(x['venue']):02d}-{int(x['race']):02d}.json"
         if dest.exists() or dest in seen:continue
         seen.add(dest);targets.append((x,dest))
         if len(targets)>=24:break
+    print(json.dumps({'target_order':'newest_date_first; missing 10 minutes first within day','latest_completed_date':latest,'targets_by_date':dict(__import__('collections').Counter(x['date'] for x,_ in targets))},ensure_ascii=False),flush=True)
     pending=[];report=[];deferred=[]
     def flush():
         if not pending:return
