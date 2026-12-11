@@ -1,0 +1,39 @@
+name: Biyori authorized recent coverage collection
+on:
+  push:
+    branches: [biyori-probe]
+    paths: ['.github/workflows/biyori-recent-coverage.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: biyori-probe
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load verified gap inventory
+        run: |
+          git fetch --depth=1 origin 93b2459f5f6eeb1224aba00360d8e5cabab8a0e1
+          mkdir -p gap-input
+          git show FETCH_HEAD:annual_missing_slots.jsonl.gz > gap-input/annual_missing_slots.jsonl.gz
+      - name: Install browser
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium
+      - name: Validate numerical combinations from missing source slots
+        run: |
+          python3 -m py_compile scripts/biyori_recent_coverage.py
+          python3 scripts/biyori_recent_coverage.py
+      - name: Preserve coverage metadata only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add biyori_recent_coverage.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Record authorized Biyori recent odds coverage metadata'
+            git push origin HEAD:biyori-probe
+          fi
