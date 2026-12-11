@@ -1,5 +1,5 @@
 """Independent inference and settlement worker. No official-site network requests."""
-import argparse,os
+import argparse,os,multiprocessing
 from datetime import datetime,timedelta
 from pathlib import Path
 from time import sleep,monotonic
@@ -13,8 +13,37 @@ from model.flexible_market import score as score_flexible
 
 from model.exhibition14_dual import StateRef, tick as dual_tick, score as dual_score
 
+def research_loop(root,stop):
+    """Historical replay must not block deadline-sensitive inference."""
+    status=root/'venue_research_worker_status.json'
+    while not stop.exists():
+        try:
+            races=read(root/'schedule.json',{}).get('races',{}) or read(root/'archive_schedule.json',{}).get('races',{})
+            if races:
+                write_json(status,{'at':datetime.now(JST).isoformat(),'status':'replaying'})
+                publish(root,races,os.environ.get('BOATRACE_RAW'),read,write_json,boat_data,datetime.now(JST),
+                        os.environ.get('BOATRACE_HISTORICAL_ODDS'),clock=lambda:datetime.now(JST))
+                write_json(status,{'at':datetime.now(JST).isoformat(),'status':'published'})
+        except Exception as exc:
+            print('venue research error:',type(exc).__name__,str(exc),flush=True)
+            write_json(status,{'at':datetime.now(JST).isoformat(),'status':'error','error':str(exc)[:500]})
+        for _ in range(15):
+            if stop.exists():break
+            sleep(1)
+
 def run(root,stop,external_dual=False,external_score=False):
-    signatures={}; research_at=summary_at=score_at=0
+    research=multiprocessing.get_context('spawn').Process(target=research_loop,args=(root,stop),daemon=True)
+    research.start()
+    try:
+        run_core(root,stop,external_dual,external_score)
+    finally:
+        research.join(timeout=5)
+        if research.is_alive():
+            research.terminate()
+            research.join(timeout=5)
+
+def run_core(root,stop,external_dual=False,external_score=False):
+    signatures={}; summary_at=score_at=status_at=0
     quant=QuantRef(enabled=True)
     dual=None if external_dual else StateRef();dual_at=0
     notifier=Notifier(root)
@@ -22,15 +51,13 @@ def run(root,stop,external_dual=False,external_score=False):
         tick=monotonic(); now=datetime.now(JST)
         races=read(root/'schedule.json',{}).get('races',{})
         try:
+            if tick>=status_at:
+                write_json(root/'analysis_worker_status.json',{'at':now.isoformat(),'status':'running','scheduled':len(races)})
+                status_at=monotonic()+15
             if dual is not None and tick>=dual_at:
                 try:dual_tick(root,dual)
                 except (OSError, ValueError, KeyError, TypeError) as exc:print(f'exhibition14 unavailable: {exc}',flush=True)
                 dual_at=monotonic()+5
-            reference_races=races or read(root/'archive_schedule.json',{}).get('races',{})
-            if reference_races and tick>=research_at:
-                publish(root,reference_races,os.environ.get('BOATRACE_RAW'),read,write_json,boat_data,now,
-                        os.environ.get('BOATRACE_HISTORICAL_ODDS'),clock=lambda:datetime.now(JST))
-                research_at=monotonic()+15
             changed=[]
             for key,row in races.items():
                 cutoff=row.get('deadline_jst')
@@ -82,6 +109,7 @@ def run(root,stop,external_dual=False,external_score=False):
                 break
         except Exception as exc:
             print('analysis error:',type(exc).__name__,str(exc),flush=True)
+            write_json(root/'analysis_worker_status.json',{'at':datetime.now(JST).isoformat(),'status':'error','error':str(exc)[:500]})
             if stop.exists():raise
             sleep(2)
         sleep(1)
