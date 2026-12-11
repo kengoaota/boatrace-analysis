@@ -1,0 +1,264 @@
+{
+  "research_only": true,
+  "n": 13500,
+  "final_trio_n": 13480,
+  "chronological_calibration": {
+    "J5": {
+      "by_month": {
+        "2026-10": {
+          "train_n": 4307,
+          "alpha": 1.05,
+          "uncalibrated": {
+            "n": 4382,
+            "log_loss": 2.319841365310876,
+            "brier": 0.8569277549885753
+          },
+          "calibrated": {
+            "n": 4382,
+            "log_loss": 2.31968118503358,
+            "brier": 0.8564245896886349
+          }
+        },
+        "2026-11": {
+          "train_n": 8689,
+          "alpha": 1.05,
+          "uncalibrated": {
+            "n": 4120,
+            "log_loss": 2.3154782890378742,
+            "brier": 0.8586296747455358
+          },
+          "calibrated": {
+            "n": 4120,
+            "log_loss": 2.3147750196567762,
+            "brier": 0.8582352089329223
+          }
+        },
+        "2026-12": {
+          "train_n": 12809,
+          "alpha": 1.05,
+          "uncalibrated": {
+            "n": 691,
+            "log_loss": 2.281403165104714,
+            "brier": 0.8552232604255476
+          },
+          "calibrated": {
+            "n": 691,
+            "log_loss": 2.2782470568636675,
+            "brier": 0.8545574381695228
+          }
+        }
+      }
+    },
+    "J7": {
+      "by_month": {
+        "2026-10": {
+          "train_n": 4307,
+          "alpha": 1.2000000000000002,
+          "uncalibrated": {
+            "n": 4382,
+            "log_loss": 2.326734565118869,
+            "brier": 0.8571158294062637
+          },
+          "calibrated": {
+            "n": 4382,
+            "log_loss": 2.3160653223529413,
+            "brier": 0.8538798174097737
+          }
+        },
+        "2026-11": {
+          "train_n": 8689,
+          "alpha": 1.2000000000000002,
+          "uncalibrated": {
+            "n": 4120,
+            "log_loss": 2.3165894406625323,
+            "brier": 0.8575507519253717
+          },
+          "calibrated": {
+            "n": 4120,
+            "log_loss": 2.3039212260188804,
+            "brier": 0.8547567390036486
+          }
+        },
+        "2026-12": {
+          "train_n": 12809,
+          "alpha": 1.2000000000000002,
+          "uncalibrated": {
+            "n": 691,
+            "log_loss": 2.3072917740731325,
+            "brier": 0.8558165759655741
+          },
+          "calibrated": {
+            "n": 691,
+            "log_loss": 2.291015457764556,
+            "brier": 0.852065957457501
+          }
+        }
+      }
+    },
+    "final_market_proxy": {
+      "by_month": {
+        "2026-10": {
+          "train_n": 4295,
+          "alpha": 1.125,
+          "uncalibrated": {
+            "n": 4381,
+            "log_loss": 2.28706117327036,
+            "brier": 0.8508310774045731
+          },
+          "calibrated": {
+            "n": 4381,
+            "log_loss": 2.2837826083435995,
+            "brier": 0.851113313254324
+          }
+        },
+        "2026-11": {
+          "train_n": 8676,
+          "alpha": 1.1,
+          "uncalibrated": {
+            "n": 4113,
+            "log_loss": 2.276915855063193,
+            "brier": 0.851299278559881
+          },
+          "calibrated": {
+            "n": 4113,
+            "log_loss": 2.271961174268275,
+            "brier": 0.8513771278878115
+          }
+        },
+        "2026-12": {
+          "train_n": 12789,
+          "alpha": 1.1,
+          "uncalibrated": {
+            "n": 691,
+            "log_loss": 2.2665659661640976,
+            "brier": 0.8501782301232671
+          },
+          "calibrated": {
+            "n": 691,
+            "log_loss": 2.2607554732077384,
+            "brier": 0.8500897258668634
+          }
+        }
+      }
+    }
+  },
+  "pair_dependence": {
+    "J5": {
+      "all": {
+        "n": 13500,
+        "joint_brier": 0.13219114261905301,
+        "marginal_product_brier": 0.13437285619544734,
+        "mean_joint_minus_product": -0.03860383441840085
+      },
+      "monthly": {
+        "2026-09": {
+          "n": 4307,
+          "joint_brier": 0.13212781273672008,
+          "marginal_product_brier": 0.13426208388632482,
+          "mean_joint_minus_product": -0.038718946669711395
+        },
+        "2026-10": {
+          "n": 4382,
+          "joint_brier": 0.13228394079318181,
+          "marginal_product_brier": 0.13446105248236703,
+          "mean_joint_minus_product": -0.03848232555482128
+        },
+        "2026-11": {
+          "n": 4120,
+          "joint_brier": 0.13230831342821467,
+          "marginal_product_brier": 0.13454609661125008,
+          "mean_joint_minus_product": -0.03857705245949352
+        },
+        "2026-12": {
+          "n": 691,
+          "joint_brier": 0.1312987786109913,
+          "marginal_product_brier": 0.13347107572222192,
+          "mean_joint_minus_product": -0.0388165768851294
+        }
+      }
+    },
+    "J7": {
+      "all": {
+        "n": 13500,
+        "joint_brier": 0.1321489723020843,
+        "marginal_product_brier": 0.1341043892661778,
+        "mean_joint_minus_product": -0.040195007390478675
+      },
+      "monthly": {
+        "2026-09": {
+          "n": 4307,
+          "joint_brier": 0.13210111026979857,
+          "marginal_product_brier": 0.13405808488792265,
+          "mean_joint_minus_product": -0.040257711883830136
+        },
+        "2026-10": {
+          "n": 4382,
+          "joint_brier": 0.13236427484606939,
+          "marginal_product_brier": 0.13430289829499772,
+          "mean_joint_minus_product": -0.040155795479104
+        },
+        "2026-11": {
+          "n": 4120,
+          "joint_brier": 0.13205028645418004,
+          "marginal_product_brier": 0.13403276173757553,
+          "mean_joint_minus_product": -0.040155318050199854
+        },
+        "2026-12": {
+          "n": 691,
+          "joint_brier": 0.13167034960841928,
+          "marginal_product_brier": 0.133561222566752,
+          "mean_joint_minus_product": -0.040289476890808446
+        }
+      }
+    }
+  },
+  "market_timing": {
+    "n": 1398,
+    "sources": {
+      "public_timestamp": 1135,
+      "live_timestamp": 263
+    },
+    "preclose": {
+      "n": 1398,
+      "log_loss": 2.3896527419180242,
+      "brier": 0.8693401112970857
+    },
+    "final": {
+      "n": 1398,
+      "log_loss": 2.2780500583099044,
+      "brier": 0.8496384706076393
+    },
+    "mean_total_variation": 0.15153668110464388,
+    "monthly": {
+      "2026-09": {
+        "preclose": {
+          "n": 1135,
+          "log_loss": 2.391523983218532,
+          "brier": 0.8682605822779588
+        },
+        "final": {
+          "n": 1135,
+          "log_loss": 2.273860004717876,
+          "brier": 0.8472279008027842
+        },
+        "mean_total_variation": 0.15169576989057962
+      },
+      "2026-12": {
+        "preclose": {
+          "n": 263,
+          "log_loss": 2.3815772328835134,
+          "brier": 0.8739989152389454
+        },
+        "final": {
+          "n": 263,
+          "log_loss": 2.2961326089827288,
+          "brier": 0.8600414999936102
+        },
+        "mean_total_variation": 0.1508501192337806
+      }
+    }
+  },
+  "limitations": [
+    "Retrospective diagnostic, already explored historical interval. Temperature chosen using only prior calendar months, fixed grid. Final market proxy used for post-event assessment only, never as model input. No tickets, payout, purchase rules or production changes. Pair dependence is statistical co-occurrence, not a causal interaction. Source final label not independently authenticated. Strict timestamp overlap may be small."
+  ]
+}
