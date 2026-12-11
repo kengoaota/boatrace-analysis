@@ -1,0 +1,40 @@
+name: Biyori archive efficiency batch
+on:
+  push:
+    branches: [biyori-archive-efficiency]
+    paths: ['scripts/biyori_odds_batch.py','.github/workflows/biyori-archive-efficiency.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: biyori-probe
+  cancel-in-progress: false
+jobs:
+  batch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: biyori-odds-archive
+          path: archive
+      - name: Load latest saved gap inventory
+        working-directory: archive
+        run: |
+          git fetch --depth=1 origin annual-data-integration-2026
+          mkdir -p gap-input
+          git show FETCH_HEAD:annual_missing_slots.jsonl.gz > gap-input/annual_missing_slots.jsonl.gz
+      - name: Install browser
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium
+      - name: Archive a bounded batch without shortening access intervals
+        working-directory: archive
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 -m py_compile ../scripts/biyori_odds_batch.py
+          python3 ../scripts/biyori_odds_batch.py
