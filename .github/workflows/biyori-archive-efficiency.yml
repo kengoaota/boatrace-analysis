@@ -1,4 +1,4 @@
-name: Biyori archive efficiency batch
+name: Biyori one-second interval pilot
 on:
   push:
     branches: [biyori-archive-efficiency]
@@ -31,7 +31,7 @@ jobs:
         run: |
           python3 -m pip install playwright
           python3 -m playwright install chromium
-      - name: Archive a bounded batch without shortening access intervals
+      - name: Archive 24 priority gaps with one-second requested interval and source limits
         working-directory: archive
         run: |
           git config user.name 'github-actions[bot]'

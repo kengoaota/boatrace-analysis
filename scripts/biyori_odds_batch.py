@@ -40,9 +40,11 @@ def parse(rows):
     return out
 def main():
     rp=urllib.robotparser.RobotFileParser(BASE+'/robots.txt');rp.read()
-    interval=max(10.,float(rp.crawl_delay(AGENT) or rp.crawl_delay('*') or 0))
+    interval=max(1.,float(rp.crawl_delay(AGENT) or rp.crawl_delay('*') or 0))
     rate=rp.request_rate(AGENT) or rp.request_rate('*')
     if rate:interval=max(interval,rate.seconds/rate.requests)
+    print(json.dumps({'requested_interval_seconds':1,'effective_minimum_interval_seconds':interval},ensure_ascii=False),flush=True)
+    started=time.monotonic()
     # Input is the prior verified archive gap list, already published as metadata.
     # Choose distinct dates and venues from known scheduled races, never repeat earlier probes.
     import gzip
@@ -75,6 +77,7 @@ def main():
         with sync_playwright() as p:
             browser=p.chromium.launch()
             page=browser.new_page(user_agent=AGENT)
+            page.set_default_timeout(10000)
             denied=[]
             page.on('response',lambda r:denied.append(r.status) if urlsplit(r.url).hostname in ('kyoteibiyori.com','www.kyoteibiyori.com') and r.status in (401,403,429) else None)
             for target in targets:
@@ -85,12 +88,24 @@ def main():
                 page.wait_for_timeout(int(interval*1000))
                 if not response or response.status>=400 or denied:raise SystemExit('Source denied; stop')
                 for label in ('オッズ一覧','オッズ履歴'):
+                    # The history tab can appear asynchronously; do not treat an
+                    # unfinished page as missing historical data after just one second.
+                    if label=='オッズ履歴':
+                        try:
+                            page.get_by_text(label,exact=True).first.wait_for(state='visible',timeout=8000)
+                        except Exception:
+                            pass
                     loc=page.get_by_text(label,exact=True)
                     visible=[loc.nth(i) for i in range(loc.count()) if loc.nth(i).is_visible()]
                     if visible:
                         visible[0].click(timeout=5000)
                         page.wait_for_timeout(int(interval*1000))
                     if denied:raise SystemExit('Source denied; stop')
+                try:
+                    page.wait_for_function("""() => Array.from(document.querySelectorAll('table.odds_table')).some(t=>t.getClientRects().length && t.rows.length===126 && /10\\s*分前/.test(t.innerText))""",timeout=8000)
+                except Exception:
+                    pass
+                if denied:raise SystemExit('Source denied; stop')
                 tables=page.locator('table.odds_table:visible').evaluate_all("""ts=>ts.map(t=>Array.from(t.rows).map(r=>Array.from(r.cells).map(c=>({text:c.innerText.trim(),rowSpan:c.rowSpan,colSpan:c.colSpan,cls:c.className}))))""")
                 result={'date':d,'venue':v,'race':r,'status':'not_available','slots':{},'requested_missing':target['missing_exact']}
                 result['market']='tierce'
@@ -112,6 +127,7 @@ def main():
                 dest.parent.mkdir(parents=True,exist_ok=True)
                 tmp=dest.with_suffix('.tmp')
                 tmp.write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'))+'\n')
+                if denied:raise SystemExit('Source denied; stop')
                 os.replace(tmp,dest)
                 pending.append(dest)
                 if len(pending)>=6:flush()
@@ -120,5 +136,5 @@ def main():
             browser.close()
     finally:
         flush()
-    print(json.dumps({'attempted':len(report),'parsed':sum(x['status']=='parsed' for x in report)},ensure_ascii=False))
+    print(json.dumps({'attempted':len(report),'parsed':sum(x['status']=='parsed' for x in report),'complete10':sum(bool(x['slots'].get('10',{}).get('complete')) for x in report),'elapsed_seconds':round(time.monotonic()-started,2),'effective_minimum_interval_seconds':interval},ensure_ascii=False))
 if __name__=='__main__':main()
