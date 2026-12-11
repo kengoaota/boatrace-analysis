@@ -45,9 +45,13 @@ def select(summary, venue, counts):
     orders.sort(key=lambda order: (-national[order] - 2 * local[order], order))
     if len(orders) != 12:
         raise ValueError("expected two non-excluded opponents")
+    full = [order for order in permutations(range(1, 7), 3) if axis.issubset(order)]
+    encode = lambda order: "".join(map(str, order))
     return {"policy": "venue-2pp-zero-excluded-v1", "lanes": chosen["lanes"],
             "probability": chosen["probability"],
-            "tickets": ["".join(map(str, order)) for order in orders[:8]]}
+            "tickets24": [encode(order) for order in full],
+            "tickets12": [encode(order) for order in orders],
+            "tickets": [encode(order) for order in orders[:8]]}
 
 def selftest():
     # Check the existing selection rule; no outcome from the forecast day.
@@ -61,6 +65,10 @@ def selftest():
     assert result["lanes"] == [1, 3]
     assert result["tickets"][0] == "134"
     assert len(result["tickets"]) == len(set(result["tickets"])) == 8
+    assert len(result["tickets12"]) == len(set(result["tickets12"])) == 12
+    assert len(result["tickets24"]) == len(set(result["tickets24"])) == 24
+    assert set(result["tickets"]) <= set(result["tickets12"]) <= set(result["tickets24"])
+    assert result["tickets"] == result["tickets12"][:8]
     assert all(set("13").issubset(ticket) and set(ticket).issubset("1234") for ticket in result["tickets"])
     assert select(summary, "07", (Counter(), defaultdict(Counter))) is None
     print("PASS: axis correction, ranking, eight unique tickets, exclusion and missing history")

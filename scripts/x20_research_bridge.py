@@ -57,6 +57,22 @@ def exclusion_summary(q,order):
         combinations=[''.join(str(k+1) for k in c) for c in combinations(remaining,3)],
         joint_probability=float(q@((~present[:,excluded[0]])&(~present[:,excluded[1]])).astype(float)))
 
+def axis_record(row,order,counts,key,today,cut):
+    # A saved X20 distribution is reused; never recompute X20 or edit its snapshot.
+    if row.get("status")!="saved" or timestamp(row["cutoff"])!=cut:return None
+    if not timestamp(row["calculated_at"])<=datetime.now(JST)<cut:return None
+    q=np.asarray(row["probabilities"],float)
+    summary=exclusion_summary(q,order)
+    axis=select(summary,key.split("-")[0],counts)
+    if not axis:return None
+    absent=q@(~(order[:,:,None]==np.arange(6)).any(1)).astype(float)
+    at=datetime.now(JST)
+    if not at<cut:return None
+    axis.update(individual_top3={str(l):float(1-absent[l-1]) for l in axis["lanes"]},
+        calculated_at=at.isoformat(),history_through=str(today-timedelta(days=1)),
+        history_n=sum(counts[0].values()),venue_history_n=sum(counts[1][key.split("-")[0]].values()))
+    return axis
+
 def run(a):
     sys.path.insert(0,str(a.adapter.resolve()/'analysis'))
     from x_frozen_feature_adapter import index_history,build,predict,ORDER
@@ -88,6 +104,27 @@ def run(a):
             if old.get('status')=='saved' and 'exclusion24' not in summary:
                 try:summary['exclusion24']=exclusion_summary(old['probabilities'],ORDER)
                 except (KeyError,ValueError,TypeError) as exc:summary['exclusion24_error']=str(exc)
+            # Repair only the missing derived axis before cutoff, in a separate
+            # immutable record bound to the original X20 SHA. Never backdate.
+            if old.get("status")=="saved" and not summary.get("production_axis8"):
+                side=dest/"axis8_predictions"/key/rev/"axis8.json"
+                try:
+                    recorded=read(side,{})
+                    if not recorded and r.get("status")=="scheduled" and now<cut:
+                        axis=axis_record(old,ORDER,axis_counts,key,today,cut)
+                        if axis:
+                            put(side,{"key":key,"cutoff":cut.isoformat(),"source_sha256":sha(path),
+                                "axis":axis,"virtual_only":True,"production_eligible":False},immutable=True)
+                            recorded=read(side,{})
+                    if recorded:
+                        axis=recorded["axis"]
+                        if recorded["key"]!=key or recorded["source_sha256"]!=sha(path) or timestamp(recorded["cutoff"])!=cut or not timestamp(old["calculated_at"])<=timestamp(axis["calculated_at"])<cut:
+                            raise ValueError("axis sidecar provenance mismatch")
+                        if len(axis["tickets"])!=8 or len(set(axis["tickets"]))!=8:raise ValueError("axis ticket count")
+                        summary["production_axis8"]=axis
+                        summary.pop("production_axis8_status",None)
+                except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
+                    summary["production_axis8_status"]=f"{type(exc).__name__}: {exc}"
             latest.append(summary);continue
         if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
             try:
@@ -120,18 +157,10 @@ def run(a):
                     history_base=str(base),history_status='coverage_limited_reference' if limited else 'verified_prior_day_reference',
                     history_coverage=cov,g_history_status=gg.get('history_status'),exhibition_st_missing=sum(x[1] is None for x in ev),
                     exclusion={'outside_top3':best(absent),'positions':[best(x) for x in positions]},exclusion24=exclusion_summary(q,ORDER),**summarize(q))
-                axis=select(row["exclusion24"],key.split("-")[0],axis_counts)
-                axis_at=datetime.now(JST)
-                if axis_at>=cut:raise ValueError("cutoff elapsed before axis save")
-                if axis:
-                    axis["individual_top3"]={str(lane):float(1-absent[lane-1]) for lane in axis["lanes"]}
-                    axis["calculated_at"]=axis_at.isoformat()
-                    axis["history_through"]=str(today-timedelta(days=1))
-                    axis["history_n"]=sum(axis_counts[0].values())
-                    axis["venue_history_n"]=sum(axis_counts[1][key.split("-")[0]].values())
-                    row["production_axis8"]=axis
-                else:
-                    row["production_axis8_status"]="prior-day results unavailable"
+                axis=axis_record(row,ORDER,axis_counts,key,today,cut)
+                if datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before axis save")
+                if axis:row["production_axis8"]=axis
+                else:row["production_axis8_status"]="prior-day results unavailable"
                 put(path,row,immutable=True);latest.append({k:x for k,x in row.items() if k!='probabilities'});continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
         if now>=cut:
