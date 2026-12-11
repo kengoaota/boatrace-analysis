@@ -89,7 +89,7 @@ def main(a):
     selected[swap]=selected[swap][:,::-1]
     target=yy[i[:,None],selected];joint=jj[i,pairidx]
     edges=np.linspace(0,1,21)
-    report={"research_only":True,"cohort":n,"calibration_training":"archived prior-month observations; raw five-model mean; no September-fitted venue ensemble","evaluation_period":[str(d[use].min()),str(d[use].max())],"methods":{},"limitations":["Fixed saved full_shrunk exclusion identities; raw mean is a reference distribution, not the exact live model. Ranking within the fixed pair is diagnostic only. Historical probability calibration on previously examined dates, not prospective. All six boat events and fifteen pair events retained; joint probabilities computed from the same twenty mutually exclusive outcomes, not a product assumption. No purchase recommendation, payout calculation or production change."]}
+    report={"research_only":True,"cohort":n,"calibration_training":"archived prior-month observations; raw five-model mean; no September-fitted venue ensemble","evaluation_period":[min(d[use].tolist()),max(d[use].tolist())],"methods":{},"limitations":["Fixed saved full_shrunk exclusion identities; raw mean is a reference distribution, not the exact live model. Ranking within the fixed pair is diagnostic only. Historical probability calibration on previously examined dates, not prospective. All six boat events and fifteen pair events retained; joint probabilities computed from the same twenty mutually exclusive outcomes, not a product assumption. No purchase recommendation, payout calculation or production change."]}
     loss={}
     for name,q in probs.items():
         m=q@INC;j=q@PAIR
