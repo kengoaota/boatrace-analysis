@@ -1,0 +1,17 @@
+name: Historical fixed display contract tests
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/historical_audit_display.py','scripts/test_historical_audit_display.py','.github/workflows/historical-audit-display.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest scripts.test_historical_audit_display
