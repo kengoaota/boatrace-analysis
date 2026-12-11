@@ -42,18 +42,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # The initial bounded run predates the persisted pause mechanism.
-          # Do not resume after an unreviewed failure of that run.
-          export INITIAL_CONCLUSION="$(gh api repos/$GITHUB_REPOSITORY/actions/runs/48827602682 --jq '.conclusion // \"unknown\"')"
+          # Existing persisted state is authoritative, including safety pauses.
+          # Only an archive without state needs the initial-run API check.
+          export INITIAL_CONCLUSION=not_checked
+          if [[ ! -f biyori-unattended-state.json ]]; then
+            for attempt in 1 2 3; do
+              if answer=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/48827602682" --jq 'if .status == "completed" then (.conclusion // "unknown") else "pending" end'); then
+                export INITIAL_CONCLUSION="$answer"
+                if [[ "$answer" != pending && "$answer" != unknown ]]; then break; fi
+              else
+                export INITIAL_CONCLUSION=unknown
+              fi
+              if [[ "$attempt" != 3 ]]; then sleep 10; fi
+            done
+          fi
           python3 - <<'PY'
           import json,os
           from pathlib import Path
           p=Path('biyori-unattended-state.json')
           s=json.loads(p.read_text()) if p.exists() else {}
-          initial_ok=p.exists() or os.environ.get('INITIAL_CONCLUSION')=='success'
-          allowed=(initial_ok and not s.get('paused')) or os.environ.get('RESUME')=='true'
+          if p.exists():
+              if type(s.get('paused')) is not bool:raise SystemExit("Invalid persisted safety state; manual review required")
+              allowed=not s['paused']
+              reason=s.get('reason','persisted safety state')
+          else:
+              allowed=os.environ.get('INITIAL_CONCLUSION')=='success'
+              reason='initial run API status: '+os.environ.get('INITIAL_CONCLUSION','unknown')
+          if os.environ.get('RESUME')=='true':allowed=True;reason='explicit reviewed resume'
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('run='+str(allowed).lower()+'\n')
-          if not allowed:print('Paused for review:',s.get('reason') or 'initial collector did not complete successfully')
+          message=('Collection authorized: ' if allowed else 'Collection skipped safely: ')+reason
+          print(message)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(message+'\n')
           PY
       - name: Load and extend latest saved gap inventory
         if: steps.gate.outputs.run == 'true'
@@ -167,6 +186,7 @@ jobs:
           else:
               paused=True;reason='unexpected failure or inventory/setup error; manual review required'
           report={'paused':paused,'reason':reason,'consecutive_temporary_failures':failures,'exit_code':rc,'run_id':os.environ['GITHUB_RUN_ID'],'updated_at':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+          if 'initial_verified' in old:report['initial_verified']=old['initial_verified']
           p.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
           print(json.dumps(report,ensure_ascii=False))
           PY
