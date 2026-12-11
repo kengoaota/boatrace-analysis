@@ -1,4 +1,4 @@
-name: Biyori one-second interval pilot
+name: Biyori adaptive recovery pilot
 on:
   push:
     branches: [biyori-archive-efficiency]
@@ -12,7 +12,7 @@ concurrency:
 jobs:
   batch:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,10 +31,21 @@ jobs:
         run: |
           python3 -m pip install playwright
           python3 -m playwright install chromium
-      - name: Archive 24 priority gaps with one-second requested interval and source limits
+      - name: Adaptive archive with bounded transient recovery
         working-directory: archive
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           python3 -m py_compile ../scripts/biyori_odds_batch.py
+          python3 ../scripts/test_biyori_pace.py
+          # Retry only the explicitly classified temporary-failure exit.
+          # Access denials, exhausted rate limits, schema and save errors are not retried.
+          set +e
           python3 ../scripts/biyori_odds_batch.py
+          rc=$?
+          if [ "$rc" -eq 75 ]; then
+            sleep 120
+            python3 ../scripts/biyori_odds_batch.py
+            rc=$?
+          fi
+          exit "$rc"

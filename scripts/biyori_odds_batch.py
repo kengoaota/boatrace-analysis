@@ -2,7 +2,8 @@
 import json,re,math,itertools,time,urllib.robotparser,subprocess,datetime,os
 from pathlib import Path
 from urllib.parse import urlsplit
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as BrowserTimeout, Error as BrowserError
+from email.utils import parsedate_to_datetime
 BASE='https://kyoteibiyori.com'
 AGENT='HistoricalOddsResearch/1.0'
 EXPECTED={'tierce':set(itertools.permutations(range(1,7),3)),'trio':set(itertools.combinations(range(1,7),3))}
@@ -38,103 +39,167 @@ def parse(rows):
             if key in z:raise ValueError('duplicate combination')
             z[key]=value
     return out
+class TemporaryFailure(Exception):pass
+class Restricted(Exception):pass
+class RateLimited(Exception):
+    def __init__(self,seconds):self.seconds=seconds
+
+def retry_after(value,now=None):
+    if value:
+        try:return max(0.,float(value))
+        except ValueError:
+            try:
+                t=parsedate_to_datetime(value)
+                return max(0.,(t-(now or datetime.datetime.now(datetime.timezone.utc))).total_seconds())
+            except (ValueError,TypeError,OverflowError):pass
+    return 120.
+
+class Pace:
+    def __init__(self,floor):
+        self.floor=floor;self.interval=floor;self.good=0
+    def failed(self):
+        self.good=0;self.interval=max(self.floor,min(60.,max(2.,self.interval*2)))
+    def success(self,latency):
+        if latency>8:
+            self.failed()
+        else:
+            self.good+=1
+            if self.good>=5:
+                self.interval=max(self.floor,self.interval*.8);self.good=0
+    def cooldown(self,attempt):
+        return max(self.interval,15.*2**attempt)
+
+def collect(page,target,rp,pace,events):
+    d,v,r=target['date'],target['venue'],target['race']
+    url=f'{BASE}/race_shusso.php?hiduke={d.replace("-","")}&place_no={v}&race_no={r}&slider=6'
+    if not rp.can_fetch(AGENT,url):raise Restricted('robots restriction')
+    events.clear()
+    started=time.monotonic()
+    waited=0.
+    def check():
+        if any(x[0] in (401,403,451) for x in events):raise Restricted('explicit access denial')
+        limited=[x for x in events if x[0]==429]
+        if limited:raise RateLimited(max(retry_after(x[1]) for x in limited))
+        if any(x[0]>=500 for x in events):raise TemporaryFailure('server error')
+    def wait():
+        nonlocal waited
+        page.wait_for_timeout(int(pace.interval*1000));waited+=pace.interval;check()
+    try:
+        resp=page.goto(url,wait_until='domcontentloaded',timeout=30000)
+        check()
+        if resp is None:raise TemporaryFailure('no document response')
+        if resp.status in (401,403,451):raise Restricted('document access denied')
+        if resp.status==429:raise RateLimited(retry_after(resp.headers.get('retry-after')))
+        if resp.status>=500:raise TemporaryFailure('document server error')
+        if resp.status>=400:raise Restricted(f'unexpected HTTP {resp.status}; manual review')
+        wait()
+        for label in ('オッズ一覧','オッズ履歴'):
+            check()
+            loc=page.get_by_text(label,exact=True)
+            if label=='オッズ履歴':
+                try:loc.first.wait_for(state='visible',timeout=8000)
+                except BrowserTimeout:
+                    check();raise TemporaryFailure('history tab not ready')
+            visible=[loc.nth(i) for i in range(loc.count()) if loc.nth(i).is_visible()]
+            if visible:
+                visible[0].click(timeout=10000);wait()
+        try:
+            page.wait_for_function(r"""() => Array.from(document.querySelectorAll('table.odds_table')).some(t=>t.getClientRects().length && t.rows.length===126 && /10\s*分前/.test(t.innerText))""",timeout=8000)
+        except BrowserTimeout:
+            check();raise TemporaryFailure('history table not ready or unavailable')
+        check()
+        tables=page.locator('table.odds_table:visible').evaluate_all("""ts=>ts.map(t=>Array.from(t.rows).map(r=>Array.from(r.cells).map(c=>({text:c.innerText.trim(),rowSpan:c.rowSpan,colSpan:c.colSpan,cls:c.className}))))""")
+        check()
+    except BrowserError as e:
+        check()
+        if isinstance(e,BrowserTimeout) or any(x in str(e) for x in ('ERR_CONNECTION','ERR_NETWORK','ERR_TIMED_OUT','ERR_NAME_NOT_RESOLVED','ERR_INTERNET_DISCONNECTED','ERR_EMPTY_RESPONSE')):
+            raise TemporaryFailure(type(e).__name__) from e
+        raise
+    maps=[parse(rows) for rows in tables if len(rows)==126]
+    maps=[x for x in maps if x]
+    if len(maps)!=1:raise ValueError('history table ambiguous or invalid; manual review')
+    obs=maps[0]
+    result={'date':d,'venue':v,'race':r,'status':'parsed','market':'tierce','source':BASE,'source_url':url,'retrieved_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'requested_missing':target['missing_exact'],'slots':{str(slot):{'count':len(values),'complete':set(values)==EXPECTED['tierce'],'quality':'source_relative_label'} for slot,values in obs.items()},'odds':{str(slot):{'-'.join(map(str,k)):v for k,v in values.items()} for slot,values in obs.items()}}
+    pace.success(max(0.,time.monotonic()-started-waited))
+    return result
+
 def main():
     rp=urllib.robotparser.RobotFileParser(BASE+'/robots.txt');rp.read()
-    interval=max(1.,float(rp.crawl_delay(AGENT) or rp.crawl_delay('*') or 0))
+    floor=max(1.,float(rp.crawl_delay(AGENT) or rp.crawl_delay('*') or 0))
     rate=rp.request_rate(AGENT) or rp.request_rate('*')
-    if rate:interval=max(interval,rate.seconds/rate.requests)
-    print(json.dumps({'requested_interval_seconds':1,'effective_minimum_interval_seconds':interval},ensure_ascii=False),flush=True)
-    started=time.monotonic()
-    # Input is the prior verified archive gap list, already published as metadata.
-    # Choose distinct dates and venues from known scheduled races, never repeat earlier probes.
+    if rate:floor=max(floor,rate.seconds/rate.requests)
+    if not rp.can_fetch(AGENT,BASE+'/race_shusso.php'):raise Restricted('robots unavailable or disallowed')
+    pace=Pace(floor);started=time.monotonic()
+    print(json.dumps({'minimum_interval_seconds':floor,'batch_limit':24},ensure_ascii=False),flush=True)
     import gzip
-    lines=Path('gap-input/annual_missing_slots.jsonl.gz')
-    if lines.exists():
-        source=[json.loads(x) for x in gzip.decompress(lines.read_bytes()).decode().splitlines()]
-        targets=[]
-        root=Path('biyori-odds')
-        # Do not refetch saved or previously attempted races in this archive.
-        for x in sorted(source,key=lambda x:(x['date'],x['venue'],x['race']),reverse=True):
-            if not ('2026-11-01'<=x['date']<='2026-12-10'):continue
-            if not any(y['slot'] in (10,20) and y['market']=='tierce' for y in x['missing_exact']):continue
-            path=root/x['date']/f"{int(x['venue']):02d}-{int(x['race']):02d}.json"
-            if not path.exists():targets.append(x)
-            if len(targets)>=24:break
-        if not targets:
-            print('No remaining targets in range');return
-    else:raise SystemExit('verified gap list missing; no blind requests')
-    report=[]
-    pending=[]
+    root=Path('biyori-odds')
+    source=[json.loads(x) for x in gzip.decompress(Path('gap-input/annual_missing_slots.jsonl.gz').read_bytes()).decode().splitlines()]
+    targets=[];seen=set()
+    for x in sorted(source,key=lambda x:(x['date'],x['venue'],x['race']),reverse=True):
+        if not ('2026-11-01'<=x['date']<='2026-12-10'):continue
+        if not any(y['slot'] in (10,20) and y['market']=='tierce' for y in x['missing_exact']):continue
+        dest=root/x['date']/f"{int(x['venue']):02d}-{int(x['race']):02d}.json"
+        if dest.exists() or dest in seen:continue
+        seen.add(dest);targets.append((x,dest))
+        if len(targets)>=24:break
+    pending=[];report=[];deferred=[]
     def flush():
         if not pending:return
         subprocess.run(['git','add','--',*map(str,pending)],check=True)
         subprocess.run(['git','commit','-m',f'Archive {len(pending)} Biyori races'],check=True)
         subprocess.run(['git','push','origin','HEAD:refs/heads/biyori-odds-archive'],check=True)
         pending.clear()
-    # User confirmed both automated collection and public storage permission.
-    # Numerical odds only; never store HTML, participant data, or cookies.
+    if not targets:
+        print('No remaining targets in range');return
     try:
         with sync_playwright() as p:
             browser=p.chromium.launch()
-            page=browser.new_page(user_agent=AGENT)
-            page.set_default_timeout(10000)
-            denied=[]
-            page.on('response',lambda r:denied.append(r.status) if urlsplit(r.url).hostname in ('kyoteibiyori.com','www.kyoteibiyori.com') and r.status in (401,403,429) else None)
-            for target in targets:
-                d,v,r=target['date'],target['venue'],target['race']
-                url=f'{BASE}/race_shusso.php?hiduke={d.replace("-","")}&place_no={v}&race_no={r}&slider=6'
-                if not rp.can_fetch(AGENT,url):raise SystemExit('robots restriction')
-                response=page.goto(url,wait_until='domcontentloaded',timeout=30000)
-                page.wait_for_timeout(int(interval*1000))
-                if not response or response.status>=400 or denied:raise SystemExit('Source denied; stop')
-                for label in ('オッズ一覧','オッズ履歴'):
-                    # The history tab can appear asynchronously; do not treat an
-                    # unfinished page as missing historical data after just one second.
-                    if label=='オッズ履歴':
-                        try:
-                            page.get_by_text(label,exact=True).first.wait_for(state='visible',timeout=8000)
-                        except Exception:
-                            pass
-                    loc=page.get_by_text(label,exact=True)
-                    visible=[loc.nth(i) for i in range(loc.count()) if loc.nth(i).is_visible()]
-                    if visible:
-                        visible[0].click(timeout=5000)
-                        page.wait_for_timeout(int(interval*1000))
-                    if denied:raise SystemExit('Source denied; stop')
-                try:
-                    page.wait_for_function("""() => Array.from(document.querySelectorAll('table.odds_table')).some(t=>t.getClientRects().length && t.rows.length===126 && /10\\s*分前/.test(t.innerText))""",timeout=8000)
-                except Exception:
-                    pass
-                if denied:raise SystemExit('Source denied; stop')
-                tables=page.locator('table.odds_table:visible').evaluate_all("""ts=>ts.map(t=>Array.from(t.rows).map(r=>Array.from(r.cells).map(c=>({text:c.innerText.trim(),rowSpan:c.rowSpan,colSpan:c.colSpan,cls:c.className}))))""")
-                result={'date':d,'venue':v,'race':r,'status':'not_available','slots':{},'requested_missing':target['missing_exact']}
-                result['market']='tierce'
-                result['source']=BASE
-                result['source_url']=url
-                result['retrieved_at']=datetime.datetime.now(datetime.timezone.utc).isoformat()
-                result['odds']={}
-                for rows in tables:
-                    if len(rows)!=126:continue
+            for target,dest in targets:
+                limited_once=False
+                for attempt in range(3):
+                    events=[]
+                    page=browser.new_page(user_agent=AGENT)
+                    page.set_default_timeout(10000)
+                    def on_response(resp):
+                        if urlsplit(resp.url).hostname in ('kyoteibiyori.com','www.kyoteibiyori.com'):
+                            if resp.status in (401,403,429,451) or (resp.status>=500 and resp.request.resource_type in ('document','xhr','fetch')):
+                                events.append((resp.status,resp.headers.get('retry-after')))
+                    page.on('response',on_response)
                     try:
-                        obs=parse(rows)
-                        result['slots']={str(slot):{'count':len(values),'complete':set(values)==EXPECTED['tierce'],'quality':'source_relative_label'} for slot,values in obs.items()}
-                        result['odds']={str(slot):{'-'.join(map(str,k)):v for k,v in values.items()} for slot,values in obs.items()}
-                        result['status']='parsed' if obs else 'schema_unresolved'
-                    except ValueError as e:result['status']='schema_unresolved';result['error']=str(e)
-                # Three-fecta only; no fabricated 15-minute or trio quote.
-                report.append(result)
-                dest=root/d/f'{int(v):02d}-{int(r):02d}.json'
-                dest.parent.mkdir(parents=True,exist_ok=True)
-                tmp=dest.with_suffix('.tmp')
-                tmp.write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'))+'\n')
-                if denied:raise SystemExit('Source denied; stop')
-                os.replace(tmp,dest)
-                pending.append(dest)
-                if len(pending)>=6:flush()
-                print(json.dumps({k:v for k,v in result.items() if k!='odds'},ensure_ascii=False),flush=True)
-                # The navigation or last click already waited the full permitted interval.
+                        result=collect(page,target,rp,pace,events)
+                    except RateLimited as e:
+                        pace.failed()
+                        # Only one cooldown-based retry; never bypass a repeated limit.
+                        delay=max(120.,e.seconds,pace.interval)
+                        print(json.dumps({'rate_limit':429,'retry_after_seconds':delay,'attempt':attempt+1}),flush=True)
+                        if limited_once or attempt==2 or delay>300:raise Restricted('rate limit requires manual review or longer server cooldown')
+                        limited_once=True;page.close();flush();time.sleep(delay);continue
+                    except TemporaryFailure as e:
+                        pace.failed()
+                        print(json.dumps({'temporary_failure':str(e),'attempt':attempt+1,'interval_seconds':pace.interval}),flush=True)
+                        page.close();flush()
+                        if attempt==2:
+                            deferred.append(str(dest));break
+                        time.sleep(pace.cooldown(attempt));continue
+                    finally:
+                        if not page.is_closed():page.close()
+                    dest.parent.mkdir(parents=True,exist_ok=True)
+                    tmp=dest.with_suffix('.tmp')
+                    tmp.write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'))+'\n')
+                    os.replace(tmp,dest);pending.append(dest);report.append(result)
+                    if len(pending)>=6:flush()
+                    print(json.dumps({'date':result['date'],'venue':result['venue'],'race':result['race'],'slots':result['slots'],'next_interval_seconds':pace.interval},ensure_ascii=False),flush=True)
+                    # Preserve the interval even when browser contexts are recreated.
+                    time.sleep(pace.interval)
+                    break
+                if len(deferred)>=3:raise TemporaryFailure('three deferred races; stop this batch')
             browser.close()
-    finally:
-        flush()
-    print(json.dumps({'attempted':len(report),'parsed':sum(x['status']=='parsed' for x in report),'complete10':sum(bool(x['slots'].get('10',{}).get('complete')) for x in report),'elapsed_seconds':round(time.monotonic()-started,2),'effective_minimum_interval_seconds':interval},ensure_ascii=False))
-if __name__=='__main__':main()
+    finally:flush()
+    print(json.dumps({'saved':len(report),'complete10':sum(bool(x['slots'].get('10',{}).get('complete')) for x in report),'deferred':deferred,'elapsed_seconds':round(time.monotonic()-started,2),'final_interval_seconds':pace.interval},ensure_ascii=False))
+    if deferred:raise TemporaryFailure('deferred races remain')
+if __name__=='__main__':
+    try:main()
+    except TemporaryFailure as e:
+        print(str(e),flush=True);raise SystemExit(75)
+    except Restricted as e:
+        print(str(e),flush=True);raise SystemExit(77)
