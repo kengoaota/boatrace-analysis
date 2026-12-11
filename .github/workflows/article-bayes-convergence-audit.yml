@@ -26,7 +26,20 @@ jobs:
       - name: Reuse frozen historical research inputs
         run: |
           set -euo pipefail
-          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 arviz==0.21.0
+          python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 arviz==0.21.0 matplotlib==3.9.4 pandas==2.2.3 xarray==2025.3.1 xarray-einstats==0.8.0 h5netcdf==1.6.1
+          python -m pip check
+          # Fail early before downloading historical data if diagnostics dependencies are incompatible.
+          python - <<'PY'
+          import arviz as az
+          import numpy as np
+          from scipy.special import log_ndtr, ndtri_exp
+          assert np.isfinite(ndtri_exp(log_ndtr(-10.0)))
+          p = az.from_dict(posterior={"parameter":np.random.default_rng(42).normal(size=(4,80,3))})
+          for stat in (az.rhat(p,method="rank"),az.ess(p,method="bulk"),az.ess(p,method="tail")):
+              assert np.asarray(stat["parameter"]).shape==(3,)
+              assert np.isfinite(np.asarray(stat["parameter"])).all()
+          print("ArviZ rank R-hat and ESS preflight passed",az.__version__)
+          PY
           gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
           awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
           zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
