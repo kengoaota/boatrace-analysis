@@ -1,8 +1,8 @@
-name: Biyori newest-first adaptive recovery
+name: Biyori annual newest-first bounded recovery
 on:
   push:
     branches: [biyori-archive-efficiency]
-    paths: ['scripts/biyori_odds_batch.py','.github/workflows/biyori-archive-efficiency.yml']
+    paths: ['scripts/biyori_odds_batch.py','.github/workflows/biyori-archive-efficiency.yml','scripts/biyori_coverage_summary.py']
   workflow_dispatch:
 permissions:
   contents: write
@@ -12,7 +12,10 @@ concurrency:
 jobs:
   batch:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 180
+    env:
+      BIYORI_BATCH_LIMIT: '240'
+      BIYORI_BUDGET_SECONDS: '9000'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -88,3 +91,15 @@ jobs:
             rc=$?
           fi
           exit "$rc"
+      - name: Audit saved checkpoints and label coverage
+        if: always()
+        working-directory: archive
+        run: |
+          set -euo pipefail
+          if [[ ! -f gap-input/annual_missing_slots.jsonl.gz ]]; then exit 0; fi
+          python3 ../scripts/biyori_coverage_summary.py | tee -a "$GITHUB_STEP_SUMMARY"
+          git add biyori-coverage-summary.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update verified Biyori relative-label coverage'
+            git push origin HEAD:refs/heads/biyori-odds-archive
+          fi

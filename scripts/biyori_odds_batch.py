@@ -135,7 +135,9 @@ def main():
     if rate:floor=max(floor,rate.seconds/rate.requests)
     if not rp.can_fetch(AGENT,BASE+'/race_shusso.php'):raise Restricted('robots unavailable or disallowed')
     pace=Pace(floor);started=time.monotonic()
-    print(json.dumps({'minimum_interval_seconds':floor,'batch_limit':24},ensure_ascii=False),flush=True)
+    limit=min(480,max(1,int(os.environ.get('BIYORI_BATCH_LIMIT','240'))))
+    budget=min(10800,max(60,int(os.environ.get('BIYORI_BUDGET_SECONDS','9000'))))
+    print(json.dumps({'minimum_interval_seconds':floor,'batch_limit':limit,'time_budget_seconds':budget},ensure_ascii=False),flush=True)
     import gzip
     root=Path('biyori-odds')
     source=[json.loads(x) for x in gzip.decompress(Path('gap-input/annual_missing_slots.jsonl.gz').read_bytes()).decode().splitlines()]
@@ -147,7 +149,7 @@ def main():
         dest=root/x['date']/f"{int(x['venue']):02d}-{int(x['race']):02d}.json"
         if dest.exists() or dest in seen:continue
         seen.add(dest);targets.append((x,dest))
-        if len(targets)>=24:break
+        if len(targets)>=limit:break
     print(json.dumps({'target_order':'newest_date_first; missing 10 minutes first within day','latest_completed_date':latest,'targets_by_date':dict(__import__('collections').Counter(x['date'] for x,_ in targets))},ensure_ascii=False),flush=True)
     pending=[];report=[];deferred=[]
     def flush():
@@ -162,6 +164,8 @@ def main():
         with sync_playwright() as p:
             browser=p.chromium.launch()
             for target,dest in targets:
+                if time.monotonic()-started>=budget:
+                    print('Time budget reached; saved checkpoints retained',flush=True);break
                 limited_once=False
                 for attempt in range(3):
                     events=[]
