@@ -1,0 +1,65 @@
+name: Historical final quote coverage and probability audit
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/integrated_final_quote_audit.py','.github/workflows/integrated-final-quote-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: integrated-final-quote-audit
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reuse frozen historical research inputs
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6
+          mkdir -p inputs/integrated
+          gh run download 48845838305 -n integrated-historical-rank-audit -D inputs/integrated
+          (cd inputs/integrated && sha256sum -c SHA256SUMS)
+          git fetch --depth=1 origin f6af8104fc61d7414cca817a466395a4d1954a91
+          git worktree add --detach "$RUNNER_TEMP/final-archive" FETCH_HEAD
+          python -m py_compile scripts/integrated_final_quote_audit.py
+          out="$RUNNER_TEMP/axis-replay"
+          python scripts/integrated_final_quote_audit.py --distributions inputs/integrated/historical_distributions.npz --archive "$RUNNER_TEMP/final-archive/historical-odds" --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: integrated-final-quote-audit
+          path: ${{ runner.temp }}/axis-replay/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save isolated research generation
+        run: |
+          set -euo pipefail
+          branch=research-integrated-final-quote-audit-results
+          target="$RUNNER_TEMP/axis-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/axis-replay/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save final quote coverage and probability audit $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
