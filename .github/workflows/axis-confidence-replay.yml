@@ -1,0 +1,66 @@
+name: Axis probability reliability diagnostics
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/axis_confidence_replay.py','.github/workflows/axis-confidence-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: axis-confidence-replay
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reuse frozen historical research inputs
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6
+          mkdir -p inputs/{axis,axis-pair,independent}
+          gh run download 48792917634 -n axis-scope-replay -D inputs/axis
+          (cd inputs/axis && sha256sum -c SHA256SUMS)
+          gh run download 48786398534 -n axis-rider-pair-replay -D inputs/axis-pair
+          (cd inputs/axis-pair && sha256sum -c SHA256SUMS)
+          gh run download 47856977906 -n independent-markets-audit -D inputs/independent
+          python -m py_compile scripts/axis_confidence_replay.py
+          out="$RUNNER_TEMP/axis-replay"
+          python scripts/axis_confidence_replay.py --rows inputs/axis/rows.json.gz --axes inputs/axis-pair/rows.json.gz --independent inputs/independent/independent-market-probabilities.npz --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json rows.json.gz > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: axis-confidence-replay
+          path: ${{ runner.temp }}/axis-replay/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save isolated research generation
+        run: |
+          set -euo pipefail
+          branch=research-axis-confidence-results
+          target="$RUNNER_TEMP/axis-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/axis-replay/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save probability reliability diagnostics $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
