@@ -121,10 +121,17 @@ def run(a):
                     history_coverage=cov,g_history_status=gg.get('history_status'),exhibition_st_missing=sum(x[1] is None for x in ev),
                     exclusion={'outside_top3':best(absent),'positions':[best(x) for x in positions]},exclusion24=exclusion_summary(q,ORDER),**summarize(q))
                 axis=select(row["exclusion24"],key.split("-")[0],axis_counts)
+                axis_at=datetime.now(JST)
+                if axis_at>=cut:raise ValueError("cutoff elapsed before axis save")
                 if axis:
                     axis["individual_top3"]={str(lane):float(1-absent[lane-1]) for lane in axis["lanes"]}
+                    axis["calculated_at"]=axis_at.isoformat()
+                    axis["history_through"]=str(today-timedelta(days=1))
+                    axis["history_n"]=sum(axis_counts[0].values())
+                    axis["venue_history_n"]=sum(axis_counts[1][key.split("-")[0]].values())
                     row["production_axis8"]=axis
-                if datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before axis save")
+                else:
+                    row["production_axis8_status"]="prior-day results unavailable"
                 put(path,row,immutable=True);latest.append({k:x for k,x in row.items() if k!='probabilities'});continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
         if now>=cut:
@@ -136,8 +143,8 @@ def run(a):
     from collections import Counter
     counts=Counter(r['status'] for r in latest)
     missing=Counter(r.get('reason','unknown') for r in latest if r['status']=='unavailable')
-    put(dest/'x20_latest.json',dict(date=str(today),research_only=True,production_eligible=False,history_coverage=cov,coverage=dict(counts),unavailable_reasons=dict(missing),races=latest))
-    print(json.dumps({'date':str(today),'saved':sum(x['status']=='saved' for x in latest),'scheduled':len(rows),'history_coverage':cov},ensure_ascii=False))
+    put(dest/'x20_latest.json',dict(date=str(today),research_only=True,production_eligible=False,history_coverage=cov,coverage=dict(counts),axis8_coverage={'saved':sum(bool(x.get('production_axis8')) for x in latest),'saved_x20_without_axis':sum(x.get('status')=='saved' and not x.get('production_axis8') for x in latest),'prior_day_result_n':sum(axis_counts[0].values())},unavailable_reasons=dict(missing),races=latest))
+    print(json.dumps({'date':str(today),'saved':sum(x['status']=='saved' for x in latest),'scheduled':len(rows),'axis8_saved':sum(bool(x.get('production_axis8')) for x in latest),'prior_day_result_n':sum(axis_counts[0].values()),'history_coverage':cov},ensure_ascii=False))
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     for k in ('adapter','state','history','live','out'):p.add_argument('--'+k,type=Path,required=True)

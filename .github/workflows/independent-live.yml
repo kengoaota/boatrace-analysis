@@ -2,7 +2,7 @@ name: Independent A-H prospective live references
 on:
   push:
     branches: [main]
-    paths: ['scripts/independent_live.py','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/research_monitor_window.py','.github/workflows/independent-live.yml']
+    paths: ['scripts/independent_live.py','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/axis_eight.py','scripts/research_monitor_window.py','scripts/monitor_input_signature.py','scripts/monitor_delta.sh','model/**','.github/workflows/independent-live.yml']
   schedule:
     - cron: '15,35,55 20-22 * * *' # 05:15–07:55 JST warm-up before early races
     - cron: '*/5 0-13,23 * * *'
@@ -32,7 +32,8 @@ jobs:
       - run: |
           python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
           python scripts/research_monitor_window.py --self-test
-          python -m py_compile scripts/independent_live.py scripts/x20_research_bridge.py
+          python -m py_compile scripts/independent_live.py scripts/x20_research_bridge.py scripts/axis_eight.py
+          python scripts/axis_eight.py --self-test
           python -c 'import scripts.independent_live; print("live module import passed")'
           python scripts/independent_live.py --help | grep -- --context-parity
       - uses: actions/checkout@v4
@@ -103,7 +104,36 @@ jobs:
           last_x_restore=-600
           last_state_check=-60
           g_generation=0
+          # The concurrency group keeps the active job alive. Yield after a verified
+          # publish if a queued main revision changes executable inputs.
+          source_head="$(git rev-parse HEAD)"
+          checked_main="$source_head"
+          last_code_check=-60
+          restart_requested=0
           while (( SECONDS < end )); do
+            if (( SECONDS - last_code_check >= 60 )); then
+              last_code_check=$SECONDS
+              remote_main="$(git ls-remote origin refs/heads/main | awk '{print $1}')" || remote_main=''
+              if [[ -n "$remote_main" && "$remote_main" != "$checked_main" ]]; then
+                if git fetch --depth=1 origin refs/heads/main; then
+                  incoming="$(git rev-parse FETCH_HEAD)"
+                  if git diff --quiet "$source_head" "$incoming" -- scripts/independent_live.py scripts/chain_live_runtime.py scripts/x20_research_bridge.py scripts/axis_eight.py scripts/research_monitor_window.py scripts/monitor_input_signature.py scripts/monitor_delta.sh model .github/workflows/independent-live.yml; then
+                    checked_main="$incoming"
+                  else
+                    restart_requested=1
+                    echo "::notice::Executable inputs changed; yielding to updated monitor after publishing saved forecasts"
+                  fi
+                fi
+              fi
+            fi
+            if (( restart_requested )); then
+              if delta_publish "$out" research-independent-live "Save independently audited pre-cutoff references"; then
+                break
+              fi
+              echo "::warning::Pending publish not complete; retaining current output before handoff"
+              sleep 35
+              continue
+            fi
             # A transient artifact download failure must not disable X20 for the whole monitor.
             if [[ ! -f "$RUNNER_TEMP/x-ready" ]] && (( SECONDS - last_x_restore >= 600 )); then
               last_x_restore=$SECONDS

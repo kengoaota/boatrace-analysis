@@ -48,3 +48,27 @@ def select(summary, venue, counts):
     return {"policy": "venue-2pp-zero-excluded-v1", "lanes": chosen["lanes"],
             "probability": chosen["probability"],
             "tickets": ["".join(map(str, order)) for order in orders[:8]]}
+
+def selftest():
+    # Check the existing selection rule; no outcome from the forecast day.
+    summary = {"remaining": [1, 2, 3, 4], "fixed_pairs": [
+        {"lanes": [1, 2], "probability": .60},
+        {"lanes": [1, 3], "probability": .59},
+        {"lanes": [1, 4], "probability": .55}]}
+    national = Counter({(1, 2, 3): 10, (1, 3, 4): 9})
+    venues = defaultdict(Counter, {"07": Counter({(1, 3, 4): 8, (1, 2, 3): 1})})
+    result = select(summary, "07", (national, venues))
+    assert result["lanes"] == [1, 3]
+    assert result["tickets"][0] == "134"
+    assert len(result["tickets"]) == len(set(result["tickets"])) == 8
+    assert all(set("13").issubset(ticket) and set(ticket).issubset("1234") for ticket in result["tickets"])
+    assert select(summary, "07", (Counter(), defaultdict(Counter))) is None
+    print("PASS: axis correction, ranking, eight unique tickets, exclusion and missing history")
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--self-test", action="store_true")
+    if parser.parse_args().self_test:
+        selftest()
