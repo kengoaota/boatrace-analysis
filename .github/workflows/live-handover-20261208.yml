@@ -1,4 +1,4 @@
-name: Controlled collection handover 2026-12-08
+name: Controlled collection handover 2026-12-11
 on:
   push:
     branches: [main]
@@ -17,9 +17,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      OLD: '47952690610'
-      NEW: '47965773045'
-      TEST: '47967560808'
+      OLD: '48683005409'
+      NEW: '48686866481'
+      TEST: '48686866558'
     steps:
       - name: Verify exact old and replacement runs and recent published checkpoint
         run: |
@@ -27,16 +27,16 @@ jobs:
           gh api "repos/$GH_REPO/actions/runs/$OLD" > /tmp/old.json
           gh api "repos/$GH_REPO/actions/runs/$NEW" > /tmp/new.json
           gh api "repos/$GH_REPO/actions/runs/$TEST" > /tmp/test.json
-          jq -e '.head_sha=="d10ded67774b4c1a6acf6a8872e2706dfbc6dae3" and .path==".github/workflows/collect-live.yml"' /tmp/old.json
+          jq -e '.head_sha=="5da9faaba481ebfa2ae6abba8a1ec16cf1ce3ce0" and .path==".github/workflows/collect-live.yml"' /tmp/old.json
           if jq -e '.status=="completed"' /tmp/old.json >/dev/null; then
             echo "Old collection already ended; no cancellation needed" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           jq -e '.status=="in_progress"' /tmp/old.json
-          jq -e '.head_sha=="d7cec74d1131815c0a06d42961f026f28581058c" and .path==".github/workflows/collect-live.yml" and (.status=="pending" or .status=="queued")' /tmp/new.json
-          jq -e '.head_sha=="a43e13f6573f53daeec04bda244dc410de504a9b" and .conclusion=="success"' /tmp/test.json
+          jq -e '.head_sha=="12d771b8e9e899d4531c574547985a7b6517ba9d" and .path==".github/workflows/collect-live.yml" and (.status=="pending" or .status=="queued")' /tmp/new.json
+          jq -e '.head_sha=="12d771b8e9e899d4531c574547985a7b6517ba9d" and .conclusion=="success"' /tmp/test.json
           day="$(TZ=Asia/Tokyo date +%F)"
-          test "$day" = 2026-12-08
+          test "$day" = 2026-12-11
           sha="$(gh api "repos/$GH_REPO/branches/boatrace-live" --jq .commit.sha)"
           gh api "repos/$GH_REPO/contents/live/$day/collector_status.json?ref=$sha" --jq .content | base64 -d > /tmp/checkpoint.json
           python3 - <<'PY'
