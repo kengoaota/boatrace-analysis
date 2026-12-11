@@ -1,0 +1,343 @@
+"""Article-inspired historical rank probability research, not a wagering system."""
+import argparse,collections,itertools,json,sqlite3
+from pathlib import Path
+import numpy as np
+from scipy.sparse import csr_matrix,hstack
+from scipy.optimize import minimize
+from scipy.special import logsumexp
+from sklearn.preprocessing import OneHotEncoder
+from datetime import date
+import hashlib,sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from model import archives
+
+LANES=set(range(1,7))
+ORD=np.array(list(itertools.permutations(range(6),3)))
+PRESENT=(ORD[:,:,None]==np.arange(6)).any(1).astype(float)
+def num(x):
+    try:
+        x=float(x);return x if np.isfinite(x) else None
+    except (ValueError,TypeError):return None
+def read_data(db,ex):
+    E=collections.defaultdict(dict);F=collections.defaultdict(dict);X=collections.defaultdict(dict);bad=set();bx=set()
+    def put(rows,invalid,k,l,v):
+        if l in rows[k] and rows[k][l]!=v:invalid.add(k)
+        rows[k][l]=v
+    with sqlite3.connect(f"file:{db}?mode=ro",uri=True) as c:
+        cols={r[1] for r in c.execute("PRAGMA table_info(entries)")}
+        motorcol=next((k for k in ("motor_number","motor_no","motor") if k in cols),None)
+        msql='"'+motorcol+'"' if motorcol else 'NULL'
+        for d,v,r,l,reg,n,local,m,bt,mid in c.execute(f"SELECT DISTINCT day,venue,race,lane,registration,national,local,motor_rate,boat_rate,{msql} FROM entries WHERE day BETWEEN '2026-01-01' AND '2026-12-05'"):
+            try:
+                n,local,m,bt=map(num,(n,local,m,bt))
+                if n is None or m is None:continue
+                put(E,bad,(d,int(v),int(r)),int(l),(int(reg),n,local if local is not None else n,m,bt if bt is not None else 35.,str(mid) if mid is not None else None))
+            except (ValueError,TypeError):pass
+        for d,v,r,l,reg,f in c.execute("SELECT DISTINCT day,venue,race,lane,registration,finish FROM finishes WHERE day BETWEEN '2026-01-01' AND '2026-12-05'"):
+            try:put(F,bad,(d,int(v),int(r)),int(l),(int(reg),int(f)))
+            except (ValueError,TypeError):pass
+    with sqlite3.connect(f"file:{ex}?mode=ro",uri=True) as c:
+        cols={r[1] for r in c.execute("PRAGMA table_info(exhibition)")}
+        if not {"day","venue","race","lane","registration","exhibition_time"}<=cols:raise ValueError("saved exhibition schema unavailable")
+        for d,v,r,l,reg,t in c.execute("SELECT DISTINCT day,venue,race,lane,registration,exhibition_time FROM exhibition WHERE day BETWEEN '2026-01-01' AND '2026-12-05'"):
+            try:
+                t=float(t)
+                if 5<t<9:put(X,bx,(d,int(v),int(r)),int(l),(int(reg),t))
+            except (ValueError,TypeError):pass
+    keys=[];entries=[];times=[];ys=[];coverage=collections.Counter();daily=collections.defaultdict(collections.Counter)
+    for k,e in sorted(E.items()):
+        d,v,r=k;daily[d]["entry_races"]+=1
+        f=F[k]
+        if k in bad or set(e)!=LANES or set(f)!=LANES or len({x[0] for x in e.values()})!=6 or {a[1] for a in f.values()}!=LANES or any(e[l][0]!=f[l][0] for l in LANES):
+            coverage["ineligible_identity_or_result"]+=1;continue
+        daily[d]["normal_races"]+=1
+        x=X[k]
+        if k in bx or set(x)!=LANES or any(x[l][0]!=e[l][0] for l in LANES):
+            coverage["missing_or_conflicting_exhibition"]+=1;continue
+        daily[d]["complete_races"]+=1
+        keys.append(k);entries.append([e[l] for l in range(1,7)]);times.append([x[l][1] for l in range(1,7)])
+        ys.append([l-1 for l,_ in sorted(f.items(),key=lambda z:z[1][1])[:3]])
+    return keys,entries,np.array(times),np.array(ys),dict(coverage),daily,motorcol
+def extra_inputs(a,keys,e,y):
+    ix={k:i for i,k in enumerate(keys)};n=len(keys)
+    reg=np.array([[b[0] for b in row] for row in e]);st=np.full((n,6),np.nan);course=np.zeros((n,6),int)
+    counts=collections.Counter();schema={}
+    with sqlite3.connect(f"file:{a.exhibition}?mode=ro",uri=True) as c:
+        cols={r[1] for r in c.execute("PRAGMA table_info(exhibition)")}
+        sc=next((x for x in ("exhibition_st","exhibition_start_timing") if x in cols),None)
+        cc="exhibition_course" if "exhibition_course" in cols else None
+        schema["exhibition_st"]=sc;schema["exhibition_course"]=cc
+        if sc or cc:
+            ss=sc or "NULL";cs=cc or "NULL";rows=collections.defaultdict(set)
+            for d,v,r,l,rid,s,co in c.execute(f"SELECT DISTINCT day,venue,race,lane,registration,{ss},{cs} FROM exhibition"):
+                k=(d,int(v),int(r));i=ix.get(k)
+                if i is None:continue
+                try:
+                    l=int(l);rid=int(rid)
+                    if 1<=l<=6 and rid==reg[i,l-1]:rows[i,l-1].add((num(s),num(co)))
+                except (ValueError,TypeError):pass
+            for (i,l),vals in rows.items():
+                if len(vals)!=1:counts["conflicting_st_or_course"]+=1;continue
+                s,co=next(iter(vals))
+                if s is not None and -.5<=s<=.5:st[i,l]=s
+                if co in range(1,7):course[i,l]=int(co)
+    # Official B archive has motor number; verify all six registrations and motor rates.
+    motors=collections.defaultdict(set);file_days=set()
+    for root in (a.archive1,a.archive2):
+        for f in sorted((root/"raw").glob("*/B*.lzh")):
+            d=f.parent.name
+            if not "2026-01-01"<=d<="2026-12-05":continue
+            if f.name.upper()!="B"+d[2:].replace("-","")+".LZH":raise ValueError("date mismatch")
+            mf=f.parent/"manifest.json"
+            if mf.exists():
+                expected=json.loads(mf.read_text()).get("files",{}).get("B",{}).get("sha256")
+                if expected and hashlib.sha256(f.read_bytes()).hexdigest()!=expected:raise ValueError("archive checksum mismatch")
+            file_days.add(d);counts["archive_files"]+=1
+            v=r=None;rows=collections.defaultdict(dict);bad=set()
+            for raw in archives.text(f).splitlines():
+                loc=archives.B_VENUE.match(raw)
+                if loc:v=int(loc[1]);r=None;continue
+                line=raw.translate(archives.DIGITS).strip();m=archives.B_RACE.match(line)
+                if m:r=int(m[1]) if v and archives.B_TIME.search(line) else None;continue
+                if v is None or r is None:continue
+                m=archives.PROGRAM_LINE.match(line)
+                if m:
+                    l,rid,name,grade,*numbers,form=m.groups()
+                    k=(d,v,r);l=int(l);value=(int(rid),int(numbers[4]),float(numbers[5]))
+                    if l in rows[k] and rows[k][l]!=value:bad.add(k)
+                    rows[k][l]=value
+            for k,rs in rows.items():
+                i=ix.get(k)
+                if i is None or k in bad or set(rs)!=LANES:continue
+                if any(rs[l][0]!=reg[i,l-1] or abs(rs[l][2]-e[i][l-1][3])>.011 or not 1<=rs[l][1]<=999 for l in LANES):counts["motor_identity_or_rate_mismatch"]+=1;continue
+                motors[i].add(tuple(rs[l][1] for l in range(1,7)))
+    motor=np.zeros((n,6),int)
+    for i,vals in motors.items():
+        if len(vals)==1:motor[i]=next(iter(vals))
+        else:counts["motor_conflicts"]+=1
+    # Past-only rolling motor-number proxy, not verified physical motor generation.
+    hist=collections.defaultdict(collections.deque);mf=np.zeros((n,6,5));requests=collections.defaultdict(list)
+    for i,k in enumerate(keys):requests[k[0]].append(i)
+    top=np.zeros((n,6),bool);top[np.arange(n)[:,None],y]=True
+    for d,ids in sorted(requests.items()):
+        t=date.fromisoformat(d).toordinal()
+        for i in ids:
+            v=keys[i][1]
+            for l,m in enumerate(motor[i]):
+                if not m:continue
+                q=hist[v,int(m)]
+                while q and q[0][0]<t-30:q.popleft()
+                for j,span in enumerate((14,30)):
+                    z=[x for x in q if t-span<=x[0]<t];nn=len(z)
+                    mf[i,l,2*j]=(sum(x[1] for x in z)+.5*12)/(nn+12)-.5
+                    mf[i,l,2*j+1]=np.log1p(nn)/4
+                mf[i,l,4]=1
+        for i in ids:
+            for l,m in enumerate(motor[i]):
+                if m:hist[keys[i][1],int(m)].append((t,int(top[i,l])))
+    with sqlite3.connect(f"file:{a.db}?mode=ro",uri=True) as c:
+        for (tab,) in c.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+            safe='"'+tab.replace('"','""')+'"'
+            cols=[r[1] for r in c.execute("PRAGMA table_info("+safe+")")]
+            matched=[x for x in cols if any(q in x.lower() for q in ("weather","wind","wave","temperature","straight","lap","turn","motor_number","motor_no"))]
+            if matched:schema[tab]=matched
+    # Only schema inventory for weather/other times: no race-result weather silently treated as pre-race.
+    counts["archive_days"]=len(file_days)
+    return st,course,motor,mf,dict(counts),schema
+def context(a,keys,e,y,motor):
+    n=len(keys);ix={k:i for i,k in enumerate(keys)};wx=np.full((n,6),np.nan)
+    with sqlite3.connect(f"file:{a.exhibition}?mode=ro",uri=True) as db:
+        for d,v,r,*vals in db.execute("SELECT day,venue,race,wind,direction,wave,weather,air,water FROM preview_weather"):
+            i=ix.get((d,int(v),int(r)))
+            if i is not None:wx[i]=[float(x) if x is not None else np.nan for x in vals]
+    # Candidate batch reset inferred from prior and present program rates, never from future dates.
+    # Require broad simultaneous zero rates among at least 12 distinct motor numbers.
+    by=collections.defaultdict(list)
+    for i,(d,v,r) in enumerate(keys):by[d,v].append(i)
+    last={};events=[];h=collections.defaultdict(collections.deque)
+    out=np.zeros((n,6,7))
+    top=np.zeros((n,6),bool);top[np.arange(n)[:,None],y]=True
+    rates=np.array([[z[3] for z in row] for row in e])
+    # Daily batch reset inference uses all published programs, not results. No same-day outcomes.
+    for (d,v),ids in sorted(by.items()):
+        t=date.fromisoformat(d).toordinal()
+        rates_by=collections.defaultdict(list)
+        for i in ids:
+            for l,m in enumerate(motor[i]):
+                if m:rates_by[int(m)].append(rates[i,l])
+        nn=len(rates_by);zeros=sum(all(abs(x)<.001 for x in z) for z in rates_by.values())
+        frac=zeros/max(1,nn)
+        prev=last.get(v)
+        reset=nn>=12 and frac>=.8 and prev is not None and prev[1]<=.2
+        if reset:
+            events.append({"day":d,"venue":v,"numbers":nn,"zero_rate_fraction":frac,"previous_day":prev[0],"previous_zero_rate_fraction":prev[1],"status":"inferred_program_reset_not_verified"})
+            for k in [k for k in h if k[0]==v]:del h[k]
+        if nn>=12:last[v]=(d,frac)
+        for i in ids:
+            for l,m in enumerate(motor[i]):
+                if not m:continue
+                q=h[v,int(m)]
+                while q and q[0][0]<t-90:q.popleft()
+                for j,span in enumerate((14,30,90)):
+                    z=[x for x in q if t-span<=x[0]<t];nn0=len(z)
+                    out[i,l,2*j]=(sum(x[1] for x in z)+6)/(nn0+12)-.5
+                    out[i,l,2*j+1]=np.log1p(nn0)/4
+                out[i,l,6]=1
+        for i in ids:
+            for l,m in enumerate(motor[i]):
+                if m:h[v,int(m)].append((t,int(top[i,l])))
+    return wx,out,events
+def softmax(a):return np.exp(a-logsumexp(a,axis=-1,keepdims=True))
+def fit(A,y,train,pen):
+    ids=np.flatnonzero(train);i=np.arange(len(ids));yy=y[ids]
+    rows=(ids[:,None]*6+np.arange(6)).ravel();x=A[rows];n=len(ids)
+    # Shared latent strength, Plackett-Luce likelihood for observed top three.
+    # Ridge penalties are fixed, analogous to zero-centered Gaussian priors (MAP, not MCMC).
+    masks=[]
+    for j in range(3):
+        ok=np.ones((n,6),bool)
+        for t in range(j):ok[i,yy[:,t]]=False
+        masks.append(ok)
+    def obj(w):
+        z=(x@w).reshape(n,6);err=np.zeros_like(z);loss=0.
+        for j,ok in enumerate(masks):
+            a=np.where(ok,z,-np.inf);lz=logsumexp(a,axis=1)
+            loss+=float(np.mean(lz-z[i,yy[:,j]]))/3
+            q=np.exp(a-lz[:,None]);q[i,yy[:,j]]-=1;err+=q/(3*n)
+        return loss+float(np.dot(pen,w*w)),np.asarray(x.T@err.ravel()).ravel()+2*pen*w
+    result=minimize(obj,np.zeros(A.shape[1]),jac=True,method="L-BFGS-B",options={"maxiter":300,"ftol":1e-8,"gtol":1e-6})
+    if not result.success:raise RuntimeError(str(result.message))
+    return result.x
+def probability(z):
+    e=np.exp(z-z.max(1,keepdims=True));a,b,c=ORD.T;s=e.sum(1)[:,None]
+    p=e[:,a]/s*e[:,b]/(s-e[:,a])*e[:,c]/(s-e[:,a]-e[:,b])
+    assert np.isfinite(p).all() and np.allclose(p.sum(1),1)
+    return p
+def metrics(p,y,mask):
+    p=p[mask];y=y[mask];n=len(y)
+    if not n:return {"n":0}
+    i=np.arange(n);first=p@((ORD[:,0,None]==np.arange(6)).astype(float));top=p@PRESENT
+    truth=np.zeros((n,6));truth[i[:,None],y]=1
+    actual=np.argmax((ORD[None,:,:]==y[:,None,:]).all(2),axis=1)
+    best=first.argmax(1)
+    return {"n":n,"first_accuracy":100*float(np.mean(best==y[:,0])),"first_log_loss":float(-np.mean(np.log(first[i,y[:,0]].clip(1e-15)))),"order_log_loss":float(-np.mean(np.log(p[i,actual].clip(1e-15)))),"top3_brier":float(np.mean((top-truth)**2)),"first_mean_confidence":100*float(np.mean(first[i,best]))}
+def main(a):
+    keys,e,times,y,coverage,daily,motorcol=read_data(a.db,a.exhibition)
+    d=np.array([k[0] for k in keys]);v=np.array([k[1] for k in keys]);n=len(keys)
+    train=d<"2026-09-01";test=~train;assert train.sum()>=1000 and test.sum()>=1000,(int(train.sum()),int(test.sum()),coverage)
+    st,course,motor,mf,extra_coverage,schema=extra_inputs(a,keys,e,y)
+    wx,reset_mf,events=context(a,keys,e,y,motor)
+    lane=np.tile(np.arange(1,7),(n,1));venue=np.broadcast_to(v[:,None],lane.shape)
+    reg=np.array([[b[0] for b in x] for x in e]);rates=np.asarray([[[b[1],b[2],b[3],b[4]] for b in x] for x in e])
+    speed=(times.mean(1,keepdims=True)-times)/.1
+    gap=np.round(times-times.min(1,keepdims=True),2)
+    rank=(times[:,:,None]>times[:,None,:]).sum(2)/5
+    def cat(values,penalty):
+        raw=np.asarray(values).reshape(n*6,1).astype(str)
+        enc=OneHotEncoder(handle_unknown="ignore",sparse_output=True)
+        enc.fit(raw[np.repeat(train,6)])
+        mat=enc.transform(raw).tocsr()
+        return mat,np.full(mat.shape[1],penalty),enc.categories_[0]
+    def dense(x,penalty):
+        z=np.asarray(x).reshape(n*6,-1);return csr_matrix(z),np.full(z.shape[1],penalty),None
+    L=cat(lane,.002);V=cat(venue*10+lane,.015);R=cat(reg,.00005);RL=cat(reg*10+lane,.0002)
+    skill=dense(np.stack([(rates[:,:,0]-5)/2,(rates[:,:,1]-rates[:,:,0])/2],axis=-1),.005)
+    equipment=dense((rates[:,:,2:]-35)/20,.005)
+    timing=dense(np.stack([speed,rank],axis=-1),.005)
+    # Lane/venue timing residual means fit on training dates alone.
+    residual=speed.copy();means={}
+    for vv in range(1,25):
+        for l in range(1,7):
+            z=train&(v==vv);n0=int(z.sum())
+            local=float(speed[z,l-1].sum()/(n0+100))
+            residual[v==vv,l-1]-=local
+            means[f"{vv:02d}-{l}"]=local
+    adjust=dense(np.stack([residual,rank,speed*(lane!=1),gap>=.15],axis=-1),.005)
+    interaction=dense(np.stack([residual*(rates[:,:,2]-35)/20,residual*(rates[:,:,0]-5)/2],axis=-1),.01)
+    valid=np.isfinite(st);normal=valid&(st>=0);fly=valid&(st<0)
+    safe_st=np.where(normal,st,.17)
+    mean_st=np.sum(np.where(normal,st,0),axis=1,keepdims=True)/np.maximum(1,normal.sum(1,keepdims=True))
+    mean_st=np.where(normal.any(1,keepdims=True),mean_st,.17)
+    ST=dense(np.stack([np.where(normal,(.17-safe_st)*10,0),np.where(normal,(mean_st-safe_st)*10,0),normal,fly,~valid],axis=-1),.005)
+    co_ok=np.all(np.sort(course,axis=1)==np.arange(1,7),axis=1)
+    COURSE=dense(np.stack([np.where(co_ok[:,None],(lane-course)/5,0),np.broadcast_to(co_ok[:,None],lane.shape)],axis=-1),.005)
+    MOTOR=dense(mf,.005)
+    STX=dense(np.stack([np.where(normal,(.17-safe_st)*10,0)*residual,np.where(normal,(.17-safe_st)*10,0)*(lane==1)],axis=-1),.01)
+    base_blocks=[L,V,skill,R,RL,equipment,adjust,interaction]
+    weather_valid=np.isfinite(wx)
+    # Fit centering on training only, use explicit missing indicators, no future weather.
+    centers=np.array([3,0,3,0,20,20],float);scales=np.array([3,1,5,1,10,10],float)
+    for j in (0,2,4,5):
+        z=train&weather_valid[:,j]
+        if z.any():centers[j]=wx[z,j].mean()
+    w0=np.where(weather_valid,wx,centers)
+    continuous=(w0-centers)/scales
+    weather_feats=[]
+    for j in (0,2,4,5):
+        q=continuous[:,j,None];miss=(~weather_valid[:,j])[:,None]
+        weather_feats.extend([q*(lane==1),q*(lane-3.5)/2.5,q*residual,miss*(lane==1)])
+    W=dense(np.stack(weather_feats,axis=-1),.01)
+    # Direction codes are categorical; no compass interpretation without venue mapping.
+    directional=[]
+    for j in (1,3):
+        for val in sorted(set(wx[train&weather_valid[:,j],j])):
+            q=(wx[:,j,None]==val)
+            directional.extend([q*(lane==1),q*(lane-3.5)/2.5])
+    D=dense(np.stack(directional,axis=-1),.015) if directional else dense(np.zeros((n,6,1)),.015)
+    local=[]
+    for vv in range(1,25):
+        q=(v==vv)[:,None]
+        for j in (0,2):
+            local.extend([q*continuous[:,j,None]*(lane==1),q*continuous[:,j,None]*(lane-3.5)/2.5])
+    VW=dense(np.stack(local,axis=-1),.02)
+    RM=dense(reset_mf[:,:,:4],.005)
+    R90=dense(reset_mf,.005)
+    h7=base_blocks+[ST,COURSE,MOTOR,STX]
+    hreset=base_blocks+[ST,COURSE,RM,STX]
+    h90=base_blocks+[ST,COURSE,R90,STX]
+    variants={"base_H7":h7,"H7_weather":h7+[W],"H7_weather_direction":h7+[W,D],"H7_weather_venue":h7+[W,D,VW],"H7_reset14_30":hreset,"H7_reset90":h90,"H7_reset90_weather":h90+[W,D],"H7_reset90_weather_venue":h90+[W,D,VW]}
+    truth=np.zeros((n,6),bool);truth[np.arange(n)[:,None],y]=True
+    results={};effects={};daily_losses={};actual=np.argmax((ORD[None,:,:]==y[:,None,:]).all(2),axis=1)
+    first_truth=(lane-1==y[:,0,None])
+    for name,blocks in variants.items():
+        A=hstack([b[0] for b in blocks],format="csr");pen=np.concatenate([b[1] for b in blocks]);w=fit(A,y,train,pen)
+        z=(A@w).reshape(n,6);p=probability(z)
+        results[name]={"all":metrics(p,y,test),"monthly":{m:metrics(p,y,test&np.char.startswith(d,m)) for m in sorted(set(x[:7] for x in d[test]))},"venue":{str(k):metrics(p,y,test&(v==k)) for k in range(1,25)}}
+        daily_losses[name]={day:[int(mask.sum()),float(-np.log(p[np.flatnonzero(mask),actual[mask]].clip(1e-15)).sum())] for day in sorted(set(d[test])) if (mask:=test&(d==day)).any()}
+        effects[name]={"lane":{str(k):float(a) for k,a in zip(L[2],w[:L[0].shape[1]])},"coefficient_sd_by_block":[]}
+        j=0
+        for b in blocks:
+            a0=w[j:j+b[0].shape[1]];effects[name]["coefficient_sd_by_block"].append(float(a0.std()));j+=len(a0)
+    def bands(mask):
+        out={}
+        for lo,hi in ((0,.05),(.05,.10),(.10,.15),(.15,.20),(.20,1e9)):
+            z=mask&(gap>=lo)&(gap<hi);nn=int(z.sum())
+            out[f"{lo:.2f}-{hi if hi<10 else 'plus'}"]={"boats":nn,"top3_pct":100*float(truth[z].mean()) if nn else None,"first_pct":100*float((lane-1==y[:,0,None])[z].mean()) if nn else None}
+        return out
+    base=np.broadcast_to(test[:,None],lane.shape)
+    def cov(mask):
+        return {"races":int(mask.sum()),"st_six":int((mask&valid.all(1)).sum()),"course_six":int((mask&co_ok).sum()),"motor_six":int((mask&(motor>0).all(1)).sum()),"st_boats":int(valid[mask].sum()),"motor_boats":int((motor[mask]>0).sum())}
+    def st_bands(mask):
+        groups={"flying":fly,"0-.09":normal&(st<.1),".10-.19":normal&(st>=.1)&(st<.2),".20-.29":normal&(st>=.2)&(st<.3),".30+":normal&(st>=.3),"missing":~valid}
+        return {k:{"n":int((mask&z).sum()),"first_pct":100*float(first_truth[mask&z].mean()) if (mask&z).any() else None,"top3_pct":100*float(truth[mask&z].mean()) if (mask&z).any() else None} for k,z in groups.items()}
+    cis={}
+    rng=np.random.default_rng(20261212)
+    ds=sorted(daily_losses["base_H7"])
+    for k,m in daily_losses.items():
+        z=np.array([[m[day][0],m[day][1]-daily_losses["base_H7"][day][1]] for day in ds])
+        b=z[rng.integers(0,len(z),(2000,len(z)))].sum(1)
+        cis[k]=np.quantile(b[:,1]/b[:,0],[.025,.975]).tolist()
+    assert n==48578 and int(test.sum())==13500
+    assert abs(results["base_H7"]["all"]["order_log_loss"]-3.877319437327114)<1e-6
+    weather_fields=["wind_speed","wind_direction_number","wave_height","weather_number","air_temperature","water_temperature"]
+    wxcoverage={k:{"train":int((train&weather_valid[:,j]).sum()),"evaluation":int((test&weather_valid[:,j]).sum())} for j,k in enumerate(weather_fields)}
+    report={"research_only":True,"cohort":n,"training_n":int(train.sum()),"evaluation_n":int(test.sum()),"model_metrics":results,"order_log_loss_delta_ci":cis,"coverage":coverage,"monthly_coverage":{},"extra_coverage":{"all":cov(np.ones(n,bool)),"training":cov(train),"evaluation":cov(test),"archive":extra_coverage},"weather_coverage":wxcoverage,"weather_all_six_evaluation":int((test&weather_valid.all(1)).sum()),"inferred_motor_reset_candidates":events,"available_schema":schema,"st_bands":{"all":st_bands(base)},"limitations":["Weather exclusively from historical preview section; no individually verified live publication timestamps. Wind direction/weather codes categorical, not verified venue-specific head/tailwind. Straight/lap/turn time unavailable in this source. Motor reset candidates inferred from synchronized zero rates in published program data, not independently verified exchange dates; 14/30/90-day history truncated at inferred resets. Full Bayesian posterior not evaluated. Same historical cohort, no actual wagering, no production change."]}
+    for day,counts in daily.items():
+        m=report["monthly_coverage"].setdefault(day[:7],{})
+        for k,vv in counts.items():m[k]=m.get(k,0)+vv
+    a.out.mkdir(parents=True,exist_ok=True);(a.out/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n")
+    print(json.dumps({"cohort":n,"training_n":int(train.sum()),"evaluation_n":int(test.sum()),"metrics":{k:v["all"] for k,v in results.items()},"extra_coverage":report["extra_coverage"],"weather_coverage":wxcoverage,"inferred_motor_reset_candidates":events},ensure_ascii=False))
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    for k in ("db","exhibition","archive1","archive2","out"):p.add_argument("--"+k,type=Path,required=True)
+    main(p.parse_args())
