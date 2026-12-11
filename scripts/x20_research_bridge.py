@@ -5,6 +5,7 @@ from datetime import datetime,date,timedelta
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from scripts.research_shadow import records,entry,parse_results,put,read,summarize
+from scripts.axis_eight import history_counts, select
 from model.preview_policy import select_preview
 from model.runtime import JST
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -73,6 +74,7 @@ def run(a):
     incomplete=any(c['unknown_schedule'] or c['missing'] or c['nonstandard'] for c in cov.values())
     idx=index_history(history)
     sch=read(root/'schedule.json',{});rows=sch.get('races',{}) if sch.get('date')==str(today) else {}
+    axis_counts=history_counts(a.live,today)
     latest=[]
     prior={x['key']:x for x in read(dest/'x20_latest.json',{}).get('races',[]) if 'key' in x}
     for key,r in sorted(rows.items()):
@@ -118,6 +120,11 @@ def run(a):
                     history_base=str(base),history_status='coverage_limited_reference' if limited else 'verified_prior_day_reference',
                     history_coverage=cov,g_history_status=gg.get('history_status'),exhibition_st_missing=sum(x[1] is None for x in ev),
                     exclusion={'outside_top3':best(absent),'positions':[best(x) for x in positions]},exclusion24=exclusion_summary(q,ORDER),**summarize(q))
+                axis=select(row["exclusion24"],key.split("-")[0],axis_counts)
+                if axis:
+                    axis["individual_top3"]={str(lane):float(1-absent[lane-1]) for lane in axis["lanes"]}
+                    row["production_axis8"]=axis
+                if datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before axis save")
                 put(path,row,immutable=True);latest.append({k:x for k,x in row.items() if k!='probabilities'});continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
         if now>=cut:

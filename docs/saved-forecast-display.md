@@ -1,3 +1,5 @@
+「次」「予想して」「更新」の現行本番表示は [次レース表示](next-race-display.md) を参照。以下は旧版。
+
 # Saved forecast display v3.1.0 (固定表示定義)
 
 Updated: 2026-12-10 JST. This is the canonical presentation-only contract for Japanese ChatGPT commands 「予想して」「次のレース」「次のレース予想」「更新」「更新して」 and the update follow-up. Read at the start of a new chat and when the display version changes. This supersedes the default layout in v2.0.0. Previous versions remain in Git history. Do not change forecasting, collection, settlement, or training code to render this view.
