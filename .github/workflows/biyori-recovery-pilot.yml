@@ -1,0 +1,137 @@
+name: Historical odds bounded recovery pilot
+on:
+  push:
+    branches: [biyori-archive-efficiency]
+    paths: ['.github/workflows/biyori-recovery-pilot.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: biyori-probe
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BIYORI_BATCH_LIMIT: '3'
+      BIYORI_BUDGET_SECONDS: '600'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6c838673aab47af2a7f82b5403c0115188fc5f6f
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: biyori-odds-archive
+          path: archive
+      - name: Permit one reviewed pilot only for the confirmed temporary failure
+        id: gate
+        working-directory: archive
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          s=json.loads(Path('biyori-unattended-state.json').read_text())
+          allowed=s.get('paused') is True and s.get('reason')=='temporary failures; review required after three consecutive batches' and s.get('exit_code')=='75' and s.get('run_id')=='48952506970'
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('run='+str(allowed).lower()+'\n')
+          print('Reviewed temporary failure pilot allowed:',allowed)
+          if not allowed:raise SystemExit('Unexpected safety state; no source access')
+          PY
+      - name: Load and extend latest saved gap inventory
+        if: steps.gate.outputs.run == 'true'
+        id: inventory
+        working-directory: archive
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin +refs/heads/annual-data-integration-2026:refs/remotes/origin/annual-data-integration-2026
+          mkdir -p gap-input
+          git show origin/annual-data-integration-2026:annual_missing_slots.jsonl.gz > gap-input/annual_missing_slots.jsonl.gz
+          git show origin/annual-data-integration-2026:annual_coverage.json > gap-input/coverage.json
+          end=$(python3 -c 'import json;print(json.load(open("gap-input/coverage.json"))["end"])')
+          latest=$(TZ=Asia/Tokyo date -d yesterday +%F)
+          start=$(date -d "$end +1 day" +%F)
+          if [[ "$start" > "$latest" ]]; then
+            echo "Existing gap inventory already reaches $latest"; exit 0
+          fi
+          base="$RUNNER_TEMP/recent-gaps"
+          mkdir -p "$base"/{raw,live,odds,public}
+          git archive origin/annual-data-integration-2026 model scripts/integrate_annual_coverage.py | tar -xf - -C "$base"
+          git fetch --depth=1 origin +refs/heads/boatrace-live:refs/remotes/origin/boatrace-live +refs/heads/boatrace-data:refs/remotes/origin/boatrace-data +refs/heads/backfill-2026-odds:refs/remotes/origin/backfill-2026-odds
+          day="$start"
+          while [[ "$day" < "$latest" || "$day" == "$latest" ]]; do
+            for p in "live/$day/predictions_latest.json" "live/$day/timed"; do
+              if git cat-file -e "origin/boatrace-live:$p" 2>/dev/null; then
+                git archive origin/boatrace-live "$p" | tar -xf - -C "$base"
+              fi
+            done
+            if git cat-file -e "origin/boatrace-data:raw/$day" 2>/dev/null; then
+              git archive origin/boatrace-data "raw/$day" | tar -xf - -C "$base"
+            fi
+            for p in "historical-odds/$day.json.gz" "historical-odds/$day.manifest.json"; do
+              if git cat-file -e "origin/backfill-2026-odds:$p" 2>/dev/null; then
+                git archive origin/backfill-2026-odds "$p" | tar -xf - -C "$base/odds" --strip-components=1
+              fi
+            done
+            day=$(date -d "$day +1 day" +%F)
+          done
+          PYTHONPATH="$base" python3 "$base/scripts/integrate_annual_coverage.py" --raw "$base/raw" --odds "$base/odds" --public "$base/public" --live "$base/live" --start "$start" --end "$latest" --output "$base/coverage.json" --index "$base/index.gz" --gaps "$base/gaps.gz"
+          python3 - "$base/coverage.json" <<'PY'
+          import json,sys
+          report=json.load(open(sys.argv[1]))
+          missing=[d for d,v in report['daily'].items() if not v['official_program_races']]
+          if missing:raise SystemExit("Recent schedule inventory unavailable; stop rather than silently prioritize old dates: "+str(missing))
+          print("Verified recent inventory:",report['start'],report['end'])
+          PY
+          cat "$base/gaps.gz" >> gap-input/annual_missing_slots.jsonl.gz
+          echo "Gap inventory extended through $latest using saved records only"
+      - name: Install browser
+        if: steps.gate.outputs.run == 'true'
+        id: browser
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium
+      - name: Adaptive archive with persisted pause
+        if: steps.gate.outputs.run == 'true'
+        id: collect
+        working-directory: archive
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 -m py_compile ../scripts/biyori_odds_batch.py
+          python3 ../scripts/test_biyori_pace.py
+          set +e
+          python3 ../scripts/biyori_odds_batch.py
+          rc=$?
+          set -e
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          exit "$rc"
+      - name: Audit saved checkpoints and label coverage
+        if: always() && steps.gate.outputs.run == 'true'
+        working-directory: archive
+        run: |
+          set -euo pipefail
+          if [[ ! -f gap-input/annual_missing_slots.jsonl.gz ]]; then exit 0; fi
+          python3 ../scripts/biyori_coverage_summary.py | tee -a "$GITHUB_STEP_SUMMARY"
+          git add biyori-coverage-summary.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update verified Biyori relative-label coverage'
+            git push origin HEAD:refs/heads/biyori-odds-archive
+          fi
+      - name: Report pilot without clearing unattended pause
+        if: always()
+        working-directory: archive
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          s=json.loads(Path('biyori-unattended-state.json').read_text())
+          assert s['paused'] is True
+          p=Path('biyori-coverage-summary.json')
+          if p.exists():
+              r=json.loads(p.read_text())
+              print(json.dumps({'parsed':r.get('files'),'complete_120':r.get('complete_120'),'unattended_paused':True},ensure_ascii=False))
+          PY
