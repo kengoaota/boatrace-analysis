@@ -85,26 +85,13 @@ def recover_historical_entry(d,v,r,entry_rows,out):
                 return entry_rows(record,d,v,r),record,rel
         except (ValueError,KeyError,TypeError,IndexError):
             pass
-    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-    from collect_live import request,tables,stamp
-    soup,fetched_at,url=request('racelist',d,v,r)
-    rows=tables(soup)
-    # The pinned parser requires the registered-rider table as the first table.
-    for i in range(len(rows)):
-        record=dict(status='saved',page='racelist',source=url,
-                    source_kind='official_historical_web',history_only=True,
-                    fetched_at=stamp(fetched_at),venue=v,race=r,tables=rows[i:])
-        try:
-            return entry_rows(record,d,v,r),record,rel
-        except (ValueError,KeyError,TypeError,IndexError):
-            continue
-    raise ValueError('missing verified entry: official historical racelist did not pass validation')
+    raise ValueError('no verified cached entry; do not retry refused historical racelist automatically')
 
 def append_day(hist,d,root,db,parser,entry_rows,out):
     sch=read(root/'schedule.json')['races']
     if not sch:raise ValueError('empty schedule')
     e,rr,pp,bad=db_day(db,d)
-    counts=collections.Counter();missing=[];pending=[]
+    counts=collections.Counter();missing=[];pending=[];db_entry_keys=[]
     for key,row in sorted(sch.items()):
         v,r=map(int,key.split('-'));k=(v,r)
         try:
@@ -115,16 +102,22 @@ def append_day(hist,d,root,db,parser,entry_rows,out):
                 if f.is_file():
                     try:boats=entry_rows(read(f),d,v,r);break
                     except (ValueError,KeyError,TypeError,IndexError):continue
-            recovered_entry=None
+            recovered_entry=None;db_entry=False
             if not boats:
-                boats,record,rel=recover_historical_entry(d,v,r,entry_rows,out)
-                recovered_entry=(record,rel)
+                # Fixed history consumes only registration, finish and ST. Use the
+                # checksum-verified entry table only with a separate saved official result.
+                # Never treat these registrations as a pre-race observation or raw B/K.
+                if path.is_file() and k not in bad and set(e.get(k,{}))==set(range(1,7)) and all(e[k][a][0]>0 for a in range(1,7)) and len({e[k][a][0] for a in range(1,7)})==6:
+                    boats=e[k];db_entry=True
+                else:
+                    boats,record,rel=recover_historical_entry(d,v,r,entry_rows,out)
+                    recovered_entry=(record,rel)
             if path.is_file():
                 result=web_result(path,d,v,r,cut,parser.MARKETS)
                 if result is None:counts['cancelled']+=1;continue
                 source='official_saved_web'
                 lanes,pay,_=result
-                if any(a not in boats or lanes[a][0]!=boats[a][0] for a in lanes):raise ValueError('entry/result identity mismatch')
+                if set(lanes)!=set(boats) or any(lanes[a][0]!=boats[a][0] for a in lanes):raise ValueError('entry/result identity mismatch')
             else:
                 if k in bad or k not in rr or k not in e:raise ValueError('missing result and no complete database substitute')
                 if set(e[k])!=set(boats) or any(e[k][a][0]!=boats[a][0] for a in boats):raise ValueError('database entry identity mismatch')
@@ -142,14 +135,17 @@ def append_day(hist,d,root,db,parser,entry_rows,out):
                     counts['excluded_nonstandard']+=1;continue
                 raise ValueError(reason)
             if any(x[3] is None or not math.isfinite(x[3]) for x in lanes.values()):raise ValueError('missing normal ST')
-            counts[source]+=1
+            if db_entry:
+                db_entry_keys.append(key)
+                counts['official_saved_web_with_verified_db_entry']+=1
+            else:counts[source]+=1
             for a in range(1,7):pending.append(((v,boats[a][0]),(lanes[a][3],(a,lanes[a][1]))))
         except (OSError,ValueError,TypeError,KeyError,IndexError) as exc:missing.append([key,str(exc)])
-    return pending,dict(day=str(d),scheduled=len(sch),counts=dict(counts),missing=missing)
+    return pending,dict(day=str(d),scheduled=len(sch),counts=dict(counts),verified_db_entry_keys=db_entry_keys,missing=missing)
 def main():
     p=argparse.ArgumentParser()
     for x in ('pinned','raw','live','db','out'):p.add_argument('--'+x,type=Path,required=True)
-    p.add_argument('--source-commit',required=True);a=p.parse_args()
+    p.add_argument('--source-commit',required=True);p.add_argument('--db-release',default='unspecified');a=p.parse_args()
     code=a.pinned.resolve();sys.path.insert(0,str(code/'generations/v3.0-automation-repair-20261205'));import archives
     sys.path.insert(0,str(code/'generations/v3.0-entry-repair-20261205'));from connect_verified import entry_rows
     sys.path.insert(0,str(code/'generations/v3.0-github-sidecar-20261205'));import shadow_live as side
@@ -175,7 +171,7 @@ def main():
             audits.append(audit);all_pending.extend(pending)
             print(json.dumps(audit,ensure_ascii=False),flush=True)
     status='blocked_incomplete_history' if any(x['missing'] for x in audits) else 'verified_saved_history'
-    manifest=dict(model='quant-v3.0-fixed-rule',status=status,archive_through='2026-12-05',history_through=str(through) if status=='verified_saved_history' else '2026-12-05',requested_through=str(through),source_commit=a.source_commit,days=audits,source_policy='official saved web (including explicitly historical recovered entries) plus verified immutable release database; not raw B/K',research_only=True)
+    manifest=dict(model='quant-v3.0-fixed-rule',status=status,archive_through='2026-12-05',history_through=str(through) if status=='verified_saved_history' else '2026-12-05',requested_through=str(through),source_commit=a.source_commit,db_release=a.db_release,days=audits,source_policy='official saved web and checksum-verified immutable release database; DB entry fallback requires six registrations matching separately saved official result; research history only; not raw B/K',research_only=True)
     a.out.mkdir(parents=True,exist_ok=True);atomic(a.out/'manifest.json',manifest)
     if status!='verified_saved_history':return
     for key,val in all_pending:hist[key].append(val)

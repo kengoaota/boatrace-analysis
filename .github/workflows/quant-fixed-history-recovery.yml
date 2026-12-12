@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install numpy==2.3.5
-          gh release download unified-db-47743891460-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          gh release download unified-db-48946430471-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
           awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
           zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
           mkdir -p "$RUNNER_TEMP/raw"
@@ -79,7 +79,7 @@ jobs:
           set -euo pipefail
           sha=$(git -C live-snapshot rev-parse HEAD)
           python -m py_compile scripts/quant_fixed_history_recovery.py
-          python scripts/quant_fixed_history_recovery.py --pinned pinned --raw "$RUNNER_TEMP/raw" --live live-snapshot/live --db boatrace_master.sqlite --out "$RUNNER_TEMP/recovered" --source-commit "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
+          python scripts/quant_fixed_history_recovery.py --pinned pinned --raw "$RUNNER_TEMP/raw" --live live-snapshot/live --db boatrace_master.sqlite --out "$RUNNER_TEMP/recovered" --source-commit "$sha" --db-release unified-db-48946430471-1 | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: quant-fixed-history-recovery
