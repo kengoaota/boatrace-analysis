@@ -1,0 +1,23 @@
+name: Mobile notification check
+on:
+  push:
+    branches: [notification-test-43-20261212-1313]
+    paths: ['.github/workflows/mobile-notification-test.yml']
+permissions:
+  issues: write
+jobs:
+  notify:
+    if: github.run_attempt == 1 && github.repository == 'kengoaota/boatrace-analysis'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          url="repos/kengoaota/boatrace-analysis/issues/43"
+          test "$(gh api "$url" --jq .state)" = open
+          existing=$(gh api "$url/comments?per_page=100" --jq '[.[] | select(.body | contains("test-43-20261212-1313"))] | length')
+          if [ "$existing" = 0 ]; then
+            gh api "$url/comments" -f body="@kengoaota 🔔【テスト通知】GitHub Mobileの受信確認です。$(TZ=Asia/Tokyo date +%H:%M:%S)（日本時間）｜レース予想ではありません。<!-- test-43-20261212-1313 -->" --jq .html_url
+          fi
