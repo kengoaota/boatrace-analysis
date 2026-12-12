@@ -1,0 +1,61 @@
+name: Venue chronological calibration and historical comparison
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/venue_chronological_calibration.py','.github/workflows/venue-chronological-calibration.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: venue-chronological-calibration
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reuse existing research artifacts
+        run: |
+          set -euo pipefail
+          python3 -m pip install numpy==2.2.6
+          mkdir -p inputs/{prob,fixed,odds,annual}
+          gh run download 47856977906 -n independent-markets-audit -D inputs/prob
+          gh run download 48792917634 -n axis-scope-replay -D inputs/fixed
+          gh run download 48810941964 -n axis-odds-expanded -D inputs/odds
+          gh run download 48985325473 -n annual-chronological-benchmark -D inputs/annual
+          for d in fixed odds annual; do (cd "inputs/$d" && sha256sum -c SHA256SUMS); done
+          python3 -m py_compile scripts/venue_chronological_calibration.py
+          out="$RUNNER_TEMP/venue-output"
+          python3 scripts/venue_chronological_calibration.py --prob inputs/prob/independent-market-probabilities.npz --fixed inputs/fixed/rows.json.gz --odds inputs/odds/rows.json.gz --annual inputs/annual/report.json --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: venue-chronological-calibration
+          path: ${{ runner.temp }}/venue-output/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Save isolated research results
+        run: |
+          set -euo pipefail
+          branch=research-venue-chronological-results
+          target="$RUNNER_TEMP/venue-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/venue-output/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save venue chronological calibration $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
