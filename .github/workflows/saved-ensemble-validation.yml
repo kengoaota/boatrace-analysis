@@ -1,0 +1,65 @@
+name: Saved predeadline ensemble validation
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/saved_ensemble_validation.py','.github/workflows/saved-ensemble-validation.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: saved-ensemble-validation
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 3781718fdebae371056ad4f530a1790ebc4346ca
+          path: saved-live
+          persist-credentials: false
+      - name: Reuse frozen weights and verified payouts
+        run: |
+          set -euo pipefail
+          python3 -m pip install numpy==2.2.6
+          mkdir -p inputs/{annual,previous,context}
+          gh run download 48981517125 -n annual-verified-20261212 -D inputs/annual
+          gh run download 48994891394 -n venue-ensemble-learning -D inputs/previous
+          gh run download 48997166266 -n venue-context-learning -D inputs/context
+          for d in annual previous context; do (cd "inputs/$d" && sha256sum -c SHA256SUMS); done
+          python3 -m py_compile scripts/saved_ensemble_validation.py
+          out="$RUNNER_TEMP/venue-learning"
+          python3 scripts/saved_ensemble_validation.py --annual inputs/annual --live saved-live --previous inputs/previous/report.json --context inputs/context/report.json --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saved-ensemble-validation
+          path: ${{ runner.temp }}/venue-learning/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Persist research only
+        run: |
+          set -euo pipefail
+          branch=research-saved-ensemble-validation-results
+          target="$RUNNER_TEMP/venue-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/venue-learning/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save separate-period saved prediction replay $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
