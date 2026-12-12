@@ -23,6 +23,11 @@ jobs:
           ref: 3781718fdebae371056ad4f530a1790ebc4346ca
           path: saved-live
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: cc44be1a02292cbf158ba7b1702adb67d09e36f3
+          path: saved-settlement
+          persist-credentials: false
       - name: Reuse frozen weights and verified payouts
         run: |
           set -euo pipefail
@@ -34,7 +39,7 @@ jobs:
           for d in annual previous context; do (cd "inputs/$d" && sha256sum -c SHA256SUMS); done
           python3 -m py_compile scripts/saved_ensemble_validation.py
           out="$RUNNER_TEMP/venue-learning"
-          python3 scripts/saved_ensemble_validation.py --annual inputs/annual --live saved-live --previous inputs/previous/report.json --context inputs/context/report.json --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/saved_ensemble_validation.py --annual inputs/annual --live saved-live --settlement saved-settlement --previous inputs/previous/report.json --context inputs/context/report.json --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
           (cd "$out" && sha256sum report.json > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:

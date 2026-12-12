@@ -24,6 +24,25 @@ def main(a):
             try:pay=int(r["yen"].replace(",",""))
             except ValueError:continue
             if pay>0:wins[key(r)].add((tuple(map(int,nums)),pay))
+    # Verify archived settlement independently; never infer missing payouts.
+    from_archive=0;conflicts=0
+    for p in sorted(a.settlement.glob("2026-12-*/x20_settlement.json")):
+        d=p.parent.name
+        if not "2026-12-08"<=d<="2026-12-12":continue
+        for x in json.loads(p.read_text())["races"]:
+            if x.get("status")!="settled":continue
+            try:
+                v,r=map(int,x["key"].split("-"));k=(d,v,r)
+                actual=tuple(map(int,x["actual"].split("-")));pay=int(x["trifecta_payout"])
+                assert actual in ORD and pay>0
+                assert stamp(x["cutoff"])<stamp(x["result_at"])
+            except (KeyError,ValueError,TypeError,AssertionError):continue
+            pair=(actual,pay)
+            if wins[k] and pair not in wins[k]:
+                conflicts+=1;wins[k].add(pair)
+            elif not wins[k]:
+                from_archive+=1;wins[k].add(pair)
+    print(json.dumps({"additional_verified_payouts":from_archive,"payout_conflicts":conflicts,"payout_dates":dict(collections.Counter(k[0] for k,v in wins.items() if len(v)==1))}),flush=True)
     rows=[];excluded=collections.Counter()
     for d in sorted(a.live.glob("2026-12-*")):
         if not "2026-12-08"<=d.name<="2026-12-12":continue
@@ -50,7 +69,10 @@ def main(a):
                     for x,q in zip(records,p):
                         assert tuple(map(int,x["trifecta"].split("-")))==ORD[q.argmax()]
                     valid.append((max(stamp(x["calculated_at"]) for x in records),p))
-                except (AssertionError,KeyError,TypeError,ValueError,FileNotFoundError):continue
+                except (AssertionError,KeyError,TypeError,ValueError,FileNotFoundError) as exc:
+                    excluded["slot_"+type(exc).__name__]+=1
+                    if excluded["slot_"+type(exc).__name__]<=2:print("slot validation",d.name,race.name,slot.name,type(exc).__name__,str(exc),flush=True)
+                    continue
             if not valid:excluded["no_complete_verified_predeadline_set"]+=1;continue
             p=min(valid,key=lambda x:x[0])[1]
             mean=p.mean(0);e=-(mean*np.log(mean.clip(1e-15))).sum()/np.log(120)
@@ -64,6 +86,7 @@ def main(a):
                 a1=ctx["models"][name]["venues"][str(v)]["frozen_coefficient"]
                 h[name]=[ORD[q.argmax()]==actual for q in (p[i],(1-a0)*p[i]+a0*old,(1-a1)*p[i]+a1*new)]
             rows.append((d.name,v,pay,h))
+    print(json.dumps({"eligible":len(rows),"exclusions":dict(excluded)}),flush=True)
     assert rows,"no comparable archived rows"
     days=np.array([x[0] for x in rows]);venues=np.array([x[1] for x in rows]);paid=np.array([x[2] for x in rows])
     report={"research_only":True,"source_saved_predeadline":True,"replay_not_original_saved_predictions":True,"date_range":["2026-12-08","2026-12-12"],"n":len(rows),"excluded":dict(excluded),"models":{}}
@@ -76,5 +99,5 @@ def main(a):
     print(json.dumps({"n":report["n"],"excluded":report["excluded"],"models":{k:v["all"] for k,v in report["models"].items()}},ensure_ascii=False))
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    for k in ("annual","live","previous","context","out"):p.add_argument("--"+k,type=Path,required=True)
+    for k in ("annual","live","previous","context","settlement","out"):p.add_argument("--"+k,type=Path,required=True)
     main(p.parse_args())
