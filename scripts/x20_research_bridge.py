@@ -5,6 +5,7 @@ from datetime import datetime,date,timedelta
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from scripts.research_shadow import records,entry,parse_results,put,read,summarize
+from scripts import adaptive_one
 from scripts.axis_eight import history_counts, high_odds_axis, select
 from model.preview_policy import select_preview
 from model.runtime import JST
@@ -104,6 +105,12 @@ def run(a):
     axis_counts=history_counts(a.live,today)
     latest=[]
     prior={x['key']:x for x in read(dest/'x20_latest.json',{}).get('races',[]) if 'key' in x}
+    report=None
+    try:
+        indexes=adaptive_one.sources(root)
+        report=adaptive_one.review(root,dest,rows,prior,indexes,datetime.now(JST),a.source_sha,put)
+    except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
+        print(f"::warning::Adaptive review unavailable: {exc}")
     for key,r in sorted(rows.items()):
         try:cut=timestamp(f"{today}T{r['deadline_jst']}:00+09:00");v,n=map(int,key.split('-'))
         except (ValueError,TypeError,KeyError):continue
@@ -170,6 +177,7 @@ def run(a):
                     exclusion={'outside_top3':best(absent),'positions':[best(x) for x in positions]},exclusion24=exclusion_summary(q,ORDER),**summarize(q))
                 first=optimized_i(row,axis_counts,key,cut)
                 if first:row["optimized_i"]=first
+                if report:adaptive_one.freeze(row,report,indexes,a.source_sha)
                 axis=axis_record(row,ORDER,axis_counts,key,today,cut,root)
                 if datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before axis save")
                 if axis:row["production_axis8"]=axis
@@ -185,7 +193,7 @@ def run(a):
     from collections import Counter
     counts=Counter(r['status'] for r in latest)
     missing=Counter(r.get('reason','unknown') for r in latest if r['status']=='unavailable')
-    put(dest/'x20_latest.json',dict(date=str(today),research_only=True,production_eligible=False,history_coverage=cov,coverage=dict(counts),axis8_coverage={'saved':sum(bool(x.get('production_axis8')) for x in latest),'saved_x20_without_axis':sum(x.get('status')=='saved' and not x.get('production_axis8') for x in latest),'prior_day_result_n':sum(axis_counts[0].values())},unavailable_reasons=dict(missing),races=latest))
+    put(dest/'x20_latest.json',dict(date=str(today),adaptive_review=report,research_only=True,production_eligible=False,history_coverage=cov,coverage=dict(counts),axis8_coverage={'saved':sum(bool(x.get('production_axis8')) for x in latest),'saved_x20_without_axis':sum(x.get('status')=='saved' and not x.get('production_axis8') for x in latest),'prior_day_result_n':sum(axis_counts[0].values())},unavailable_reasons=dict(missing),races=latest))
     print(json.dumps({'date':str(today),'saved':sum(x['status']=='saved' for x in latest),'scheduled':len(rows),'axis8_saved':sum(bool(x.get('production_axis8')) for x in latest),'prior_day_result_n':sum(axis_counts[0].values()),'history_coverage':cov},ensure_ascii=False))
 if __name__=='__main__':
     p=argparse.ArgumentParser()

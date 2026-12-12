@@ -44,6 +44,7 @@ def signature(repo,now,state,mode):
         if not isinstance(schedule,dict):raise ValueError("invalid schedule")
     else:schedule={}
     payload=[1,mode,inputs,state,phase(schedule,now)]
+    if mode == "independent":payload.append([now.hour,now.minute//30])
     return hashlib.sha256(json.dumps(payload,separators=(",",":"),sort_keys=True).encode()).hexdigest()
 SETTLEMENT_INPUTS=("schedule.json","results","prediction_timed","venue_fixed",
                    "research_selected","research_venue_only","trifecta_reference",
