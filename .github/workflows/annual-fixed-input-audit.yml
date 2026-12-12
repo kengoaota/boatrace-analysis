@@ -1,0 +1,92 @@
+name: Annual fixed-ticket input coverage audit
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/annual_fixed_input_audit.py','.github/workflows/annual-fixed-input-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: annual-fixed-input-audit
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: seeeek-debug/boatracecsv.github.io
+          ref: 576d1cee3498043207bec0d8915f422e608aa0eb
+          path: public_odds
+          persist-credentials: false
+          sparse-checkout: |
+            data/previews/od3/2026
+      - uses: actions/checkout@v4
+        with:
+          repository: AI-boatrace/boatrace-dataset-sample
+          ref: 5cefd36724e10648725ef7fc9dcd0c727f7079ee
+          path: sample_odds
+          persist-credentials: false
+          sparse-checkout: |
+            data/odds_trifecta_snapshots.csv
+          sparse-checkout-cone-mode: false
+      - name: Reuse frozen historical research inputs
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6
+          mkdir -p inputs/{axis,independent}
+          gh run download 48792917634 -n axis-scope-replay -D inputs/axis
+          (cd inputs/axis && sha256sum -c SHA256SUMS)
+          gh run download 48981517125 -n annual-verified-20261212 -D inputs/annual
+          (cd inputs/annual && sha256sum -c SHA256SUMS)
+          gh run download 48810941964 -n axis-odds-expanded -D inputs/prior
+          (cd inputs/prior && sha256sum -c SHA256SUMS)
+          git fetch --depth=1 origin 2a2b3eb0b494159b32c5eea019865d8431cdb92e
+          git worktree add --detach "$RUNNER_TEMP/live-odds" FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/live-odds" rev-parse HEAD)" = "2a2b3eb0b494159b32c5eea019865d8431cdb92e"
+          git fetch --depth=1 origin ed5e4f6268feaf1768ac2a5df8be8c52a83a9ae9
+          git show FETCH_HEAD:annual_observation_index.jsonl.gz > inputs/index.gz
+          git fetch --depth=1 origin 066eecc50e44e2421270655935d52c7d27dee5b3
+          mkdir -p inputs/biyori
+          git archive FETCH_HEAD biyori-odds | tar -xf - -C inputs/biyori
+          python -m py_compile scripts/annual_fixed_input_audit.py
+          out="$RUNNER_TEMP/axis-replay"
+          python scripts/annual_fixed_input_audit.py --annual inputs/annual --fixed inputs/axis/rows.json.gz --prior inputs/prior/rows.json.gz --live "$RUNNER_TEMP/live-odds" --live-sha 2a2b3eb0b494159b32c5eea019865d8431cdb92e --public public_odds/data/previews --index inputs/index.gz --sample sample_odds/data/odds_trifecta_snapshots.csv --biyori inputs/biyori/biyori-odds --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annual-fixed-input-audit
+          path: ${{ runner.temp }}/axis-replay/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save isolated research generation
+        run: |
+          set -euo pipefail
+          branch=research-annual-fixed-input-audit-results
+          target="$RUNNER_TEMP/axis-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/axis-replay/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save annual fixed input coverage $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
