@@ -72,7 +72,35 @@ def db_day(db,d):
         if a in pays[k][m] and pays[k][m][a]!=int(y):bad.add(k)
         pays[k][m][a]=int(y)
     return entries,results,pays,bad
-def append_day(hist,d,root,db,parser,entry_rows):
+def recover_historical_entry(d,v,r,entry_rows,out):
+    """Fetch only missing research-history entries; never mark as a pre-race observation."""
+    rel=Path('recovered_entries')/str(d)/f'{v:02}-{r:02}.json'
+    # Reuse a prior recovered snapshot if it has valid official provenance.
+    cached=subprocess.run(['git','show',f'origin/quant-fixed-history-recovered:{rel.as_posix()}'],
+                          capture_output=True,text=True,timeout=30)
+    if cached.returncode==0:
+        try:
+            record=json.loads(cached.stdout)
+            if record.get('history_only') is True:
+                return entry_rows(record,d,v,r),record,rel
+        except (ValueError,KeyError,TypeError,IndexError):
+            pass
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from collect_live import request,tables,stamp
+    soup,fetched_at,url=request('racelist',d,v,r)
+    rows=tables(soup)
+    # The pinned parser requires the registered-rider table as the first table.
+    for i in range(len(rows)):
+        record=dict(status='saved',page='racelist',source=url,
+                    source_kind='official_historical_web',history_only=True,
+                    fetched_at=stamp(fetched_at),venue=v,race=r,tables=rows[i:])
+        try:
+            return entry_rows(record,d,v,r),record,rel
+        except (ValueError,KeyError,TypeError,IndexError):
+            continue
+    raise ValueError('missing verified entry: official historical racelist did not pass validation')
+
+def append_day(hist,d,root,db,parser,entry_rows,out):
     sch=read(root/'schedule.json')['races']
     if not sch:raise ValueError('empty schedule')
     e,rr,pp,bad=db_day(db,d)
@@ -87,7 +115,10 @@ def append_day(hist,d,root,db,parser,entry_rows):
                 if f.is_file():
                     try:boats=entry_rows(read(f),d,v,r);break
                     except (ValueError,KeyError,TypeError,IndexError):continue
-            if not boats:raise ValueError('missing verified entry')
+            recovered_entry=None
+            if not boats:
+                boats,record,rel=recover_historical_entry(d,v,r,entry_rows,out)
+                recovered_entry=(record,rel)
             if path.is_file():
                 result=web_result(path,d,v,r,cut,parser.MARKETS)
                 if result is None:counts['cancelled']+=1;continue
@@ -100,6 +131,10 @@ def append_day(hist,d,root,db,parser,entry_rows):
                 lanes,pay=rr[k],pp[k];source='verified_release_db'
                 if parser.validate(boats,lanes,pay)!='分析対象':raise ValueError('incomplete database substitute')
                 if any(x[3] is None for x in lanes.values()):raise ValueError('database ST missing')
+            # Cache only after independent result or immutable DB registration checks.
+            if recovered_entry is not None:
+                record,rel=recovered_entry
+                atomic(out/rel,record)
             reason=parser.validate(boats,lanes,pay)
             if reason!='分析対象':
                 # Original fixed model excludes non-normal finishing races and payouts.
@@ -136,11 +171,11 @@ def main():
                     if archives.validate(boats,lanes,pay)=='分析対象':
                         for lane in range(1,7):pending.append(((v,boats[lane][0]),(lanes[lane][3],(lane,lanes[lane][1]))))
                 audit=dict(day=str(d),counts={'verified_BK_normal':len(pending)//6},missing=[])
-            else:pending,audit=append_day(hist,d,a.live/str(d),db,archives,entry_rows)
+            else:pending,audit=append_day(hist,d,a.live/str(d),db,archives,entry_rows,a.out)
             audits.append(audit);all_pending.extend(pending)
             print(json.dumps(audit,ensure_ascii=False),flush=True)
     status='blocked_incomplete_history' if any(x['missing'] for x in audits) else 'verified_saved_history'
-    manifest=dict(model='quant-v3.0-fixed-rule',status=status,archive_through='2026-12-05',history_through=str(through) if status=='verified_saved_history' else '2026-12-05',requested_through=str(through),source_commit=a.source_commit,days=audits,source_policy='official saved web plus verified immutable release database; not raw B/K',research_only=True)
+    manifest=dict(model='quant-v3.0-fixed-rule',status=status,archive_through='2026-12-05',history_through=str(through) if status=='verified_saved_history' else '2026-12-05',requested_through=str(through),source_commit=a.source_commit,days=audits,source_policy='official saved web (including explicitly historical recovered entries) plus verified immutable release database; not raw B/K',research_only=True)
     a.out.mkdir(parents=True,exist_ok=True);atomic(a.out/'manifest.json',manifest)
     if status!='verified_saved_history':return
     for key,val in all_pending:hist[key].append(val)
