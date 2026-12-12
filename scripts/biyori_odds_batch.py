@@ -41,6 +41,16 @@ def parse(rows):
     return out
 class TemporaryFailure(Exception):pass
 class Restricted(Exception):pass
+class HistoryUnavailable(Exception):pass
+
+# Require an explicit visible no-data message; an absent table alone is not evidence.
+NO_HISTORY_MESSAGES={'オッズ履歴がありません','オッズ履歴がありません。','オッズ履歴データがありません','オッズ履歴データがありません。','オッズ履歴はありません','オッズ履歴はありません。'}
+def explicit_no_history(lines):
+    return any(x.strip() in NO_HISTORY_MESSAGES for x in lines)
+def defer_key(target):
+    return f"{target['date']}/{int(target['venue']):02d}-{int(target['race']):02d}"
+def eligible_after(record,now):
+    return not record or float(record['retry_after_epoch'])<=now
 class RateLimited(Exception):
     def __init__(self,seconds):self.seconds=seconds
 
@@ -106,7 +116,14 @@ def collect(page,target,rp,pace,events):
         try:
             page.wait_for_function(r"""() => Array.from(document.querySelectorAll('table.odds_table')).some(t=>t.getClientRects().length && t.rows.length===126 && /10\s*分前/.test(t.innerText))""",timeout=8000)
         except BrowserTimeout:
-            check();raise TemporaryFailure('history table not ready or unavailable')
+            check()
+            # A loaded page without a table may be missing history or a layout change.
+            # Only an explicit no-history message qualifies as unavailable.
+            lines=page.locator('body').inner_text(timeout=3000).splitlines()
+            meta=page.locator('table.odds_table:visible').evaluate_all("ts=>ts.map(t=>({rows:t.rows.length,has10:/10\\s*分前/.test(t.innerText)}))")
+            print(json.dumps({'history_table_diagnostic':defer_key(target),'visible_tables':meta,'explicit_no_history':explicit_no_history(lines)},ensure_ascii=False),flush=True)
+            if explicit_no_history(lines) and not meta:raise HistoryUnavailable('explicit no history message')
+            raise TemporaryFailure('history table not ready or unavailable')
         check()
         tables=page.locator('table.odds_table:visible').evaluate_all("""ts=>ts.map(t=>Array.from(t.rows).map(r=>Array.from(r.cells).map(c=>({text:c.innerText.trim(),rowSpan:c.rowSpan,colSpan:c.colSpan,cls:c.className}))))""")
         check()
@@ -142,16 +159,29 @@ def main():
     root=Path('biyori-odds')
     source=[json.loads(x) for x in gzip.decompress(Path('gap-input/annual_missing_slots.jsonl.gz').read_bytes()).decode().splitlines()]
     targets=[];seen=set()
+    deferred_path=Path('biyori-deferred-targets.json')
+    deferred_state=json.loads(deferred_path.read_text()) if deferred_path.exists() else {}
+    if not isinstance(deferred_state,dict):raise ValueError('invalid deferred state')
+    skipped_deferred=0
+    def persist_deferred(target,reason,confirmed=False):
+        k=defer_key(target);old=deferred_state.get(k,{})
+        deferred_state[k]={'reason':reason,'confirmed_no_history':confirmed,'attempts':int(old.get('attempts',0))+1,'retry_after_epoch':time.time()+(7*86400 if confirmed else 86400),'updated_at':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        tmp=deferred_path.with_suffix('.tmp');tmp.write_text(json.dumps(deferred_state,ensure_ascii=False,indent=2)+'\n');os.replace(tmp,deferred_path)
+        subprocess.run(['git','add','--',str(deferred_path)],check=True)
+        subprocess.run(['git','commit','-m','Record deferred historical odds target'],check=True)
+        subprocess.run(['git','push','origin','HEAD:refs/heads/biyori-odds-archive'],check=True)
     latest=(datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date()-datetime.timedelta(days=1)).isoformat()
     for x in sorted(source,key=priority,reverse=True):
         if not ('2026-01-01'<=x['date']<=latest):continue
         if not any(y['slot'] in (10,20) and y['market']=='tierce' for y in x['missing_exact']):continue
         dest=root/x['date']/f"{int(x['venue']):02d}-{int(x['race']):02d}.json"
         if dest.exists() or dest in seen:continue
+        if not eligible_after(deferred_state.get(defer_key(x)),time.time()):
+            skipped_deferred+=1;continue
         seen.add(dest);targets.append((x,dest))
         if len(targets)>=limit:break
-    print(json.dumps({'target_order':'newest_date_first; missing 10 minutes first within day','latest_completed_date':latest,'targets_by_date':dict(__import__('collections').Counter(x['date'] for x,_ in targets))},ensure_ascii=False),flush=True)
-    pending=[];report=[];deferred=[]
+    print(json.dumps({'target_order':'newest_date_first; missing 10 minutes first within day','latest_completed_date':latest,'targets_by_date':dict(__import__('collections').Counter(x['date'] for x,_ in targets)),'deferred_cooldown_skipped':skipped_deferred},ensure_ascii=False),flush=True)
+    pending=[];report=[];deferred=[];unavailable=[]
     def flush():
         if not pending:return
         subprocess.run(['git','add','--',*map(str,pending)],check=True)
@@ -185,12 +215,17 @@ def main():
                         print(json.dumps({'rate_limit':429,'retry_after_seconds':delay,'attempt':attempt+1}),flush=True)
                         if limited_once or attempt==2 or delay>300:raise Restricted('rate limit requires manual review or longer server cooldown')
                         limited_once=True;page.close();flush();time.sleep(delay);continue
+                    except HistoryUnavailable as e:
+                        page.close();flush();persist_deferred(target,str(e),confirmed=True)
+                        unavailable.append(defer_key(target))
+                        print(json.dumps({'confirmed_no_history':defer_key(target),'retry_after_days':7}),flush=True)
+                        time.sleep(pace.interval);break
                     except TemporaryFailure as e:
                         pace.failed()
-                        print(json.dumps({'temporary_failure':str(e),'attempt':attempt+1,'interval_seconds':pace.interval}),flush=True)
+                        print(json.dumps({'temporary_failure':str(e),'target':defer_key(target),'attempt':attempt+1,'interval_seconds':pace.interval}),flush=True)
                         page.close();flush()
                         if attempt==2:
-                            deferred.append(str(dest));break
+                            deferred.append(str(dest));persist_deferred(target,str(e));break
                         time.sleep(pace.cooldown(attempt));continue
                     finally:
                         if not page.is_closed():page.close()
@@ -206,7 +241,7 @@ def main():
                 if len(deferred)>=3:raise TemporaryFailure('three deferred races; stop this batch')
             browser.close()
     finally:flush()
-    print(json.dumps({'saved':len(report),'complete10':sum(bool(x['slots'].get('10',{}).get('complete')) for x in report),'deferred':deferred,'elapsed_seconds':round(time.monotonic()-started,2),'final_interval_seconds':pace.interval},ensure_ascii=False))
+    print(json.dumps({'saved':len(report),'complete10':sum(bool(x['slots'].get('10',{}).get('complete')) for x in report),'deferred':deferred,'explicit_unavailable':unavailable,'elapsed_seconds':round(time.monotonic()-started,2),'final_interval_seconds':pace.interval},ensure_ascii=False))
     if deferred:raise TemporaryFailure('deferred races remain')
 if __name__=='__main__':
     try:main()
