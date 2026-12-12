@@ -11,6 +11,10 @@ on:
       - 'scripts/exhibition14_build.py'
       - '.github/workflows/live-offline-tests.yml'
       - '.github/workflows/live-handover-20261208.yml'
+      # Independent quant history repair must not queue production acquisition.
+      - '.github/workflows/quant-fixed-history-recovery.yml'
+      - 'scripts/quant_fixed_history_recovery.py'
+      - 'scripts/quant_missing_results.py'
   schedule:
     - cron: '0 18 * * *' # 03:00 JST: first public entries and odds
     - cron: '50 20 * * *' # 05:50 JST: start next monitor ahead of morning peak
