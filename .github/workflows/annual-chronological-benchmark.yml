@@ -1,0 +1,56 @@
+name: Annual chronological benchmark reconstruction
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/annual_chronological_benchmark.py','.github/workflows/annual-chronological-benchmark.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: annual-chronological-benchmark
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and reuse annual archive
+        run: |
+          set -euo pipefail
+          mkdir -p inputs/annual
+          gh run download 48981517125 -n annual-verified-20261212 -D inputs/annual
+          (cd inputs/annual && sha256sum -c SHA256SUMS)
+          python3 -m py_compile scripts/annual_chronological_benchmark.py
+          out="$RUNNER_TEMP/annual-output"
+          python3 scripts/annual_chronological_benchmark.py --annual inputs/annual --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json rows.json.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annual-chronological-benchmark
+          path: ${{ runner.temp }}/annual-output/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Persist isolated research results
+        run: |
+          set -euo pipefail
+          branch=research-annual-chronological-results
+          target="$RUNNER_TEMP/annual-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/annual-output/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save annual chronological benchmark $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
