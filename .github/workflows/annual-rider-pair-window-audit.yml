@@ -1,0 +1,60 @@
+name: Annual rider history and pairwise rank audit
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/annual_rider_pair_window_audit.py','.github/workflows/annual-rider-pair-window-audit.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: annual-rider-pair-window-audit
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  MKL_NUM_THREADS: '1'
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and reuse annual archive
+        run: |
+          set -euo pipefail
+          mkdir -p inputs/annual
+          gh run download 48981517125 -n annual-verified-20261212 -D inputs/annual
+          (cd inputs/annual && sha256sum -c SHA256SUMS)
+          python3 -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1
+          python3 -m py_compile scripts/annual_rider_pair_window_audit.py
+          out="$RUNNER_TEMP/annual-output"
+          python3 scripts/annual_rider_pair_window_audit.py --annual inputs/annual --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annual-rider-pair-window-audit
+          path: ${{ runner.temp }}/annual-output/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Persist isolated research results
+        run: |
+          set -euo pipefail
+          branch=research-annual-rider-pair-window-results
+          target="$RUNNER_TEMP/annual-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/annual-output/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save annual rider pair and rolling window comparison $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
