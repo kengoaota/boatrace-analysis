@@ -13,6 +13,9 @@ def alerts(index, schedule, now):
     day = now.date().isoformat()
     if index.get('date') != day or schedule.get('date') != day:
         return []
+    report = index.get('adaptive_review')
+    if not report or 'paused' not in report or report['paused']:
+        return []
     out = {}
     for row in index['races']:
         try:
@@ -24,6 +27,9 @@ def alerts(index, schedule, now):
             if race.get('status') != 'scheduled' or race.get('result_posted') or row.get('status') != 'saved':
                 continue
             pick = row['adaptive_one']
+            if row.get('adaptive_skip') or (report.get('resumed_at') and
+                    datetime.fromisoformat(pick['calculated_at']) < datetime.fromisoformat(report['resumed_at'])):
+                continue
             ticket = pick['ticket']
             if pick['policy'] != 'adaptive-one-v1' or not re.fullmatch('[1-6]{3}', ticket) or len(set(ticket)) != 3:
                 continue

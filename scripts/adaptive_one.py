@@ -83,7 +83,7 @@ def settled(root, schedule, x, indexes, now):
         return {m: paid if choice[0] == winner else 0 for m, choice in zip(MODES, tickets)}
 
 
-def decide(rows, incumbent):
+def decide(rows, incumbent, paused=False):
     n = len(rows)
     metrics = {}
     for m in MODES:
@@ -93,11 +93,37 @@ def decide(rows, incumbent):
                           roi=round(total/n, 3) if n else None,
                           trimmed=round((total-max(returns))/(n-1), 3) if n > 1 else None)
     if n < 20:
-        return incumbent, metrics, 'insufficient'
+        return incumbent, metrics, 'pause' if paused else 'insufficient'
+    rising = []
+    for m, values in metrics.items():
+        before = [r[m] for r in rows[-20:-10]]
+        recent = [r[m] for r in rows[-10:]]
+        delta = (sum(recent)-sum(before))/10
+        trimmed = (sum(recent)-max(recent))/9
+        hits = sum(v > 0 for v in recent)
+        values.update(previous10=sum(before)/10, recent10=sum(recent)/10,
+                      recent_hits=hits, recent_trimmed=round(trimmed, 3), gain=delta)
+        if values['hits'] >= 3 and hits >= 2 and delta >= 10 and trimmed >= 100:
+            rising.append(m)
+    current = metrics[incumbent]
+    if not paused:
+        rising = [m for m in rising if m == incumbent or
+                  metrics[m]['recent_trimmed'] >= current['recent_trimmed'] + 10]
+    if rising:
+        leader = max(rising, key=lambda m: (metrics[m]['recent_trimmed'], metrics[m]['profit']))
+        return leader, metrics, 'resume_trend' if paused else 'uptrend'
+    if paused:
+        recovered = [m for m in MODES if metrics[m]['hits'] >= 3
+                     and metrics[m]['trimmed'] >= 100 and metrics[m]['gain'] > 0]
+        if recovered:
+            return max(recovered, key=lambda m: metrics[m]['trimmed']), metrics, 'resume_daily'
+        return incumbent, metrics, 'pause'
+    if all(v['roi'] < 95 for v in metrics.values()):
+        return incumbent, metrics, 'pause'
     if metrics[incumbent]['roi'] >= 95:
         return incumbent, metrics, 'hold'
     choices = [m for m in MODES if metrics[m]['hits'] >= 3
-               and metrics[m]['trimmed'] >= 100
+               and metrics[m]['trimmed'] >= 100 and metrics[m]['gain'] > 0
                and metrics[m]['trimmed'] >= metrics[incumbent]['trimmed'] + 10]
     if not choices:
         return incumbent, metrics, 'no_robust_leader'
@@ -105,13 +131,16 @@ def decide(rows, incumbent):
 
 
 def review(root, dest, schedule, prior, indexes, now, sha, put):
-    folder = dest / 'adaptive_reviews'
+    folder = dest / 'adaptive_trend_reviews'
     slot = now.strftime('%H') + ('30' if now.minute >= 30 else '00')
     path = folder / (slot + '.json')
     if path.exists():
         return read(path)
     previous = sorted(p for p in folder.glob('????.json') if p.stem < slot)
-    incumbent = read(previous[-1])['mode'] if previous else 'I'
+    if not previous:
+        previous = sorted(p for p in (dest / 'adaptive_reviews').glob('????.json') if p.stem <= slot)
+    last = read(previous[-1]) if previous else {}
+    incumbent = last.get('mode', 'I')
     scored = {}
     for key, x in prior.items():
         try:
@@ -120,10 +149,12 @@ def review(root, dest, schedule, prior, indexes, now, sha, put):
                 scored[key] = score
         except (KeyError, ValueError, TypeError, IndexError, AttributeError):
             continue
-    mode, metrics, reason = decide(list(scored.values()), incumbent)
+    ordered = sorted(scored, key=lambda k: (stamp(prior[k]['cutoff']), k))
+    mode, metrics, reason = decide([scored[k] for k in ordered], incumbent, last.get('paused', False))
+    resumed_at = now.isoformat() if reason.startswith('resume_') else last.get('resumed_at')
     report = dict(policy=POLICY, slot=slot, reviewed_at=now.isoformat(), source_sha=sha,
                   previous=incumbent, mode=mode, reason=reason, n=len(scored),
-                  keys=sorted(scored), metrics=metrics, virtual_only=True)
+                  keys=ordered, paused=reason=="pause", resumed_at=resumed_at, metrics=metrics, virtual_only=True)
     put(path, report, immutable=True)
     return read(path)
 
@@ -136,12 +167,18 @@ def freeze(row, report, indexes, sha):
     if not (stamp(report['reviewed_at']).date() == now.date() == cut.date()
             and stamp(report['reviewed_at']) <= now < cut and stamp(row['calculated_at']) <= now):
         return
+    if report.get('paused'):
+        row['adaptive_skip'] = 'pause'
+        return
     mode = report['mode']
     try:
         pick = candidate(mode, row, indexes, now)
     except (KeyError, ValueError, TypeError, IndexError, AttributeError):
         pick = None
     if not pick:
+        if report.get('n', 0) >= 20 and report['metrics']['I']['roi'] < 95:
+            row['adaptive_skip'] = 'selected_unavailable'
+            return
         mode = 'I'
         pick = candidate(mode, row, indexes, now)
     if pick:

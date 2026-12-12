@@ -14,9 +14,27 @@ class AdaptiveTests(unittest.TestCase):
         for r in rows[:4]:
             r['odds_free'] = 800
         self.assertEqual(a.decide(rows[:19], 'I')[0], 'I')
+        self.assertEqual(a.decide(rows, 'I')[0], 'I')
+        for i, value in [(0,700),(1,700),(2,0),(3,0),(11,720),(12,720)]:
+            rows[i]['odds_free'] = value
         self.assertEqual(a.decide(rows, 'I')[0], 'odds_free')
         rows[1]['I'] = 1900
         self.assertEqual(a.decide(rows, 'I')[0], 'I')
+
+    def test_pause_and_rise(self):
+        rows = [dict.fromkeys(a.MODES, 0) for _ in range(40)]
+        rows[-1]['X20'] = 3000
+        self.assertEqual(a.decide(rows, 'I')[2], 'pause')
+        self.assertEqual(a.decide(rows, 'I', True)[2], 'pause')
+        rows[-1]['X20'] = 500
+        for r in rows[-3:]:
+            r['X20'] = 500
+        mode, metrics, why = a.decide(rows, 'I', True)
+        self.assertEqual((mode,why),('X20','resume_trend'))
+        self.assertLess(metrics['X20']['roi'],95)
+        self.assertEqual(a.decide(rows,'I')[2],'uptrend')
+        self.assertEqual(a.decide(rows[::-1],'I',True)[2],'pause')
+        self.assertEqual(a.decide(rows[-19:],'I')[2],'insufficient')
 
     def test_lock(self):
         def put(p, data, immutable):
