@@ -89,13 +89,13 @@
   },
   "axis8_coverage": {
     "prior_day_result_n": 1537,
-    "saved": 73,
-    "saved_x20_without_axis": 4
+    "saved": 74,
+    "saved_x20_without_axis": 3
   },
   "coverage": {
-    "pending": 81,
+    "pending": 80,
     "saved": 77,
-    "unavailable": 10
+    "unavailable": 11
   },
   "date": "2026-12-12",
   "history_coverage": {
@@ -9908,8 +9908,8 @@
     {
       "cutoff": "2026-12-12T13:25:00+09:00",
       "key": "13-07",
-      "reason": "ValueError: G not saved",
-      "status": "pending"
+      "reason": "G forecast missing before cutoff",
+      "status": "unavailable"
     },
     {
       "cutoff": "2026-12-12T14:01:00+09:00",
@@ -18790,7 +18790,90 @@
         "virtual_only": true
       },
       "policy": "X20-fixed-snapshot-research-v1",
-      "production_axis8_status": "prior-day results or valid pre-cutoff odds unavailable",
+      "production_axis8": {
+        "calculated_at": "2026-12-12T13:25:22.569150+09:00",
+        "history_n": 1537,
+        "history_through": "2026-12-11",
+        "individual_top3": {
+          "1": 0.888506840041539,
+          "2": 0.6927622155197406
+        },
+        "lanes": [
+          1,
+          2
+        ],
+        "odds_at": "2026-12-12T13:25:08+09:00",
+        "odds_slot": 8,
+        "odds_used": true,
+        "policy": "venue-2pp-zero-excluded-high-odds-v2",
+        "probability": 0.5955354271108437,
+        "publisher_at": "2026-12-12T13:23:00+09:00",
+        "ticket_odds": {
+          "123": 6.4,
+          "125": 5.7,
+          "132": 17.0,
+          "152": 11.6,
+          "213": 52.8,
+          "215": 39.3,
+          "231": 136.3,
+          "251": 112.4,
+          "312": 135.9,
+          "321": 167.4,
+          "512": 59.4,
+          "521": 111.1
+        },
+        "tickets": [
+          "321",
+          "231",
+          "312",
+          "251",
+          "521",
+          "512",
+          "213",
+          "215"
+        ],
+        "tickets12": [
+          "321",
+          "231",
+          "312",
+          "251",
+          "521",
+          "512",
+          "213",
+          "215",
+          "132",
+          "152",
+          "123",
+          "125"
+        ],
+        "tickets24": [
+          "123",
+          "124",
+          "125",
+          "126",
+          "132",
+          "142",
+          "152",
+          "162",
+          "213",
+          "214",
+          "215",
+          "216",
+          "231",
+          "241",
+          "251",
+          "261",
+          "312",
+          "321",
+          "412",
+          "421",
+          "512",
+          "521",
+          "612",
+          "621"
+        ],
+        "venue_history_n": 72
+      },
       "production_eligible": false,
       "source_sha": "676b9c9e27fa7bbdd4f083789f414dca2b0fd6a1",
       "state_sha256": "fd92913bc61616326ad398bfa2158f5a27283fdfde771be5acd1bc9bbb3fd449",
@@ -18810,6 +18893,6 @@
   ],
   "research_only": true,
   "unavailable_reasons": {
-    "G forecast missing before cutoff": 10
+    "G forecast missing before cutoff": 11
   }
 }
