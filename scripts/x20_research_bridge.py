@@ -5,7 +5,7 @@ from datetime import datetime,date,timedelta
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from scripts.research_shadow import records,entry,parse_results,put,read,summarize
-from scripts.axis_eight import history_counts, high_odds_axis
+from scripts.axis_eight import history_counts, high_odds_axis, select
 from model.preview_policy import select_preview
 from model.runtime import JST
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -56,6 +56,17 @@ def exclusion_summary(q,order):
         fixed_pairs=[dict(lanes=[int(a+1),int(b+1)],probability=p) for a,b,p in pairs],
         combinations=[''.join(str(k+1) for k in c) for c in combinations(remaining,3)],
         joint_probability=float(q@((~present[:,excluded[0]])&(~present[:,excluded[1]])).astype(float)))
+
+def optimized_i(row, counts, key, cut):
+    """Freeze the first historical order independently of the market snapshot."""
+    first = select(row["exclusion24"], key[:2], counts)
+    at = datetime.now(JST)
+    if first and timestamp(row["calculated_at"]) <= at < cut:
+        return dict(policy="x20-venue-first-v1", ticket=first["tickets"][0],
+                    lanes=first["lanes"], calculated_at=at.isoformat(),
+                    history_through=str(cut.date()-timedelta(days=1)), odds_used=False,
+                    virtual_only=True)
+
 
 def axis_record(row,order,counts,key,today,cut,root):
     # A saved X20 distribution is reused; never recompute X20 or edit its snapshot.
@@ -157,6 +168,8 @@ def run(a):
                     history_base=str(base),history_status='coverage_limited_reference' if limited else 'verified_prior_day_reference',
                     history_coverage=cov,g_history_status=gg.get('history_status'),exhibition_st_missing=sum(x[1] is None for x in ev),
                     exclusion={'outside_top3':best(absent),'positions':[best(x) for x in positions]},exclusion24=exclusion_summary(q,ORDER),**summarize(q))
+                first=optimized_i(row,axis_counts,key,cut)
+                if first:row["optimized_i"]=first
                 axis=axis_record(row,ORDER,axis_counts,key,today,cut,root)
                 if datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before axis save")
                 if axis:row["production_axis8"]=axis
