@@ -3,7 +3,7 @@ import argparse,collections,datetime as dt,hashlib,json,math,re,sqlite3,subproce
 from pathlib import Path
 from urllib.parse import urlparse,parse_qs
 from zoneinfo import ZoneInfo
-from quant_history_quality import FULL,PARTIAL,BLOCK,classify,missing_records
+from quant_history_quality import FULL,PARTIAL,BLOCK,classify,missing_records,confirmed_nonstandard
 JST=ZoneInfo('Asia/Tokyo')
 def read(p):return json.loads(p.read_text())
 def norm(x):return unicodedata.normalize('NFKC',str(x)).strip()
@@ -147,7 +147,7 @@ def append_day(hist,d,root,db,parser,entry_rows,out):
             reason=parser.validate(boats,lanes,pay)
             if reason!='分析対象':
                 # Original fixed model excludes non-normal finishing races and payouts.
-                if reason in ('6艇の通常着順なし','7券種の通常払戻未照合') and source=='official_saved_web' and all(m in pay for m in parser.MARKETS):
+                if reason in ('6艇の通常着順なし','7券種の通常払戻未照合') and source=='official_saved_web' and (all(m in pay for m in parser.MARKETS) or confirmed_nonstandard(read(path),reason)):
                     counts['excluded_nonstandard']+=1;continue
                 raise ValueError(reason)
             if any(x[3] is None or not math.isfinite(x[3]) for x in lanes.values()):raise ValueError('missing normal ST')

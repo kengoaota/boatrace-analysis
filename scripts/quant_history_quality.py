@@ -23,3 +23,38 @@ def history_status(manifest,state,through):
     if quality==PARTIAL and (state.get("history_status")!=quality or state.get("history_missing")!=records or manifest.get("history_missing")!=records):return BLOCK
     if not isinstance(state.get("histories"),list) or not state["histories"]:return BLOCK
     return quality
+
+def confirmed_nonstandard(raw,reason):
+    """Explicit official result evidence only; call after identity/time checks."""
+    import unicodedata,re
+    if raw.get("status")!="confirmed":return False
+    norm=lambda s:unicodedata.normalize("NFKC",str(s)).strip()
+    tables=raw.get("tables",[])
+    refund=set()
+    ranks={}
+    special=False
+    for table in tables:
+        if not table or not table[0]:continue
+        header=norm(table[0][0])
+        if header=="着":
+            for row in table[1:]:
+                if len(row)<3:continue
+                lane=norm(row[1])
+                if lane not in "123456" or len(lane)!=1:continue
+                if lane in ranks:return False
+                ranks[lane]=norm(row[0])
+        elif header=="返還":
+            for row in table[1:]:
+                refund.update(re.findall("[1-6]",norm(" ".join(map(str,row)))))
+        elif header=="勝式":
+            for row in table[1:]:
+                if len(row)>=3 and norm(row[1]) in ("特払","不成立"):
+                    amount=re.sub("[^0-9]","",norm(row[2]))
+                    if amount and int(amount)>0:special=True
+    if set(ranks)!=set("123456"):return False
+    if reason=="6艇の通常着順なし":
+        abnormal={lane for lane,rank in ranks.items() if rank in ("F","L","欠")}
+        return bool(abnormal and abnormal<=refund)
+    if reason=="7券種の通常払戻未照合":
+        return special
+    return False
