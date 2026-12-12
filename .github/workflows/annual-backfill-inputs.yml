@@ -1,0 +1,44 @@
+name: Verify annual research inputs
+on:
+  push:
+    branches: ['research/annual-backfill-20261212']
+    paths: ['.github/workflows/annual-backfill-inputs.yml']
+permissions:
+  contents: read
+concurrency: annual-backfill-20261212
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Read pinned race archive and extract historical columns
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download unified-db-48946430471-1 -R "$GITHUB_REPOSITORY" -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst
+          python - <<'PY'
+          import sqlite3,os,csv,json
+          db=sqlite3.connect("file:boatrace_master.sqlite?mode=ro&immutable=1",uri=True)
+          os.mkdir("annual")
+          totals={}
+          for table,fields in [('races','day,venue,race'),('entries','day,venue,race,lane,registration,grade,national,local,motor_rate,boat_rate'),('finishes','day,venue,race,lane,registration,finish,start'),('payouts','day,venue,race,market,combination,yen')]:
+              with open('annual/'+table+'.csv','w') as f:
+                  writer=csv.writer(f)
+                  writer.writerow(fields.split(','))
+                  n=0
+                  for row in db.execute("SELECT DISTINCT "+fields+" FROM "+table+" WHERE day BETWEEN '2026-01-01' AND '2026-12-12' ORDER BY day,venue,race,4".replace(',4','' if table=='races' else ',4')):
+                      writer.writerow(row);n+=1
+                  totals[table]=n
+          assert totals['races']==53796,totals
+          print(totals)
+          json.dump(totals,open('annual/counts.json','w'))
+          PY
+          (cd annual && sha256sum *.csv > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annual-verified-20261212
+          path: annual/
+          retention-days: 3
