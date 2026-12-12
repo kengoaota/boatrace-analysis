@@ -2,7 +2,7 @@ name: Independent A-H prospective live references
 on:
   push:
     branches: [main]
-    paths: ['scripts/independent_live.py','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/axis_eight.py','scripts/research_monitor_window.py','scripts/monitor_input_signature.py','scripts/monitor_delta.sh','model/**','.github/workflows/independent-live.yml']
+    paths: ['scripts/race_alert.py','scripts/independent_live.py','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/axis_eight.py','scripts/research_monitor_window.py','scripts/monitor_input_signature.py','scripts/monitor_delta.sh','model/**','.github/workflows/independent-live.yml']
   schedule:
     - cron: '15,35,55 20-22 * * *' # 05:15–07:55 JST warm-up before early races
     - cron: '*/5 0-13,23 * * *'
@@ -13,6 +13,7 @@ on:
 permissions:
   contents: write
   actions: read
+  issues: write
 concurrency:
   group: independent-ah-prospective
   cancel-in-progress: false
@@ -117,7 +118,7 @@ jobs:
               if [[ -n "$remote_main" && "$remote_main" != "$checked_main" ]]; then
                 if git fetch --depth=1 origin refs/heads/main; then
                   incoming="$(git rev-parse FETCH_HEAD)"
-                  if git diff --quiet "$source_head" "$incoming" -- scripts/independent_live.py scripts/chain_live_runtime.py scripts/x20_research_bridge.py scripts/axis_eight.py scripts/research_monitor_window.py scripts/monitor_input_signature.py scripts/monitor_delta.sh model .github/workflows/independent-live.yml; then
+                  if git diff --quiet "$source_head" "$incoming" -- scripts/race_alert.py scripts/independent_live.py scripts/chain_live_runtime.py scripts/x20_research_bridge.py scripts/axis_eight.py scripts/research_monitor_window.py scripts/monitor_input_signature.py scripts/monitor_delta.sh model .github/workflows/independent-live.yml; then
                     checked_main="$incoming"
                   else
                     restart_requested=1
@@ -195,6 +196,8 @@ jobs:
               fi
               if ! delta_publish "$out" research-independent-live "Save independently audited pre-cutoff references"; then
                 echo "::warning::Research publish failed; pending data retained"
+              elif [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_REPOSITORY" == kengoaota/boatrace-analysis ]]; then
+                timeout 25s python scripts/race_alert.py live-snapshot/live "$out" "$RUNNER_TEMP/sent-race-alerts" || echo "::warning::Race alert check failed"
               fi
             fi
             sleep 35
