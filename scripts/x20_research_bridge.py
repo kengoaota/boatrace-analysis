@@ -5,7 +5,7 @@ from datetime import datetime,date,timedelta
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from scripts.research_shadow import records,entry,parse_results,put,read,summarize
-from scripts.axis_eight import history_counts, select
+from scripts.axis_eight import history_counts, high_odds_axis
 from model.preview_policy import select_preview
 from model.runtime import JST
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -57,13 +57,13 @@ def exclusion_summary(q,order):
         combinations=[''.join(str(k+1) for k in c) for c in combinations(remaining,3)],
         joint_probability=float(q@((~present[:,excluded[0]])&(~present[:,excluded[1]])).astype(float)))
 
-def axis_record(row,order,counts,key,today,cut):
+def axis_record(row,order,counts,key,today,cut,root):
     # A saved X20 distribution is reused; never recompute X20 or edit its snapshot.
     if row.get("status")!="saved" or timestamp(row["cutoff"])!=cut:return None
     if not timestamp(row["calculated_at"])<=datetime.now(JST)<cut:return None
     q=np.asarray(row["probabilities"],float)
     summary=exclusion_summary(q,order)
-    axis=select(summary,key.split("-")[0],counts)
+    axis=high_odds_axis(summary,key,counts,records(root,key,cut.strftime("%H%M")),cut,datetime.now(JST))
     if not axis:return None
     absent=q@(~(order[:,:,None]==np.arange(6)).any(1)).astype(float)
     at=datetime.now(JST)
@@ -111,8 +111,8 @@ def run(a):
                 try:
                     recorded=read(side,{})
                     if not recorded and r.get("status")=="scheduled" and now<cut:
-                        axis=axis_record(old,ORDER,axis_counts,key,today,cut)
-                        if axis:
+                        axis=axis_record(old,ORDER,axis_counts,key,today,cut,root)
+                        if axis and datetime.now(JST)<cut:
                             put(side,{"key":key,"cutoff":cut.isoformat(),"source_sha256":sha(path),
                                 "axis":axis,"virtual_only":True,"production_eligible":False},immutable=True)
                             recorded=read(side,{})
@@ -157,10 +157,10 @@ def run(a):
                     history_base=str(base),history_status='coverage_limited_reference' if limited else 'verified_prior_day_reference',
                     history_coverage=cov,g_history_status=gg.get('history_status'),exhibition_st_missing=sum(x[1] is None for x in ev),
                     exclusion={'outside_top3':best(absent),'positions':[best(x) for x in positions]},exclusion24=exclusion_summary(q,ORDER),**summarize(q))
-                axis=axis_record(row,ORDER,axis_counts,key,today,cut)
+                axis=axis_record(row,ORDER,axis_counts,key,today,cut,root)
                 if datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before axis save")
                 if axis:row["production_axis8"]=axis
-                else:row["production_axis8_status"]="prior-day results unavailable"
+                else:row["production_axis8_status"]="prior-day results or valid pre-cutoff odds unavailable"
                 put(path,row,immutable=True);latest.append({k:x for k,x in row.items() if k!='probabilities'});continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
         if now>=cut:

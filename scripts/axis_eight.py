@@ -1,5 +1,8 @@
 """Prior-day counts and saved 2 percentage point / zero-exclusion forecasts."""
 import json
+import math
+from datetime import datetime
+from urllib.parse import urlsplit, parse_qs
 import re
 from collections import Counter, defaultdict
 from itertools import permutations
@@ -53,6 +56,48 @@ def select(summary, venue, counts):
             "tickets12": [encode(order) for order in orders],
             "tickets": [encode(order) for order in orders[:8]]}
 
+def high_odds_axis(summary, key, counts, snapshots, cutoff, now):
+    """Freeze one coherent pre-cutoff market, keeping legacy order for ties."""
+    if not now < cutoff:
+        return None
+    axis = select(summary, key.split("-")[0], counts)
+    if not axis:
+        return None
+    venue, race = key.split("-")
+    valid = []
+    for record in snapshots:
+        try:
+            page = record["pages"]["odds3t"]
+            if page["status"] != "saved" or page["matrix_complete"] is not True:
+                continue
+            if any(datetime.fromisoformat(r["deadline"]) != cutoff for r in (record, page)):
+                continue
+            source = urlsplit(page["source"])
+            query = parse_qs(source.query)
+            if (source.path.split("/")[-1] != "odds3t" or query["hd"] != [cutoff.strftime("%Y%m%d")]
+                    or query["jcd"] != [venue] or query["rno"] != [str(int(race))]):
+                continue
+            fetched = datetime.fromisoformat(page["fetched_at"])
+            published = datetime.fromisoformat(page["publisher_at"])
+            if not (published <= fetched <= now and
+                    published.astimezone(cutoff.tzinfo).date() == cutoff.date()):
+                continue
+            quotes = {t: float(page["odds"]["-".join(t)]) for t in axis["tickets12"]}
+            if not all(math.isfinite(v) and v > 0 for v in quotes.values()):
+                continue
+            valid.append((fetched, published, quotes, record["slot"]))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+    if not valid:
+        return None
+    fetched, published, quotes, slot = max(valid, key=lambda item: item[:2])
+    ranked = sorted(axis["tickets12"], key=quotes.get, reverse=True)
+    axis.update(policy="venue-2pp-zero-excluded-high-odds-v2", odds_used=True,
+                odds_at=fetched.isoformat(), publisher_at=published.isoformat(),
+                odds_slot=slot, ticket_odds=quotes, tickets12=ranked, tickets=ranked[:8])
+    return axis
+
+
 def selftest():
     # Check the existing selection rule; no outcome from the forecast day.
     summary = {"remaining": [1, 2, 3, 4], "fixed_pairs": [
@@ -71,6 +116,29 @@ def selftest():
     assert result["tickets"] == result["tickets12"][:8]
     assert all(set("13").issubset(ticket) and set(ticket).issubset("1234") for ticket in result["tickets"])
     assert select(summary, "07", (Counter(), defaultdict(Counter))) is None
+    cut = datetime.fromisoformat("2026-12-12T12:00:00+09:00")
+    now = cut.replace(minute=50, hour=11)
+    def sample(minute, value):
+        stamp = now.replace(minute=minute).isoformat()
+        odds = {"-".join(t): 10.0 for t in result["tickets12"]}
+        odds["4-3-1"] = value
+        page = dict(source="https://www.boatrace.jp/owpc/pc/race/odds3t?hd=20261212&jcd=07&rno=1",
+                    deadline=cut.isoformat(), fetched_at=stamp, publisher_at=stamp,
+                    status="saved", matrix_complete=True, odds=odds)
+        return dict(deadline=cut.isoformat(), slot=60-minute, pages={"odds3t": page})
+    def choose(*records, at=now):
+        return high_odds_axis(summary, "07-01", (national, venues), records, cut, at)
+    ranked = choose(sample(45, 1), sample(50, 90), sample(52, 2))
+    assert ranked["tickets"] == ["431"] + [t for t in result["tickets12"] if t != "431"][:7]
+    assert ranked["tickets"] == ranked["tickets12"][:8]
+    assert ranked["tickets24"] == result["tickets24"] and ranked["lanes"] == result["lanes"]
+    assert not choose() and not choose(sample(50, float("nan")))
+    assert not choose(sample(50, 90), at=cut)
+    bad = sample(50, 90)
+    del bad["pages"]["odds3t"]["odds"]["1-3-4"]
+    assert not choose(bad)
+    assert choose(bad, sample(45, 1))["odds_slot"] == 15
+    print("PASS: high odds, tie order, snapshot timing and incomplete quotes")
     print("PASS: axis correction, ranking, eight unique tickets, exclusion and missing history")
 
 
