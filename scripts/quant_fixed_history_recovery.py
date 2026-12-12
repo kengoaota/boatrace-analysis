@@ -3,6 +3,7 @@ import argparse,collections,datetime as dt,hashlib,json,math,re,sqlite3,subproce
 from pathlib import Path
 from urllib.parse import urlparse,parse_qs
 from zoneinfo import ZoneInfo
+from quant_history_quality import FULL,PARTIAL,BLOCK,classify,missing_records
 JST=ZoneInfo('Asia/Tokyo')
 def read(p):return json.loads(p.read_text())
 def norm(x):return unicodedata.normalize('NFKC',str(x)).strip()
@@ -188,13 +189,14 @@ def main():
             else:pending,audit=append_day(hist,d,a.live/str(d),db,archives,entry_rows,a.out)
             audits.append(audit);all_pending.extend(pending)
             print(json.dumps(audit,ensure_ascii=False),flush=True)
-    status='blocked_incomplete_history' if any(x['missing'] for x in audits) else 'verified_saved_history'
-    manifest=dict(model='quant-v3.0-fixed-rule',status=status,archive_through='2026-12-05',history_through=str(through) if status=='verified_saved_history' else '2026-12-05',requested_through=str(through),source_commit=a.source_commit,db_release=a.db_release,days=audits,source_policy='official saved web and checksum-verified immutable release database; DB entry fallback requires six registrations matching separately saved official result; research history only; not raw B/K',research_only=True)
+    omissions=missing_records(audits)
+    status=classify(omissions)
+    manifest=dict(model='quant-v3.0-fixed-rule',status=status,archive_through='2026-12-05',history_through=str(through) if status in (FULL,PARTIAL) else '2026-12-05',history_missing=omissions,requested_through=str(through),source_commit=a.source_commit,db_release=a.db_release,days=audits,source_policy='official saved web and checksum-verified immutable release database; DB entry fallback requires six registrations matching separately saved official result; research history only; not raw B/K',research_only=True)
     a.out.mkdir(parents=True,exist_ok=True);atomic(a.out/'manifest.json',manifest)
-    if status!='verified_saved_history':return
+    if status==BLOCK:return
     for key,val in all_pending:hist[key].append(val)
     # Preserve exact last-20 feature state, including lane and actual finish.
-    state={'history_through':str(through),'source_commit':a.source_commit,'histories':[[v,r,list(q)] for (v,r),q in sorted(hist.items())]}
+    state={'history_through':str(through),'history_status':status,'history_missing':omissions,'source_commit':a.source_commit,'histories':[[v,r,list(q)] for (v,r),q in sorted(hist.items())]}
     atomic(a.out/'history.json',state)
     # One bounded forward-only observation using unchanged quant inference.
     side.history_limit=lambda raw,d:day
@@ -207,7 +209,7 @@ def main():
         for q in data['predictions']:
             at=dt.datetime.now(JST);cut=dt.datetime.fromisoformat(q['cutoff'])
             if at>=cut:continue
-            q.update(quality='verified_saved_history_reference',history_mode='verified_saved_web_release',history_status='verified_saved_history',history_through=str(through),virtual_rule_pass=False,research_only=True,save_attempt_at=at.isoformat())
+            q.update(quality=status+'_reference',history_mode='verified_saved_web_release',history_status=status,history_missing=omissions,history_through=str(through),virtual_rule_pass=False,research_only=True,save_attempt_at=at.isoformat())
             rows.append(q)
         atomic(a.out/'latest.json',dict(date=str(day),history_through=str(through),research_only=True,predictions=rows,excluded=data['excluded']))
     except (OSError,ValueError,KeyError,TypeError) as exc:

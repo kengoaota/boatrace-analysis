@@ -2,7 +2,7 @@ name: Quant fixed verified history recovery
 on:
   push:
     branches: [main]
-    paths: ['scripts/quant_fixed_history_recovery.py','.github/workflows/quant-fixed-history-recovery.yml']
+    paths: ['scripts/quant_fixed_history_recovery.py','scripts/quant_history_quality.py','.github/workflows/quant-fixed-history-recovery.yml']
   schedule:
     - cron: '15 21 * * *'
   workflow_dispatch:
@@ -98,6 +98,7 @@ jobs:
         run: |
           set -euo pipefail
           sha=$(git -C live-snapshot rev-parse HEAD)
+          python scripts/test_quant_history_quality.py
           python -m py_compile scripts/quant_fixed_history_recovery.py
           python scripts/quant_fixed_history_recovery.py --pinned pinned --raw "$RUNNER_TEMP/raw" --live live-snapshot/live --db boatrace_master.sqlite --out "$RUNNER_TEMP/recovered" --source-commit "$sha" --db-release unified-db-48946430471-1 | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -124,4 +125,4 @@ jobs:
           else
             git push "$remote" HEAD:refs/heads/quant-fixed-history-recovered
           fi
-          jq -e '.status=="verified_saved_history"' manifest.json >/dev/null
+          jq -e '.status=="verified_saved_history" or .status=="coverage_limited_saved_history"' manifest.json >/dev/null
