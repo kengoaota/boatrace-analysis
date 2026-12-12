@@ -74,6 +74,26 @@ jobs:
             fi
           fi
           python scripts/quant_missing_results.py --live live-snapshot/live --cache "$RUNNER_TEMP/recovered/recovered_results" --previous "$RUNNER_TEMP/old-recovery/recovered_results"
+      - name: Obtain missing December 8 program from official download archive once
+        run: |
+          set -euo pipefail
+          dst="$RUNNER_TEMP/recovered/official_b"
+          mkdir -p "$dst"
+          if git cat-file -e origin/quant-fixed-history-recovered:official_b 2>/dev/null; then
+            git archive origin/quant-fixed-history-recovered official_b | tar -xf - -C "$RUNNER_TEMP/recovered"
+          fi
+          # An attempted download is persisted even on failure; no automatic retries.
+          if [[ ! -f "$dst/b261208.json" ]]; then
+            url=https://www1.mbrace.or.jp/od2/B/202612/b261208.lzh
+            if curl --proto '=https' --fail --silent --show-error --max-time 30 --max-filesize 2000000 "$url" -o "$dst/b261208.tmp"; then
+              mv "$dst/b261208.tmp" "$dst/b261208.lzh"
+              sha=$(sha256sum "$dst/b261208.lzh" | cut -d' ' -f1)
+              jq -n --arg source "$url" --arg sha "$sha" --arg at "$(date -u +%FT%TZ)" '{source:$source,sha256:$sha,attempted_at:$at,status:"downloaded"}' > "$dst/b261208.json"
+            else
+              rm -f "$dst/b261208.tmp"
+              jq -n --arg source "$url" --arg at "$(date -u +%FT%TZ)" '{source:$source,attempted_at:$at,status:"unavailable_manual_review"}' > "$dst/b261208.json"
+            fi
+          fi
       - name: Verify missing history and save independent state
         run: |
           set -euo pipefail

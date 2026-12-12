@@ -40,6 +40,7 @@ jobs:
         env:
           RESUME: ${{ github.event_name == 'workflow_dispatch' && inputs.resume_after_review }}
           GH_TOKEN: ${{ github.token }}
+          REVIEWED_TRIAL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[review-biyori-48952506970]') }}
         run: |
           set -euo pipefail
           # Existing persisted state is authoritative, including safety pauses.
@@ -68,8 +69,12 @@ jobs:
           else:
               allowed=os.environ.get('INITIAL_CONCLUSION')=='success'
               reason='initial run API status: '+os.environ.get('INITIAL_CONCLUSION','unknown')
+          trial=(os.environ.get('REVIEWED_TRIAL')=='true' and s.get('paused') is True and str(s.get('run_id'))=='48952506970' and str(s.get('exit_code'))=='75')
           if os.environ.get('RESUME')=='true':allowed=True;reason='explicit reviewed resume'
-          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('run='+str(allowed).lower()+'\n')
+          if trial:allowed=True;reason='one bounded reviewed trial of tested deferred-target policy'
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('run='+str(allowed).lower()+'\n')
+              f.write('trial='+str(trial).lower()+'\n')
           message=('Collection authorized: ' if allowed else 'Collection skipped safely: ')+reason
           print(message)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(message+'\n')
@@ -137,10 +142,23 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           python3 -m py_compile ../scripts/biyori_odds_batch.py
           python3 ../scripts/test_biyori_pace.py
+          trial="${{ steps.gate.outputs.trial }}"
+          before=0
+          if [[ "$trial" == true ]]; then
+            export BIYORI_BATCH_LIMIT=3 BIYORI_BUDGET_SECONDS=180
+            before=$(git ls-files 'biyori-odds/*.json' 'biyori-odds/**/*.json' | sort -u | wc -l)
+          fi
           set +e
           python3 ../scripts/biyori_odds_batch.py
           rc=$?
           set -e
+          if [[ "$trial" == true && "$rc" == 0 ]]; then
+            after=$(git ls-files 'biyori-odds/*.json' 'biyori-odds/**/*.json' | sort -u | wc -l)
+            if (( after <= before )); then
+              echo "::warning::Reviewed trial saved no verified new race; keep safety pause"
+              rc=75
+            fi
+          fi
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
           exit "$rc"
       - name: Audit saved checkpoints and label coverage

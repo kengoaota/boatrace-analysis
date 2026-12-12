@@ -91,7 +91,20 @@ def append_day(hist,d,root,db,parser,entry_rows,out):
     sch=read(root/'schedule.json')['races']
     if not sch:raise ValueError('empty schedule')
     e,rr,pp,bad=db_day(db,d)
-    counts=collections.Counter();missing=[];pending=[];db_entry_keys=[]
+    # The official downloadable B program is an independent source. It is kept
+    # outside the raw B/K directory and never treated as a live observation.
+    bpath=out/'official_b'/f'b{d:%y%m%d}.lzh'
+    b_entries={};b_sha=None
+    if bpath.is_file():
+        try:
+            meta=read(bpath.with_suffix('.json'))
+            b_sha=hashlib.sha256(bpath.read_bytes()).hexdigest()
+            if meta.get('source')!=f'https://www1.mbrace.or.jp/od2/B/{d:%Y%m}/b{d:%y%m%d}.lzh' or meta.get('sha256')!=b_sha:
+                raise ValueError('B download provenance mismatch')
+            b_entries=parser.program(parser.text(bpath))
+        except (OSError,ValueError,KeyError,TypeError):
+            b_entries={};b_sha=None
+    counts=collections.Counter();missing=[];pending=[];db_entry_keys=[];official_b_keys=[]
     for key,row in sorted(sch.items()):
         v,r=map(int,key.split('-'));k=(v,r)
         try:
@@ -102,12 +115,14 @@ def append_day(hist,d,root,db,parser,entry_rows,out):
                 if f.is_file():
                     try:boats=entry_rows(read(f),d,v,r);break
                     except (ValueError,KeyError,TypeError,IndexError):continue
-            recovered_entry=None;db_entry=False
+            recovered_entry=None;db_entry=False;b_entry=False
             if not boats:
                 # Fixed history consumes only registration, finish and ST. Use the
                 # checksum-verified entry table only with a separate saved official result.
                 # Never treat these registrations as a pre-race observation or raw B/K.
-                if path.is_file() and k not in bad and set(e.get(k,{}))==set(range(1,7)) and all(e[k][a][0]>0 for a in range(1,7)) and len({e[k][a][0] for a in range(1,7)})==6:
+                if path.is_file() and set(b_entries.get(k,{}))==set(range(1,7)) and len({x[0] for x in b_entries[k].values()})==6:
+                    boats=b_entries[k];b_entry=True
+                elif path.is_file() and k not in bad and set(e.get(k,{}))==set(range(1,7)) and all(e[k][a][0]>0 for a in range(1,7)) and len({e[k][a][0] for a in range(1,7)})==6:
                     boats=e[k];db_entry=True
                 else:
                     boats,record,rel=recover_historical_entry(d,v,r,entry_rows,out)
@@ -135,13 +150,16 @@ def append_day(hist,d,root,db,parser,entry_rows,out):
                     counts['excluded_nonstandard']+=1;continue
                 raise ValueError(reason)
             if any(x[3] is None or not math.isfinite(x[3]) for x in lanes.values()):raise ValueError('missing normal ST')
-            if db_entry:
+            if b_entry:
+                official_b_keys.append(key)
+                counts['official_saved_web_with_official_B_entry']+=1
+            elif db_entry:
                 db_entry_keys.append(key)
                 counts['official_saved_web_with_verified_db_entry']+=1
             else:counts[source]+=1
             for a in range(1,7):pending.append(((v,boats[a][0]),(lanes[a][3],(a,lanes[a][1]))))
         except (OSError,ValueError,TypeError,KeyError,IndexError) as exc:missing.append([key,str(exc)])
-    return pending,dict(day=str(d),scheduled=len(sch),counts=dict(counts),verified_db_entry_keys=db_entry_keys,missing=missing)
+    return pending,dict(day=str(d),scheduled=len(sch),counts=dict(counts),verified_db_entry_keys=db_entry_keys,official_B_entry_keys=official_b_keys,official_B_sha256=b_sha if official_b_keys else None,missing=missing)
 def main():
     p=argparse.ArgumentParser()
     for x in ('pinned','raw','live','db','out'):p.add_argument('--'+x,type=Path,required=True)
