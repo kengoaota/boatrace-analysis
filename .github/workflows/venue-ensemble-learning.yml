@@ -1,0 +1,59 @@
+name: Chronological ensemble probability historical audit
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/venue_ensemble_learning.py','.github/workflows/venue-ensemble-learning.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: venue-ensemble-learning
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reuse verified stored inputs
+        run: |
+          set -euo pipefail
+          python3 -m pip install numpy==2.2.6
+          mkdir -p inputs/{prob,annual}
+          gh run download 47856977906 -n independent-markets-audit -D inputs/prob
+          gh run download 48981517125 -n annual-verified-20261212 -D inputs/annual
+          (cd inputs/annual && sha256sum -c SHA256SUMS)
+          python3 -m py_compile scripts/venue_ensemble_learning.py
+          out="$RUNNER_TEMP/venue-learning"
+          python3 scripts/venue_ensemble_learning.py --prob inputs/prob/independent-market-probabilities.npz --annual inputs/annual --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: venue-ensemble-learning
+          path: ${{ runner.temp }}/venue-learning/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Persist research only
+        run: |
+          set -euo pipefail
+          branch=research-venue-ensemble-learning-results
+          target="$RUNNER_TEMP/venue-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/venue-learning/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save chronological ensemble learning comparison $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
