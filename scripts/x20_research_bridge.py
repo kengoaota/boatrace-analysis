@@ -270,6 +270,31 @@ def high_market_snapshot(root,key,rev,cut,at):
     f,pub,slot,quotes,digest=max(valid,key=lambda x:x[:2])
     return dict(odds_at=f.isoformat(),publisher_at=pub.isoformat(),odds_slot=slot,market_sha256=digest,quotes=quotes)
 
+def position_shadow(row,quotes):
+    """Research-only two-ticket selections from the same pre-cutoff quotes."""
+    from scripts.x20_position_market import T
+    import math
+    from collections import defaultdict
+    mass=defaultdict(float)
+    inv=[1/v for v in quotes]
+    total=sum(inv)
+    for t,v in zip(T,inv):
+        for j,lane in enumerate(t):
+            mass[j,lane]+=v/total
+    scores=[math.sqrt(q*math.prod(mass[j,lane] for j,lane in enumerate(t)))
+            for q,t in zip(row['probabilities'],T)]
+    out={}
+    for name,(lo,hi) in (('100_plus',(100,math.inf)),('50_100',(50,100))):
+        ids=sorted((i for i,v in enumerate(quotes) if lo<=v<hi),key=lambda i:(-scores[i],i))
+        if len(ids)<2:continue
+        first,second=ids[:2]
+        if name=='50_100':
+            second=next((i for i in ids if T[i][0]!=T[first][0]),second)
+        out[name]=dict(status='saved',points=2,tickets=[
+            dict(combination=T[i],odds=quotes[i]) for i in (first,second)])
+    return dict(policy='position-shadow-v1',bands=out)
+
+
 def high_forward_snapshot(summary,row,order,path,dest,root,key,rev,cut,scheduled):
     if row.get("status")!="saved":return
     side=dest/"high_forward_predictions"/key/rev/"high.json"
@@ -282,11 +307,16 @@ def high_forward_snapshot(summary,row,order,path,dest,root,key,rev,cut,scheduled
             market=high_market_snapshot(root,key,rev,cut,at)
             if market:
                 choices=high_band_choices(row,order,market["quotes"])
+                extra={}
+                if cut.date()>=date(2026,12,14):
+                    try:extra['position_shadow']=position_shadow(row,market["quotes"])
+                    except (ImportError,KeyError,ValueError,TypeError,ArithmeticError,IndexError):
+                        extra['position_shadow_status']='invalid inputs or dependency'
                 at=datetime.now(JST)
                 if source_at<=at and 540<=(cut-at).total_seconds()<660:
                     put(side,dict(key=key,cutoff=cut.isoformat(),calculated_at=at.isoformat(),
                         policy=_HIGH_POLICY,source_sha256=sha(path),source_calculated_at=row["calculated_at"],
-                        market=market,bands=choices,virtual_only=True,research_only=True,
+                        market=market,bands=choices,virtual_only=True,research_only=True,**extra,
                         production_eligible=False,retrospective=False),immutable=True)
                     recorded=read(side,{})
         if recorded:

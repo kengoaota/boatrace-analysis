@@ -2223,17 +2223,22 @@ def forward_score(day,p,name,s,raw,rh,now):
         official=540<=(cut-at).total_seconds()<660,actual=win,stake=100*len(tickets),
         hit=win in tickets,refund=refund,paid=refund+(y if win in tickets else 0),result_sha256=rh)
 
-def forward_daily(folder,day,latest,inputs,now):
-    target=folder/'x20_forward_daily_v1.json'
+def forward_daily(folder,day,latest,inputs,now,shadow=False):
+    policy='position-shadow-v1' if shadow else FORWARD_POLICY
+    target=folder/('x20_position_forward_v1.json' if shadow else 'x20_forward_daily_v1.json')
     old=json.loads(target.read_text()) if target.exists() else {}
-    report=dict(policy=FORWARD_POLICY,date=day,virtual_only=True,research_only=True,
+    report=dict(policy=policy,date=day,virtual_only=True,research_only=True,
         retrospective=False,production_eligible=False,scheduled=len(latest['races']),methods={})
-    for name in ('normal',*BANDS):
-        cache={r['key']:r for r in old.get('methods',{}).get(name,{}).get('races',[]) if old.get('policy')==FORWARD_POLICY}
+    for name in (('50_100','100_plus') if shadow else ('normal',*BANDS)):
+        cache={r['key']:r for r in old.get('methods',{}).get(name,{}).get('races',[]) if old.get('policy')==policy}
         rows=[];pending=[]
         for p in latest['races']:
             s=p.get('production_variable2' if name=='normal' else 'research_high_forward')
             if not s or p.get('status')!='saved':continue
+            if shadow:
+                study=s.get('position_shadow') or {}
+                if study.get('policy')!=policy:continue
+                s=dict(s,bands=study.get('bands',{}))
             key=p['key']
             raw,rh=inputs.get(key,(None,None))
             digest=hashlib.sha256(json.dumps([day,key,p['cutoff'],s,rh],sort_keys=True).encode()).hexdigest()
@@ -2377,6 +2382,7 @@ def run(a):
           pending=pending,races=sorted(rows.values(),key=lambda r:r['cutoff']))
         if not historical_only:
             forward_daily(folder,day,latest,forward_inputs,now)
+            if day>="2026-12-14":forward_daily(folder,day,latest,forward_inputs,now,shadow=True)
             if out!=previous:write(target,out)
         replay_list=sorted(replay_rows.values(),key=lambda r:r['key'])
         replay_report=dict(date=day,policy=REPLAY_VERSION,research_only=True,virtual_only=True,
@@ -2427,6 +2433,8 @@ def run(a):
     dual_eval_report(a.out)
     import x20_position_market
     x20_position_market.report(a.out,write)
+    import x20_paired_risk
+    x20_paired_risk.run(a.out,write)
 def forward_selftest():
     day='2026-12-13'
     cut=stamp(day+'T12:00:00+09:00')
@@ -2452,6 +2460,8 @@ def selftest():
     forward_selftest()
     import x20_position_market
     x20_position_market.selftest()
+    import x20_paired_risk
+    x20_paired_risk.selftest()
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
     p['probabilities']=[1.0]+[0.0]*119
