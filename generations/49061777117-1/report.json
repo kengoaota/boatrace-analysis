@@ -1,0 +1,3689 @@
+{
+  "version": "1.4.0",
+  "sha": "d2715c19b6589b5aa9dde9ee7e94157c230b2d08",
+  "scope": {
+    "scope": "Prior verified 13500 unique normal payouts only. Earlier missing/refunded/unsettled counts unknown. Exhibition timestamps unverified."
+  },
+  "coverage": {
+    "identity_n": 13500,
+    "archive_n": 13500,
+    "pair_rows": 202500,
+    "pair_history_nonempty": 100536,
+    "normal_history_races": 48582
+  },
+  "schema": {
+    "entries": [
+      "input",
+      "day",
+      "venue",
+      "race",
+      "lane",
+      "registration",
+      "name",
+      "grade",
+      "national",
+      "local",
+      "motor_rate",
+      "boat_rate"
+    ]
+  },
+  "research_only": true,
+  "rules": "Frozen B/F/E and G pool features. Add C exhibition and D equipment proxies, raw prior-date rider/lane, pair history and interactions. No verified actual entry course or isolated motor effect. All 15 axes with best 12 mass and G top two. Prior reference reuses full_shrunk axis only. Fixed logistic training Sep-Oct, Nov-Dec5 evaluation previously inspected. 100 yen each. Paired daily 95% CIs in percentage points unadjusted for multiple comparisons.",
+  "evaluation": {
+    "joint": {
+      "n": 4811,
+      "axis_hits": 2786,
+      "axis_pct": 57.909,
+      "hits": 857,
+      "hit_pct": 17.813,
+      "roi": 84.342,
+      "profit": -150660,
+      "without_max": 83.819,
+      "changed": 0
+    },
+    "prior_axis": {
+      "n": 4811,
+      "axis_hits": 2800,
+      "axis_pct": 58.2,
+      "hits": 853,
+      "hit_pct": 17.73,
+      "roi": 83.002,
+      "profit": -163550,
+      "without_max": 82.472,
+      "changed": 880
+    },
+    "core": {
+      "n": 4811,
+      "axis_hits": 2780,
+      "axis_pct": 57.784,
+      "hits": 857,
+      "hit_pct": 17.813,
+      "roi": 83.639,
+      "profit": -157430,
+      "without_max": 83.116,
+      "changed": 530
+    },
+    "plus_C": {
+      "n": 4811,
+      "axis_hits": 2775,
+      "axis_pct": 57.68,
+      "hits": 855,
+      "hit_pct": 17.772,
+      "roi": 83.534,
+      "profit": -158440,
+      "without_max": 83.011,
+      "changed": 511
+    },
+    "plus_D": {
+      "n": 4811,
+      "axis_hits": 2782,
+      "axis_pct": 57.826,
+      "hits": 856,
+      "hit_pct": 17.793,
+      "roi": 83.433,
+      "profit": -159410,
+      "without_max": 82.91,
+      "changed": 532
+    },
+    "equipment_exhibition": {
+      "n": 4811,
+      "axis_hits": 2779,
+      "axis_pct": 57.763,
+      "hits": 856,
+      "hit_pct": 17.793,
+      "roi": 83.447,
+      "profit": -159270,
+      "without_max": 82.925,
+      "changed": 522
+    },
+    "rider": {
+      "n": 4811,
+      "axis_hits": 2782,
+      "axis_pct": 57.826,
+      "hits": 848,
+      "hit_pct": 17.626,
+      "roi": 82.311,
+      "profit": -170200,
+      "without_max": 81.789,
+      "changed": 583
+    },
+    "full": {
+      "n": 4811,
+      "axis_hits": 2777,
+      "axis_pct": 57.722,
+      "hits": 847,
+      "hit_pct": 17.605,
+      "roi": 81.562,
+      "profit": -177410,
+      "without_max": 81.039,
+      "changed": 631
+    },
+    "ticket": {
+      "n": 4811,
+      "axis_hits": 2656,
+      "axis_pct": 55.207,
+      "hits": 842,
+      "hit_pct": 17.502,
+      "roi": 81.612,
+      "profit": -176930,
+      "without_max": 81.089,
+      "changed": 1416
+    },
+    "within_2pp": {
+      "n": 4811,
+      "axis_hits": 2774,
+      "axis_pct": 57.66,
+      "hits": 845,
+      "hit_pct": 17.564,
+      "roi": 81.472,
+      "profit": -178280,
+      "without_max": 80.949,
+      "changed": 724
+    },
+    "balanced": {
+      "n": 4811,
+      "axis_hits": 2780,
+      "axis_pct": 57.784,
+      "hits": 843,
+      "hit_pct": 17.522,
+      "roi": 81.802,
+      "profit": -175100,
+      "without_max": 81.279,
+      "changed": 755
+    }
+  },
+  "ci": {
+    "joint": {
+      "joint": {
+        "axis": [
+          0.0,
+          0.0
+        ],
+        "hit": [
+          0.0,
+          0.0
+        ],
+        "roi": [
+          0.0,
+          0.0
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -0.991,
+          0.473
+        ],
+        "hit": [
+          -0.207,
+          0.385
+        ],
+        "roi": [
+          -1.266,
+          4.168
+        ]
+      }
+    },
+    "prior_axis": {
+      "joint": {
+        "axis": [
+          -0.473,
+          0.991
+        ],
+        "hit": [
+          -0.385,
+          0.207
+        ],
+        "roi": [
+          -4.168,
+          1.266
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          0.0,
+          0.0
+        ],
+        "hit": [
+          0.0,
+          0.0
+        ],
+        "roi": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "core": {
+      "joint": {
+        "axis": [
+          -0.798,
+          0.509
+        ],
+        "hit": [
+          -0.29,
+          0.291
+        ],
+        "roi": [
+          -2.535,
+          1.226
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -1.025,
+          0.253
+        ],
+        "hit": [
+          -0.182,
+          0.354
+        ],
+        "roi": [
+          -1.912,
+          3.315
+        ]
+      }
+    },
+    "plus_C": {
+      "joint": {
+        "axis": [
+          -0.872,
+          0.387
+        ],
+        "hit": [
+          -0.3,
+          0.216
+        ],
+        "roi": [
+          -2.609,
+          0.949
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -1.138,
+          0.124
+        ],
+        "hit": [
+          -0.226,
+          0.307
+        ],
+        "roi": [
+          -1.758,
+          3.005
+        ]
+      }
+    },
+    "plus_D": {
+      "joint": {
+        "axis": [
+          -0.732,
+          0.558
+        ],
+        "hit": [
+          -0.315,
+          0.269
+        ],
+        "roi": [
+          -2.797,
+          0.996
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -1.0,
+          0.324
+        ],
+        "hit": [
+          -0.223,
+          0.356
+        ],
+        "roi": [
+          -2.177,
+          3.249
+        ]
+      }
+    },
+    "equipment_exhibition": {
+      "joint": {
+        "axis": [
+          -0.797,
+          0.453
+        ],
+        "hit": [
+          -0.29,
+          0.242
+        ],
+        "roi": [
+          -2.636,
+          0.739
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -0.99,
+          0.149
+        ],
+        "hit": [
+          -0.211,
+          0.351
+        ],
+        "roi": [
+          -1.913,
+          2.964
+        ]
+      }
+    },
+    "rider": {
+      "joint": {
+        "axis": [
+          -0.668,
+          0.465
+        ],
+        "hit": [
+          -0.434,
+          0.042
+        ],
+        "roi": [
+          -3.61,
+          -0.451
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -0.924,
+          0.204
+        ],
+        "hit": [
+          -0.336,
+          0.145
+        ],
+        "roi": [
+          -2.855,
+          1.788
+        ]
+      }
+    },
+    "full": {
+      "joint": {
+        "axis": [
+          -0.769,
+          0.366
+        ],
+        "hit": [
+          -0.521,
+          0.083
+        ],
+        "roi": [
+          -4.882,
+          -0.74
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -1.123,
+          0.166
+        ],
+        "hit": [
+          -0.415,
+          0.174
+        ],
+        "roi": [
+          -4.022,
+          1.359
+        ]
+      }
+    },
+    "ticket": {
+      "joint": {
+        "axis": [
+          -3.748,
+          -1.722
+        ],
+        "hit": [
+          -0.695,
+          0.021
+        ],
+        "roi": [
+          -5.597,
+          0.034
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -3.965,
+          -2.03
+        ],
+        "hit": [
+          -0.537,
+          0.065
+        ],
+        "roi": [
+          -3.909,
+          0.972
+        ]
+      }
+    },
+    "within_2pp": {
+      "joint": {
+        "axis": [
+          -0.882,
+          0.353
+        ],
+        "hit": [
+          -0.553,
+          0.041
+        ],
+        "roi": [
+          -4.945,
+          -0.902
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -1.158,
+          0.043
+        ],
+        "hit": [
+          -0.405,
+          0.084
+        ],
+        "roi": [
+          -3.855,
+          0.867
+        ]
+      }
+    },
+    "balanced": {
+      "joint": {
+        "axis": [
+          -0.801,
+          0.535
+        ],
+        "hit": [
+          -0.611,
+          0.0
+        ],
+        "roi": [
+          -4.641,
+          -0.628
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -1.077,
+          0.213
+        ],
+        "hit": [
+          -0.437,
+          0.022
+        ],
+        "roi": [
+          -3.415,
+          1.107
+        ]
+      }
+    }
+  },
+  "monthly": {
+    "2026-11": {
+      "joint": {
+        "n": 4120,
+        "axis_hits": 2381,
+        "axis_pct": 57.791,
+        "hits": 726,
+        "hit_pct": 17.621,
+        "roi": 83.848,
+        "profit": -133090,
+        "without_max": 83.238,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 4120,
+        "axis_hits": 2396,
+        "axis_pct": 58.155,
+        "hits": 724,
+        "hit_pct": 17.573,
+        "roi": 82.757,
+        "profit": -142080,
+        "without_max": 82.138,
+        "changed": 755
+      },
+      "core": {
+        "n": 4120,
+        "axis_hits": 2378,
+        "axis_pct": 57.718,
+        "hits": 723,
+        "hit_pct": 17.549,
+        "roi": 82.6,
+        "profit": -143380,
+        "without_max": 81.989,
+        "changed": 456
+      },
+      "plus_C": {
+        "n": 4120,
+        "axis_hits": 2380,
+        "axis_pct": 57.767,
+        "hits": 723,
+        "hit_pct": 17.549,
+        "roi": 82.83,
+        "profit": -141480,
+        "without_max": 82.22,
+        "changed": 444
+      },
+      "plus_D": {
+        "n": 4120,
+        "axis_hits": 2380,
+        "axis_pct": 57.767,
+        "hits": 722,
+        "hit_pct": 17.524,
+        "roi": 82.402,
+        "profit": -145010,
+        "without_max": 81.791,
+        "changed": 456
+      },
+      "equipment_exhibition": {
+        "n": 4120,
+        "axis_hits": 2384,
+        "axis_pct": 57.864,
+        "hits": 723,
+        "hit_pct": 17.549,
+        "roi": 82.638,
+        "profit": -143060,
+        "without_max": 82.028,
+        "changed": 454
+      },
+      "rider": {
+        "n": 4120,
+        "axis_hits": 2385,
+        "axis_pct": 57.888,
+        "hits": 719,
+        "hit_pct": 17.451,
+        "roi": 82.021,
+        "profit": -148150,
+        "without_max": 81.41,
+        "changed": 507
+      },
+      "full": {
+        "n": 4120,
+        "axis_hits": 2384,
+        "axis_pct": 57.864,
+        "hits": 719,
+        "hit_pct": 17.451,
+        "roi": 81.288,
+        "profit": -154190,
+        "without_max": 80.677,
+        "changed": 540
+      },
+      "ticket": {
+        "n": 4120,
+        "axis_hits": 2269,
+        "axis_pct": 55.073,
+        "hits": 715,
+        "hit_pct": 17.354,
+        "roi": 81.249,
+        "profit": -154510,
+        "without_max": 80.638,
+        "changed": 1227
+      },
+      "within_2pp": {
+        "n": 4120,
+        "axis_hits": 2375,
+        "axis_pct": 57.646,
+        "hits": 715,
+        "hit_pct": 17.354,
+        "roi": 80.863,
+        "profit": -157690,
+        "without_max": 80.252,
+        "changed": 625
+      },
+      "balanced": {
+        "n": 4120,
+        "axis_hits": 2381,
+        "axis_pct": 57.791,
+        "hits": 713,
+        "hit_pct": 17.306,
+        "roi": 81.166,
+        "profit": -155190,
+        "without_max": 80.556,
+        "changed": 646
+      }
+    },
+    "2026-12": {
+      "joint": {
+        "n": 691,
+        "axis_hits": 405,
+        "axis_pct": 58.611,
+        "hits": 131,
+        "hit_pct": 18.958,
+        "roi": 87.287,
+        "profit": -17570,
+        "without_max": 85.528,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 691,
+        "axis_hits": 404,
+        "axis_pct": 58.466,
+        "hits": 129,
+        "hit_pct": 18.669,
+        "roi": 84.465,
+        "profit": -21470,
+        "without_max": 82.706,
+        "changed": 125
+      },
+      "core": {
+        "n": 691,
+        "axis_hits": 402,
+        "axis_pct": 58.177,
+        "hits": 134,
+        "hit_pct": 19.392,
+        "roi": 89.834,
+        "profit": -14050,
+        "without_max": 88.075,
+        "changed": 74
+      },
+      "plus_C": {
+        "n": 691,
+        "axis_hits": 395,
+        "axis_pct": 57.164,
+        "hits": 132,
+        "hit_pct": 19.103,
+        "roi": 87.728,
+        "profit": -16960,
+        "without_max": 85.97,
+        "changed": 67
+      },
+      "plus_D": {
+        "n": 691,
+        "axis_hits": 402,
+        "axis_pct": 58.177,
+        "hits": 134,
+        "hit_pct": 19.392,
+        "roi": 89.58,
+        "profit": -14400,
+        "without_max": 87.822,
+        "changed": 76
+      },
+      "equipment_exhibition": {
+        "n": 691,
+        "axis_hits": 395,
+        "axis_pct": 57.164,
+        "hits": 133,
+        "hit_pct": 19.247,
+        "roi": 88.271,
+        "profit": -16210,
+        "without_max": 86.512,
+        "changed": 68
+      },
+      "rider": {
+        "n": 691,
+        "axis_hits": 397,
+        "axis_pct": 57.453,
+        "hits": 129,
+        "hit_pct": 18.669,
+        "roi": 84.045,
+        "profit": -22050,
+        "without_max": 82.287,
+        "changed": 76
+      },
+      "full": {
+        "n": 691,
+        "axis_hits": 393,
+        "axis_pct": 56.874,
+        "hits": 128,
+        "hit_pct": 18.524,
+        "roi": 83.198,
+        "profit": -23220,
+        "without_max": 81.44,
+        "changed": 91
+      },
+      "ticket": {
+        "n": 691,
+        "axis_hits": 387,
+        "axis_pct": 56.006,
+        "hits": 127,
+        "hit_pct": 18.379,
+        "roi": 83.777,
+        "profit": -22420,
+        "without_max": 82.019,
+        "changed": 189
+      },
+      "within_2pp": {
+        "n": 691,
+        "axis_hits": 399,
+        "axis_pct": 57.742,
+        "hits": 130,
+        "hit_pct": 18.813,
+        "roi": 85.101,
+        "profit": -20590,
+        "without_max": 83.343,
+        "changed": 99
+      },
+      "balanced": {
+        "n": 691,
+        "axis_hits": 399,
+        "axis_pct": 57.742,
+        "hits": 130,
+        "hit_pct": 18.813,
+        "roi": 85.593,
+        "profit": -19910,
+        "without_max": 83.835,
+        "changed": 109
+      }
+    }
+  },
+  "venues": {
+    "1": {
+      "joint": {
+        "n": 204,
+        "axis_hits": 114,
+        "axis_pct": 55.882,
+        "hits": 30,
+        "hit_pct": 14.706,
+        "roi": 63.652,
+        "profit": -14830,
+        "without_max": 59.02,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 204,
+        "axis_hits": 117,
+        "axis_pct": 57.353,
+        "hits": 28,
+        "hit_pct": 13.725,
+        "roi": 56.054,
+        "profit": -17930,
+        "without_max": 51.422,
+        "changed": 30
+      },
+      "core": {
+        "n": 204,
+        "axis_hits": 117,
+        "axis_pct": 57.353,
+        "hits": 28,
+        "hit_pct": 13.725,
+        "roi": 58.407,
+        "profit": -16970,
+        "without_max": 53.775,
+        "changed": 20
+      },
+      "plus_C": {
+        "n": 204,
+        "axis_hits": 116,
+        "axis_pct": 56.863,
+        "hits": 29,
+        "hit_pct": 14.216,
+        "roi": 60.564,
+        "profit": -16090,
+        "without_max": 55.931,
+        "changed": 18
+      },
+      "plus_D": {
+        "n": 204,
+        "axis_hits": 118,
+        "axis_pct": 57.843,
+        "hits": 28,
+        "hit_pct": 13.725,
+        "roi": 58.407,
+        "profit": -16970,
+        "without_max": 53.775,
+        "changed": 22
+      },
+      "equipment_exhibition": {
+        "n": 204,
+        "axis_hits": 116,
+        "axis_pct": 56.863,
+        "hits": 28,
+        "hit_pct": 13.725,
+        "roi": 58.407,
+        "profit": -16970,
+        "without_max": 53.775,
+        "changed": 20
+      },
+      "rider": {
+        "n": 204,
+        "axis_hits": 114,
+        "axis_pct": 55.882,
+        "hits": 29,
+        "hit_pct": 14.216,
+        "roi": 60.564,
+        "profit": -16090,
+        "without_max": 55.931,
+        "changed": 23
+      },
+      "full": {
+        "n": 204,
+        "axis_hits": 116,
+        "axis_pct": 56.863,
+        "hits": 28,
+        "hit_pct": 13.725,
+        "roi": 56.054,
+        "profit": -17930,
+        "without_max": 51.422,
+        "changed": 25
+      },
+      "ticket": {
+        "n": 204,
+        "axis_hits": 109,
+        "axis_pct": 53.431,
+        "hits": 26,
+        "hit_pct": 12.745,
+        "roi": 51.887,
+        "profit": -19630,
+        "without_max": 47.255,
+        "changed": 56
+      },
+      "within_2pp": {
+        "n": 204,
+        "axis_hits": 115,
+        "axis_pct": 56.373,
+        "hits": 28,
+        "hit_pct": 13.725,
+        "roi": 56.054,
+        "profit": -17930,
+        "without_max": 51.422,
+        "changed": 31
+      },
+      "balanced": {
+        "n": 204,
+        "axis_hits": 116,
+        "axis_pct": 56.863,
+        "hits": 28,
+        "hit_pct": 13.725,
+        "roi": 56.054,
+        "profit": -17930,
+        "without_max": 51.422,
+        "changed": 32
+      }
+    },
+    "2": {
+      "joint": {
+        "n": 267,
+        "axis_hits": 151,
+        "axis_pct": 56.554,
+        "hits": 31,
+        "hit_pct": 11.61,
+        "roi": 75.281,
+        "profit": -13200,
+        "without_max": 69.775,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 267,
+        "axis_hits": 153,
+        "axis_pct": 57.303,
+        "hits": 29,
+        "hit_pct": 10.861,
+        "roi": 75.075,
+        "profit": -13310,
+        "without_max": 65.524,
+        "changed": 51
+      },
+      "core": {
+        "n": 267,
+        "axis_hits": 155,
+        "axis_pct": 58.052,
+        "hits": 30,
+        "hit_pct": 11.236,
+        "roi": 72.172,
+        "profit": -14860,
+        "without_max": 66.667,
+        "changed": 31
+      },
+      "plus_C": {
+        "n": 267,
+        "axis_hits": 154,
+        "axis_pct": 57.678,
+        "hits": 30,
+        "hit_pct": 11.236,
+        "roi": 72.004,
+        "profit": -14950,
+        "without_max": 66.498,
+        "changed": 31
+      },
+      "plus_D": {
+        "n": 267,
+        "axis_hits": 154,
+        "axis_pct": 57.678,
+        "hits": 29,
+        "hit_pct": 10.861,
+        "roi": 69.513,
+        "profit": -16280,
+        "without_max": 64.007,
+        "changed": 36
+      },
+      "equipment_exhibition": {
+        "n": 267,
+        "axis_hits": 153,
+        "axis_pct": 57.303,
+        "hits": 30,
+        "hit_pct": 11.236,
+        "roi": 72.004,
+        "profit": -14950,
+        "without_max": 66.498,
+        "changed": 33
+      },
+      "rider": {
+        "n": 267,
+        "axis_hits": 151,
+        "axis_pct": 56.554,
+        "hits": 28,
+        "hit_pct": 10.487,
+        "roi": 65.674,
+        "profit": -18330,
+        "without_max": 60.169,
+        "changed": 40
+      },
+      "full": {
+        "n": 267,
+        "axis_hits": 152,
+        "axis_pct": 56.929,
+        "hits": 29,
+        "hit_pct": 10.861,
+        "roi": 69.513,
+        "profit": -16280,
+        "without_max": 64.007,
+        "changed": 41
+      },
+      "ticket": {
+        "n": 267,
+        "axis_hits": 147,
+        "axis_pct": 55.056,
+        "hits": 28,
+        "hit_pct": 10.487,
+        "roi": 67.884,
+        "profit": -17150,
+        "without_max": 62.378,
+        "changed": 76
+      },
+      "within_2pp": {
+        "n": 267,
+        "axis_hits": 151,
+        "axis_pct": 56.554,
+        "hits": 28,
+        "hit_pct": 10.487,
+        "roi": 68.24,
+        "profit": -16960,
+        "without_max": 62.734,
+        "changed": 40
+      },
+      "balanced": {
+        "n": 267,
+        "axis_hits": 151,
+        "axis_pct": 56.554,
+        "hits": 28,
+        "hit_pct": 10.487,
+        "roi": 68.24,
+        "profit": -16960,
+        "without_max": 62.734,
+        "changed": 41
+      }
+    },
+    "3": {
+      "joint": {
+        "n": 191,
+        "axis_hits": 97,
+        "axis_pct": 50.785,
+        "hits": 28,
+        "hit_pct": 14.66,
+        "roi": 106.832,
+        "profit": 2610,
+        "without_max": 97.435,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 191,
+        "axis_hits": 97,
+        "axis_pct": 50.785,
+        "hits": 27,
+        "hit_pct": 14.136,
+        "roi": 99.738,
+        "profit": -100,
+        "without_max": 90.34,
+        "changed": 36
+      },
+      "core": {
+        "n": 191,
+        "axis_hits": 100,
+        "axis_pct": 52.356,
+        "hits": 28,
+        "hit_pct": 14.66,
+        "roi": 106.832,
+        "profit": 2610,
+        "without_max": 97.435,
+        "changed": 22
+      },
+      "plus_C": {
+        "n": 191,
+        "axis_hits": 98,
+        "axis_pct": 51.309,
+        "hits": 28,
+        "hit_pct": 14.66,
+        "roi": 106.832,
+        "profit": 2610,
+        "without_max": 97.435,
+        "changed": 18
+      },
+      "plus_D": {
+        "n": 191,
+        "axis_hits": 100,
+        "axis_pct": 52.356,
+        "hits": 28,
+        "hit_pct": 14.66,
+        "roi": 106.832,
+        "profit": 2610,
+        "without_max": 97.435,
+        "changed": 22
+      },
+      "equipment_exhibition": {
+        "n": 191,
+        "axis_hits": 97,
+        "axis_pct": 50.785,
+        "hits": 28,
+        "hit_pct": 14.66,
+        "roi": 106.832,
+        "profit": 2610,
+        "without_max": 97.435,
+        "changed": 19
+      },
+      "rider": {
+        "n": 191,
+        "axis_hits": 98,
+        "axis_pct": 51.309,
+        "hits": 28,
+        "hit_pct": 14.66,
+        "roi": 106.832,
+        "profit": 2610,
+        "without_max": 97.435,
+        "changed": 20
+      },
+      "full": {
+        "n": 191,
+        "axis_hits": 96,
+        "axis_pct": 50.262,
+        "hits": 28,
+        "hit_pct": 14.66,
+        "roi": 106.832,
+        "profit": 2610,
+        "without_max": 97.435,
+        "changed": 21
+      },
+      "ticket": {
+        "n": 191,
+        "axis_hits": 94,
+        "axis_pct": 49.215,
+        "hits": 33,
+        "hit_pct": 17.277,
+        "roi": 128.743,
+        "profit": 10980,
+        "without_max": 119.346,
+        "changed": 53
+      },
+      "within_2pp": {
+        "n": 191,
+        "axis_hits": 99,
+        "axis_pct": 51.832,
+        "hits": 29,
+        "hit_pct": 15.183,
+        "roi": 113.796,
+        "profit": 5270,
+        "without_max": 104.398,
+        "changed": 29
+      },
+      "balanced": {
+        "n": 191,
+        "axis_hits": 99,
+        "axis_pct": 51.832,
+        "hits": 29,
+        "hit_pct": 15.183,
+        "roi": 113.796,
+        "profit": 5270,
+        "without_max": 104.398,
+        "changed": 26
+      }
+    },
+    "4": {
+      "joint": {
+        "n": 178,
+        "axis_hits": 89,
+        "axis_pct": 50.0,
+        "hits": 20,
+        "hit_pct": 11.236,
+        "roi": 68.68,
+        "profit": -11150,
+        "without_max": 61.713,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 178,
+        "axis_hits": 85,
+        "axis_pct": 47.753,
+        "hits": 17,
+        "hit_pct": 9.551,
+        "roi": 50.702,
+        "profit": -17550,
+        "without_max": 45.815,
+        "changed": 34
+      },
+      "core": {
+        "n": 178,
+        "axis_hits": 92,
+        "axis_pct": 51.685,
+        "hits": 19,
+        "hit_pct": 10.674,
+        "roi": 61.713,
+        "profit": -13630,
+        "without_max": 55.562,
+        "changed": 19
+      },
+      "plus_C": {
+        "n": 178,
+        "axis_hits": 91,
+        "axis_pct": 51.124,
+        "hits": 19,
+        "hit_pct": 10.674,
+        "roi": 61.713,
+        "profit": -13630,
+        "without_max": 55.562,
+        "changed": 18
+      },
+      "plus_D": {
+        "n": 178,
+        "axis_hits": 91,
+        "axis_pct": 51.124,
+        "hits": 19,
+        "hit_pct": 10.674,
+        "roi": 61.713,
+        "profit": -13630,
+        "without_max": 55.562,
+        "changed": 18
+      },
+      "equipment_exhibition": {
+        "n": 178,
+        "axis_hits": 93,
+        "axis_pct": 52.247,
+        "hits": 19,
+        "hit_pct": 10.674,
+        "roi": 61.713,
+        "profit": -13630,
+        "without_max": 55.562,
+        "changed": 15
+      },
+      "rider": {
+        "n": 178,
+        "axis_hits": 92,
+        "axis_pct": 51.685,
+        "hits": 19,
+        "hit_pct": 10.674,
+        "roi": 61.713,
+        "profit": -13630,
+        "without_max": 55.562,
+        "changed": 17
+      },
+      "full": {
+        "n": 178,
+        "axis_hits": 89,
+        "axis_pct": 50.0,
+        "hits": 19,
+        "hit_pct": 10.674,
+        "roi": 61.713,
+        "profit": -13630,
+        "without_max": 55.562,
+        "changed": 22
+      },
+      "ticket": {
+        "n": 178,
+        "axis_hits": 81,
+        "axis_pct": 45.506,
+        "hits": 18,
+        "hit_pct": 10.112,
+        "roi": 57.669,
+        "profit": -15070,
+        "without_max": 50.702,
+        "changed": 57
+      },
+      "within_2pp": {
+        "n": 178,
+        "axis_hits": 91,
+        "axis_pct": 51.124,
+        "hits": 18,
+        "hit_pct": 10.112,
+        "roi": 56.854,
+        "profit": -15360,
+        "without_max": 50.702,
+        "changed": 32
+      },
+      "balanced": {
+        "n": 178,
+        "axis_hits": 91,
+        "axis_pct": 51.124,
+        "hits": 18,
+        "hit_pct": 10.112,
+        "roi": 57.669,
+        "profit": -15070,
+        "without_max": 50.702,
+        "changed": 28
+      }
+    },
+    "5": {
+      "joint": {
+        "n": 194,
+        "axis_hits": 111,
+        "axis_pct": 57.216,
+        "hits": 29,
+        "hit_pct": 14.948,
+        "roi": 82.758,
+        "profit": -6690,
+        "without_max": 75.103,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 194,
+        "axis_hits": 112,
+        "axis_pct": 57.732,
+        "hits": 23,
+        "hit_pct": 11.856,
+        "roi": 56.933,
+        "profit": -16710,
+        "without_max": 49.768,
+        "changed": 41
+      },
+      "core": {
+        "n": 194,
+        "axis_hits": 109,
+        "axis_pct": 56.186,
+        "hits": 28,
+        "hit_pct": 14.433,
+        "roi": 80.284,
+        "profit": -7650,
+        "without_max": 72.629,
+        "changed": 22
+      },
+      "plus_C": {
+        "n": 194,
+        "axis_hits": 111,
+        "axis_pct": 57.216,
+        "hits": 29,
+        "hit_pct": 14.948,
+        "roi": 83.428,
+        "profit": -6430,
+        "without_max": 75.773,
+        "changed": 19
+      },
+      "plus_D": {
+        "n": 194,
+        "axis_hits": 110,
+        "axis_pct": 56.701,
+        "hits": 29,
+        "hit_pct": 14.948,
+        "roi": 83.428,
+        "profit": -6430,
+        "without_max": 75.773,
+        "changed": 23
+      },
+      "equipment_exhibition": {
+        "n": 194,
+        "axis_hits": 112,
+        "axis_pct": 57.732,
+        "hits": 29,
+        "hit_pct": 14.948,
+        "roi": 83.428,
+        "profit": -6430,
+        "without_max": 75.773,
+        "changed": 17
+      },
+      "rider": {
+        "n": 194,
+        "axis_hits": 111,
+        "axis_pct": 57.216,
+        "hits": 28,
+        "hit_pct": 14.433,
+        "roi": 80.284,
+        "profit": -7650,
+        "without_max": 72.629,
+        "changed": 24
+      },
+      "full": {
+        "n": 194,
+        "axis_hits": 109,
+        "axis_pct": 56.186,
+        "hits": 27,
+        "hit_pct": 13.918,
+        "roi": 75.284,
+        "profit": -9590,
+        "without_max": 67.629,
+        "changed": 26
+      },
+      "ticket": {
+        "n": 194,
+        "axis_hits": 103,
+        "axis_pct": 53.093,
+        "hits": 24,
+        "hit_pct": 12.371,
+        "roi": 66.186,
+        "profit": -13120,
+        "without_max": 58.531,
+        "changed": 64
+      },
+      "within_2pp": {
+        "n": 194,
+        "axis_hits": 109,
+        "axis_pct": 56.186,
+        "hits": 25,
+        "hit_pct": 12.887,
+        "roi": 67.629,
+        "profit": -12560,
+        "without_max": 59.974,
+        "changed": 29
+      },
+      "balanced": {
+        "n": 194,
+        "axis_hits": 111,
+        "axis_pct": 57.216,
+        "hits": 26,
+        "hit_pct": 13.402,
+        "roi": 72.088,
+        "profit": -10830,
+        "without_max": 64.433,
+        "changed": 30
+      }
+    },
+    "6": {
+      "joint": {
+        "n": 114,
+        "axis_hits": 72,
+        "axis_pct": 63.158,
+        "hits": 19,
+        "hit_pct": 16.667,
+        "roi": 73.202,
+        "profit": -6110,
+        "without_max": 66.798,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 114,
+        "axis_hits": 73,
+        "axis_pct": 64.035,
+        "hits": 19,
+        "hit_pct": 16.667,
+        "roi": 73.202,
+        "profit": -6110,
+        "without_max": 66.798,
+        "changed": 20
+      },
+      "core": {
+        "n": 114,
+        "axis_hits": 71,
+        "axis_pct": 62.281,
+        "hits": 18,
+        "hit_pct": 15.789,
+        "roi": 66.798,
+        "profit": -7570,
+        "without_max": 60.877,
+        "changed": 10
+      },
+      "plus_C": {
+        "n": 114,
+        "axis_hits": 71,
+        "axis_pct": 62.281,
+        "hits": 18,
+        "hit_pct": 15.789,
+        "roi": 66.798,
+        "profit": -7570,
+        "without_max": 60.877,
+        "changed": 12
+      },
+      "plus_D": {
+        "n": 114,
+        "axis_hits": 71,
+        "axis_pct": 62.281,
+        "hits": 18,
+        "hit_pct": 15.789,
+        "roi": 66.798,
+        "profit": -7570,
+        "without_max": 60.877,
+        "changed": 10
+      },
+      "equipment_exhibition": {
+        "n": 114,
+        "axis_hits": 72,
+        "axis_pct": 63.158,
+        "hits": 18,
+        "hit_pct": 15.789,
+        "roi": 66.798,
+        "profit": -7570,
+        "without_max": 60.877,
+        "changed": 13
+      },
+      "rider": {
+        "n": 114,
+        "axis_hits": 72,
+        "axis_pct": 63.158,
+        "hits": 18,
+        "hit_pct": 15.789,
+        "roi": 66.798,
+        "profit": -7570,
+        "without_max": 60.877,
+        "changed": 12
+      },
+      "full": {
+        "n": 114,
+        "axis_hits": 71,
+        "axis_pct": 62.281,
+        "hits": 18,
+        "hit_pct": 15.789,
+        "roi": 66.798,
+        "profit": -7570,
+        "without_max": 60.877,
+        "changed": 14
+      },
+      "ticket": {
+        "n": 114,
+        "axis_hits": 67,
+        "axis_pct": 58.772,
+        "hits": 19,
+        "hit_pct": 16.667,
+        "roi": 70.175,
+        "profit": -6800,
+        "without_max": 64.254,
+        "changed": 32
+      },
+      "within_2pp": {
+        "n": 114,
+        "axis_hits": 73,
+        "axis_pct": 64.035,
+        "hits": 19,
+        "hit_pct": 16.667,
+        "roi": 73.202,
+        "profit": -6110,
+        "without_max": 66.798,
+        "changed": 14
+      },
+      "balanced": {
+        "n": 114,
+        "axis_hits": 73,
+        "axis_pct": 64.035,
+        "hits": 19,
+        "hit_pct": 16.667,
+        "roi": 73.202,
+        "profit": -6110,
+        "without_max": 66.798,
+        "changed": 16
+      }
+    },
+    "7": {
+      "joint": {
+        "n": 192,
+        "axis_hits": 117,
+        "axis_pct": 60.938,
+        "hits": 35,
+        "hit_pct": 18.229,
+        "roi": 78.802,
+        "profit": -8140,
+        "without_max": 72.005,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 192,
+        "axis_hits": 110,
+        "axis_pct": 57.292,
+        "hits": 34,
+        "hit_pct": 17.708,
+        "roi": 76.615,
+        "profit": -8980,
+        "without_max": 69.818,
+        "changed": 34
+      },
+      "core": {
+        "n": 192,
+        "axis_hits": 115,
+        "axis_pct": 59.896,
+        "hits": 35,
+        "hit_pct": 18.229,
+        "roi": 78.802,
+        "profit": -8140,
+        "without_max": 72.005,
+        "changed": 20
+      },
+      "plus_C": {
+        "n": 192,
+        "axis_hits": 114,
+        "axis_pct": 59.375,
+        "hits": 35,
+        "hit_pct": 18.229,
+        "roi": 78.802,
+        "profit": -8140,
+        "without_max": 72.005,
+        "changed": 16
+      },
+      "plus_D": {
+        "n": 192,
+        "axis_hits": 116,
+        "axis_pct": 60.417,
+        "hits": 35,
+        "hit_pct": 18.229,
+        "roi": 78.802,
+        "profit": -8140,
+        "without_max": 72.005,
+        "changed": 20
+      },
+      "equipment_exhibition": {
+        "n": 192,
+        "axis_hits": 116,
+        "axis_pct": 60.417,
+        "hits": 35,
+        "hit_pct": 18.229,
+        "roi": 78.802,
+        "profit": -8140,
+        "without_max": 72.005,
+        "changed": 17
+      },
+      "rider": {
+        "n": 192,
+        "axis_hits": 111,
+        "axis_pct": 57.812,
+        "hits": 34,
+        "hit_pct": 17.708,
+        "roi": 72.005,
+        "profit": -10750,
+        "without_max": 66.615,
+        "changed": 18
+      },
+      "full": {
+        "n": 192,
+        "axis_hits": 111,
+        "axis_pct": 57.812,
+        "hits": 34,
+        "hit_pct": 17.708,
+        "roi": 72.005,
+        "profit": -10750,
+        "without_max": 66.615,
+        "changed": 22
+      },
+      "ticket": {
+        "n": 192,
+        "axis_hits": 116,
+        "axis_pct": 60.417,
+        "hits": 35,
+        "hit_pct": 18.229,
+        "roi": 86.901,
+        "profit": -5030,
+        "without_max": 76.562,
+        "changed": 46
+      },
+      "within_2pp": {
+        "n": 192,
+        "axis_hits": 111,
+        "axis_pct": 57.812,
+        "hits": 35,
+        "hit_pct": 18.229,
+        "roi": 78.802,
+        "profit": -8140,
+        "without_max": 72.005,
+        "changed": 23
+      },
+      "balanced": {
+        "n": 192,
+        "axis_hits": 113,
+        "axis_pct": 58.854,
+        "hits": 35,
+        "hit_pct": 18.229,
+        "roi": 78.802,
+        "profit": -8140,
+        "without_max": 72.005,
+        "changed": 25
+      }
+    },
+    "8": {
+      "joint": {
+        "n": 223,
+        "axis_hits": 128,
+        "axis_pct": 57.399,
+        "hits": 48,
+        "hit_pct": 21.525,
+        "roi": 107.063,
+        "profit": 3150,
+        "without_max": 100.067,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 223,
+        "axis_hits": 131,
+        "axis_pct": 58.744,
+        "hits": 47,
+        "hit_pct": 21.076,
+        "roi": 101.659,
+        "profit": 740,
+        "without_max": 94.664,
+        "changed": 50
+      },
+      "core": {
+        "n": 223,
+        "axis_hits": 125,
+        "axis_pct": 56.054,
+        "hits": 47,
+        "hit_pct": 21.076,
+        "roi": 104.215,
+        "profit": 1880,
+        "without_max": 97.22,
+        "changed": 34
+      },
+      "plus_C": {
+        "n": 223,
+        "axis_hits": 125,
+        "axis_pct": 56.054,
+        "hits": 47,
+        "hit_pct": 21.076,
+        "roi": 104.215,
+        "profit": 1880,
+        "without_max": 97.22,
+        "changed": 35
+      },
+      "plus_D": {
+        "n": 223,
+        "axis_hits": 124,
+        "axis_pct": 55.605,
+        "hits": 47,
+        "hit_pct": 21.076,
+        "roi": 104.215,
+        "profit": 1880,
+        "without_max": 97.22,
+        "changed": 32
+      },
+      "equipment_exhibition": {
+        "n": 223,
+        "axis_hits": 124,
+        "axis_pct": 55.605,
+        "hits": 47,
+        "hit_pct": 21.076,
+        "roi": 104.215,
+        "profit": 1880,
+        "without_max": 97.22,
+        "changed": 35
+      },
+      "rider": {
+        "n": 223,
+        "axis_hits": 123,
+        "axis_pct": 55.157,
+        "hits": 46,
+        "hit_pct": 20.628,
+        "roi": 100.022,
+        "profit": 10,
+        "without_max": 93.027,
+        "changed": 41
+      },
+      "full": {
+        "n": 223,
+        "axis_hits": 127,
+        "axis_pct": 56.951,
+        "hits": 47,
+        "hit_pct": 21.076,
+        "roi": 104.215,
+        "profit": 1880,
+        "without_max": 97.22,
+        "changed": 42
+      },
+      "ticket": {
+        "n": 223,
+        "axis_hits": 120,
+        "axis_pct": 53.812,
+        "hits": 45,
+        "hit_pct": 20.179,
+        "roi": 91.435,
+        "profit": -3820,
+        "without_max": 85.987,
+        "changed": 79
+      },
+      "within_2pp": {
+        "n": 223,
+        "axis_hits": 130,
+        "axis_pct": 58.296,
+        "hits": 46,
+        "hit_pct": 20.628,
+        "roi": 100.022,
+        "profit": 10,
+        "without_max": 93.027,
+        "changed": 49
+      },
+      "balanced": {
+        "n": 223,
+        "axis_hits": 129,
+        "axis_pct": 57.848,
+        "hits": 46,
+        "hit_pct": 20.628,
+        "roi": 100.022,
+        "profit": 10,
+        "without_max": 93.027,
+        "changed": 51
+      }
+    },
+    "9": {
+      "joint": {
+        "n": 174,
+        "axis_hits": 92,
+        "axis_pct": 52.874,
+        "hits": 30,
+        "hit_pct": 17.241,
+        "roi": 67.816,
+        "profit": -11200,
+        "without_max": 59.167,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 174,
+        "axis_hits": 94,
+        "axis_pct": 54.023,
+        "hits": 32,
+        "hit_pct": 18.391,
+        "roi": 74.598,
+        "profit": -8840,
+        "without_max": 65.948,
+        "changed": 36
+      },
+      "core": {
+        "n": 174,
+        "axis_hits": 90,
+        "axis_pct": 51.724,
+        "hits": 29,
+        "hit_pct": 16.667,
+        "roi": 59.167,
+        "profit": -14210,
+        "without_max": 54.914,
+        "changed": 21
+      },
+      "plus_C": {
+        "n": 174,
+        "axis_hits": 88,
+        "axis_pct": 50.575,
+        "hits": 30,
+        "hit_pct": 17.241,
+        "roi": 67.816,
+        "profit": -11200,
+        "without_max": 59.167,
+        "changed": 18
+      },
+      "plus_D": {
+        "n": 174,
+        "axis_hits": 89,
+        "axis_pct": 51.149,
+        "hits": 29,
+        "hit_pct": 16.667,
+        "roi": 59.167,
+        "profit": -14210,
+        "without_max": 54.914,
+        "changed": 19
+      },
+      "equipment_exhibition": {
+        "n": 174,
+        "axis_hits": 89,
+        "axis_pct": 51.149,
+        "hits": 30,
+        "hit_pct": 17.241,
+        "roi": 67.816,
+        "profit": -11200,
+        "without_max": 59.167,
+        "changed": 18
+      },
+      "rider": {
+        "n": 174,
+        "axis_hits": 93,
+        "axis_pct": 53.448,
+        "hits": 31,
+        "hit_pct": 17.816,
+        "roi": 70.23,
+        "profit": -10360,
+        "without_max": 61.58,
+        "changed": 20
+      },
+      "full": {
+        "n": 174,
+        "axis_hits": 96,
+        "axis_pct": 55.172,
+        "hits": 30,
+        "hit_pct": 17.241,
+        "roi": 67.816,
+        "profit": -11200,
+        "without_max": 59.167,
+        "changed": 20
+      },
+      "ticket": {
+        "n": 174,
+        "axis_hits": 93,
+        "axis_pct": 53.448,
+        "hits": 32,
+        "hit_pct": 18.391,
+        "roi": 74.943,
+        "profit": -8720,
+        "without_max": 66.293,
+        "changed": 59
+      },
+      "within_2pp": {
+        "n": 174,
+        "axis_hits": 96,
+        "axis_pct": 55.172,
+        "hits": 30,
+        "hit_pct": 17.241,
+        "roi": 67.816,
+        "profit": -11200,
+        "without_max": 59.167,
+        "changed": 26
+      },
+      "balanced": {
+        "n": 174,
+        "axis_hits": 96,
+        "axis_pct": 55.172,
+        "hits": 30,
+        "hit_pct": 17.241,
+        "roi": 67.816,
+        "profit": -11200,
+        "without_max": 59.167,
+        "changed": 25
+      }
+    },
+    "10": {
+      "joint": {
+        "n": 175,
+        "axis_hits": 94,
+        "axis_pct": 53.714,
+        "hits": 32,
+        "hit_pct": 18.286,
+        "roi": 102.943,
+        "profit": 1030,
+        "without_max": 95.429,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 175,
+        "axis_hits": 95,
+        "axis_pct": 54.286,
+        "hits": 34,
+        "hit_pct": 19.429,
+        "roi": 107.914,
+        "profit": 2770,
+        "without_max": 100.4,
+        "changed": 27
+      },
+      "core": {
+        "n": 175,
+        "axis_hits": 94,
+        "axis_pct": 53.714,
+        "hits": 32,
+        "hit_pct": 18.286,
+        "roi": 98.086,
+        "profit": -670,
+        "without_max": 91.4,
+        "changed": 13
+      },
+      "plus_C": {
+        "n": 175,
+        "axis_hits": 94,
+        "axis_pct": 53.714,
+        "hits": 34,
+        "hit_pct": 19.429,
+        "roi": 104.714,
+        "profit": 1650,
+        "without_max": 97.2,
+        "changed": 15
+      },
+      "plus_D": {
+        "n": 175,
+        "axis_hits": 94,
+        "axis_pct": 53.714,
+        "hits": 32,
+        "hit_pct": 18.286,
+        "roi": 98.086,
+        "profit": -670,
+        "without_max": 91.4,
+        "changed": 13
+      },
+      "equipment_exhibition": {
+        "n": 175,
+        "axis_hits": 95,
+        "axis_pct": 54.286,
+        "hits": 34,
+        "hit_pct": 19.429,
+        "roi": 104.714,
+        "profit": 1650,
+        "without_max": 97.2,
+        "changed": 16
+      },
+      "rider": {
+        "n": 175,
+        "axis_hits": 93,
+        "axis_pct": 53.143,
+        "hits": 32,
+        "hit_pct": 18.286,
+        "roi": 98.914,
+        "profit": -380,
+        "without_max": 91.4,
+        "changed": 14
+      },
+      "full": {
+        "n": 175,
+        "axis_hits": 93,
+        "axis_pct": 53.143,
+        "hits": 31,
+        "hit_pct": 17.714,
+        "roi": 88.0,
+        "profit": -4200,
+        "without_max": 81.714,
+        "changed": 16
+      },
+      "ticket": {
+        "n": 175,
+        "axis_hits": 88,
+        "axis_pct": 50.286,
+        "hits": 30,
+        "hit_pct": 17.143,
+        "roi": 85.114,
+        "profit": -5210,
+        "without_max": 78.886,
+        "changed": 46
+      },
+      "within_2pp": {
+        "n": 175,
+        "axis_hits": 92,
+        "axis_pct": 52.571,
+        "hits": 31,
+        "hit_pct": 17.714,
+        "roi": 91.4,
+        "profit": -3010,
+        "without_max": 85.114,
+        "changed": 18
+      },
+      "balanced": {
+        "n": 175,
+        "axis_hits": 94,
+        "axis_pct": 53.714,
+        "hits": 31,
+        "hit_pct": 17.714,
+        "roi": 91.4,
+        "profit": -3010,
+        "without_max": 85.114,
+        "changed": 23
+      }
+    },
+    "11": {
+      "joint": {
+        "n": 241,
+        "axis_hits": 130,
+        "axis_pct": 53.942,
+        "hits": 42,
+        "hit_pct": 17.427,
+        "roi": 89.419,
+        "profit": -5100,
+        "without_max": 82.967,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 241,
+        "axis_hits": 132,
+        "axis_pct": 54.772,
+        "hits": 38,
+        "hit_pct": 15.768,
+        "roi": 76.369,
+        "profit": -11390,
+        "without_max": 71.867,
+        "changed": 57
+      },
+      "core": {
+        "n": 241,
+        "axis_hits": 124,
+        "axis_pct": 51.452,
+        "hits": 39,
+        "hit_pct": 16.183,
+        "roi": 80.934,
+        "profit": -9190,
+        "without_max": 74.481,
+        "changed": 31
+      },
+      "plus_C": {
+        "n": 241,
+        "axis_hits": 123,
+        "axis_pct": 51.037,
+        "hits": 37,
+        "hit_pct": 15.353,
+        "roi": 76.245,
+        "profit": -11450,
+        "without_max": 69.793,
+        "changed": 37
+      },
+      "plus_D": {
+        "n": 241,
+        "axis_hits": 125,
+        "axis_pct": 51.867,
+        "hits": 39,
+        "hit_pct": 16.183,
+        "roi": 80.934,
+        "profit": -9190,
+        "without_max": 74.481,
+        "changed": 32
+      },
+      "equipment_exhibition": {
+        "n": 241,
+        "axis_hits": 124,
+        "axis_pct": 51.452,
+        "hits": 37,
+        "hit_pct": 15.353,
+        "roi": 76.245,
+        "profit": -11450,
+        "without_max": 69.793,
+        "changed": 39
+      },
+      "rider": {
+        "n": 241,
+        "axis_hits": 128,
+        "axis_pct": 53.112,
+        "hits": 38,
+        "hit_pct": 15.768,
+        "roi": 78.485,
+        "profit": -10370,
+        "without_max": 72.033,
+        "changed": 40
+      },
+      "full": {
+        "n": 241,
+        "axis_hits": 126,
+        "axis_pct": 52.282,
+        "hits": 38,
+        "hit_pct": 15.768,
+        "roi": 78.485,
+        "profit": -10370,
+        "without_max": 72.033,
+        "changed": 39
+      },
+      "ticket": {
+        "n": 241,
+        "axis_hits": 126,
+        "axis_pct": 52.282,
+        "hits": 37,
+        "hit_pct": 15.353,
+        "roi": 75.29,
+        "profit": -11910,
+        "without_max": 68.838,
+        "changed": 72
+      },
+      "within_2pp": {
+        "n": 241,
+        "axis_hits": 126,
+        "axis_pct": 52.282,
+        "hits": 38,
+        "hit_pct": 15.768,
+        "roi": 78.485,
+        "profit": -10370,
+        "without_max": 72.033,
+        "changed": 37
+      },
+      "balanced": {
+        "n": 241,
+        "axis_hits": 125,
+        "axis_pct": 51.867,
+        "hits": 37,
+        "hit_pct": 15.353,
+        "roi": 76.245,
+        "profit": -11450,
+        "without_max": 69.793,
+        "changed": 38
+      }
+    },
+    "12": {
+      "joint": {
+        "n": 188,
+        "axis_hits": 104,
+        "axis_pct": 55.319,
+        "hits": 36,
+        "hit_pct": 19.149,
+        "roi": 82.234,
+        "profit": -6680,
+        "without_max": 77.181,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 188,
+        "axis_hits": 108,
+        "axis_pct": 57.447,
+        "hits": 37,
+        "hit_pct": 19.681,
+        "roi": 91.223,
+        "profit": -3300,
+        "without_max": 83.67,
+        "changed": 38
+      },
+      "core": {
+        "n": 188,
+        "axis_hits": 103,
+        "axis_pct": 54.787,
+        "hits": 36,
+        "hit_pct": 19.149,
+        "roi": 82.234,
+        "profit": -6680,
+        "without_max": 77.181,
+        "changed": 21
+      },
+      "plus_C": {
+        "n": 188,
+        "axis_hits": 106,
+        "axis_pct": 56.383,
+        "hits": 36,
+        "hit_pct": 19.149,
+        "roi": 82.234,
+        "profit": -6680,
+        "without_max": 77.181,
+        "changed": 19
+      },
+      "plus_D": {
+        "n": 188,
+        "axis_hits": 103,
+        "axis_pct": 54.787,
+        "hits": 36,
+        "hit_pct": 19.149,
+        "roi": 82.234,
+        "profit": -6680,
+        "without_max": 77.181,
+        "changed": 21
+      },
+      "equipment_exhibition": {
+        "n": 188,
+        "axis_hits": 105,
+        "axis_pct": 55.851,
+        "hits": 37,
+        "hit_pct": 19.681,
+        "roi": 83.644,
+        "profit": -6150,
+        "without_max": 78.59,
+        "changed": 19
+      },
+      "rider": {
+        "n": 188,
+        "axis_hits": 101,
+        "axis_pct": 53.723,
+        "hits": 34,
+        "hit_pct": 18.085,
+        "roi": 75.213,
+        "profit": -9320,
+        "without_max": 70.16,
+        "changed": 23
+      },
+      "full": {
+        "n": 188,
+        "axis_hits": 100,
+        "axis_pct": 53.191,
+        "hits": 33,
+        "hit_pct": 17.553,
+        "roi": 67.154,
+        "profit": -12350,
+        "without_max": 62.42,
+        "changed": 27
+      },
+      "ticket": {
+        "n": 188,
+        "axis_hits": 101,
+        "axis_pct": 53.723,
+        "hits": 35,
+        "hit_pct": 18.617,
+        "roi": 76.755,
+        "profit": -8740,
+        "without_max": 72.021,
+        "changed": 52
+      },
+      "within_2pp": {
+        "n": 188,
+        "axis_hits": 102,
+        "axis_pct": 54.255,
+        "hits": 33,
+        "hit_pct": 17.553,
+        "roi": 67.154,
+        "profit": -12350,
+        "without_max": 62.42,
+        "changed": 29
+      },
+      "balanced": {
+        "n": 188,
+        "axis_hits": 103,
+        "axis_pct": 54.787,
+        "hits": 33,
+        "hit_pct": 17.553,
+        "roi": 67.154,
+        "profit": -12350,
+        "without_max": 62.42,
+        "changed": 29
+      }
+    },
+    "13": {
+      "joint": {
+        "n": 215,
+        "axis_hits": 135,
+        "axis_pct": 62.791,
+        "hits": 44,
+        "hit_pct": 20.465,
+        "roi": 86.674,
+        "profit": -5730,
+        "without_max": 77.907,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 215,
+        "axis_hits": 137,
+        "axis_pct": 63.721,
+        "hits": 46,
+        "hit_pct": 21.395,
+        "roi": 90.395,
+        "profit": -4130,
+        "without_max": 81.628,
+        "changed": 32
+      },
+      "core": {
+        "n": 215,
+        "axis_hits": 137,
+        "axis_pct": 63.721,
+        "hits": 47,
+        "hit_pct": 21.86,
+        "roi": 93.023,
+        "profit": -3000,
+        "without_max": 84.256,
+        "changed": 21
+      },
+      "plus_C": {
+        "n": 215,
+        "axis_hits": 132,
+        "axis_pct": 61.395,
+        "hits": 45,
+        "hit_pct": 20.93,
+        "roi": 87.744,
+        "profit": -5270,
+        "without_max": 78.977,
+        "changed": 21
+      },
+      "plus_D": {
+        "n": 215,
+        "axis_hits": 137,
+        "axis_pct": 63.721,
+        "hits": 46,
+        "hit_pct": 21.395,
+        "roi": 89.698,
+        "profit": -4430,
+        "without_max": 80.93,
+        "changed": 21
+      },
+      "equipment_exhibition": {
+        "n": 215,
+        "axis_hits": 133,
+        "axis_pct": 61.86,
+        "hits": 45,
+        "hit_pct": 20.93,
+        "roi": 87.744,
+        "profit": -5270,
+        "without_max": 78.977,
+        "changed": 21
+      },
+      "rider": {
+        "n": 215,
+        "axis_hits": 132,
+        "axis_pct": 61.395,
+        "hits": 44,
+        "hit_pct": 20.465,
+        "roi": 85.116,
+        "profit": -6400,
+        "without_max": 76.349,
+        "changed": 22
+      },
+      "full": {
+        "n": 215,
+        "axis_hits": 134,
+        "axis_pct": 62.326,
+        "hits": 45,
+        "hit_pct": 20.93,
+        "roi": 87.07,
+        "profit": -5560,
+        "without_max": 78.302,
+        "changed": 24
+      },
+      "ticket": {
+        "n": 215,
+        "axis_hits": 131,
+        "axis_pct": 60.93,
+        "hits": 46,
+        "hit_pct": 21.395,
+        "roi": 94.279,
+        "profit": -2460,
+        "without_max": 85.512,
+        "changed": 50
+      },
+      "within_2pp": {
+        "n": 215,
+        "axis_hits": 134,
+        "axis_pct": 62.326,
+        "hits": 44,
+        "hit_pct": 20.465,
+        "roi": 85.651,
+        "profit": -6170,
+        "without_max": 76.884,
+        "changed": 26
+      },
+      "balanced": {
+        "n": 215,
+        "axis_hits": 133,
+        "axis_pct": 61.86,
+        "hits": 44,
+        "hit_pct": 20.465,
+        "roi": 86.163,
+        "profit": -5950,
+        "without_max": 77.395,
+        "changed": 29
+      }
+    },
+    "14": {
+      "joint": {
+        "n": 218,
+        "axis_hits": 122,
+        "axis_pct": 55.963,
+        "hits": 40,
+        "hit_pct": 18.349,
+        "roi": 109.22,
+        "profit": 4020,
+        "without_max": 103.876,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 218,
+        "axis_hits": 122,
+        "axis_pct": 55.963,
+        "hits": 41,
+        "hit_pct": 18.807,
+        "roi": 113.555,
+        "profit": 5910,
+        "without_max": 108.211,
+        "changed": 40
+      },
+      "core": {
+        "n": 218,
+        "axis_hits": 124,
+        "axis_pct": 56.881,
+        "hits": 41,
+        "hit_pct": 18.807,
+        "roi": 114.014,
+        "profit": 6110,
+        "without_max": 108.67,
+        "changed": 26
+      },
+      "plus_C": {
+        "n": 218,
+        "axis_hits": 122,
+        "axis_pct": 55.963,
+        "hits": 41,
+        "hit_pct": 18.807,
+        "roi": 112.821,
+        "profit": 5590,
+        "without_max": 107.477,
+        "changed": 25
+      },
+      "plus_D": {
+        "n": 218,
+        "axis_hits": 124,
+        "axis_pct": 56.881,
+        "hits": 41,
+        "hit_pct": 18.807,
+        "roi": 114.014,
+        "profit": 6110,
+        "without_max": 108.67,
+        "changed": 27
+      },
+      "equipment_exhibition": {
+        "n": 218,
+        "axis_hits": 121,
+        "axis_pct": 55.505,
+        "hits": 40,
+        "hit_pct": 18.349,
+        "roi": 108.05,
+        "profit": 3510,
+        "without_max": 102.706,
+        "changed": 26
+      },
+      "rider": {
+        "n": 218,
+        "axis_hits": 124,
+        "axis_pct": 56.881,
+        "hits": 40,
+        "hit_pct": 18.349,
+        "roi": 109.564,
+        "profit": 4170,
+        "without_max": 104.22,
+        "changed": 29
+      },
+      "full": {
+        "n": 218,
+        "axis_hits": 123,
+        "axis_pct": 56.422,
+        "hits": 40,
+        "hit_pct": 18.349,
+        "roi": 109.564,
+        "profit": 4170,
+        "without_max": 104.22,
+        "changed": 31
+      },
+      "ticket": {
+        "n": 218,
+        "axis_hits": 111,
+        "axis_pct": 50.917,
+        "hits": 40,
+        "hit_pct": 18.349,
+        "roi": 108.83,
+        "profit": 3850,
+        "without_max": 102.362,
+        "changed": 76
+      },
+      "within_2pp": {
+        "n": 218,
+        "axis_hits": 120,
+        "axis_pct": 55.046,
+        "hits": 40,
+        "hit_pct": 18.349,
+        "roi": 109.564,
+        "profit": 4170,
+        "without_max": 104.22,
+        "changed": 35
+      },
+      "balanced": {
+        "n": 218,
+        "axis_hits": 122,
+        "axis_pct": 55.963,
+        "hits": 42,
+        "hit_pct": 19.266,
+        "roi": 118.096,
+        "profit": 7890,
+        "without_max": 112.752,
+        "changed": 36
+      }
+    },
+    "15": {
+      "joint": {
+        "n": 190,
+        "axis_hits": 103,
+        "axis_pct": 54.211,
+        "hits": 29,
+        "hit_pct": 15.263,
+        "roi": 84.105,
+        "profit": -6040,
+        "without_max": 70.868,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 190,
+        "axis_hits": 96,
+        "axis_pct": 50.526,
+        "hits": 28,
+        "hit_pct": 14.737,
+        "roi": 81.053,
+        "profit": -7200,
+        "without_max": 67.816,
+        "changed": 37
+      },
+      "core": {
+        "n": 190,
+        "axis_hits": 97,
+        "axis_pct": 51.053,
+        "hits": 28,
+        "hit_pct": 14.737,
+        "roi": 79.395,
+        "profit": -7830,
+        "without_max": 66.158,
+        "changed": 22
+      },
+      "plus_C": {
+        "n": 190,
+        "axis_hits": 100,
+        "axis_pct": 52.632,
+        "hits": 27,
+        "hit_pct": 14.211,
+        "roi": 74.632,
+        "profit": -9640,
+        "without_max": 61.395,
+        "changed": 24
+      },
+      "plus_D": {
+        "n": 190,
+        "axis_hits": 97,
+        "axis_pct": 51.053,
+        "hits": 28,
+        "hit_pct": 14.737,
+        "roi": 79.395,
+        "profit": -7830,
+        "without_max": 66.158,
+        "changed": 22
+      },
+      "equipment_exhibition": {
+        "n": 190,
+        "axis_hits": 99,
+        "axis_pct": 52.105,
+        "hits": 27,
+        "hit_pct": 14.211,
+        "roi": 74.632,
+        "profit": -9640,
+        "without_max": 61.395,
+        "changed": 24
+      },
+      "rider": {
+        "n": 190,
+        "axis_hits": 101,
+        "axis_pct": 53.158,
+        "hits": 28,
+        "hit_pct": 14.737,
+        "roi": 79.342,
+        "profit": -7850,
+        "without_max": 66.105,
+        "changed": 33
+      },
+      "full": {
+        "n": 190,
+        "axis_hits": 101,
+        "axis_pct": 53.158,
+        "hits": 28,
+        "hit_pct": 14.737,
+        "roi": 79.342,
+        "profit": -7850,
+        "without_max": 66.105,
+        "changed": 33
+      },
+      "ticket": {
+        "n": 190,
+        "axis_hits": 102,
+        "axis_pct": 53.684,
+        "hits": 30,
+        "hit_pct": 15.789,
+        "roi": 89.684,
+        "profit": -3920,
+        "without_max": 76.447,
+        "changed": 65
+      },
+      "within_2pp": {
+        "n": 190,
+        "axis_hits": 99,
+        "axis_pct": 52.105,
+        "hits": 29,
+        "hit_pct": 15.263,
+        "roi": 82.737,
+        "profit": -6560,
+        "without_max": 69.5,
+        "changed": 39
+      },
+      "balanced": {
+        "n": 190,
+        "axis_hits": 99,
+        "axis_pct": 52.105,
+        "hits": 28,
+        "hit_pct": 14.737,
+        "roi": 79.342,
+        "profit": -7850,
+        "without_max": 66.105,
+        "changed": 41
+      }
+    },
+    "16": {
+      "joint": {
+        "n": 66,
+        "axis_hits": 32,
+        "axis_pct": 48.485,
+        "hits": 7,
+        "hit_pct": 10.606,
+        "roi": 36.894,
+        "profit": -8330,
+        "without_max": 30.152,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 66,
+        "axis_hits": 35,
+        "axis_pct": 53.03,
+        "hits": 7,
+        "hit_pct": 10.606,
+        "roi": 36.894,
+        "profit": -8330,
+        "without_max": 30.152,
+        "changed": 11
+      },
+      "core": {
+        "n": 66,
+        "axis_hits": 35,
+        "axis_pct": 53.03,
+        "hits": 8,
+        "hit_pct": 12.121,
+        "roi": 49.697,
+        "profit": -6640,
+        "without_max": 36.894,
+        "changed": 9
+      },
+      "plus_C": {
+        "n": 66,
+        "axis_hits": 34,
+        "axis_pct": 51.515,
+        "hits": 8,
+        "hit_pct": 12.121,
+        "roi": 49.697,
+        "profit": -6640,
+        "without_max": 36.894,
+        "changed": 9
+      },
+      "plus_D": {
+        "n": 66,
+        "axis_hits": 36,
+        "axis_pct": 54.545,
+        "hits": 8,
+        "hit_pct": 12.121,
+        "roi": 49.697,
+        "profit": -6640,
+        "without_max": 36.894,
+        "changed": 8
+      },
+      "equipment_exhibition": {
+        "n": 66,
+        "axis_hits": 35,
+        "axis_pct": 53.03,
+        "hits": 8,
+        "hit_pct": 12.121,
+        "roi": 49.697,
+        "profit": -6640,
+        "without_max": 36.894,
+        "changed": 11
+      },
+      "rider": {
+        "n": 66,
+        "axis_hits": 36,
+        "axis_pct": 54.545,
+        "hits": 8,
+        "hit_pct": 12.121,
+        "roi": 49.697,
+        "profit": -6640,
+        "without_max": 36.894,
+        "changed": 8
+      },
+      "full": {
+        "n": 66,
+        "axis_hits": 34,
+        "axis_pct": 51.515,
+        "hits": 8,
+        "hit_pct": 12.121,
+        "roi": 49.697,
+        "profit": -6640,
+        "without_max": 36.894,
+        "changed": 8
+      },
+      "ticket": {
+        "n": 66,
+        "axis_hits": 33,
+        "axis_pct": 50.0,
+        "hits": 8,
+        "hit_pct": 12.121,
+        "roi": 49.697,
+        "profit": -6640,
+        "without_max": 36.894,
+        "changed": 20
+      },
+      "within_2pp": {
+        "n": 66,
+        "axis_hits": 35,
+        "axis_pct": 53.03,
+        "hits": 8,
+        "hit_pct": 12.121,
+        "roi": 49.697,
+        "profit": -6640,
+        "without_max": 36.894,
+        "changed": 9
+      },
+      "balanced": {
+        "n": 66,
+        "axis_hits": 34,
+        "axis_pct": 51.515,
+        "hits": 8,
+        "hit_pct": 12.121,
+        "roi": 49.697,
+        "profit": -6640,
+        "without_max": 36.894,
+        "changed": 11
+      }
+    },
+    "17": {
+      "joint": {
+        "n": 280,
+        "axis_hits": 167,
+        "axis_pct": 59.643,
+        "hits": 56,
+        "hit_pct": 20.0,
+        "roi": 81.982,
+        "profit": -10090,
+        "without_max": 79.071,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 280,
+        "axis_hits": 163,
+        "axis_pct": 58.214,
+        "hits": 55,
+        "hit_pct": 19.643,
+        "roi": 80.179,
+        "profit": -11100,
+        "without_max": 77.268,
+        "changed": 52
+      },
+      "core": {
+        "n": 280,
+        "axis_hits": 163,
+        "axis_pct": 58.214,
+        "hits": 54,
+        "hit_pct": 19.286,
+        "roi": 77.357,
+        "profit": -12680,
+        "without_max": 74.446,
+        "changed": 30
+      },
+      "plus_C": {
+        "n": 280,
+        "axis_hits": 163,
+        "axis_pct": 58.214,
+        "hits": 55,
+        "hit_pct": 19.643,
+        "roi": 79.768,
+        "profit": -11330,
+        "without_max": 76.857,
+        "changed": 33
+      },
+      "plus_D": {
+        "n": 280,
+        "axis_hits": 165,
+        "axis_pct": 58.929,
+        "hits": 54,
+        "hit_pct": 19.286,
+        "roi": 77.357,
+        "profit": -12680,
+        "without_max": 74.446,
+        "changed": 29
+      },
+      "equipment_exhibition": {
+        "n": 280,
+        "axis_hits": 162,
+        "axis_pct": 57.857,
+        "hits": 55,
+        "hit_pct": 19.643,
+        "roi": 79.768,
+        "profit": -11330,
+        "without_max": 76.857,
+        "changed": 33
+      },
+      "rider": {
+        "n": 280,
+        "axis_hits": 165,
+        "axis_pct": 58.929,
+        "hits": 56,
+        "hit_pct": 20.0,
+        "roi": 81.982,
+        "profit": -10090,
+        "without_max": 79.071,
+        "changed": 36
+      },
+      "full": {
+        "n": 280,
+        "axis_hits": 166,
+        "axis_pct": 59.286,
+        "hits": 56,
+        "hit_pct": 20.0,
+        "roi": 81.982,
+        "profit": -10090,
+        "without_max": 79.071,
+        "changed": 32
+      },
+      "ticket": {
+        "n": 280,
+        "axis_hits": 155,
+        "axis_pct": 55.357,
+        "hits": 55,
+        "hit_pct": 19.643,
+        "roi": 80.232,
+        "profit": -11070,
+        "without_max": 77.321,
+        "changed": 89
+      },
+      "within_2pp": {
+        "n": 280,
+        "axis_hits": 166,
+        "axis_pct": 59.286,
+        "hits": 56,
+        "hit_pct": 20.0,
+        "roi": 81.982,
+        "profit": -10090,
+        "without_max": 79.071,
+        "changed": 39
+      },
+      "balanced": {
+        "n": 280,
+        "axis_hits": 165,
+        "axis_pct": 58.929,
+        "hits": 56,
+        "hit_pct": 20.0,
+        "roi": 81.982,
+        "profit": -10090,
+        "without_max": 79.071,
+        "changed": 45
+      }
+    },
+    "18": {
+      "joint": {
+        "n": 198,
+        "axis_hits": 124,
+        "axis_pct": 62.626,
+        "hits": 34,
+        "hit_pct": 17.172,
+        "roi": 79.924,
+        "profit": -7950,
+        "without_max": 74.116,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 198,
+        "axis_hits": 120,
+        "axis_pct": 60.606,
+        "hits": 34,
+        "hit_pct": 17.172,
+        "roi": 77.879,
+        "profit": -8760,
+        "without_max": 72.071,
+        "changed": 35
+      },
+      "core": {
+        "n": 198,
+        "axis_hits": 119,
+        "axis_pct": 60.101,
+        "hits": 35,
+        "hit_pct": 17.677,
+        "roi": 82.222,
+        "profit": -7040,
+        "without_max": 76.414,
+        "changed": 20
+      },
+      "plus_C": {
+        "n": 198,
+        "axis_hits": 123,
+        "axis_pct": 62.121,
+        "hits": 35,
+        "hit_pct": 17.677,
+        "roi": 82.222,
+        "profit": -7040,
+        "without_max": 76.414,
+        "changed": 19
+      },
+      "plus_D": {
+        "n": 198,
+        "axis_hits": 118,
+        "axis_pct": 59.596,
+        "hits": 34,
+        "hit_pct": 17.172,
+        "roi": 79.444,
+        "profit": -8140,
+        "without_max": 73.636,
+        "changed": 19
+      },
+      "equipment_exhibition": {
+        "n": 198,
+        "axis_hits": 123,
+        "axis_pct": 62.121,
+        "hits": 35,
+        "hit_pct": 17.677,
+        "roi": 82.222,
+        "profit": -7040,
+        "without_max": 76.414,
+        "changed": 22
+      },
+      "rider": {
+        "n": 198,
+        "axis_hits": 123,
+        "axis_pct": 62.121,
+        "hits": 35,
+        "hit_pct": 17.677,
+        "roi": 82.222,
+        "profit": -7040,
+        "without_max": 76.414,
+        "changed": 27
+      },
+      "full": {
+        "n": 198,
+        "axis_hits": 119,
+        "axis_pct": 60.101,
+        "hits": 35,
+        "hit_pct": 17.677,
+        "roi": 79.924,
+        "profit": -7950,
+        "without_max": 74.116,
+        "changed": 29
+      },
+      "ticket": {
+        "n": 198,
+        "axis_hits": 116,
+        "axis_pct": 58.586,
+        "hits": 33,
+        "hit_pct": 16.667,
+        "roi": 73.182,
+        "profit": -10620,
+        "without_max": 67.374,
+        "changed": 59
+      },
+      "within_2pp": {
+        "n": 198,
+        "axis_hits": 119,
+        "axis_pct": 60.101,
+        "hits": 35,
+        "hit_pct": 17.677,
+        "roi": 79.924,
+        "profit": -7950,
+        "without_max": 74.116,
+        "changed": 34
+      },
+      "balanced": {
+        "n": 198,
+        "axis_hits": 119,
+        "axis_pct": 60.101,
+        "hits": 35,
+        "hit_pct": 17.677,
+        "roi": 79.924,
+        "profit": -7950,
+        "without_max": 74.116,
+        "changed": 34
+      }
+    },
+    "19": {
+      "joint": {
+        "n": 234,
+        "axis_hits": 146,
+        "axis_pct": 62.393,
+        "hits": 44,
+        "hit_pct": 18.803,
+        "roi": 74.829,
+        "profit": -11780,
+        "without_max": 71.197,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 234,
+        "axis_hits": 151,
+        "axis_pct": 64.53,
+        "hits": 50,
+        "hit_pct": 21.368,
+        "roi": 86.218,
+        "profit": -6450,
+        "without_max": 82.564,
+        "changed": 52
+      },
+      "core": {
+        "n": 234,
+        "axis_hits": 151,
+        "axis_pct": 64.53,
+        "hits": 49,
+        "hit_pct": 20.94,
+        "roi": 85.919,
+        "profit": -6590,
+        "without_max": 81.709,
+        "changed": 35
+      },
+      "plus_C": {
+        "n": 234,
+        "axis_hits": 148,
+        "axis_pct": 63.248,
+        "hits": 47,
+        "hit_pct": 20.085,
+        "roi": 82.265,
+        "profit": -8300,
+        "without_max": 78.056,
+        "changed": 31
+      },
+      "plus_D": {
+        "n": 234,
+        "axis_hits": 150,
+        "axis_pct": 64.103,
+        "hits": 49,
+        "hit_pct": 20.94,
+        "roi": 85.919,
+        "profit": -6590,
+        "without_max": 81.709,
+        "changed": 37
+      },
+      "equipment_exhibition": {
+        "n": 234,
+        "axis_hits": 149,
+        "axis_pct": 63.675,
+        "hits": 48,
+        "hit_pct": 20.513,
+        "roi": 84.081,
+        "profit": -7450,
+        "without_max": 79.872,
+        "changed": 32
+      },
+      "rider": {
+        "n": 234,
+        "axis_hits": 149,
+        "axis_pct": 63.675,
+        "hits": 48,
+        "hit_pct": 20.513,
+        "roi": 83.803,
+        "profit": -7580,
+        "without_max": 79.594,
+        "changed": 36
+      },
+      "full": {
+        "n": 234,
+        "axis_hits": 152,
+        "axis_pct": 64.957,
+        "hits": 48,
+        "hit_pct": 20.513,
+        "roi": 83.803,
+        "profit": -7580,
+        "without_max": 79.594,
+        "changed": 40
+      },
+      "ticket": {
+        "n": 234,
+        "axis_hits": 142,
+        "axis_pct": 60.684,
+        "hits": 48,
+        "hit_pct": 20.513,
+        "roi": 81.838,
+        "profit": -8500,
+        "without_max": 78.205,
+        "changed": 68
+      },
+      "within_2pp": {
+        "n": 234,
+        "axis_hits": 149,
+        "axis_pct": 63.675,
+        "hits": 48,
+        "hit_pct": 20.513,
+        "roi": 81.432,
+        "profit": -8690,
+        "without_max": 77.799,
+        "changed": 44
+      },
+      "balanced": {
+        "n": 234,
+        "axis_hits": 150,
+        "axis_pct": 64.103,
+        "hits": 48,
+        "hit_pct": 20.513,
+        "roi": 82.03,
+        "profit": -8410,
+        "without_max": 78.397,
+        "changed": 45
+      }
+    },
+    "20": {
+      "joint": {
+        "n": 155,
+        "axis_hits": 92,
+        "axis_pct": 59.355,
+        "hits": 34,
+        "hit_pct": 21.935,
+        "roi": 79.419,
+        "profit": -6380,
+        "without_max": 73.968,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 155,
+        "axis_hits": 95,
+        "axis_pct": 61.29,
+        "hits": 33,
+        "hit_pct": 21.29,
+        "roi": 76.387,
+        "profit": -7320,
+        "without_max": 70.935,
+        "changed": 21
+      },
+      "core": {
+        "n": 155,
+        "axis_hits": 94,
+        "axis_pct": 60.645,
+        "hits": 33,
+        "hit_pct": 21.29,
+        "roi": 76.387,
+        "profit": -7320,
+        "without_max": 70.935,
+        "changed": 12
+      },
+      "plus_C": {
+        "n": 155,
+        "axis_hits": 92,
+        "axis_pct": 59.355,
+        "hits": 33,
+        "hit_pct": 21.29,
+        "roi": 76.387,
+        "profit": -7320,
+        "without_max": 70.935,
+        "changed": 10
+      },
+      "plus_D": {
+        "n": 155,
+        "axis_hits": 93,
+        "axis_pct": 60.0,
+        "hits": 33,
+        "hit_pct": 21.29,
+        "roi": 76.387,
+        "profit": -7320,
+        "without_max": 70.935,
+        "changed": 11
+      },
+      "equipment_exhibition": {
+        "n": 155,
+        "axis_hits": 91,
+        "axis_pct": 58.71,
+        "hits": 33,
+        "hit_pct": 21.29,
+        "roi": 76.387,
+        "profit": -7320,
+        "without_max": 70.935,
+        "changed": 9
+      },
+      "rider": {
+        "n": 155,
+        "axis_hits": 94,
+        "axis_pct": 60.645,
+        "hits": 33,
+        "hit_pct": 21.29,
+        "roi": 76.387,
+        "profit": -7320,
+        "without_max": 70.935,
+        "changed": 9
+      },
+      "full": {
+        "n": 155,
+        "axis_hits": 96,
+        "axis_pct": 61.935,
+        "hits": 34,
+        "hit_pct": 21.935,
+        "roi": 79.419,
+        "profit": -6380,
+        "without_max": 73.968,
+        "changed": 10
+      },
+      "ticket": {
+        "n": 155,
+        "axis_hits": 91,
+        "axis_pct": 58.71,
+        "hits": 33,
+        "hit_pct": 21.29,
+        "roi": 75.419,
+        "profit": -7620,
+        "without_max": 69.968,
+        "changed": 36
+      },
+      "within_2pp": {
+        "n": 155,
+        "axis_hits": 97,
+        "axis_pct": 62.581,
+        "hits": 33,
+        "hit_pct": 21.29,
+        "roi": 76.387,
+        "profit": -7320,
+        "without_max": 70.935,
+        "changed": 13
+      },
+      "balanced": {
+        "n": 155,
+        "axis_hits": 96,
+        "axis_pct": 61.935,
+        "hits": 33,
+        "hit_pct": 21.29,
+        "roi": 76.387,
+        "profit": -7320,
+        "without_max": 70.935,
+        "changed": 14
+      }
+    },
+    "21": {
+      "joint": {
+        "n": 243,
+        "axis_hits": 146,
+        "axis_pct": 60.082,
+        "hits": 49,
+        "hit_pct": 20.165,
+        "roi": 88.292,
+        "profit": -5690,
+        "without_max": 81.029,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 243,
+        "axis_hits": 148,
+        "axis_pct": 60.905,
+        "hits": 48,
+        "hit_pct": 19.753,
+        "roi": 85.802,
+        "profit": -6900,
+        "without_max": 78.539,
+        "changed": 27
+      },
+      "core": {
+        "n": 243,
+        "axis_hits": 148,
+        "axis_pct": 60.905,
+        "hits": 51,
+        "hit_pct": 20.988,
+        "roi": 91.523,
+        "profit": -4120,
+        "without_max": 84.259,
+        "changed": 26
+      },
+      "plus_C": {
+        "n": 243,
+        "axis_hits": 146,
+        "axis_pct": 60.082,
+        "hits": 49,
+        "hit_pct": 20.165,
+        "roi": 87.963,
+        "profit": -5850,
+        "without_max": 80.7,
+        "changed": 24
+      },
+      "plus_D": {
+        "n": 243,
+        "axis_hits": 148,
+        "axis_pct": 60.905,
+        "hits": 51,
+        "hit_pct": 20.988,
+        "roi": 91.523,
+        "profit": -4120,
+        "without_max": 84.259,
+        "changed": 26
+      },
+      "equipment_exhibition": {
+        "n": 243,
+        "axis_hits": 145,
+        "axis_pct": 59.671,
+        "hits": 49,
+        "hit_pct": 20.165,
+        "roi": 87.963,
+        "profit": -5850,
+        "without_max": 80.7,
+        "changed": 22
+      },
+      "rider": {
+        "n": 243,
+        "axis_hits": 145,
+        "axis_pct": 59.671,
+        "hits": 48,
+        "hit_pct": 19.753,
+        "roi": 86.029,
+        "profit": -6790,
+        "without_max": 78.765,
+        "changed": 24
+      },
+      "full": {
+        "n": 243,
+        "axis_hits": 144,
+        "axis_pct": 59.259,
+        "hits": 48,
+        "hit_pct": 19.753,
+        "roi": 86.029,
+        "profit": -6790,
+        "without_max": 78.765,
+        "changed": 24
+      },
+      "ticket": {
+        "n": 243,
+        "axis_hits": 141,
+        "axis_pct": 58.025,
+        "hits": 49,
+        "hit_pct": 20.165,
+        "roi": 87.695,
+        "profit": -5980,
+        "without_max": 80.432,
+        "changed": 60
+      },
+      "within_2pp": {
+        "n": 243,
+        "axis_hits": 144,
+        "axis_pct": 59.259,
+        "hits": 48,
+        "hit_pct": 19.753,
+        "roi": 86.029,
+        "profit": -6790,
+        "without_max": 78.765,
+        "changed": 26
+      },
+      "balanced": {
+        "n": 243,
+        "axis_hits": 142,
+        "axis_pct": 58.436,
+        "hits": 48,
+        "hit_pct": 19.753,
+        "roi": 86.029,
+        "profit": -6790,
+        "without_max": 78.765,
+        "changed": 27
+      }
+    },
+    "22": {
+      "joint": {
+        "n": 214,
+        "axis_hits": 133,
+        "axis_pct": 62.15,
+        "hits": 39,
+        "hit_pct": 18.224,
+        "roi": 77.734,
+        "profit": -9530,
+        "without_max": 71.379,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 214,
+        "axis_hits": 142,
+        "axis_pct": 66.355,
+        "hits": 42,
+        "hit_pct": 19.626,
+        "roi": 83.995,
+        "profit": -6850,
+        "without_max": 77.64,
+        "changed": 41
+      },
+      "core": {
+        "n": 214,
+        "axis_hits": 137,
+        "axis_pct": 64.019,
+        "hits": 41,
+        "hit_pct": 19.159,
+        "roi": 85.093,
+        "profit": -6380,
+        "without_max": 78.738,
+        "changed": 15
+      },
+      "plus_C": {
+        "n": 214,
+        "axis_hits": 137,
+        "axis_pct": 64.019,
+        "hits": 41,
+        "hit_pct": 19.159,
+        "roi": 85.093,
+        "profit": -6380,
+        "without_max": 78.738,
+        "changed": 19
+      },
+      "plus_D": {
+        "n": 214,
+        "axis_hits": 137,
+        "axis_pct": 64.019,
+        "hits": 41,
+        "hit_pct": 19.159,
+        "roi": 85.093,
+        "profit": -6380,
+        "without_max": 78.738,
+        "changed": 15
+      },
+      "equipment_exhibition": {
+        "n": 214,
+        "axis_hits": 137,
+        "axis_pct": 64.019,
+        "hits": 41,
+        "hit_pct": 19.159,
+        "roi": 85.093,
+        "profit": -6380,
+        "without_max": 78.738,
+        "changed": 19
+      },
+      "rider": {
+        "n": 214,
+        "axis_hits": 140,
+        "axis_pct": 65.421,
+        "hits": 41,
+        "hit_pct": 19.159,
+        "roi": 85.093,
+        "profit": -6380,
+        "without_max": 78.738,
+        "changed": 20
+      },
+      "full": {
+        "n": 214,
+        "axis_hits": 138,
+        "axis_pct": 64.486,
+        "hits": 41,
+        "hit_pct": 19.159,
+        "roi": 83.855,
+        "profit": -6910,
+        "without_max": 77.5,
+        "changed": 25
+      },
+      "ticket": {
+        "n": 214,
+        "axis_hits": 134,
+        "axis_pct": 62.617,
+        "hits": 40,
+        "hit_pct": 18.692,
+        "roi": 79.766,
+        "profit": -8660,
+        "without_max": 73.411,
+        "changed": 61
+      },
+      "within_2pp": {
+        "n": 214,
+        "axis_hits": 138,
+        "axis_pct": 64.486,
+        "hits": 43,
+        "hit_pct": 20.093,
+        "roi": 88.341,
+        "profit": -4990,
+        "without_max": 81.986,
+        "changed": 30
+      },
+      "balanced": {
+        "n": 214,
+        "axis_hits": 142,
+        "axis_pct": 66.355,
+        "hits": 42,
+        "hit_pct": 19.626,
+        "roi": 86.939,
+        "profit": -5590,
+        "without_max": 80.584,
+        "changed": 31
+      }
+    },
+    "23": {
+      "joint": {
+        "n": 201,
+        "axis_hits": 130,
+        "axis_pct": 64.677,
+        "hits": 46,
+        "hit_pct": 22.886,
+        "roi": 98.209,
+        "profit": -720,
+        "without_max": 91.517,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 201,
+        "axis_hits": 126,
+        "axis_pct": 62.687,
+        "hits": 47,
+        "hit_pct": 23.383,
+        "roi": 99.478,
+        "profit": -210,
+        "without_max": 92.786,
+        "changed": 33
+      },
+      "core": {
+        "n": 201,
+        "axis_hits": 123,
+        "axis_pct": 61.194,
+        "hits": 46,
+        "hit_pct": 22.886,
+        "roi": 97.612,
+        "profit": -960,
+        "without_max": 90.92,
+        "changed": 24
+      },
+      "plus_C": {
+        "n": 201,
+        "axis_hits": 126,
+        "axis_pct": 62.687,
+        "hits": 46,
+        "hit_pct": 22.886,
+        "roi": 97.612,
+        "profit": -960,
+        "without_max": 90.92,
+        "changed": 20
+      },
+      "plus_D": {
+        "n": 201,
+        "axis_hits": 125,
+        "axis_pct": 62.189,
+        "hits": 47,
+        "hit_pct": 23.383,
+        "roi": 99.478,
+        "profit": -210,
+        "without_max": 92.786,
+        "changed": 23
+      },
+      "equipment_exhibition": {
+        "n": 201,
+        "axis_hits": 127,
+        "axis_pct": 63.184,
+        "hits": 47,
+        "hit_pct": 23.383,
+        "roi": 99.478,
+        "profit": -210,
+        "without_max": 92.786,
+        "changed": 22
+      },
+      "rider": {
+        "n": 201,
+        "axis_hits": 127,
+        "axis_pct": 63.184,
+        "hits": 47,
+        "hit_pct": 23.383,
+        "roi": 99.478,
+        "profit": -210,
+        "without_max": 92.786,
+        "changed": 23
+      },
+      "full": {
+        "n": 201,
+        "axis_hits": 126,
+        "axis_pct": 62.687,
+        "hits": 47,
+        "hit_pct": 23.383,
+        "roi": 99.478,
+        "profit": -210,
+        "without_max": 92.786,
+        "changed": 27
+      },
+      "ticket": {
+        "n": 201,
+        "axis_hits": 112,
+        "axis_pct": 55.721,
+        "hits": 44,
+        "hit_pct": 21.891,
+        "roi": 88.98,
+        "profit": -4430,
+        "without_max": 84.204,
+        "changed": 61
+      },
+      "within_2pp": {
+        "n": 201,
+        "axis_hits": 123,
+        "axis_pct": 61.194,
+        "hits": 46,
+        "hit_pct": 22.886,
+        "roi": 97.612,
+        "profit": -960,
+        "without_max": 90.92,
+        "changed": 32
+      },
+      "balanced": {
+        "n": 201,
+        "axis_hits": 122,
+        "axis_pct": 60.697,
+        "hits": 46,
+        "hit_pct": 22.886,
+        "roi": 97.612,
+        "profit": -960,
+        "without_max": 90.92,
+        "changed": 33
+      }
+    },
+    "24": {
+      "joint": {
+        "n": 256,
+        "axis_hits": 157,
+        "axis_pct": 61.328,
+        "hits": 55,
+        "hit_pct": 21.484,
+        "roi": 88.027,
+        "profit": -6130,
+        "without_max": 82.93,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 256,
+        "axis_hits": 158,
+        "axis_pct": 61.719,
+        "hits": 57,
+        "hit_pct": 22.266,
+        "roi": 97.07,
+        "profit": -1500,
+        "without_max": 91.973,
+        "changed": 45
+      },
+      "core": {
+        "n": 256,
+        "axis_hits": 157,
+        "axis_pct": 61.328,
+        "hits": 55,
+        "hit_pct": 21.484,
+        "roi": 88.477,
+        "profit": -5900,
+        "without_max": 83.379,
+        "changed": 26
+      },
+      "plus_C": {
+        "n": 256,
+        "axis_hits": 161,
+        "axis_pct": 62.891,
+        "hits": 56,
+        "hit_pct": 21.875,
+        "roi": 89.648,
+        "profit": -5300,
+        "without_max": 84.551,
+        "changed": 20
+      },
+      "plus_D": {
+        "n": 256,
+        "axis_hits": 157,
+        "axis_pct": 61.328,
+        "hits": 55,
+        "hit_pct": 21.484,
+        "roi": 88.477,
+        "profit": -5900,
+        "without_max": 83.379,
+        "changed": 26
+      },
+      "equipment_exhibition": {
+        "n": 256,
+        "axis_hits": 161,
+        "axis_pct": 62.891,
+        "hits": 56,
+        "hit_pct": 21.875,
+        "roi": 89.648,
+        "profit": -5300,
+        "without_max": 84.551,
+        "changed": 20
+      },
+      "rider": {
+        "n": 256,
+        "axis_hits": 159,
+        "axis_pct": 62.109,
+        "hits": 55,
+        "hit_pct": 21.484,
+        "roi": 87.812,
+        "profit": -6240,
+        "without_max": 82.715,
+        "changed": 24
+      },
+      "full": {
+        "n": 256,
+        "axis_hits": 158,
+        "axis_pct": 61.719,
+        "hits": 55,
+        "hit_pct": 21.484,
+        "roi": 87.812,
+        "profit": -6240,
+        "without_max": 82.715,
+        "changed": 33
+      },
+      "ticket": {
+        "n": 256,
+        "axis_hits": 143,
+        "axis_pct": 55.859,
+        "hits": 54,
+        "hit_pct": 21.094,
+        "roi": 86.992,
+        "profit": -6660,
+        "without_max": 81.895,
+        "changed": 79
+      },
+      "within_2pp": {
+        "n": 256,
+        "axis_hits": 155,
+        "axis_pct": 60.547,
+        "hits": 55,
+        "hit_pct": 21.484,
+        "roi": 85.195,
+        "profit": -7580,
+        "without_max": 80.098,
+        "changed": 40
+      },
+      "balanced": {
+        "n": 256,
+        "axis_hits": 155,
+        "axis_pct": 60.547,
+        "hits": 53,
+        "hit_pct": 20.703,
+        "roi": 85.02,
+        "profit": -7670,
+        "without_max": 79.922,
+        "changed": 45
+      }
+    }
+  }
+}
