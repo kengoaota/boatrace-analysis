@@ -1,0 +1,1391 @@
+{
+  "version": "1.5.0",
+  "sha": "e457b2dec0d25501d419acf0d0bebcdd7f8e2246",
+  "research_only": true,
+  "scope": {
+    "scope": "Prior verified 13500 unique normal payouts only. Earlier missing/refunded/unsettled counts unknown. Exhibition timestamps unverified."
+  },
+  "x20_coverage": {
+    "2026-12-09:saved": 90,
+    "2026-12-09:matched": 87,
+    "2026-12-09:refund": 3,
+    "2026-12-09:no_eligible_quote": 10,
+    "2026-12-10:saved": 137,
+    "2026-12-10:matched": 135,
+    "2026-12-10:no_eligible_quote": 34,
+    "2026-12-10:refund": 2,
+    "2026-12-11:saved": 146,
+    "2026-12-11:matched": 143,
+    "2026-12-11:no_eligible_quote": 53,
+    "2026-12-11:refund": 3,
+    "2026-12-12:saved": 151,
+    "2026-12-12:matched": 147,
+    "2026-12-12:no_eligible_quote": 71,
+    "2026-12-12:refund": 4,
+    "2026-12-13:saved": 68,
+    "2026-12-13:matched": 54,
+    "2026-12-13:no_eligible_quote": 46,
+    "2026-12-13:FileNotFoundError": 14
+  },
+  "rules": "Fixed axes. Counts 1,2,3 from axis probability training tertiles. 100 yen per ticket. All eligible races. G fit September, select October, evaluate Nov-Dec5. X20 fit Dec9-10, select Dec11, evaluate Dec12-13. Venue/band minimum 100 selection races, require both metrics plus top payout sensitivity. Saved probability replay only, not prospective. Additional X20 excludes files present at previous audit. Previously examined dates, no promotion.",
+  "inputs": {
+    "saved-live": "a9cd382cc93fc2c98ac62ba7742dc925892845ee",
+    "saved-official": "070c5bc47974bdc61f64abce00949237a3bee0d8"
+  },
+  "G": {
+    "fit": 4307,
+    "tune": 4382,
+    "test": {
+      "n": 4811,
+      "axis_miss": 2025,
+      "excluded": 773,
+      "other_third": 153,
+      "wrong_order": 1003,
+      "hits": 857
+    },
+    "thresholds": [
+      0.3987860875862556,
+      0.4449737172889762
+    ],
+    "venue_choices": {
+      "1": [
+        201,
+        "focus"
+      ],
+      "2": [
+        150,
+        "wide_joint"
+      ],
+      "3": [
+        193,
+        "spread"
+      ],
+      "4": [
+        181,
+        "third"
+      ],
+      "5": [
+        125,
+        "base"
+      ],
+      "6": [
+        205,
+        "base"
+      ],
+      "7": [
+        139,
+        "order"
+      ],
+      "8": [
+        189,
+        "wide_joint"
+      ],
+      "9": [
+        226,
+        "base"
+      ],
+      "10": [
+        198,
+        "order"
+      ],
+      "11": [
+        179,
+        "focus"
+      ],
+      "12": [
+        201,
+        "order"
+      ],
+      "13": [
+        237,
+        "base"
+      ],
+      "14": [
+        204,
+        "base"
+      ],
+      "15": [
+        158,
+        "spread"
+      ],
+      "16": [
+        225,
+        "base"
+      ],
+      "17": [
+        69,
+        "base"
+      ],
+      "18": [
+        220,
+        "base"
+      ],
+      "19": [
+        166,
+        "focus"
+      ],
+      "20": [
+        174,
+        "focus"
+      ],
+      "21": [
+        102,
+        "order"
+      ],
+      "22": [
+        198,
+        "order"
+      ],
+      "23": [
+        233,
+        "spread"
+      ],
+      "24": [
+        209,
+        "order"
+      ]
+    },
+    "confidence_choices": {
+      "-1": [
+        1489,
+        "base"
+      ],
+      "0": [
+        1427,
+        "order"
+      ],
+      "1": [
+        1466,
+        "third"
+      ]
+    },
+    "results": {
+      "base": {
+        "n": 4811,
+        "hits": 857,
+        "hit_pct": 17.813,
+        "stake": 962200,
+        "profit": -150660,
+        "roi": 84.342,
+        "without_max": 83.819,
+        "counts": [
+          0,
+          4811,
+          0
+        ]
+      },
+      "third": {
+        "n": 4811,
+        "hits": 901,
+        "hit_pct": 18.728,
+        "stake": 962200,
+        "profit": -114690,
+        "roi": 88.08,
+        "without_max": 87.558,
+        "counts": [
+          0,
+          4811,
+          0
+        ]
+      },
+      "order": {
+        "n": 4811,
+        "hits": 854,
+        "hit_pct": 17.751,
+        "stake": 962200,
+        "profit": -133610,
+        "roi": 86.114,
+        "without_max": 85.284,
+        "counts": [
+          0,
+          4811,
+          0
+        ]
+      },
+      "joint": {
+        "n": 4811,
+        "hits": 888,
+        "hit_pct": 18.458,
+        "stake": 962200,
+        "profit": -112380,
+        "roi": 88.321,
+        "without_max": 87.49,
+        "counts": [
+          0,
+          4811,
+          0
+        ]
+      },
+      "wide_joint": {
+        "n": 4811,
+        "hits": 890,
+        "hit_pct": 18.499,
+        "stake": 962200,
+        "profit": -90380,
+        "roi": 90.607,
+        "without_max": 89.777,
+        "counts": [
+          0,
+          4811,
+          0
+        ]
+      },
+      "spread": {
+        "n": 4811,
+        "hits": 846,
+        "hit_pct": 17.585,
+        "stake": 962200,
+        "profit": -117900,
+        "roi": 87.747,
+        "without_max": 86.916,
+        "counts": [
+          0,
+          4811,
+          0
+        ]
+      },
+      "focus": {
+        "n": 4811,
+        "hits": 736,
+        "hit_pct": 15.298,
+        "stake": 962200,
+        "profit": -195210,
+        "roi": 79.712,
+        "without_max": 78.547,
+        "counts": [
+          0,
+          4811,
+          0
+        ]
+      },
+      "more_high": {
+        "n": 4811,
+        "hits": 891,
+        "hit_pct": 18.52,
+        "stake": 955300,
+        "profit": -158290,
+        "roi": 83.43,
+        "without_max": 83.036,
+        "counts": [
+          1650,
+          1580,
+          1581
+        ]
+      },
+      "more_low": {
+        "n": 4811,
+        "hits": 765,
+        "hit_pct": 15.901,
+        "stake": 969100,
+        "profit": -163720,
+        "roi": 83.106,
+        "without_max": 82.281,
+        "counts": [
+          1581,
+          1580,
+          1650
+        ]
+      },
+      "venue": {
+        "n": 4811,
+        "hits": 829,
+        "hit_pct": 17.231,
+        "stake": 962200,
+        "profit": -154710,
+        "roi": 83.921,
+        "without_max": 83.091,
+        "counts": [
+          0,
+          4811,
+          0
+        ]
+      },
+      "confidence": {
+        "n": 4811,
+        "hits": 881,
+        "hit_pct": 18.312,
+        "stake": 962200,
+        "profit": -139730,
+        "roi": 85.478,
+        "without_max": 84.955,
+        "counts": [
+          0,
+          4811,
+          0
+        ]
+      }
+    },
+    "by_band": {
+      "-1": {
+        "n": 1650,
+        "axis_miss": 857,
+        "excluded": 235,
+        "other_third": 54,
+        "wrong_order": 284,
+        "hits": 220
+      },
+      "0": {
+        "n": 1580,
+        "axis_miss": 642,
+        "excluded": 256,
+        "other_third": 49,
+        "wrong_order": 363,
+        "hits": 270
+      },
+      "1": {
+        "n": 1581,
+        "axis_miss": 526,
+        "excluded": 282,
+        "other_third": 50,
+        "wrong_order": 356,
+        "hits": 367
+      }
+    },
+    "months": {
+      "2026-11": {
+        "base": {
+          "n": 4120,
+          "hits": 726,
+          "hit_pct": 17.621,
+          "stake": 824000,
+          "profit": -133090,
+          "roi": 83.848,
+          "without_max": 83.238,
+          "counts": [
+            0,
+            4120,
+            0
+          ]
+        },
+        "third": {
+          "n": 4120,
+          "hits": 757,
+          "hit_pct": 18.374,
+          "stake": 824000,
+          "profit": -109710,
+          "roi": 86.686,
+          "without_max": 86.075,
+          "counts": [
+            0,
+            4120,
+            0
+          ]
+        },
+        "order": {
+          "n": 4120,
+          "hits": 726,
+          "hit_pct": 17.621,
+          "stake": 824000,
+          "profit": -114570,
+          "roi": 86.096,
+          "without_max": 85.126,
+          "counts": [
+            0,
+            4120,
+            0
+          ]
+        },
+        "joint": {
+          "n": 4120,
+          "hits": 750,
+          "hit_pct": 18.204,
+          "stake": 824000,
+          "profit": -101460,
+          "roi": 87.687,
+          "without_max": 86.717,
+          "counts": [
+            0,
+            4120,
+            0
+          ]
+        },
+        "wide_joint": {
+          "n": 4120,
+          "hits": 759,
+          "hit_pct": 18.422,
+          "stake": 824000,
+          "profit": -72020,
+          "roi": 91.26,
+          "without_max": 90.29,
+          "counts": [
+            0,
+            4120,
+            0
+          ]
+        },
+        "spread": {
+          "n": 4120,
+          "hits": 716,
+          "hit_pct": 17.379,
+          "stake": 824000,
+          "profit": -104590,
+          "roi": 87.307,
+          "without_max": 86.337,
+          "counts": [
+            0,
+            4120,
+            0
+          ]
+        },
+        "focus": {
+          "n": 4120,
+          "hits": 632,
+          "hit_pct": 15.34,
+          "stake": 824000,
+          "profit": -171830,
+          "roi": 79.147,
+          "without_max": 78.451,
+          "counts": [
+            0,
+            4120,
+            0
+          ]
+        },
+        "more_high": {
+          "n": 4120,
+          "hits": 753,
+          "hit_pct": 18.277,
+          "stake": 822100,
+          "profit": -144910,
+          "roi": 82.373,
+          "without_max": 81.915,
+          "counts": [
+            1396,
+            1347,
+            1377
+          ]
+        },
+        "more_low": {
+          "n": 4120,
+          "hits": 646,
+          "hit_pct": 15.68,
+          "stake": 825900,
+          "profit": -142740,
+          "roi": 82.717,
+          "without_max": 81.75,
+          "counts": [
+            1377,
+            1347,
+            1396
+          ]
+        },
+        "venue": {
+          "n": 4120,
+          "hits": 705,
+          "hit_pct": 17.112,
+          "stake": 824000,
+          "profit": -130820,
+          "roi": 84.124,
+          "without_max": 83.154,
+          "counts": [
+            0,
+            4120,
+            0
+          ]
+        },
+        "confidence": {
+          "n": 4120,
+          "hits": 748,
+          "hit_pct": 18.155,
+          "stake": 824000,
+          "profit": -121110,
+          "roi": 85.302,
+          "without_max": 84.692,
+          "counts": [
+            0,
+            4120,
+            0
+          ]
+        }
+      },
+      "2026-12": {
+        "base": {
+          "n": 691,
+          "hits": 131,
+          "hit_pct": 18.958,
+          "stake": 138200,
+          "profit": -17570,
+          "roi": 87.287,
+          "without_max": 85.528,
+          "counts": [
+            0,
+            691,
+            0
+          ]
+        },
+        "third": {
+          "n": 691,
+          "hits": 144,
+          "hit_pct": 20.839,
+          "stake": 138200,
+          "profit": -4980,
+          "roi": 96.397,
+          "without_max": 94.638,
+          "counts": [
+            0,
+            691,
+            0
+          ]
+        },
+        "order": {
+          "n": 691,
+          "hits": 128,
+          "hit_pct": 18.524,
+          "stake": 138200,
+          "profit": -19040,
+          "roi": 86.223,
+          "without_max": 84.11,
+          "counts": [
+            0,
+            691,
+            0
+          ]
+        },
+        "joint": {
+          "n": 691,
+          "hits": 138,
+          "hit_pct": 19.971,
+          "stake": 138200,
+          "profit": -10920,
+          "roi": 92.098,
+          "without_max": 89.711,
+          "counts": [
+            0,
+            691,
+            0
+          ]
+        },
+        "wide_joint": {
+          "n": 691,
+          "hits": 131,
+          "hit_pct": 18.958,
+          "stake": 138200,
+          "profit": -18360,
+          "roi": 86.715,
+          "without_max": 84.327,
+          "counts": [
+            0,
+            691,
+            0
+          ]
+        },
+        "spread": {
+          "n": 691,
+          "hits": 130,
+          "hit_pct": 18.813,
+          "stake": 138200,
+          "profit": -13310,
+          "roi": 90.369,
+          "without_max": 87.981,
+          "counts": [
+            0,
+            691,
+            0
+          ]
+        },
+        "focus": {
+          "n": 691,
+          "hits": 104,
+          "hit_pct": 15.051,
+          "stake": 138200,
+          "profit": -23380,
+          "roi": 83.082,
+          "without_max": 74.971,
+          "counts": [
+            0,
+            691,
+            0
+          ]
+        },
+        "more_high": {
+          "n": 691,
+          "hits": 138,
+          "hit_pct": 19.971,
+          "stake": 133200,
+          "profit": -13380,
+          "roi": 89.955,
+          "without_max": 88.341,
+          "counts": [
+            254,
+            233,
+            204
+          ]
+        },
+        "more_low": {
+          "n": 691,
+          "hits": 119,
+          "hit_pct": 17.221,
+          "stake": 143200,
+          "profit": -20980,
+          "roi": 85.349,
+          "without_max": 83.31,
+          "counts": [
+            204,
+            233,
+            254
+          ]
+        },
+        "venue": {
+          "n": 691,
+          "hits": 124,
+          "hit_pct": 17.945,
+          "stake": 138200,
+          "profit": -23890,
+          "roi": 82.713,
+          "without_max": 80.601,
+          "counts": [
+            0,
+            691,
+            0
+          ]
+        },
+        "confidence": {
+          "n": 691,
+          "hits": 133,
+          "hit_pct": 19.247,
+          "stake": 138200,
+          "profit": -18620,
+          "roi": 86.527,
+          "without_max": 84.768,
+          "counts": [
+            0,
+            691,
+            0
+          ]
+        }
+      }
+    },
+    "paired_day_ci95_hit_roi_pp": {
+      "base": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "third": [
+        [
+          0.516,
+          1.349
+        ],
+        [
+          0.886,
+          6.525
+        ]
+      ],
+      "order": [
+        [
+          -0.488,
+          0.363
+        ],
+        [
+          -1.963,
+          5.909
+        ]
+      ],
+      "joint": [
+        [
+          0.06,
+          1.236
+        ],
+        [
+          -0.973,
+          8.986
+        ]
+      ],
+      "wide_joint": [
+        [
+          -0.042,
+          1.432
+        ],
+        [
+          -0.231,
+          13.303
+        ]
+      ],
+      "spread": [
+        [
+          -0.783,
+          0.312
+        ],
+        [
+          -1.547,
+          8.352
+        ]
+      ],
+      "focus": [
+        [
+          -3.62,
+          -1.451
+        ],
+        [
+          -12.743,
+          3.577
+        ]
+      ],
+      "more_high": [
+        [
+          0.042,
+          1.316
+        ],
+        [
+          -5.253,
+          3.048
+        ]
+      ],
+      "more_low": [
+        [
+          -2.495,
+          -1.38
+        ],
+        [
+          -5.211,
+          3.029
+        ]
+      ],
+      "venue": [
+        [
+          -1.126,
+          -0.041
+        ],
+        [
+          -3.992,
+          3.3
+        ]
+      ],
+      "confidence": [
+        [
+          0.062,
+          0.944
+        ],
+        [
+          -1.065,
+          3.267
+        ]
+      ]
+    }
+  },
+  "X": {
+    "fit": 222,
+    "tune": 143,
+    "test": {
+      "n": 201,
+      "axis_miss": 84,
+      "excluded": 28,
+      "other_third": 12,
+      "wrong_order": 33,
+      "hits": 44
+    },
+    "thresholds": [
+      0.4688051917132389,
+      0.5338287832019013
+    ],
+    "venue_choices": {
+      "2": [
+        12,
+        "base"
+      ],
+      "3": [
+        0,
+        "base"
+      ],
+      "5": [
+        11,
+        "base"
+      ],
+      "6": [
+        0,
+        "base"
+      ],
+      "7": [
+        12,
+        "base"
+      ],
+      "8": [
+        0,
+        "base"
+      ],
+      "9": [
+        11,
+        "base"
+      ],
+      "10": [
+        9,
+        "base"
+      ],
+      "11": [
+        11,
+        "base"
+      ],
+      "12": [
+        0,
+        "base"
+      ],
+      "13": [
+        12,
+        "base"
+      ],
+      "14": [
+        0,
+        "base"
+      ],
+      "15": [
+        0,
+        "base"
+      ],
+      "16": [
+        12,
+        "base"
+      ],
+      "17": [
+        12,
+        "base"
+      ],
+      "18": [
+        0,
+        "base"
+      ],
+      "19": [
+        11,
+        "base"
+      ],
+      "20": [
+        12,
+        "base"
+      ],
+      "21": [
+        9,
+        "base"
+      ],
+      "22": [
+        0,
+        "base"
+      ],
+      "23": [
+        9,
+        "base"
+      ]
+    },
+    "confidence_choices": {
+      "-1": [
+        40,
+        "base"
+      ],
+      "0": [
+        64,
+        "base"
+      ],
+      "1": [
+        39,
+        "base"
+      ]
+    },
+    "results": {
+      "base": {
+        "n": 201,
+        "hits": 44,
+        "hit_pct": 21.891,
+        "stake": 40200,
+        "profit": 1900,
+        "roi": 104.726,
+        "without_max": 77.861,
+        "counts": [
+          0,
+          201,
+          0
+        ]
+      },
+      "third": {
+        "n": 201,
+        "hits": 47,
+        "hit_pct": 23.383,
+        "stake": 40200,
+        "profit": 4570,
+        "roi": 111.368,
+        "without_max": 84.502,
+        "counts": [
+          0,
+          201,
+          0
+        ]
+      },
+      "order": {
+        "n": 201,
+        "hits": 42,
+        "hit_pct": 20.896,
+        "stake": 40200,
+        "profit": 140,
+        "roi": 100.348,
+        "without_max": 73.483,
+        "counts": [
+          0,
+          201,
+          0
+        ]
+      },
+      "joint": {
+        "n": 201,
+        "hits": 44,
+        "hit_pct": 21.891,
+        "stake": 40200,
+        "profit": 1220,
+        "roi": 103.035,
+        "without_max": 76.169,
+        "counts": [
+          0,
+          201,
+          0
+        ]
+      },
+      "wide_joint": {
+        "n": 201,
+        "hits": 44,
+        "hit_pct": 21.891,
+        "stake": 40200,
+        "profit": 1940,
+        "roi": 104.826,
+        "without_max": 77.96,
+        "counts": [
+          0,
+          201,
+          0
+        ]
+      },
+      "spread": {
+        "n": 201,
+        "hits": 39,
+        "hit_pct": 19.403,
+        "stake": 40200,
+        "profit": -210,
+        "roi": 99.478,
+        "without_max": 72.612,
+        "counts": [
+          0,
+          201,
+          0
+        ]
+      },
+      "focus": {
+        "n": 201,
+        "hits": 41,
+        "hit_pct": 20.398,
+        "stake": 40200,
+        "profit": -7360,
+        "roi": 81.692,
+        "without_max": 77.587,
+        "counts": [
+          0,
+          201,
+          0
+        ]
+      },
+      "more_high": {
+        "n": 201,
+        "hits": 45,
+        "hit_pct": 22.388,
+        "stake": 41600,
+        "profit": -10100,
+        "roi": 75.721,
+        "without_max": 72.428,
+        "counts": [
+          62,
+          63,
+          76
+        ]
+      },
+      "more_low": {
+        "n": 201,
+        "hits": 33,
+        "hit_pct": 16.418,
+        "stake": 38800,
+        "profit": -2700,
+        "roi": 93.041,
+        "without_max": 65.206,
+        "counts": [
+          76,
+          63,
+          62
+        ]
+      },
+      "venue": {
+        "n": 201,
+        "hits": 44,
+        "hit_pct": 21.891,
+        "stake": 40200,
+        "profit": 1900,
+        "roi": 104.726,
+        "without_max": 77.861,
+        "counts": [
+          0,
+          201,
+          0
+        ]
+      },
+      "confidence": {
+        "n": 201,
+        "hits": 44,
+        "hit_pct": 21.891,
+        "stake": 40200,
+        "profit": 1900,
+        "roi": 104.726,
+        "without_max": 77.861,
+        "counts": [
+          0,
+          201,
+          0
+        ]
+      }
+    },
+    "by_band": {
+      "-1": {
+        "n": 62,
+        "axis_miss": 38,
+        "excluded": 5,
+        "other_third": 4,
+        "wrong_order": 8,
+        "hits": 7
+      },
+      "0": {
+        "n": 63,
+        "axis_miss": 27,
+        "excluded": 7,
+        "other_third": 3,
+        "wrong_order": 13,
+        "hits": 13
+      },
+      "1": {
+        "n": 76,
+        "axis_miss": 19,
+        "excluded": 16,
+        "other_third": 5,
+        "wrong_order": 12,
+        "hits": 24
+      }
+    },
+    "months": {
+      "2026-12": {
+        "base": {
+          "n": 201,
+          "hits": 44,
+          "hit_pct": 21.891,
+          "stake": 40200,
+          "profit": 1900,
+          "roi": 104.726,
+          "without_max": 77.861,
+          "counts": [
+            0,
+            201,
+            0
+          ]
+        },
+        "third": {
+          "n": 201,
+          "hits": 47,
+          "hit_pct": 23.383,
+          "stake": 40200,
+          "profit": 4570,
+          "roi": 111.368,
+          "without_max": 84.502,
+          "counts": [
+            0,
+            201,
+            0
+          ]
+        },
+        "order": {
+          "n": 201,
+          "hits": 42,
+          "hit_pct": 20.896,
+          "stake": 40200,
+          "profit": 140,
+          "roi": 100.348,
+          "without_max": 73.483,
+          "counts": [
+            0,
+            201,
+            0
+          ]
+        },
+        "joint": {
+          "n": 201,
+          "hits": 44,
+          "hit_pct": 21.891,
+          "stake": 40200,
+          "profit": 1220,
+          "roi": 103.035,
+          "without_max": 76.169,
+          "counts": [
+            0,
+            201,
+            0
+          ]
+        },
+        "wide_joint": {
+          "n": 201,
+          "hits": 44,
+          "hit_pct": 21.891,
+          "stake": 40200,
+          "profit": 1940,
+          "roi": 104.826,
+          "without_max": 77.96,
+          "counts": [
+            0,
+            201,
+            0
+          ]
+        },
+        "spread": {
+          "n": 201,
+          "hits": 39,
+          "hit_pct": 19.403,
+          "stake": 40200,
+          "profit": -210,
+          "roi": 99.478,
+          "without_max": 72.612,
+          "counts": [
+            0,
+            201,
+            0
+          ]
+        },
+        "focus": {
+          "n": 201,
+          "hits": 41,
+          "hit_pct": 20.398,
+          "stake": 40200,
+          "profit": -7360,
+          "roi": 81.692,
+          "without_max": 77.587,
+          "counts": [
+            0,
+            201,
+            0
+          ]
+        },
+        "more_high": {
+          "n": 201,
+          "hits": 45,
+          "hit_pct": 22.388,
+          "stake": 41600,
+          "profit": -10100,
+          "roi": 75.721,
+          "without_max": 72.428,
+          "counts": [
+            62,
+            63,
+            76
+          ]
+        },
+        "more_low": {
+          "n": 201,
+          "hits": 33,
+          "hit_pct": 16.418,
+          "stake": 38800,
+          "profit": -2700,
+          "roi": 93.041,
+          "without_max": 65.206,
+          "counts": [
+            76,
+            63,
+            62
+          ]
+        },
+        "venue": {
+          "n": 201,
+          "hits": 44,
+          "hit_pct": 21.891,
+          "stake": 40200,
+          "profit": 1900,
+          "roi": 104.726,
+          "without_max": 77.861,
+          "counts": [
+            0,
+            201,
+            0
+          ]
+        },
+        "confidence": {
+          "n": 201,
+          "hits": 44,
+          "hit_pct": 21.891,
+          "stake": 40200,
+          "profit": 1900,
+          "roi": 104.726,
+          "without_max": 77.861,
+          "counts": [
+            0,
+            201,
+            0
+          ]
+        }
+      }
+    },
+    "additional": {
+      "base": {
+        "n": 5,
+        "hits": 0,
+        "hit_pct": 0.0,
+        "stake": 1000,
+        "profit": -1000,
+        "roi": 0.0,
+        "without_max": 0.0,
+        "counts": [
+          0,
+          5,
+          0
+        ]
+      },
+      "third": {
+        "n": 5,
+        "hits": 0,
+        "hit_pct": 0.0,
+        "stake": 1000,
+        "profit": -1000,
+        "roi": 0.0,
+        "without_max": 0.0,
+        "counts": [
+          0,
+          5,
+          0
+        ]
+      },
+      "order": {
+        "n": 5,
+        "hits": 0,
+        "hit_pct": 0.0,
+        "stake": 1000,
+        "profit": -1000,
+        "roi": 0.0,
+        "without_max": 0.0,
+        "counts": [
+          0,
+          5,
+          0
+        ]
+      },
+      "joint": {
+        "n": 5,
+        "hits": 0,
+        "hit_pct": 0.0,
+        "stake": 1000,
+        "profit": -1000,
+        "roi": 0.0,
+        "without_max": 0.0,
+        "counts": [
+          0,
+          5,
+          0
+        ]
+      },
+      "wide_joint": {
+        "n": 5,
+        "hits": 0,
+        "hit_pct": 0.0,
+        "stake": 1000,
+        "profit": -1000,
+        "roi": 0.0,
+        "without_max": 0.0,
+        "counts": [
+          0,
+          5,
+          0
+        ]
+      },
+      "spread": {
+        "n": 5,
+        "hits": 0,
+        "hit_pct": 0.0,
+        "stake": 1000,
+        "profit": -1000,
+        "roi": 0.0,
+        "without_max": 0.0,
+        "counts": [
+          0,
+          5,
+          0
+        ]
+      },
+      "focus": {
+        "n": 5,
+        "hits": 1,
+        "hit_pct": 20.0,
+        "stake": 1000,
+        "profit": 30,
+        "roi": 103.0,
+        "without_max": 0.0,
+        "counts": [
+          0,
+          5,
+          0
+        ]
+      },
+      "more_high": {
+        "n": 5,
+        "hits": 1,
+        "hit_pct": 20.0,
+        "stake": 1000,
+        "profit": 30,
+        "roi": 103.0,
+        "without_max": 0.0,
+        "counts": [
+          2,
+          1,
+          2
+        ]
+      },
+      "more_low": {
+        "n": 5,
+        "hits": 0,
+        "hit_pct": 0.0,
+        "stake": 1000,
+        "profit": -1000,
+        "roi": 0.0,
+        "without_max": 0.0,
+        "counts": [
+          2,
+          1,
+          2
+        ]
+      },
+      "venue": {
+        "n": 5,
+        "hits": 0,
+        "hit_pct": 0.0,
+        "stake": 1000,
+        "profit": -1000,
+        "roi": 0.0,
+        "without_max": 0.0,
+        "counts": [
+          0,
+          5,
+          0
+        ]
+      },
+      "confidence": {
+        "n": 5,
+        "hits": 0,
+        "hit_pct": 0.0,
+        "stake": 1000,
+        "profit": -1000,
+        "roi": 0.0,
+        "without_max": 0.0,
+        "counts": [
+          0,
+          5,
+          0
+        ]
+      }
+    },
+    "additional_stages": {
+      "n": 5,
+      "axis_miss": 2,
+      "excluded": 0,
+      "other_third": 0,
+      "wrong_order": 3,
+      "hits": 0
+    }
+  }
+}
