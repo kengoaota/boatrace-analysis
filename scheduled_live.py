@@ -11,12 +11,14 @@ from time import sleep
 
 from collect_live import CLOCK, JST, race_index, request, result, stamp, tables, unordered_odds, write_json
 from race_pages import parse_odds, parse_preview
+from exacta_odds import exacta_observation
 from odds_metadata import odds_metadata
 from early_odds_policy import quote_coverage, choose_timed_quote
 
 SLOTS = {
-    20: ('racelist', 'beforeinfo'),
-    15: ('odds3f', 'odds3t'),
+    20: ('racelist', 'beforeinfo', 'odds2tf'),
+    15: ('odds3f', 'odds3t', 'odds2tf'),
+    10: ('odds3f', 'odds3t', 'beforeinfo', 'odds2tf'),
     8: ('odds3f', 'odds3t', 'beforeinfo', 'odds2tf'),
 }
 WINDOW = timedelta(seconds=55)
@@ -52,6 +54,11 @@ def fetch_page(day, venue, race, page, deadline=None, planned=None, closing=Fals
                                 published is None or published >= deadline or
                                 published.replace(second=0) > received.replace(second=0, microsecond=0)):
                 raise ValueError('pre-deadline time verification failed')
+            if page == 'odds2tf':
+                # Same HTTP response, two separately validated matrices. Legacy odds remains 2-place.
+                value['exacta'] = exacta_observation(soup)
+                value['exacta'].update(fetched_at=value['fetched_at'], publisher_at=value['publisher_at'],
+                                      deadline=value['deadline'], planned_at=value['planned_at'], closing=closing, source=url)
             value['odds'] = unordered_odds(soup) if page == 'odds2tf' else parse_odds(soup, page)
             coverage = quote_coverage(page,value['odds'])
             value.update(coverage)
@@ -174,7 +181,7 @@ def collect_slot(root, day, key, row, slot, deadline, planned, page_pool=None):
     for page,observation in observations:
         pages[page] = choose_timed_quote(pages.get(page,{}),observation,planned,deadline,WINDOW) if page.startswith('odds') else observation
         attempts.append({k:v for k,v in observation.items()
-                         if k not in {'odds','tables','preview'}})
+                         if k not in {'odds','tables','preview','exacta'}})
     required = [k for k in page_types if k not in OPTIONAL_PAGES]
     status = 'complete' if all(pages.get(k, {}).get('status') == 'saved' for k in required) else 'partial'
     record = {'slot': slot, 'deadline': stamp(deadline), 'planned_at': stamp(planned),
@@ -204,12 +211,18 @@ def save_result_detail(root, day, key, row):
     return read(path, {})
 
 
+def closing_pages(day):
+    # Avoid overlapping the already-running historical December acquisition.
+    return ('odds3f','odds3t','odds2tf') if day >= date(2026,12,14) else ('odds3f','odds3t')
+
+
 def save_closing_odds(root, day, key, row):
-    for page in ('odds3f', 'odds3t'):
+    for page in closing_pages(day):
         path = root/'closing'/key/f'{page}.json'
         if not path.is_file():
             observation = fetch_page(day, row['venue'], row['race'], page, closing=True)
-            if observation['status'] == 'saved':
+            if observation['status'] == 'saved' or page == 'odds2tf':
+                # Optional two-boat closing attempt recorded even when unavailable; no retry storm.
                 write_json(path, observation)
 
 
