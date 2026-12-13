@@ -1,0 +1,1896 @@
+{
+  "version": "1.4.1",
+  "sha": "eda15fa38da814f8ca71b03ea0dc41f324ab804a",
+  "scope": {
+    "scope": "Prior verified 13500 unique normal payouts only. Earlier missing/refunded/unsettled counts unknown. Exhibition timestamps unverified."
+  },
+  "coverage": {
+    "total": 81000,
+    "missing_or_conflict_or_zero": [
+      3023,
+      2310
+    ],
+    "train_medians": [
+      33.59,
+      33.33
+    ]
+  },
+  "schema": {
+    "objects": [
+      "sha",
+      "payload"
+    ],
+    "sources": [
+      "generation",
+      "path",
+      "sha"
+    ],
+    "git_objects": [
+      "oid",
+      "sha"
+    ],
+    "snapshots": [
+      "generation",
+      "files"
+    ],
+    "inputs": [
+      "id",
+      "path",
+      "sha"
+    ],
+    "races": [
+      "day",
+      "venue",
+      "race"
+    ],
+    "entries": [
+      "input",
+      "day",
+      "venue",
+      "race",
+      "lane",
+      "registration",
+      "name",
+      "grade",
+      "national",
+      "local",
+      "motor_rate",
+      "boat_rate"
+    ],
+    "finishes": [
+      "input",
+      "day",
+      "venue",
+      "race",
+      "lane",
+      "registration",
+      "finish",
+      "course",
+      "start"
+    ],
+    "payouts": [
+      "input",
+      "day",
+      "venue",
+      "race",
+      "market",
+      "combination",
+      "yen"
+    ],
+    "observations": [
+      "input",
+      "day",
+      "venue",
+      "race",
+      "market",
+      "timing",
+      "observed",
+      "retrieved",
+      "provider",
+      "quotes"
+    ],
+    "live_records": [
+      "input",
+      "day",
+      "venue",
+      "race",
+      "kind"
+    ],
+    "ledger": [
+      "input",
+      "day",
+      "venue",
+      "race",
+      "model",
+      "result",
+      "prediction",
+      "stake",
+      "paid",
+      "provenance"
+    ],
+    "live_projection": [
+      "input"
+    ],
+    "forecasts": [
+      "input",
+      "day",
+      "venue",
+      "race",
+      "market",
+      "method",
+      "family",
+      "quality",
+      "at",
+      "cutoff",
+      "combination",
+      "probability",
+      "decision"
+    ],
+    "preview": [
+      "input",
+      "day",
+      "venue",
+      "race",
+      "at",
+      "details"
+    ],
+    "research_catalog": [
+      "generation",
+      "path",
+      "sha",
+      "topic"
+    ],
+    "experiments": [
+      "id",
+      "task",
+      "signature",
+      "state",
+      "result",
+      "created_utc"
+    ],
+    "quant_races": [
+      "version",
+      "day",
+      "venue",
+      "race",
+      "combination",
+      "winner",
+      "payout"
+    ],
+    "legacy_v02": [
+      "study",
+      "day",
+      "venue",
+      "race",
+      "prediction",
+      "result",
+      "stake",
+      "paid"
+    ],
+    "study_sources": [
+      "sha",
+      "rows"
+    ],
+    "study_races": [
+      "sha",
+      "day",
+      "venue",
+      "race",
+      "evidence"
+    ],
+    "external_pairs": [
+      "signature",
+      "source_commit",
+      "sha"
+    ]
+  },
+  "research_only": true,
+  "coefficients": {
+    "motor": [
+      0.050809326057456174
+    ],
+    "boat": [
+      0.03217839712592748
+    ],
+    "both": [
+      0.05163794256197533,
+      0.03346940800749806
+    ]
+  },
+  "rules": "Fixed G lane top3 logit offsets. Estimate within-race relative motor and boat rate residuals on September-October only. Zero, conflicting and missing values use training median. Apply summed logit increments to joint log mass, keep G exclusion and order rule conditional on axis. Same Nov-Dec5 prior evaluation, not prospective. CI by day. Prior axis uses full_shrunk only.",
+  "evaluation": {
+    "joint": {
+      "n": 4811,
+      "axis_hits": 2786,
+      "axis_pct": 57.909,
+      "hits": 857,
+      "hit_pct": 17.813,
+      "roi": 84.342,
+      "profit": -150660,
+      "without_max": 83.819,
+      "changed": 0
+    },
+    "prior_axis": {
+      "n": 4811,
+      "axis_hits": 2800,
+      "axis_pct": 58.2,
+      "hits": 853,
+      "hit_pct": 17.73,
+      "roi": 83.002,
+      "profit": -163550,
+      "without_max": 82.472,
+      "changed": 880
+    },
+    "motor": {
+      "n": 4811,
+      "axis_hits": 2754,
+      "axis_pct": 57.244,
+      "hits": 840,
+      "hit_pct": 17.46,
+      "roi": 83.089,
+      "profit": -162720,
+      "without_max": 82.566,
+      "changed": 1029
+    },
+    "boat": {
+      "n": 4811,
+      "axis_hits": 2757,
+      "axis_pct": 57.306,
+      "hits": 840,
+      "hit_pct": 17.46,
+      "roi": 82.068,
+      "profit": -172540,
+      "without_max": 81.656,
+      "changed": 721
+    },
+    "both": {
+      "n": 4811,
+      "axis_hits": 2747,
+      "axis_pct": 57.098,
+      "hits": 845,
+      "hit_pct": 17.564,
+      "roi": 84.444,
+      "profit": -149680,
+      "without_max": 83.921,
+      "changed": 1216
+    }
+  },
+  "ci": {
+    "joint": {
+      "joint": {
+        "axis": [
+          0.0,
+          0.0
+        ],
+        "hit": [
+          0.0,
+          0.0
+        ],
+        "roi": [
+          0.0,
+          0.0
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -0.991,
+          0.473
+        ],
+        "hit": [
+          -0.207,
+          0.385
+        ],
+        "roi": [
+          -1.266,
+          4.168
+        ]
+      }
+    },
+    "prior_axis": {
+      "joint": {
+        "axis": [
+          -0.473,
+          0.991
+        ],
+        "hit": [
+          -0.385,
+          0.207
+        ],
+        "roi": [
+          -4.168,
+          1.266
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          0.0,
+          0.0
+        ],
+        "hit": [
+          0.0,
+          0.0
+        ],
+        "roi": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "motor": {
+      "joint": {
+        "axis": [
+          -1.607,
+          0.189
+        ],
+        "hit": [
+          -0.78,
+          0.081
+        ],
+        "roi": [
+          -4.529,
+          2.177
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -1.885,
+          -0.042
+        ],
+        "hit": [
+          -0.664,
+          0.107
+        ],
+        "roi": [
+          -3.443,
+          3.65
+        ]
+      }
+    },
+    "boat": {
+      "joint": {
+        "axis": [
+          -1.477,
+          0.29
+        ],
+        "hit": [
+          -0.619,
+          -0.082
+        ],
+        "roi": [
+          -4.046,
+          -0.572
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -1.744,
+          0.0
+        ],
+        "hit": [
+          -0.644,
+          0.084
+        ],
+        "roi": [
+          -3.695,
+          1.997
+        ]
+      }
+    },
+    "both": {
+      "joint": {
+        "axis": [
+          -1.784,
+          0.147
+        ],
+        "hit": [
+          -0.643,
+          0.14
+        ],
+        "roi": [
+          -3.033,
+          3.328
+        ]
+      },
+      "prior_axis": {
+        "axis": [
+          -1.961,
+          -0.224
+        ],
+        "hit": [
+          -0.57,
+          0.208
+        ],
+        "roi": [
+          -1.848,
+          4.792
+        ]
+      }
+    }
+  },
+  "monthly": {
+    "2026-11": {
+      "joint": {
+        "n": 4120,
+        "axis_hits": 2381,
+        "axis_pct": 57.791,
+        "hits": 726,
+        "hit_pct": 17.621,
+        "roi": 83.848,
+        "profit": -133090,
+        "without_max": 83.238,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 4120,
+        "axis_hits": 2396,
+        "axis_pct": 58.155,
+        "hits": 724,
+        "hit_pct": 17.573,
+        "roi": 82.757,
+        "profit": -142080,
+        "without_max": 82.138,
+        "changed": 755
+      },
+      "motor": {
+        "n": 4120,
+        "axis_hits": 2351,
+        "axis_pct": 57.063,
+        "hits": 713,
+        "hit_pct": 17.306,
+        "roi": 82.682,
+        "profit": -142700,
+        "without_max": 82.072,
+        "changed": 882
+      },
+      "boat": {
+        "n": 4120,
+        "axis_hits": 2354,
+        "axis_pct": 57.136,
+        "hits": 714,
+        "hit_pct": 17.33,
+        "roi": 81.862,
+        "profit": -149460,
+        "without_max": 81.38,
+        "changed": 615
+      },
+      "both": {
+        "n": 4120,
+        "axis_hits": 2342,
+        "axis_pct": 56.845,
+        "hits": 713,
+        "hit_pct": 17.306,
+        "roi": 83.609,
+        "profit": -135060,
+        "without_max": 82.999,
+        "changed": 1041
+      }
+    },
+    "2026-12": {
+      "joint": {
+        "n": 691,
+        "axis_hits": 405,
+        "axis_pct": 58.611,
+        "hits": 131,
+        "hit_pct": 18.958,
+        "roi": 87.287,
+        "profit": -17570,
+        "without_max": 85.528,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 691,
+        "axis_hits": 404,
+        "axis_pct": 58.466,
+        "hits": 129,
+        "hit_pct": 18.669,
+        "roi": 84.465,
+        "profit": -21470,
+        "without_max": 82.706,
+        "changed": 125
+      },
+      "motor": {
+        "n": 691,
+        "axis_hits": 403,
+        "axis_pct": 58.321,
+        "hits": 127,
+        "hit_pct": 18.379,
+        "roi": 85.514,
+        "profit": -20020,
+        "without_max": 83.755,
+        "changed": 147
+      },
+      "boat": {
+        "n": 691,
+        "axis_hits": 403,
+        "axis_pct": 58.321,
+        "hits": 126,
+        "hit_pct": 18.234,
+        "roi": 83.3,
+        "profit": -23080,
+        "without_max": 81.541,
+        "changed": 106
+      },
+      "both": {
+        "n": 691,
+        "axis_hits": 405,
+        "axis_pct": 58.611,
+        "hits": 132,
+        "hit_pct": 19.103,
+        "roi": 89.421,
+        "profit": -14620,
+        "without_max": 87.663,
+        "changed": 175
+      }
+    }
+  },
+  "venues": {
+    "1": {
+      "joint": {
+        "n": 204,
+        "axis_hits": 114,
+        "axis_pct": 55.882,
+        "hits": 30,
+        "hit_pct": 14.706,
+        "roi": 63.652,
+        "profit": -14830,
+        "without_max": 59.02,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 204,
+        "axis_hits": 117,
+        "axis_pct": 57.353,
+        "hits": 28,
+        "hit_pct": 13.725,
+        "roi": 56.054,
+        "profit": -17930,
+        "without_max": 51.422,
+        "changed": 30
+      },
+      "motor": {
+        "n": 204,
+        "axis_hits": 110,
+        "axis_pct": 53.922,
+        "hits": 28,
+        "hit_pct": 13.725,
+        "roi": 59.412,
+        "profit": -16560,
+        "without_max": 54.779,
+        "changed": 29
+      },
+      "boat": {
+        "n": 204,
+        "axis_hits": 114,
+        "axis_pct": 55.882,
+        "hits": 29,
+        "hit_pct": 14.216,
+        "roi": 60.564,
+        "profit": -16090,
+        "without_max": 55.931,
+        "changed": 12
+      },
+      "both": {
+        "n": 204,
+        "axis_hits": 108,
+        "axis_pct": 52.941,
+        "hits": 29,
+        "hit_pct": 14.216,
+        "roi": 62.647,
+        "profit": -15240,
+        "without_max": 58.015,
+        "changed": 33
+      }
+    },
+    "2": {
+      "joint": {
+        "n": 267,
+        "axis_hits": 151,
+        "axis_pct": 56.554,
+        "hits": 31,
+        "hit_pct": 11.61,
+        "roi": 75.281,
+        "profit": -13200,
+        "without_max": 69.775,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 267,
+        "axis_hits": 153,
+        "axis_pct": 57.303,
+        "hits": 29,
+        "hit_pct": 10.861,
+        "roi": 75.075,
+        "profit": -13310,
+        "without_max": 65.524,
+        "changed": 51
+      },
+      "motor": {
+        "n": 267,
+        "axis_hits": 130,
+        "axis_pct": 48.689,
+        "hits": 29,
+        "hit_pct": 10.861,
+        "roi": 71.348,
+        "profit": -15300,
+        "without_max": 65.843,
+        "changed": 78
+      },
+      "boat": {
+        "n": 267,
+        "axis_hits": 148,
+        "axis_pct": 55.431,
+        "hits": 31,
+        "hit_pct": 11.61,
+        "roi": 75.281,
+        "profit": -13200,
+        "without_max": 69.775,
+        "changed": 59
+      },
+      "both": {
+        "n": 267,
+        "axis_hits": 139,
+        "axis_pct": 52.06,
+        "hits": 30,
+        "hit_pct": 11.236,
+        "roi": 72.509,
+        "profit": -14680,
+        "without_max": 67.004,
+        "changed": 87
+      }
+    },
+    "3": {
+      "joint": {
+        "n": 191,
+        "axis_hits": 97,
+        "axis_pct": 50.785,
+        "hits": 28,
+        "hit_pct": 14.66,
+        "roi": 106.832,
+        "profit": 2610,
+        "without_max": 97.435,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 191,
+        "axis_hits": 97,
+        "axis_pct": 50.785,
+        "hits": 27,
+        "hit_pct": 14.136,
+        "roi": 99.738,
+        "profit": -100,
+        "without_max": 90.34,
+        "changed": 36
+      },
+      "motor": {
+        "n": 191,
+        "axis_hits": 96,
+        "axis_pct": 50.262,
+        "hits": 27,
+        "hit_pct": 14.136,
+        "roi": 102.33,
+        "profit": 890,
+        "without_max": 92.932,
+        "changed": 48
+      },
+      "boat": {
+        "n": 191,
+        "axis_hits": 97,
+        "axis_pct": 50.785,
+        "hits": 28,
+        "hit_pct": 14.66,
+        "roi": 106.754,
+        "profit": 2580,
+        "without_max": 97.356,
+        "changed": 28
+      },
+      "both": {
+        "n": 191,
+        "axis_hits": 98,
+        "axis_pct": 51.309,
+        "hits": 26,
+        "hit_pct": 13.613,
+        "roi": 97.723,
+        "profit": -870,
+        "without_max": 88.325,
+        "changed": 50
+      }
+    },
+    "4": {
+      "joint": {
+        "n": 178,
+        "axis_hits": 89,
+        "axis_pct": 50.0,
+        "hits": 20,
+        "hit_pct": 11.236,
+        "roi": 68.68,
+        "profit": -11150,
+        "without_max": 61.713,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 178,
+        "axis_hits": 85,
+        "axis_pct": 47.753,
+        "hits": 17,
+        "hit_pct": 9.551,
+        "roi": 50.702,
+        "profit": -17550,
+        "without_max": 45.815,
+        "changed": 34
+      },
+      "motor": {
+        "n": 178,
+        "axis_hits": 95,
+        "axis_pct": 53.371,
+        "hits": 18,
+        "hit_pct": 10.112,
+        "roi": 57.978,
+        "profit": -14960,
+        "without_max": 51.011,
+        "changed": 40
+      },
+      "boat": {
+        "n": 178,
+        "axis_hits": 85,
+        "axis_pct": 47.753,
+        "hits": 19,
+        "hit_pct": 10.674,
+        "roi": 62.528,
+        "profit": -13340,
+        "without_max": 55.562,
+        "changed": 31
+      },
+      "both": {
+        "n": 178,
+        "axis_hits": 93,
+        "axis_pct": 52.247,
+        "hits": 16,
+        "hit_pct": 8.989,
+        "roi": 52.893,
+        "profit": -16770,
+        "without_max": 45.927,
+        "changed": 47
+      }
+    },
+    "5": {
+      "joint": {
+        "n": 194,
+        "axis_hits": 111,
+        "axis_pct": 57.216,
+        "hits": 29,
+        "hit_pct": 14.948,
+        "roi": 82.758,
+        "profit": -6690,
+        "without_max": 75.103,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 194,
+        "axis_hits": 112,
+        "axis_pct": 57.732,
+        "hits": 23,
+        "hit_pct": 11.856,
+        "roi": 56.933,
+        "profit": -16710,
+        "without_max": 49.768,
+        "changed": 41
+      },
+      "motor": {
+        "n": 194,
+        "axis_hits": 114,
+        "axis_pct": 58.763,
+        "hits": 32,
+        "hit_pct": 16.495,
+        "roi": 88.093,
+        "profit": -4620,
+        "without_max": 80.928,
+        "changed": 42
+      },
+      "boat": {
+        "n": 194,
+        "axis_hits": 109,
+        "axis_pct": 56.186,
+        "hits": 28,
+        "hit_pct": 14.433,
+        "roi": 75.103,
+        "profit": -9660,
+        "without_max": 67.938,
+        "changed": 30
+      },
+      "both": {
+        "n": 194,
+        "axis_hits": 110,
+        "axis_pct": 56.701,
+        "hits": 30,
+        "hit_pct": 15.464,
+        "roi": 74.691,
+        "profit": -9820,
+        "without_max": 69.691,
+        "changed": 41
+      }
+    },
+    "6": {
+      "joint": {
+        "n": 114,
+        "axis_hits": 72,
+        "axis_pct": 63.158,
+        "hits": 19,
+        "hit_pct": 16.667,
+        "roi": 73.202,
+        "profit": -6110,
+        "without_max": 66.798,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 114,
+        "axis_hits": 73,
+        "axis_pct": 64.035,
+        "hits": 19,
+        "hit_pct": 16.667,
+        "roi": 73.202,
+        "profit": -6110,
+        "without_max": 66.798,
+        "changed": 20
+      },
+      "motor": {
+        "n": 114,
+        "axis_hits": 73,
+        "axis_pct": 64.035,
+        "hits": 18,
+        "hit_pct": 15.789,
+        "roi": 71.228,
+        "profit": -6560,
+        "without_max": 63.728,
+        "changed": 21
+      },
+      "boat": {
+        "n": 114,
+        "axis_hits": 68,
+        "axis_pct": 59.649,
+        "hits": 17,
+        "hit_pct": 14.912,
+        "roi": 64.825,
+        "profit": -8020,
+        "without_max": 58.421,
+        "changed": 32
+      },
+      "both": {
+        "n": 114,
+        "axis_hits": 67,
+        "axis_pct": 58.772,
+        "hits": 20,
+        "hit_pct": 17.544,
+        "roi": 86.623,
+        "profit": -3050,
+        "without_max": 79.123,
+        "changed": 39
+      }
+    },
+    "7": {
+      "joint": {
+        "n": 192,
+        "axis_hits": 117,
+        "axis_pct": 60.938,
+        "hits": 35,
+        "hit_pct": 18.229,
+        "roi": 78.802,
+        "profit": -8140,
+        "without_max": 72.005,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 192,
+        "axis_hits": 110,
+        "axis_pct": 57.292,
+        "hits": 34,
+        "hit_pct": 17.708,
+        "roi": 76.615,
+        "profit": -8980,
+        "without_max": 69.818,
+        "changed": 34
+      },
+      "motor": {
+        "n": 192,
+        "axis_hits": 113,
+        "axis_pct": 58.854,
+        "hits": 34,
+        "hit_pct": 17.708,
+        "roi": 82.292,
+        "profit": -6800,
+        "without_max": 71.953,
+        "changed": 50
+      },
+      "boat": {
+        "n": 192,
+        "axis_hits": 115,
+        "axis_pct": 59.896,
+        "hits": 35,
+        "hit_pct": 18.229,
+        "roi": 84.818,
+        "profit": -5830,
+        "without_max": 74.479,
+        "changed": 48
+      },
+      "both": {
+        "n": 192,
+        "axis_hits": 118,
+        "axis_pct": 61.458,
+        "hits": 36,
+        "hit_pct": 18.75,
+        "roi": 87.188,
+        "profit": -4920,
+        "without_max": 76.849,
+        "changed": 68
+      }
+    },
+    "8": {
+      "joint": {
+        "n": 223,
+        "axis_hits": 128,
+        "axis_pct": 57.399,
+        "hits": 48,
+        "hit_pct": 21.525,
+        "roi": 107.063,
+        "profit": 3150,
+        "without_max": 100.067,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 223,
+        "axis_hits": 131,
+        "axis_pct": 58.744,
+        "hits": 47,
+        "hit_pct": 21.076,
+        "roi": 101.659,
+        "profit": 740,
+        "without_max": 94.664,
+        "changed": 50
+      },
+      "motor": {
+        "n": 223,
+        "axis_hits": 125,
+        "axis_pct": 56.054,
+        "hits": 40,
+        "hit_pct": 17.937,
+        "roi": 82.556,
+        "profit": -7780,
+        "without_max": 77.108,
+        "changed": 79
+      },
+      "boat": {
+        "n": 223,
+        "axis_hits": 127,
+        "axis_pct": 56.951,
+        "hits": 47,
+        "hit_pct": 21.076,
+        "roi": 104.26,
+        "profit": 1900,
+        "without_max": 97.265,
+        "changed": 35
+      },
+      "both": {
+        "n": 223,
+        "axis_hits": 127,
+        "axis_pct": 56.951,
+        "hits": 43,
+        "hit_pct": 19.283,
+        "roi": 100.987,
+        "profit": 440,
+        "without_max": 93.744,
+        "changed": 84
+      }
+    },
+    "9": {
+      "joint": {
+        "n": 174,
+        "axis_hits": 92,
+        "axis_pct": 52.874,
+        "hits": 30,
+        "hit_pct": 17.241,
+        "roi": 67.816,
+        "profit": -11200,
+        "without_max": 59.167,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 174,
+        "axis_hits": 94,
+        "axis_pct": 54.023,
+        "hits": 32,
+        "hit_pct": 18.391,
+        "roi": 74.598,
+        "profit": -8840,
+        "without_max": 65.948,
+        "changed": 36
+      },
+      "motor": {
+        "n": 174,
+        "axis_hits": 94,
+        "axis_pct": 54.023,
+        "hits": 31,
+        "hit_pct": 17.816,
+        "roi": 71.322,
+        "profit": -9980,
+        "without_max": 62.672,
+        "changed": 25
+      },
+      "boat": {
+        "n": 174,
+        "axis_hits": 94,
+        "axis_pct": 54.023,
+        "hits": 29,
+        "hit_pct": 16.667,
+        "roi": 66.063,
+        "profit": -11810,
+        "without_max": 57.414,
+        "changed": 17
+      },
+      "both": {
+        "n": 174,
+        "axis_hits": 95,
+        "axis_pct": 54.598,
+        "hits": 30,
+        "hit_pct": 17.241,
+        "roi": 68.477,
+        "profit": -10970,
+        "without_max": 59.828,
+        "changed": 32
+      }
+    },
+    "10": {
+      "joint": {
+        "n": 175,
+        "axis_hits": 94,
+        "axis_pct": 53.714,
+        "hits": 32,
+        "hit_pct": 18.286,
+        "roi": 102.943,
+        "profit": 1030,
+        "without_max": 95.429,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 175,
+        "axis_hits": 95,
+        "axis_pct": 54.286,
+        "hits": 34,
+        "hit_pct": 19.429,
+        "roi": 107.914,
+        "profit": 2770,
+        "without_max": 100.4,
+        "changed": 27
+      },
+      "motor": {
+        "n": 175,
+        "axis_hits": 91,
+        "axis_pct": 52.0,
+        "hits": 32,
+        "hit_pct": 18.286,
+        "roi": 99.886,
+        "profit": -40,
+        "without_max": 92.371,
+        "changed": 28
+      },
+      "boat": {
+        "n": 175,
+        "axis_hits": 98,
+        "axis_pct": 56.0,
+        "hits": 33,
+        "hit_pct": 18.857,
+        "roi": 105.6,
+        "profit": 1960,
+        "without_max": 98.086,
+        "changed": 11
+      },
+      "both": {
+        "n": 175,
+        "axis_hits": 95,
+        "axis_pct": 54.286,
+        "hits": 35,
+        "hit_pct": 20.0,
+        "roi": 114.514,
+        "profit": 5080,
+        "without_max": 107.0,
+        "changed": 25
+      }
+    },
+    "11": {
+      "joint": {
+        "n": 241,
+        "axis_hits": 130,
+        "axis_pct": 53.942,
+        "hits": 42,
+        "hit_pct": 17.427,
+        "roi": 89.419,
+        "profit": -5100,
+        "without_max": 82.967,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 241,
+        "axis_hits": 132,
+        "axis_pct": 54.772,
+        "hits": 38,
+        "hit_pct": 15.768,
+        "roi": 76.369,
+        "profit": -11390,
+        "without_max": 71.867,
+        "changed": 57
+      },
+      "motor": {
+        "n": 241,
+        "axis_hits": 123,
+        "axis_pct": 51.037,
+        "hits": 37,
+        "hit_pct": 15.353,
+        "roi": 78.444,
+        "profit": -10390,
+        "without_max": 71.992,
+        "changed": 53
+      },
+      "boat": {
+        "n": 241,
+        "axis_hits": 121,
+        "axis_pct": 50.207,
+        "hits": 37,
+        "hit_pct": 15.353,
+        "roi": 79.564,
+        "profit": -9850,
+        "without_max": 73.112,
+        "changed": 31
+      },
+      "both": {
+        "n": 241,
+        "axis_hits": 116,
+        "axis_pct": 48.133,
+        "hits": 35,
+        "hit_pct": 14.523,
+        "roi": 75.768,
+        "profit": -11680,
+        "without_max": 69.315,
+        "changed": 59
+      }
+    },
+    "12": {
+      "joint": {
+        "n": 188,
+        "axis_hits": 104,
+        "axis_pct": 55.319,
+        "hits": 36,
+        "hit_pct": 19.149,
+        "roi": 82.234,
+        "profit": -6680,
+        "without_max": 77.181,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 188,
+        "axis_hits": 108,
+        "axis_pct": 57.447,
+        "hits": 37,
+        "hit_pct": 19.681,
+        "roi": 91.223,
+        "profit": -3300,
+        "without_max": 83.67,
+        "changed": 38
+      },
+      "motor": {
+        "n": 188,
+        "axis_hits": 105,
+        "axis_pct": 55.851,
+        "hits": 33,
+        "hit_pct": 17.553,
+        "roi": 79.894,
+        "profit": -7560,
+        "without_max": 72.633,
+        "changed": 35
+      },
+      "boat": {
+        "n": 188,
+        "axis_hits": 106,
+        "axis_pct": 56.383,
+        "hits": 36,
+        "hit_pct": 19.149,
+        "roi": 82.234,
+        "profit": -6680,
+        "without_max": 77.181,
+        "changed": 20
+      },
+      "both": {
+        "n": 188,
+        "axis_hits": 111,
+        "axis_pct": 59.043,
+        "hits": 35,
+        "hit_pct": 18.617,
+        "roi": 86.064,
+        "profit": -5240,
+        "without_max": 78.803,
+        "changed": 39
+      }
+    },
+    "13": {
+      "joint": {
+        "n": 215,
+        "axis_hits": 135,
+        "axis_pct": 62.791,
+        "hits": 44,
+        "hit_pct": 20.465,
+        "roi": 86.674,
+        "profit": -5730,
+        "without_max": 77.907,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 215,
+        "axis_hits": 137,
+        "axis_pct": 63.721,
+        "hits": 46,
+        "hit_pct": 21.395,
+        "roi": 90.395,
+        "profit": -4130,
+        "without_max": 81.628,
+        "changed": 32
+      },
+      "motor": {
+        "n": 215,
+        "axis_hits": 140,
+        "axis_pct": 65.116,
+        "hits": 43,
+        "hit_pct": 20.0,
+        "roi": 84.279,
+        "profit": -6760,
+        "without_max": 75.512,
+        "changed": 40
+      },
+      "boat": {
+        "n": 215,
+        "axis_hits": 140,
+        "axis_pct": 65.116,
+        "hits": 43,
+        "hit_pct": 20.0,
+        "roi": 85.279,
+        "profit": -6330,
+        "without_max": 76.512,
+        "changed": 25
+      },
+      "both": {
+        "n": 215,
+        "axis_hits": 140,
+        "axis_pct": 65.116,
+        "hits": 44,
+        "hit_pct": 20.465,
+        "roi": 88.744,
+        "profit": -4840,
+        "without_max": 79.977,
+        "changed": 50
+      }
+    },
+    "14": {
+      "joint": {
+        "n": 218,
+        "axis_hits": 122,
+        "axis_pct": 55.963,
+        "hits": 40,
+        "hit_pct": 18.349,
+        "roi": 109.22,
+        "profit": 4020,
+        "without_max": 103.876,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 218,
+        "axis_hits": 122,
+        "axis_pct": 55.963,
+        "hits": 41,
+        "hit_pct": 18.807,
+        "roi": 113.555,
+        "profit": 5910,
+        "without_max": 108.211,
+        "changed": 40
+      },
+      "motor": {
+        "n": 218,
+        "axis_hits": 120,
+        "axis_pct": 55.046,
+        "hits": 42,
+        "hit_pct": 19.266,
+        "roi": 113.784,
+        "profit": 6010,
+        "without_max": 108.463,
+        "changed": 34
+      },
+      "boat": {
+        "n": 218,
+        "axis_hits": 118,
+        "axis_pct": 54.128,
+        "hits": 38,
+        "hit_pct": 17.431,
+        "roi": 104.083,
+        "profit": 1780,
+        "without_max": 98.739,
+        "changed": 41
+      },
+      "both": {
+        "n": 218,
+        "axis_hits": 113,
+        "axis_pct": 51.835,
+        "hits": 40,
+        "hit_pct": 18.349,
+        "roi": 107.087,
+        "profit": 3090,
+        "without_max": 101.766,
+        "changed": 48
+      }
+    },
+    "15": {
+      "joint": {
+        "n": 190,
+        "axis_hits": 103,
+        "axis_pct": 54.211,
+        "hits": 29,
+        "hit_pct": 15.263,
+        "roi": 84.105,
+        "profit": -6040,
+        "without_max": 70.868,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 190,
+        "axis_hits": 96,
+        "axis_pct": 50.526,
+        "hits": 28,
+        "hit_pct": 14.737,
+        "roi": 81.053,
+        "profit": -7200,
+        "without_max": 67.816,
+        "changed": 37
+      },
+      "motor": {
+        "n": 190,
+        "axis_hits": 104,
+        "axis_pct": 54.737,
+        "hits": 28,
+        "hit_pct": 14.737,
+        "roi": 82.237,
+        "profit": -6750,
+        "without_max": 69.0,
+        "changed": 51
+      },
+      "boat": {
+        "n": 190,
+        "axis_hits": 99,
+        "axis_pct": 52.105,
+        "hits": 27,
+        "hit_pct": 14.211,
+        "roi": 66.158,
+        "profit": -12860,
+        "without_max": 60.711,
+        "changed": 40
+      },
+      "both": {
+        "n": 190,
+        "axis_hits": 98,
+        "axis_pct": 51.579,
+        "hits": 28,
+        "hit_pct": 14.737,
+        "roi": 84.316,
+        "profit": -5960,
+        "without_max": 71.079,
+        "changed": 60
+      }
+    },
+    "16": {
+      "joint": {
+        "n": 66,
+        "axis_hits": 32,
+        "axis_pct": 48.485,
+        "hits": 7,
+        "hit_pct": 10.606,
+        "roi": 36.894,
+        "profit": -8330,
+        "without_max": 30.152,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 66,
+        "axis_hits": 35,
+        "axis_pct": 53.03,
+        "hits": 7,
+        "hit_pct": 10.606,
+        "roi": 36.894,
+        "profit": -8330,
+        "without_max": 30.152,
+        "changed": 11
+      },
+      "motor": {
+        "n": 66,
+        "axis_hits": 37,
+        "axis_pct": 56.061,
+        "hits": 7,
+        "hit_pct": 10.606,
+        "roi": 36.894,
+        "profit": -8330,
+        "without_max": 30.152,
+        "changed": 10
+      },
+      "boat": {
+        "n": 66,
+        "axis_hits": 32,
+        "axis_pct": 48.485,
+        "hits": 7,
+        "hit_pct": 10.606,
+        "roi": 36.894,
+        "profit": -8330,
+        "without_max": 30.152,
+        "changed": 7
+      },
+      "both": {
+        "n": 66,
+        "axis_hits": 34,
+        "axis_pct": 51.515,
+        "hits": 7,
+        "hit_pct": 10.606,
+        "roi": 36.894,
+        "profit": -8330,
+        "without_max": 30.152,
+        "changed": 12
+      }
+    },
+    "17": {
+      "joint": {
+        "n": 280,
+        "axis_hits": 167,
+        "axis_pct": 59.643,
+        "hits": 56,
+        "hit_pct": 20.0,
+        "roi": 81.982,
+        "profit": -10090,
+        "without_max": 79.071,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 280,
+        "axis_hits": 163,
+        "axis_pct": 58.214,
+        "hits": 55,
+        "hit_pct": 19.643,
+        "roi": 80.179,
+        "profit": -11100,
+        "without_max": 77.268,
+        "changed": 52
+      },
+      "motor": {
+        "n": 280,
+        "axis_hits": 172,
+        "axis_pct": 61.429,
+        "hits": 57,
+        "hit_pct": 20.357,
+        "roi": 86.375,
+        "profit": -7630,
+        "without_max": 82.911,
+        "changed": 89
+      },
+      "boat": {
+        "n": 280,
+        "axis_hits": 158,
+        "axis_pct": 56.429,
+        "hits": 54,
+        "hit_pct": 19.286,
+        "roi": 77.964,
+        "profit": -12340,
+        "without_max": 75.054,
+        "changed": 75
+      },
+      "both": {
+        "n": 280,
+        "axis_hits": 160,
+        "axis_pct": 57.143,
+        "hits": 53,
+        "hit_pct": 18.929,
+        "roi": 81.518,
+        "profit": -10350,
+        "without_max": 78.054,
+        "changed": 115
+      }
+    },
+    "18": {
+      "joint": {
+        "n": 198,
+        "axis_hits": 124,
+        "axis_pct": 62.626,
+        "hits": 34,
+        "hit_pct": 17.172,
+        "roi": 79.924,
+        "profit": -7950,
+        "without_max": 74.116,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 198,
+        "axis_hits": 120,
+        "axis_pct": 60.606,
+        "hits": 34,
+        "hit_pct": 17.172,
+        "roi": 77.879,
+        "profit": -8760,
+        "without_max": 72.071,
+        "changed": 35
+      },
+      "motor": {
+        "n": 198,
+        "axis_hits": 126,
+        "axis_pct": 63.636,
+        "hits": 33,
+        "hit_pct": 16.667,
+        "roi": 75.682,
+        "profit": -9630,
+        "without_max": 69.874,
+        "changed": 34
+      },
+      "boat": {
+        "n": 198,
+        "axis_hits": 123,
+        "axis_pct": 62.121,
+        "hits": 31,
+        "hit_pct": 15.657,
+        "roi": 70.631,
+        "profit": -11630,
+        "without_max": 64.823,
+        "changed": 28
+      },
+      "both": {
+        "n": 198,
+        "axis_hits": 129,
+        "axis_pct": 65.152,
+        "hits": 35,
+        "hit_pct": 17.677,
+        "roi": 82.5,
+        "profit": -6930,
+        "without_max": 76.692,
+        "changed": 47
+      }
+    },
+    "19": {
+      "joint": {
+        "n": 234,
+        "axis_hits": 146,
+        "axis_pct": 62.393,
+        "hits": 44,
+        "hit_pct": 18.803,
+        "roi": 74.829,
+        "profit": -11780,
+        "without_max": 71.197,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 234,
+        "axis_hits": 151,
+        "axis_pct": 64.53,
+        "hits": 50,
+        "hit_pct": 21.368,
+        "roi": 86.218,
+        "profit": -6450,
+        "without_max": 82.564,
+        "changed": 52
+      },
+      "motor": {
+        "n": 234,
+        "axis_hits": 144,
+        "axis_pct": 61.538,
+        "hits": 47,
+        "hit_pct": 20.085,
+        "roi": 81.752,
+        "profit": -8540,
+        "without_max": 78.098,
+        "changed": 47
+      },
+      "boat": {
+        "n": 234,
+        "axis_hits": 143,
+        "axis_pct": 61.111,
+        "hits": 45,
+        "hit_pct": 19.231,
+        "roi": 76.453,
+        "profit": -11020,
+        "without_max": 72.821,
+        "changed": 29
+      },
+      "both": {
+        "n": 234,
+        "axis_hits": 144,
+        "axis_pct": 61.538,
+        "hits": 48,
+        "hit_pct": 20.513,
+        "roi": 83.462,
+        "profit": -7740,
+        "without_max": 79.829,
+        "changed": 52
+      }
+    },
+    "20": {
+      "joint": {
+        "n": 155,
+        "axis_hits": 92,
+        "axis_pct": 59.355,
+        "hits": 34,
+        "hit_pct": 21.935,
+        "roi": 79.419,
+        "profit": -6380,
+        "without_max": 73.968,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 155,
+        "axis_hits": 95,
+        "axis_pct": 61.29,
+        "hits": 33,
+        "hit_pct": 21.29,
+        "roi": 76.387,
+        "profit": -7320,
+        "without_max": 70.935,
+        "changed": 21
+      },
+      "motor": {
+        "n": 155,
+        "axis_hits": 94,
+        "axis_pct": 60.645,
+        "hits": 36,
+        "hit_pct": 23.226,
+        "roi": 85.484,
+        "profit": -4500,
+        "without_max": 80.032,
+        "changed": 17
+      },
+      "boat": {
+        "n": 155,
+        "axis_hits": 92,
+        "axis_pct": 59.355,
+        "hits": 35,
+        "hit_pct": 22.581,
+        "roi": 82.226,
+        "profit": -5510,
+        "without_max": 76.774,
+        "changed": 19
+      },
+      "both": {
+        "n": 155,
+        "axis_hits": 93,
+        "axis_pct": 60.0,
+        "hits": 35,
+        "hit_pct": 22.581,
+        "roi": 84.516,
+        "profit": -4800,
+        "without_max": 79.065,
+        "changed": 32
+      }
+    },
+    "21": {
+      "joint": {
+        "n": 243,
+        "axis_hits": 146,
+        "axis_pct": 60.082,
+        "hits": 49,
+        "hit_pct": 20.165,
+        "roi": 88.292,
+        "profit": -5690,
+        "without_max": 81.029,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 243,
+        "axis_hits": 148,
+        "axis_pct": 60.905,
+        "hits": 48,
+        "hit_pct": 19.753,
+        "roi": 85.802,
+        "profit": -6900,
+        "without_max": 78.539,
+        "changed": 27
+      },
+      "motor": {
+        "n": 243,
+        "axis_hits": 141,
+        "axis_pct": 58.025,
+        "hits": 47,
+        "hit_pct": 19.342,
+        "roi": 84.424,
+        "profit": -7570,
+        "without_max": 77.16,
+        "changed": 35
+      },
+      "boat": {
+        "n": 243,
+        "axis_hits": 147,
+        "axis_pct": 60.494,
+        "hits": 51,
+        "hit_pct": 20.988,
+        "roi": 91.852,
+        "profit": -3960,
+        "without_max": 84.588,
+        "changed": 30
+      },
+      "both": {
+        "n": 243,
+        "axis_hits": 145,
+        "axis_pct": 59.671,
+        "hits": 50,
+        "hit_pct": 20.576,
+        "roi": 91.111,
+        "profit": -4320,
+        "without_max": 83.848,
+        "changed": 46
+      }
+    },
+    "22": {
+      "joint": {
+        "n": 214,
+        "axis_hits": 133,
+        "axis_pct": 62.15,
+        "hits": 39,
+        "hit_pct": 18.224,
+        "roi": 77.734,
+        "profit": -9530,
+        "without_max": 71.379,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 214,
+        "axis_hits": 142,
+        "axis_pct": 66.355,
+        "hits": 42,
+        "hit_pct": 19.626,
+        "roi": 83.995,
+        "profit": -6850,
+        "without_max": 77.64,
+        "changed": 41
+      },
+      "motor": {
+        "n": 214,
+        "axis_hits": 134,
+        "axis_pct": 62.617,
+        "hits": 40,
+        "hit_pct": 18.692,
+        "roi": 79.486,
+        "profit": -8780,
+        "without_max": 73.131,
+        "changed": 37
+      },
+      "boat": {
+        "n": 214,
+        "axis_hits": 139,
+        "axis_pct": 64.953,
+        "hits": 39,
+        "hit_pct": 18.224,
+        "roi": 81.005,
+        "profit": -8130,
+        "without_max": 74.65,
+        "changed": 27
+      },
+      "both": {
+        "n": 214,
+        "axis_hits": 135,
+        "axis_pct": 63.084,
+        "hits": 39,
+        "hit_pct": 18.224,
+        "roi": 78.481,
+        "profit": -9210,
+        "without_max": 72.126,
+        "changed": 40
+      }
+    },
+    "23": {
+      "joint": {
+        "n": 201,
+        "axis_hits": 130,
+        "axis_pct": 64.677,
+        "hits": 46,
+        "hit_pct": 22.886,
+        "roi": 98.209,
+        "profit": -720,
+        "without_max": 91.517,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 201,
+        "axis_hits": 126,
+        "axis_pct": 62.687,
+        "hits": 47,
+        "hit_pct": 23.383,
+        "roi": 99.478,
+        "profit": -210,
+        "without_max": 92.786,
+        "changed": 33
+      },
+      "motor": {
+        "n": 201,
+        "axis_hits": 123,
+        "axis_pct": 61.194,
+        "hits": 49,
+        "hit_pct": 24.378,
+        "roi": 121.343,
+        "profit": 8580,
+        "without_max": 111.294,
+        "changed": 67
+      },
+      "boat": {
+        "n": 201,
+        "axis_hits": 126,
+        "axis_pct": 62.687,
+        "hits": 45,
+        "hit_pct": 22.388,
+        "roi": 94.726,
+        "profit": -2120,
+        "without_max": 88.035,
+        "changed": 19
+      },
+      "both": {
+        "n": 201,
+        "axis_hits": 125,
+        "axis_pct": 62.189,
+        "hits": 48,
+        "hit_pct": 23.881,
+        "roi": 111.418,
+        "profit": 4590,
+        "without_max": 101.368,
+        "changed": 70
+      }
+    },
+    "24": {
+      "joint": {
+        "n": 256,
+        "axis_hits": 157,
+        "axis_pct": 61.328,
+        "hits": 55,
+        "hit_pct": 21.484,
+        "roi": 88.027,
+        "profit": -6130,
+        "without_max": 82.93,
+        "changed": 0
+      },
+      "prior_axis": {
+        "n": 256,
+        "axis_hits": 158,
+        "axis_pct": 61.719,
+        "hits": 57,
+        "hit_pct": 22.266,
+        "roi": 97.07,
+        "profit": -1500,
+        "without_max": 91.973,
+        "changed": 45
+      },
+      "motor": {
+        "n": 256,
+        "axis_hits": 150,
+        "axis_pct": 58.594,
+        "hits": 52,
+        "hit_pct": 20.312,
+        "roi": 82.109,
+        "profit": -9160,
+        "without_max": 77.012,
+        "changed": 40
+      },
+      "boat": {
+        "n": 256,
+        "axis_hits": 158,
+        "axis_pct": 61.719,
+        "hits": 56,
+        "hit_pct": 21.875,
+        "roi": 92.09,
+        "profit": -4050,
+        "without_max": 86.992,
+        "changed": 27
+      },
+      "both": {
+        "n": 256,
+        "axis_hits": 154,
+        "axis_pct": 60.156,
+        "hits": 53,
+        "hit_pct": 20.703,
+        "roi": 86.016,
+        "profit": -7160,
+        "without_max": 80.918,
+        "changed": 40
+      }
+    }
+  }
+}
