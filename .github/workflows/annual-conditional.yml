@@ -1,0 +1,22 @@
+name: Annual conditional finish trial
+on:
+  push:
+    branches: ['research/annual-backfill-20261212']
+    paths: ['annual_conditional.py','.github/workflows/annual-conditional.yml']
+permissions:
+  contents: write
+concurrency: annual-conditional-20261213
+jobs:
+  census:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          git fetch --depth=1 origin boatrace-data:refs/remotes/origin/boatrace-data research-archive:refs/remotes/origin/research-archive boatrace-live:refs/remotes/origin/boatrace-live research-x20-results:refs/remotes/origin/research-x20-results
+          python annual_conditional.py
+          git add annual-tail/2026-12-13/conditional-v1
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save conditional finish results and matched exhibition comparison"
+          git push origin HEAD:refs/heads/research/annual-backfill-20261212
