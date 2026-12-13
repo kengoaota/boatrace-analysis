@@ -1,0 +1,50 @@
+name: Nirentan December incremental acquisition
+on:
+  workflow_dispatch:
+  push:
+    branches: [research-nirentan-annual-20261213]
+    paths: ['.github/workflows/nirentan-december-patch.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nirentan-december-patch-20261214
+  cancel-in-progress: false
+jobs:
+  acquire:
+    if: github.ref == 'refs/heads/research-nirentan-annual-20261213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      BOATRACE_TRANSPORT: http_first
+      BOATRACE_TRANSPORT_STATE: /tmp/nirentan-december-transport.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49127543825
+          name: nirentan-json-2026
+          path: baseline
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49128131683
+          name: nirentan-json-audit-20261214
+          path: audit
+      - name: Dependencies
+        run: python -m pip install beautifulsoup4 requests
+      - name: Read existing schedules and official results
+        run: git fetch --no-tags --depth=1 origin +refs/heads/boatrace-data:refs/remotes/origin/boatrace-data +refs/heads/research-archive:refs/remotes/origin/research-archive +refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
+      - name: Patch December missing matrices
+        run: |
+          python -m py_compile nirentan_december_patch.py
+          python -u nirentan_december_patch.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nirentan-december-20261214
+          path: nirentan_december/
+          retention-days: 30
