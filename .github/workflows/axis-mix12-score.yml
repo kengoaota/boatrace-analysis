@@ -1,0 +1,79 @@
+name: Score frozen Toda 4R virtual research only
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/axis_mix12_score.py','.github/workflows/axis-mix12-score.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: axis-mix12-score
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate frozen snapshot against confirmed result
+        env:
+          FROZEN: 53868970629b692b5533c12963c710a9ac774ea4
+        run: |
+          set -euo pipefail
+          branch=research-axis-mix12-score-results
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then exit 1; fi
+          git fetch --depth=1 origin "$FROZEN"
+          git show FETCH_HEAD:49058734509.json > frozen.json
+          export SAVED_AT="$(git show -s --format=%cI FETCH_HEAD)"
+          python -m pip install numpy==2.2.6
+          python -m py_compile scripts/axis_mix12_score.py
+          mkdir official
+          path=live/2026-12-13/results/02-04.json
+          for round in {1..16}; do
+            export OFFICIAL="$(git ls-remote --heads origin boatrace-live | cut -f1)"
+            test -n "$OFFICIAL"
+            if gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$OFFICIAL" -H "Accept: application/vnd.github.raw+json" > candidate.json && jq -e '.status=="confirmed"' candidate.json >/dev/null; then
+              mv candidate.json official/02-04.json
+              break
+            fi
+            sleep 60
+          done
+          python scripts/axis_mix12_score.py
+          out="$RUNNER_TEMP/axis-replay"
+          mkdir -p "$out"
+          cp report.json "$out/"
+          (cd "$out" && sha256sum report.json > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: axis-mix12-score
+          path: ${{ runner.temp }}/axis-replay/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save isolated research generation
+        run: |
+          set -euo pipefail
+          branch=research-axis-mix12-score-results
+          target="$RUNNER_TEMP/axis-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/axis-replay/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Score frozen Toda 4R $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
