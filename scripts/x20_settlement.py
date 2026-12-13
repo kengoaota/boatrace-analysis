@@ -1217,7 +1217,7 @@ def rank_selftest():
 PAYOUT_STUDY_POLICY='independent120-payout-exposure-v1'
 PAYOUT_STUDY_MODES=('baseline','band20','band50','band100','mixed20_50','mixed50_100')
 
-def payout_market(ref,day,key,cut,forecast_at):
+def payout_market(ref,day,key,cut,forecast_at,allow_partial=False):
     from urllib.parse import urlsplit,parse_qs
     decision=cut-datetime.timedelta(minutes=9)
     if forecast_at>decision:return None
@@ -1227,15 +1227,20 @@ def payout_market(ref,day,key,cut,forecast_at):
         obj,h=get(ref,f'live/{day}/timed/{key}/{rev}-{slot:02}.json')
         try:
             page=obj['pages']['odds3t']
-            if page['status']!='saved' or page['matrix_complete'] is not True:continue
+            if page['status']!='saved' or (not allow_partial and page['matrix_complete'] is not True):continue
             if stamp(obj['deadline'])!=cut or stamp(page['deadline'])!=cut:continue
             url=urlsplit(page['source']);query=parse_qs(url.query)
             if url.hostname!='www.boatrace.jp' or not url.path.endswith('/odds3t'):continue
             if query.get('hd')!=[day.replace('-','')] or query.get('jcd')!=[key[:2]] or query.get('rno')!=[str(int(key[3:]))]:continue
             fetched=stamp(page['fetched_at']);published=stamp(page['publisher_at'])
             if not published<=fetched<=decision or published.astimezone(JST).date()!=cut.date():continue
-            quotes=[float(page['odds']['-'.join(map(str,t))]) for t in REPLAY_ORD]
-            if not all(math.isfinite(v) and v>0 for v in quotes):continue
+            quotes=[]
+            for t in REPLAY_ORD:
+                try:
+                    v=float(page['odds']['-'.join(map(str,t))]);quotes.append(v if math.isfinite(v) and v>0 else None)
+                except (KeyError,TypeError,ValueError):quotes.append(None)
+            known=sum(v is not None for v in quotes)
+            if not known or (not allow_partial and known!=120):continue
             candidates.append((fetched,published,slot,quotes,h))
         except (KeyError,ValueError,TypeError,AttributeError,IndexError):continue
     if not candidates:return None
@@ -1411,7 +1416,7 @@ def set_research_evaluate(row,dist,market,cutoff,band=None,rank_scores=None,requ
     pool=list(range(120))
     if band is not None:
         lo,hi=band
-        pool=[i for i in pool if market and market['quotes'][i]>=lo and (hi is None or market['quotes'][i]<hi)]
+        pool=[i for i in pool if market and market['quotes'][i] is not None and market['quotes'][i]>=lo and (hi is None or market['quotes'][i]<hi)]
     qualified=len(pool)>=2 and (not require_market or market is not None)
     actual=tuple(map(int,row['actual']));idx=REPLAY_ORD.index(actual);ref=set(row['refunded'])
     results={};scores={}
@@ -1763,6 +1768,49 @@ def stability_selftest():
         stability_audit(out,{'empty':[]},[])
         assert json.loads((out/'independent120_stability_audit_v1.json').read_text())['groups']['empty']['holdout']['n']==0
 
+
+# Flexible coverage audit. Partial observations are not a full market distribution;
+# retain unknowns as None, and never normalize partial odds or substitute final odds.
+FLEX_COVERAGE_POLICY='independent120-flexible-coverage-v1'
+def flexible_market_quality(market):
+    if market is None:return 'no_verified_odds'
+    known=sum(v is not None for v in market['quotes'])
+    return 'complete120' if known==120 else 'partial' if known else 'no_verified_odds'
+
+def flexible_coverage_report(out,rows,coverage):
+    def summarize(rs):
+        metrics=independent_metrics(rs) if rs else {}
+        return dict(n=len(rs),metrics=metrics,
+            observed_quote_cells=sum(r['known_quotes'] for r in rs),
+            total_possible_quote_cells=120*len(rs),
+            both_baseline_quotes_known_n=sum(r['baseline_quotes_known']==2 for r in rs),
+            feature_missing_n=sum(not r['features_available'] for r in rs),
+            daily={d:len([r for r in rs if r['day']==d]) for d in sorted({r['day'] for r in rs})})
+    quality=('complete120','partial','no_verified_odds')
+    result=dict(policy=FLEX_COVERAGE_POLICY,research_only=True,virtual_only=True,production_eligible=False,
+        coverage=coverage,all_races=summarize(rows),by_quality={q:summarize([r for r in rows if r['quality']==q]) for q in quality},
+        holdout_by_quality={q:summarize([r for r in rows if r['quality']==q and r['day']>=HOLDOUT_START]) for q in quality},
+        limitations=['all settled saved full-120 forecasts retained, even without observed odds or optional features',
+            'partial official timestamped quotes used only for coverage diagnostics, no unknown odds imputed',
+            'complete/partial/missing quality strata are observational, not comparable randomized groups',
+            'relative-label historical sources require separate replay and are not counted as verified timestamps',
+            'no November full-120 reconstruction, no live or production changes'])
+    target=out/'independent120_flexible_coverage_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
+def flexible_coverage_selftest():
+    assert flexible_market_quality(None)=='no_verified_odds'
+    assert flexible_market_quality({'quotes':[None]*119+[8.]})=='partial'
+    assert flexible_market_quality({'quotes':[8.]*120})=='complete120'
+    row=dict(day='2026-12-12',key='01-01',q=[1/120]*120,actual='123',payout=800,refunded=[],boats={})
+    existing=set_distributions(row,{}, {})
+    p={'quotes':[25.,30.]+[None]*118}
+    x=set_research_evaluate(row,existing,p,'2026-12-12T10:00:00+09:00',(20,50))
+    assert x['matched']
+    y=set_research_evaluate(row,existing,{'quotes':[25.]+[None]*119},'2026-12-12T10:00:00+09:00',(20,50))
+    assert not y['matched']
+
 def payout_exposure_report(out,live,forecasts):
     reports=[]
     for path in sorted(out.glob('20??-??-??/independent120_rank_source_v1.json')):
@@ -1771,7 +1819,7 @@ def payout_exposure_report(out,live,forecasts):
     if len(reports)<4:return
     rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
     days=[d['date'] for d in reports]
-    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS};set_tests={name:[] for name in ('normal',*PAYOUT_RANK_BANDS)};cond_tests={name:[] for name in set_tests};holdout_compact=[];normal_market_tests=[]
+    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS};set_tests={name:[] for name in ('normal',*PAYOUT_RANK_BANDS)};cond_tests={name:[] for name in set_tests};holdout_compact=[];normal_market_tests=[];flex_rows=[]
     for day in days[3:]:
         current=[r for r in rows if r['day']==day]
         midnight=stamp(day+'T00:00:00+09:00')
@@ -1785,6 +1833,9 @@ def payout_exposure_report(out,live,forecasts):
         previous=json.loads(target.read_text()) if target.exists() else {}
         cache=previous.get('races',{}) if previous.get('policy')==PAYOUT_STUDY_POLICY else {}
         next_cache=dict(cache);matched=0
+        flex_target=out/day/'independent120_partial_market_cache_v1.json'
+        flex_prev=json.loads(flex_target.read_text()) if flex_target.exists() else {}
+        flex_cache=dict(flex_prev.get('races',{})) if flex_prev.get('policy')==FLEX_COVERAGE_POLICY else {}
         for row in current:
             key=row['key'];p=meta.get(key);market=None
             if p:
@@ -1798,6 +1849,20 @@ def payout_exposure_report(out,live,forecasts):
             matched+=bool(market)
             distribution=set_distributions(row,set_stats,stats)
             cutoff=p['cutoff'] if p else day
+            observed=market
+            if observed is None and p:
+                identity=[row['prediction_sha256'],p['cutoff'],p['calculated_at']]
+                old_flex=flex_cache.get(key,{})
+                if old_flex.get('identity')==identity:
+                    observed=old_flex.get('market')
+                else:
+                    observed=payout_market(live,day,key,cut,at,allow_partial=True)
+                    flex_cache[key]=dict(identity=identity,market=observed)
+            audit=set_research_evaluate(row,{k:distribution[k] for k in ('base','racer','triple')},None,cutoff)
+            quotes=observed['quotes'] if observed else [None]*120
+            ids=[REPLAY_ORD.index(tuple(map(int,t))) for t in audit['results']['racer']['tickets']]
+            flex_rows.append(dict(audit,quality=flexible_market_quality(observed),known_quotes=sum(v is not None for v in quotes),
+                baseline_quotes_known=sum(quotes[i] is not None for i in ids),features_available=bool(row.get('boats'))))
             conditional=cond_distributions(row,cond_stats,distribution)
             normal_market_tests.append(normal_market_evaluate(row,distribution,market,cutoff))
             set_tests['normal'].append(set_research_evaluate(row,distribution,market,cutoff))
@@ -1823,6 +1888,8 @@ def payout_exposure_report(out,live,forecasts):
             tests.append(dict(day=day,key=key,matched=bool(market),refund_race=bool(ref),results=results))
         cache_report=dict(policy=PAYOUT_STUDY_POLICY,races=next_cache)
         if cache_report!=previous:write(target,cache_report)
+        flex_report=dict(policy=FLEX_COVERAGE_POLICY,races=flex_cache)
+        if flex_report!=flex_prev:write(flex_target,flex_report)
         coverage.append(dict(date=day,n=len(current),market_matched=matched,market_missing=len(current)-matched,training_n=len(earlier)))
     if not tests:return
     def summarize(xs):
@@ -1878,6 +1945,7 @@ def payout_exposure_report(out,live,forecasts):
             'December 14 onward is a separate fixed-policy holdout; historical November inputs not yet verified',
             'small blend weights are predeclared and compared to each unblended source; no automatic adoption',
             'no live or production forecast changes'])
+    flexible_coverage_report(out,flex_rows,coverage)
     stability_audit(out,{'normal_all':cond_tests['normal'],
         'normal_market_matched':[r for r in normal_market_tests if r['matched']],
         'mid_matched':[r for r in cond_tests['20_50'] if r['matched']],
@@ -2143,6 +2211,7 @@ def selftest():
     cond_selftest()
     normal_market_selftest()
     stability_selftest()
+    flexible_coverage_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
