@@ -824,13 +824,125 @@ def cover_selftest():
     for x in c.values():
         assert x['coverage']==sorted(x['coverage']) and all(0<=v<=1+1e-9 for v in x['coverage'])
 
+
+# Independent full-field research; no axis, exclusion, or market input.
+INDEPENDENT_POLICY='independent120-v1'
+INDEPENDENT_MODELS=('joint','position_product','blend50')
+INDEPENDENT_COUNTS=tuple(range(1,13))
+INDEPENDENT_TARGETS=(10,20,30,40)
+
+def independent_choices(q):
+    if len(q)!=120 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or v<0 for v in q) or not math.isclose(sum(q),1,rel_tol=1e-6):
+        raise ValueError('invalid independent probabilities')
+    marg=[[sum(v for order,v in zip(REPLAY_ORD,q) if order[j]==lane) for lane in range(1,7)] for j in range(3)]
+    factor=[math.prod(marg[j][lane-1] for j,lane in enumerate(order)) for order in REPLAY_ORD]
+    total=sum(factor)
+    if total<=0:raise ValueError('invalid position-product distribution')
+    product=[v/total for v in factor]
+    distributions={'joint':list(q),'position_product':product,'blend50':[(a+b)/2 for a,b in zip(q,product)]}
+    result={}
+    for name,dist in distributions.items():
+        ranked=sorted(range(120),key=lambda i:(-dist[i],i))
+        for n in INDEPENDENT_COUNTS:
+            result[f'{name}_{n}']=(ranked[:n],sum(dist[i] for i in ranked[:n]))
+        for target in INDEPENDENT_TARGETS:
+            n=next((n for n in INDEPENDENT_COUNTS if sum(dist[i] for i in ranked[:n])>=target/100),12)
+            result[f'{name}_mass{target}']=(ranked[:n],sum(dist[i] for i in ranked[:n]))
+    return result,distributions
+
+def independent_row(p,raw,ph,rh,key):
+    if p.get('key')!=key or raw.get('venue')!=int(key[:2]) or raw.get('race')!=int(key[3:]):
+        raise ValueError('independent race identity mismatch')
+    settled=score(p,raw)
+    if settled['status']!='settled':return None
+    actual=tuple(map(int,settled['actual'].split('-')))
+    q=p['probabilities']
+    choices,distributions=independent_choices(q)
+    if tuple(map(int,p['trifecta'].split('-')))!=REPLAY_ORD[max(range(120),key=lambda i:q[i])]:
+        raise ValueError('independent order mismatch')
+    refunded=set()
+    for tab in raw.get('tables',[]):
+        if tab and tab[0] and norm(tab[0][0])=='返還':
+            for line in tab[1:]:
+                for cell in line:refunded.update(map(int,re.findall('[1-6]',norm(cell))))
+    if refunded.intersection(actual):raise ValueError('independent refund conflict')
+    results={}
+    for name,(indices,mass) in choices.items():
+        tickets=[REPLAY_ORD[i] for i in indices]
+        hit=actual in tickets
+        refund=100*sum(bool(refunded.intersection(t)) for t in tickets)
+        win=settled['trifecta_payout'] if hit else 0
+        results[name]=dict(hit=int(hit),stake=100*len(tickets),paid=win+refund,refund=refund,win=win,
+            predicted_mass=mass,tickets=[''.join(map(str,t)) for t in tickets])
+    actual_index=REPLAY_ORD.index(actual)
+    scores={name:dict(logloss=-math.log(max(1e-15,dist[actual_index])),
+        brier=sum((v-int(i==actual_index))**2 for i,v in enumerate(dist)),
+        actual_rank=sorted(range(120),key=lambda i:(-dist[i],i)).index(actual_index)+1) for name,dist in distributions.items()}
+    return dict(key=key,prediction_sha256=ph,result_sha256=rh,refund_race=bool(refunded),results=results,distribution_scores=scores)
+
+def independent_metrics(rows):
+    out=mix_metrics(rows)
+    for name,m in out.items():
+        xs=[r['results'][name] for r in rows if name in r['results']]
+        m['mean_predicted_mass_pct']=100*sum(x['predicted_mass'] for x in xs)/len(xs)
+        m['event_brier']=sum((x['predicted_mass']-x['hit'])**2 for x in xs)/len(xs)
+    return out
+
+def independent_summary(out):
+    reports=[]
+    for path in sorted(out.glob('20??-??-??/independent120_v1.json')):
+        d=json.loads(path.read_text())
+        if d.get('policy')==INDEPENDENT_POLICY and d.get('date')==path.parent.name:reports.append(d)
+    if not reports:return
+    rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
+    if len({(r['day'],r['key']) for r in rows})!=len(rows):raise ValueError('duplicate independent race')
+    days=sorted({r['day'] for r in rows})
+    scores={name:{k:sum(r['distribution_scores'][name][k] for r in rows)/len(rows) for k in ('logloss','brier','actual_rank')} for name in INDEPENDENT_MODELS} if rows else {}
+    test=[];selections=[]
+    for day in days[3:]:
+        train=[r for r in rows if r['day']<day]
+        tm=independent_metrics(train)
+        # Select distribution by strictly prior-day accuracy at each identical count.
+        selected={n:max(INDEPENDENT_MODELS,key=lambda m:(tm[f'{m}_{n}']['hit_pct'],-tm[f'{m}_{n}']['event_brier'],-INDEPENDENT_MODELS.index(m))) for n in INDEPENDENT_COUNTS}
+        todays=[r for r in rows if r['day']==day]
+        selections.append(dict(date=day,training_n=len(train),test_n=len(todays),chosen_by_count=selected))
+        for row in todays:
+            test.append(dict(row,results={f'walk_accuracy_{n}':row['results'][f'{m}_{n}'] for n,m in selected.items()}))
+    result=dict(policy=INDEPENDENT_POLICY,research_only=True,retrospective=True,virtual_only=True,production_eligible=False,
+        odds_used=False,axis_used=False,exclusion_used=False,n=len(rows),dates=days,
+        metrics=independent_metrics(rows),normal_only_metrics=independent_metrics([r for r in rows if not r['refund_race']]),
+        distribution_scores=scores,daily={d['date']:independent_metrics(d['races']) for d in reports},
+        coverage=[dict(date=d['date'],scheduled=d['scheduled'],saved=d['saved'],settled=len(d['races']),pending=len(d['pending'])) for d in reports],
+        walk_forward=dict(n=len(test),selections=selections,metrics=independent_metrics(test)),
+        limitations=['same frozen X20 distribution; position product and blend are not independent trained models','all available immutable predictions, missing races reported rather than fabricated','mass policies capped at 12 tickets; no guaranteed coverage','research only, no live predictions or adoption'])
+    target=out/'independent120_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
+def independent_selftest():
+    q=[0.0]*120
+    q[REPLAY_ORD.index((6,5,4))]=.7
+    q[REPLAY_ORD.index((1,2,3))]=.3
+    choices,dist=independent_choices(q)
+    assert len(choices)==48
+    assert all(len(set(v[0]))==len(v[0]) and 1<=len(v[0])<=12 for v in choices.values())
+    assert all(math.isclose(sum(v),1) for v in dist.values())
+    assert choices['joint_1'][0]==[REPLAY_ORD.index((6,5,4))]
+    assert len(choices['joint_mass40'][0])==1
+    assert math.isclose(choices['joint_2'][1],1)
+    uniform,_=independent_choices([1/120]*120)
+    assert len(uniform['joint_mass40'][0])==12
+    try:independent_choices([0]*120)
+    except ValueError:pass
+    else:raise AssertionError('invalid independent distribution accepted')
+
 def run(a):
     now=datetime.datetime.now(JST)
     # Backfill the available earlier immutable X20 days once. Daily
     # settlement continues only for yesterday and today.
     recent=[now.date()-datetime.timedelta(days=1),now.date()]
     archive=sorted({datetime.date(2026,12,k) for k in (9,10,11)} | {datetime.date.fromisoformat(p.parent.name) for p in a.out.glob('20??-??-??/axis15_before_exclusion_v1.json')})
-    historical=[d for d in archive if d<recent[0] and (not (a.out/str(d)/'axis_candidate_replay_v1.json').exists() or not (a.out/str(d)/'axis15_before_exclusion_v1.json').exists() or not (a.out/str(d)/'axis_racer_exhibition_v1.json').exists() or not (a.out/str(d)/'axis_three_pair_coverage_v1.json').exists())]
+    historical=[d for d in archive if d<recent[0] and (not (a.out/str(d)/'axis_candidate_replay_v1.json').exists() or not (a.out/str(d)/'axis15_before_exclusion_v1.json').exists() or not (a.out/str(d)/'axis_racer_exhibition_v1.json').exists() or not (a.out/str(d)/'axis_three_pair_coverage_v1.json').exists() or not (a.out/str(d)/'independent120_v1.json').exists())]
     for d in historical+recent:
         historical_only=d in historical
         day=str(d);latest,_=get(a.forecasts,f'{day}/x20_latest.json')
@@ -856,6 +968,10 @@ def run(a):
         cover_previous=json.loads(cover_target.read_text()) if cover_target.exists() else {}
         cover_cache={r['key']:r for r in cover_previous.get('races',[]) if cover_previous.get('policy')==COVER_POLICY}
         cover_rows={};cover_pending=[]
+        independent_target=folder/'independent120_v1.json'
+        independent_previous=json.loads(independent_target.read_text()) if independent_target.exists() else {}
+        independent_cache={r['key']:r for r in independent_previous.get('races',[]) if independent_previous.get('policy')==INDEPENDENT_POLICY}
+        independent_rows={};independent_pending=[]
         for p in latest['races']:
             if p.get('status')!='saved':continue
             key=p['key'];cut=stamp(p['cutoff']);rev=cut.strftime('%H%M')
@@ -909,6 +1025,15 @@ def run(a):
                         if trial is not None:cover_rows[key]=trial
                 except (KeyError,ValueError,TypeError,AssertionError) as e:
                     cover_pending.append({'key':key,'reason':str(e)})
+                try:
+                    cached=independent_cache.get(key)
+                    if cached and cached['prediction_sha256']==ph and cached['result_sha256']==rh:
+                        independent_rows[key]=cached
+                    else:
+                        trial=independent_row(full,raw,ph,rh,key)
+                        if trial is not None:independent_rows[key]=trial
+                except (KeyError,ValueError,TypeError,AssertionError) as e:
+                    independent_pending.append({'key':key,'reason':str(e)})
                 if historical_only:continue
                 old=rows.get(key)
                 if old and old['prediction_sha256']==ph and old['result_sha256']==rh and (old.get('exclusion24') or old.get('status')=='cancelled'):continue
@@ -944,6 +1069,11 @@ def run(a):
             production_eligible=False,saved=out['saved'],pending=pending+cover_pending,
             axes=cover_metrics(cover_list),tickets=replay_metrics(cover_list),races=cover_list)
         if cover_report!=cover_previous:write(cover_target,cover_report)
+        independent_list=sorted(independent_rows.values(),key=lambda r:r['key'])
+        independent_report=dict(date=day,policy=INDEPENDENT_POLICY,research_only=True,retrospective=True,virtual_only=True,
+            production_eligible=False,scheduled=len(latest['races']),saved=out['saved'],pending=pending+independent_pending,
+            metrics=independent_metrics(independent_list),races=independent_list)
+        if independent_report!=independent_previous:write(independent_target,independent_report)
         print(json.dumps({'date':day,'axis_candidate_replay_n':len(replay_list),
             'axis_candidate_replay_policy':REPLAY_VERSION},ensure_ascii=False))
         if not historical_only:print(json.dumps({'date':day,'saved':out['saved'],'pending':len(pending),'metrics':out['metrics']},ensure_ascii=False))
@@ -952,6 +1082,7 @@ def run(a):
     axis_cal_summary(a.out)
     feature_summary(a.out)
     cover_summary(a.out)
+    independent_summary(a.out)
 def selftest():
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
@@ -975,6 +1106,7 @@ def selftest():
     axis_cal_selftest()
     feature_selftest()
     cover_selftest()
+    independent_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
