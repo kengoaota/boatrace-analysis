@@ -1223,6 +1223,88 @@ def payout_exposure_choices(q,odds):
     result['mixed50_100']=fill(bands[50][:1]+bands[100][:1])
     return result
 
+
+# Paired retrospective comparisons within a fixed pre-cutoff 100x market band.
+# All probability variants share the same frozen X20 distribution.
+PAYOUT_RANK_POLICY='independent120-payout-rank-v1'
+PAYOUT_RANK_MODES=('base','racer','exhibition','blend_re','blend_bre','rank_agreement')
+
+def payout_rank_choices(distributions,odds):
+    pool=[i for i in range(120) if odds[i]>=100]
+    if len(pool)<2:return None
+    rankings={m:sorted(pool,key=lambda i:(-q[i],i)) for m,q in distributions.items()}
+    ranks={m:{i:j for j,i in enumerate(v)} for m,v in rankings.items()}
+    # Fixed ordinal ensemble, not fitted to realized payouts.
+    consensus=sorted(pool,key=lambda i:(sum(ranks[m][i] for m in ('base','racer','exhibition')),-distributions['base'][i],i))
+    choices={m:v[:2] for m,v in rankings.items()}
+    choices['rank_agreement']=consensus[:2]
+    return choices
+
+def payout_rank_evaluate(row,stats,market,cutoff):
+    distributions=compact_distributions(row,stats)
+    baseline=sorted(range(120),key=lambda i:(-distributions['racer'][i],i))[:2]
+    choices=payout_rank_choices(distributions,market['quotes']) if market else None
+    qualified=choices is not None
+    if not qualified:choices={m:baseline for m in PAYOUT_RANK_MODES}
+    ref=set(row['refunded']);idx=REPLAY_ORD.index(tuple(map(int,row['actual'])))
+    results={}
+    for mode,ids in choices.items():
+        hit=idx in ids;win=row['payout'] if hit else 0
+        refund=100*sum(bool(ref.intersection(REPLAY_ORD[i])) for i in ids)
+        q=distributions['blend_bre' if mode=='rank_agreement' else mode]
+        results[mode]=dict(hit=int(hit),stake=200,paid=win+refund,win=win,refund=refund,
+            predicted_mass=sum(q[i] for i in ids),tickets=[''.join(map(str,REPLAY_ORD[i])) for i in ids])
+    return dict(key=row['key'],day=row['day'],cutoff=cutoff,matched=qualified,refund_race=bool(ref),results=results)
+
+def payout_rank_summary(out,rows,coverage):
+    if not rows:return
+    def summarize(xs):
+        metrics=independent_metrics(xs)
+        for mode,m in metrics.items():
+            rr=[r['results'][mode] for r in xs]
+            m['realized_100x_hits']=sum(x['win']>=10000 for x in rr)
+            m['realized_50x_hits']=sum(x['win']>=5000 for x in rr)
+            m['realized_20x_hits']=sum(x['win']>=2000 for x in rr)
+            m['changed_races_vs_racer']=sum(set(r['results'][mode]['tickets'])!=set(r['results']['racer']['tickets']) for r in xs)
+            m['paired_gain']=sum(r['results'][mode]['hit'] and not r['results']['racer']['hit'] for r in xs)
+            m['paired_loss']=sum(r['results']['racer']['hit'] and not r['results'][mode]['hit'] for r in xs)
+        return metrics
+    matched=[r for r in rows if r['matched']]
+    days=sorted({r['day'] for r in rows})
+    # Chronological loss exposure, with simultaneous cutoff races grouped.
+    risk={}
+    ordered=sorted(matched,key=lambda r:(r['cutoff'],r['key']))
+    for mode in PAYOUT_RANK_MODES:
+        cumulative=peak=drawdown=streak=max_streak=0
+        for _,group in itertools.groupby(ordered,key=lambda r:r['cutoff']):
+            xs=[r['results'][mode] for r in group]
+            cumulative+=sum(x['paid']-x['stake'] for x in xs)
+            peak=max(peak,cumulative);drawdown=max(drawdown,peak-cumulative)
+            if any(x['hit'] for x in xs):streak=0
+            else:streak+=1
+            max_streak=max(max_streak,streak)
+        risk[mode]=dict(max_cutoff_group_drawdown_yen=drawdown,max_consecutive_no_hit_cutoff_groups=max_streak)
+    result=dict(policy=PAYOUT_RANK_POLICY,research_only=True,retrospective=True,virtual_only=True,production_eligible=False,
+        test_n=len(rows),qualified_n=len(matched),coverage=coverage,metrics=summarize(rows),matched_metrics=summarize(matched),
+        matched_risk=risk,daily_matched={d:summarize([r for r in matched if r['day']==d]) for d in days},
+        limitations=['same frozen X20 source; agreement is among related probability variants, not ordinary independent models',
+            'fixed 100x band; all races retained via two-point probability fallback when insufficient valid quotes',
+            'short retrospective window; no live picks, no tuning against payout, no claim of stable profit',
+            'risk uses equal virtual stakes and cutoff-group chronology; matched subset only'])
+    target=out/'independent120_payout_rank_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
+def payout_rank_selftest():
+    q=[1/120]*120;dist={m:q for m in ('base','racer','exhibition','blend_re','blend_bre')}
+    odds=[10.]*120;odds[3]=110;odds[7]=150
+    assert all(x==[3,7] for x in payout_rank_choices(dist,odds).values())
+    odds[7]=10
+    assert payout_rank_choices(dist,odds) is None
+    row=dict(day='2026-12-12',key='01-01',q=q,actual='123',payout=1000,refunded=[],boats={})
+    a=payout_rank_evaluate(row,{},None,'2026-12-12T10:00:00+09:00')
+    assert not a['matched'] and all(x['stake']==200 for x in a['results'].values())
+
 def payout_exposure_report(out,live,forecasts):
     reports=[]
     for path in sorted(out.glob('20??-??-??/independent120_rank_source_v1.json')):
@@ -1231,7 +1313,7 @@ def payout_exposure_report(out,live,forecasts):
     if len(reports)<4:return
     rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
     days=[d['date'] for d in reports]
-    tests=[];coverage=[]
+    tests=[];coverage=[];rank_tests=[]
     for day in days[3:]:
         current=[r for r in rows if r['day']==day]
         midnight=stamp(day+'T00:00:00+09:00')
@@ -1254,6 +1336,7 @@ def payout_exposure_report(out,live,forecasts):
                     market=payout_market(live,day,key,cut,at)
                     next_cache[key]=dict(prediction_sha256=row['prediction_sha256'],cutoff=p['cutoff'],forecast_at=p['calculated_at'],market=market)
             matched+=bool(market)
+            rank_tests.append(payout_rank_evaluate(row,stats,market,p['cutoff'] if p else day))
             q=rank_distribution(row,stats,'racer')
             idx=REPLAY_ORD.index(tuple(map(int,row['actual'])));ref=set(row['refunded'])
             baseline=sorted(range(120),key=lambda i:(-q[i],i))[:2]
@@ -1293,6 +1376,7 @@ def payout_exposure_report(out,live,forecasts):
     target=out/'independent120_payout_exposure_summary_v1.json'
     previous=json.loads(target.read_text()) if target.exists() else {}
     if result!=previous:write(target,result)
+    payout_rank_summary(out,rank_tests,coverage)
 
 def payout_exposure_selftest():
     q=[1/120]*120;odds=[10.]*120
@@ -1496,6 +1580,7 @@ def selftest():
     rank_selftest()
     compact_selftest()
     payout_exposure_selftest()
+    payout_rank_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
