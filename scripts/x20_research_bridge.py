@@ -85,6 +85,77 @@ def axis_record(row,order,counts,key,today,cut,root):
         history_n=sum(counts[0].values()),venue_history_n=sum(counts[1][key.split("-")[0]].values()))
     return axis
 
+
+# v1.5.1: adopt the validated third-boat forecast as an additional live
+# output, without changing X20, existing ticket sets, or actual wagering.
+# Frozen Dec 9-10 training (222 races), from research-axis-forward-third-results.
+from itertools import combinations, permutations
+_THIRD_PAIRS = list(combinations(range(1,7),2))
+_THIRD_SETS = list(combinations(range(1,7),3))
+_THIRD_ORDERS = list(permutations(range(1,7),3))
+_THIRD_SID = np.array([_THIRD_SETS.index(tuple(sorted(o))) for o in _THIRD_ORDERS])
+_THIRD_JOINT = [(p,e) for p in _THIRD_PAIRS for e in _THIRD_PAIRS if not set(p)&set(e)]
+_THIRD_POOLS = np.array([[i for i,o in enumerate(_THIRD_ORDERS) if set(p)<=set(o) and not set(e)&set(o)] for p,e in _THIRD_JOINT])
+_THIRD_MASK = np.zeros((120,90))
+for _j,_pool in enumerate(_THIRD_POOLS):
+    _THIRD_MASK[_pool,_j] = 1
+_THIRD_CORR = np.array([[1.0817284556522722,0.9498005947214943,1.036678245610096,0.9102713774040291,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1.093372843793516,1,1,1,0.8896982378286927,1.0257073487569595,0.9849586411764921,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,0.9953519544833378,1,1,1.0533427183246031,1,1,1.0308830228909858,0.9148336262501173,1,1,1,1,1,1,1,1,1,1,1],[1,1,0.9551444034700473,1,1,1.001547974603397,1,1.073824707881449,1,0.9684499967428345,1,1,1,1,1,1,1,1,1,1],[1,1,1,0.9888364792266634,1,1,0.9879129302464016,1,1.024946690985179,0.9982146186958287,1,1,1,1,1,1,1,1,1,1],[0.980845627555909,1,1,1,1,1,1,1,1,1,1.0325253846367926,0.9979245478407448,0.9889703643792431,1,1,1,1,1,1,1],[1,0.9652810839397639,1,1,1,1,1,1,1,1,0.9731604212268342,1,1,1.0312493540748617,1.0317797735317726,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]], dtype=float)
+_THIRD_POLICY = "third-boat-correction-v1.5.1"
+_THIRD_TRAINING_BLOB = "0b512cf0b2619cff607cd74836284c71fa4320eb"
+
+def third2_tickets(row, order):
+    q = np.asarray(row["probabilities"], float)
+    if q.shape != (120,) or not np.isfinite(q).all() or (q<0).any() or abs(q.sum()-1)>1e-6:
+        raise ValueError("third2 probability distribution invalid")
+    if not np.array_equal(np.asarray(order)+1,np.asarray(_THIRD_ORDERS)):
+        raise ValueError("third2 order index mismatch")
+    if "".join(map(str,_THIRD_ORDERS[int(q.argmax())])) != row["trifecta"].replace("-",""):
+        raise ValueError("third2 forecast identity mismatch")
+    j=int((q@_THIRD_MASK).argmax())
+    pair, excluded=_THIRD_JOINT[j]
+    pool=_THIRD_POOLS[j]
+    corrected=q*_THIRD_CORR[_THIRD_PAIRS.index(pair),_THIRD_SID]
+    def rank(scores):
+        return ["".join(map(str,_THIRD_ORDERS[i])) for i in pool[np.argsort(-scores[pool],kind="stable")[:2]]]
+    return dict(lanes=list(pair),excluded=list(excluded),baseline_tickets=rank(q),tickets=rank(corrected))
+
+def third2_snapshot(summary, row, order, path, dest, key, rev, cut, scheduled):
+    # Derive from an immutable X20 distribution only. Never create after the
+    # accepted 10-minute/9-minute decision window; never overwrite a snapshot.
+    if row.get("status")!="saved":
+        return
+    side=dest/"third2_predictions"/key/rev/"third2.json"
+    try:
+        if row.get("key")!=key or timestamp(row["cutoff"])!=cut or not row.get("virtual_only"):
+            raise ValueError("third2 source mismatch")
+        at=datetime.now(JST)
+        source_at=timestamp(row["calculated_at"])
+        recorded=read(side,{})
+        if not recorded and scheduled and source_at<=at and 540<=(cut-at).total_seconds()<660:
+            choice=third2_tickets(row,order)
+            at=datetime.now(JST)
+            if source_at<=at and 540<=(cut-at).total_seconds()<660:
+                put(side,dict(key=key,cutoff=cut.isoformat(),calculated_at=at.isoformat(),
+                    source_sha256=sha(path),source_calculated_at=row["calculated_at"],
+                    policy=_THIRD_POLICY,training_n=222,training_through="2026-12-10",
+                    training_blob=_THIRD_TRAINING_BLOB,odds_used=False,virtual_only=True,
+                    production_eligible=False,**choice),immutable=True)
+                recorded=read(side,{})
+        if recorded:
+            saved_at=timestamp(recorded["calculated_at"])
+            if (recorded["key"]!=key or timestamp(recorded["cutoff"])!=cut
+                or recorded["source_sha256"]!=sha(path) or recorded["policy"]!=_THIRD_POLICY
+                or recorded["training_blob"]!=_THIRD_TRAINING_BLOB
+                or not source_at<=saved_at<cut or not 540<=(cut-saved_at).total_seconds()<660
+                or not recorded["virtual_only"] or len(set(recorded["tickets"]))!=2):
+                raise ValueError("third2 sidecar provenance mismatch")
+            summary["production_third2"]=recorded
+            summary.pop("production_third2_status",None)
+        else:
+            summary["production_third2_status"]="pending" if scheduled and (cut-at).total_seconds()>=540 else "decision window missed"
+    except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
+        summary["production_third2_status"]=f"{type(exc).__name__}: {exc}"
+
 def run(a):
     sys.path.insert(0,str(a.adapter.resolve()/'analysis'))
     from x_frozen_feature_adapter import index_history,build,predict,ORDER
@@ -143,6 +214,7 @@ def run(a):
                         summary.pop("production_axis8_status",None)
                 except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
                     summary["production_axis8_status"]=f"{type(exc).__name__}: {exc}"
+            third2_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
             latest.append(summary);continue
         if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
             try:
@@ -182,7 +254,10 @@ def run(a):
                 if datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before axis save")
                 if axis:row["production_axis8"]=axis
                 else:row["production_axis8_status"]="prior-day results or valid pre-cutoff odds unavailable"
-                put(path,row,immutable=True);latest.append({k:x for k,x in row.items() if k!='probabilities'});continue
+                put(path,row,immutable=True)
+                summary={k:x for k,x in row.items() if k!="probabilities"}
+                third2_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
+                latest.append(summary);continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
         if now>=cut:
             gp=dest/'predictions'/key/rev/'G_independent_positions.json'
