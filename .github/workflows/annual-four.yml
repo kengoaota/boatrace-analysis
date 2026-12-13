@@ -1,0 +1,22 @@
+name: Lane four style and robustness trial
+on:
+  push:
+    branches: ['research/annual-backfill-20261212']
+    paths: ['annual_four.py','.github/workflows/annual-four.yml']
+permissions:
+  contents: write
+concurrency: annual-four-20261213
+jobs:
+  census:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          git fetch --depth=1 origin boatrace-data:refs/remotes/origin/boatrace-data research-archive:refs/remotes/origin/research-archive research-x20-results:refs/remotes/origin/research-x20-results
+          python annual_four.py
+          git add annual-tail/2026-12-13/four-v1
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Record lane four style, follow and venue stress evaluation"
+          git push origin HEAD:refs/heads/research/annual-backfill-20261212
