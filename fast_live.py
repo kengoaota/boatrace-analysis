@@ -6,21 +6,21 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime,timedelta,time
 from pathlib import Path
 from time import sleep,monotonic
-from scheduled_live import JST,clock_at,read,write_json,fetch_page,fetch_exhibition,schedule,save_result,save_result_detail,save_closing_odds,WINDOW
+from scheduled_live import JST,clock_at,read,write_json,fetch_page,fetch_exhibition,schedule,save_result,save_result_detail,save_closing_odds,closing_pages,WINDOW
 from collect_live import stamp
 from race_timetable import fetch_timetable,merge_missing
 from early_odds_policy import reference_due,reference_class,choose_reference,choose_timed_quote
 from stable_transport import allowed as transport_allowed,snapshot as transport_snapshot
 
-SLOTS={20:('odds3f','odds3t','racelist','beforeinfo'),
-       15:('odds3f','odds3t'),10:('odds3f','odds3t','beforeinfo'),
+SLOTS={20:('odds3f','odds3t','racelist','beforeinfo','odds2tf'),
+       15:('odds3f','odds3t','odds2tf'),10:('odds3f','odds3t','beforeinfo','odds2tf'),
        8:('odds3f','odds3t','beforeinfo','odds2tf')}
 OPTIONAL={'odds2tf'}
 def optional_page(slot,page):
     return page in OPTIONAL or (slot==10 and page=='beforeinfo')
-LIMITS={'odds3f':4,'odds3t':4,'preview':2,'exhibition':2,'entry':2,'result':1,'closing':1,'schedule':1,'timetable':2,'archive':1}
+LIMITS={'odds3f':4,'odds3t':4,'two_boat':1,'preview':2,'exhibition':2,'entry':2,'result':1,'closing':1,'schedule':1,'timetable':2,'archive':1}
 def group(page):
-    return page if page in ('odds3f','odds3t') else 'entry' if page=='racelist' else 'preview'
+    return page if page in ('odds3f','odds3t') else 'two_boat' if page=='odds2tf' else 'entry' if page=='racelist' else 'preview'
 
 def flexible_saved(page,deadline,now):
     from math import isfinite
@@ -157,7 +157,7 @@ def run(root,minutes,venue=None,recover_days=0):
                     planned=deadline-timedelta(minutes=slot)
                     if not eligible(pages.get(page,{}),planned,deadline):
                         pages[page]=choose_timed_quote(pages.get(page,{}),value,planned,deadline,WINDOW) if page.startswith('odds') else value
-                    log.append({k:v for k,v in value.items() if k not in ('odds','tables','preview')})
+                    log.append({k:v for k,v in value.items() if k not in ('odds','tables','preview','exacta')})
                     record(root,day,key,deadline,slot,pages,log)
                 elif ident[0]=='result':
                     if value.get('status') not in ('confirmed','cancelled'):raise ValueError('result save not confirmed')
@@ -235,7 +235,7 @@ def run(root,minutes,venue=None,recover_days=0):
                 if venue and row['venue']!=venue:continue
                 cutoff=row.get('deadline_jst'); deadline=clock_at(day,cutoff) if cutoff else None
                 if row['status']=='result_posted':
-                    if not (root/'results'/f'{key}.json').exists() or any(not (root/'closing'/key/f'{p}.json').exists() for p in ('odds3f','odds3t')):
+                    if not (root/'results'/f'{key}.json').exists() or any(not (root/'closing'/key/f'{p}.json').exists() for p in closing_pages(day)):
                         results.append((key,row))
                     continue
                 if row['status']!='scheduled' or not deadline:continue
@@ -259,7 +259,7 @@ def run(root,minutes,venue=None,recover_days=0):
                         if optional_page(slot,page) and attempts[ident]:continue
                         if page=='beforeinfo' and ('exhibition',key,deadline) in tasks:continue
                         due.append((slot!=8,planned,optional_page(slot,page),ident,row,page,deadline))
-            for _,planned,_,ident,row,page,deadline in sorted(due,key=lambda x:(x[5]!='beforeinfo',*x[:3])):
+            for _,planned,_,ident,row,page,deadline in sorted(due,key=lambda x:(x[5]=='odds2tf',x[5]!='beforeinfo',*x[:3])):
                 if submit(group(page),ident,fetch_guard,row,page,deadline,planned):attempts[ident]+=1
             # Timed requests first, then missing entry pages; odds reference reacquisition is last.
             for key,row,deadline in entries:
