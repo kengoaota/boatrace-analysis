@@ -176,6 +176,79 @@ def replay_selftest():
     assert m['profit']==700 and m['roi']==450 and m['roi_without_largest_payout']==50
 
 
+
+# Use cached per-race settlements for nested tickets. No fresh probability
+# reads, outcome-dependent ticket selection, or additional workflow runs.
+MIX_POLICY='axis-mixed-variable-v1'
+MIX_CAP=3000
+MIX_NAMES=('fixed1','fixed2','free2','mixed2','variable_first_disagree','variable_second_disagree')
+def mixed_row(row):
+    src=row['results']
+    a,b,e,f=(src[k] for k in ('A_fixed_1','A_fixed_2','E_unrestricted_1','E_unrestricted_2'))
+    if len(a['tickets'])!=1 or len(e['tickets'])!=1 or len(b['tickets'])!=2 or len(f['tickets'])!=2:
+        raise ValueError('mixed replay ticket count mismatch')
+    if a['tickets'][0]!=b['tickets'][0] or e['tickets'][0]!=f['tickets'][0]:
+        raise ValueError('mixed replay nesting mismatch')
+    if a['tickets']==e['tickets']:
+        m=dict(f)
+    else:
+        if a['hit']+e['hit']>1:raise ValueError('mutually exclusive tickets both hit')
+        m={k:a[k]+e[k] for k in ('hit','stake','paid','refund','win')}
+        m['tickets']=a['tickets']+e['tickets']
+    if m['stake']!=200 or len(set(m['tickets']))!=2:raise ValueError('mixed replay stake mismatch')
+    return dict(day=row['day'],key=row['key'],refund_race=row['refund_race'],results={
+        'fixed1':a,'fixed2':b,'free2':f,'mixed2':m,
+        'variable_first_disagree':m if a['tickets']!=e['tickets'] else a,
+        'variable_second_disagree':m if set(b['tickets'])!=set(f['tickets']) else a})
+
+def mix_metrics(rows):
+    result=replay_metrics(rows)
+    for name,m in result.items():
+        xs=[r['results'][name] for r in rows if name in r['results']]
+        wins=sorted((x['win'] for x in xs),reverse=True)
+        m['average_tickets']=m['stake']/(100*m['n'])
+        m['roi_without_top3_payouts']=100*(m['paid']-sum(wins[:3]))/m['stake']
+        m['capped_profit']=sum(min(x['win'],MIX_CAP)+x['refund']-x['stake'] for x in xs)
+    return result
+
+def mixed_report(rows):
+    rr=[mixed_row(r) for r in rows]
+    days=sorted({r['day'] for r in rr})
+    daily={d:mix_metrics([r for r in rr if r['day']==d]) for d in days}
+    # Expanding-window day holdout. Predeclared fixed candidates, training
+    # on strictly earlier days only, objective capped net profit per race.
+    # Begin after three complete calendar days of observations.
+    selections=[];test=[]
+    for d in days[3:]:
+        train=[r for r in rr if r['day']<d]
+        train_metrics=mix_metrics(train)
+        name=max(MIX_NAMES,key=lambda k:(train_metrics[k]['capped_profit']/len(train),-MIX_NAMES.index(k)))
+        todays=[r for r in rr if r['day']==d]
+        selections.append(dict(date=d,training_dates=[x for x in days if x<d],training_n=len(train),
+            chosen=name,training_capped_profit=train_metrics[name]['capped_profit'],test_n=len(todays)))
+        for row in todays:
+            test.append(dict(row,results={**row['results'],'walk_forward':row['results'][name]}))
+    return dict(policy=MIX_POLICY,retrospective=True,research_only=True,virtual_only=True,
+        production_eligible=False,odds_used=False,total_n=len(rr),dates=days,
+        cap_yen=MIX_CAP,metrics=mix_metrics(rr),daily=daily,
+        normal_only_metrics=mix_metrics([r for r in rr if not r['refund_race']]),
+        walk_forward=dict(n=len(test),selections=selections,metrics=mix_metrics(test),
+            daily={d:mix_metrics([r for r in test if r['day']==d]) for d in days[3:]}))
+
+def mixed_selftest():
+    def ticket(t,h=0,win=0,refund=0):
+        return dict(tickets=t,stake=100*len(t),hit=h,win=win,refund=refund,paid=win+refund)
+    row=dict(day='2026-12-09',key='01-01',refund_race=True,results={
+        'A_fixed_1':ticket(['123'],refund=100),'A_fixed_2':ticket(['123','124'],refund=200),
+        'E_unrestricted_1':ticket(['456'],1,900),'E_unrestricted_2':ticket(['456','465'],1,900)})
+    m=mixed_row(row)['results']
+    assert m['mixed2']['tickets']==['123','456'] and m['mixed2']['paid']==1000 and m['mixed2']['stake']==200
+    row['results']['E_unrestricted_1']=row['results']['A_fixed_1']
+    row['results']['E_unrestricted_2']=row['results']['A_fixed_2']
+    m=mixed_row(row)['results']
+    assert m['mixed2']['stake']==200 and m['variable_first_disagree']['stake']==100
+    assert m['variable_second_disagree']['stake']==100
+
 def replay_long_summary(out):
     reports=[]
     for path in sorted(out.glob('20??-??-??/axis_candidate_replay_v1.json')):
@@ -216,6 +289,10 @@ def replay_long_summary(out):
         earlier_period_metrics=replay_metrics([r for r in rows if r['day']<'2026-12-12']),
         recent_period_metrics=replay_metrics([r for r in rows if r['day']>='2026-12-12']),
         two_ticket_paired=paired)
+    mixed=mixed_report(rows)
+    mixed_target=out/'axis_mixed_variable_v1.json'
+    mixed_previous=json.loads(mixed_target.read_text()) if mixed_target.exists() else {}
+    if mixed!=mixed_previous:write(mixed_target,mixed)
     target=out/'axis_candidate_replay_summary_v1.json'
     previous=json.loads(target.read_text()) if target.exists() else {}
     if summary!=previous:write(target,summary)
@@ -310,6 +387,7 @@ def selftest():
     except ValueError:pass
     else:raise AssertionError('late prediction accepted')
     replay_selftest()
+    mixed_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
