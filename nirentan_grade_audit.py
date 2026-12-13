@@ -29,16 +29,16 @@ def main():
                     sha=obj(ref,m).get("files",{}).get(kind,{}).get("sha256")
                     if sha and hashlib.sha256(raw).hexdigest()!=sha:raise ValueError("checksum "+name)
                 path.write_bytes(raw);return parser(ar.text(path))
-            b=unpack("B",ar.program);k=unpack("K",ar.results)
-            if b is None or k is None:counts["missing_days"]+=1;continue
+            programs=unpack("B",ar.program);k=unpack("K",ar.results)
+            if programs is None or k is None:counts["missing_days"]+=1;continue
             op=Path("baseline")/(day+".json.gz")
             odds=load(op).get("races",{}) if op.exists() else {}
             updates=C.defaultdict(C.Counter)
             for key,(lanes,pay,_) in k.items():
                 counts["listed"]+=1
-                if key not in b or ar.validate(b[key],lanes,pay)!="分析対象":
+                if key not in programs or ar.validate(programs[key],lanes,pay)!="分析対象":
                     counts["excluded"]+=1;continue
-                bs=b[key];g={l:bs[l][2] for l in range(1,7)}
+                bs=programs[key];g={l:bs[l][2] for l in range(1,7)}
                 if any(z not in grades for z in g.values()):counts["unknown_grade"]+=1;continue
                 counts["verified"]+=1
                 t=tuple(l for pos in (1,2,3) for l,z in lanes.items() if z[1]==pos)
@@ -63,7 +63,7 @@ def main():
                 if q:
                     counts["complete_market"]+=1
                     pr=normalize(q);gp=C.Counter()
-                    for (a,b),v in pr.items():gp[g[a]+"-"+g[b]]+=v
+                    for (lane_first,lane_second),v in pr.items():gp[g[lane_first]+"-"+g[lane_second]]+=v
                     # Common denominator across all complete races, absent categories have zero mass.
                     for grade_first in grades:
                         for grade_second in grades:
