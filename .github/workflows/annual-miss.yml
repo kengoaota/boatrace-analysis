@@ -1,0 +1,22 @@
+name: Audit missed trifectas and coverage
+on:
+  push:
+    branches: ['research/annual-backfill-20261212']
+    paths: ['annual_miss.py','.github/workflows/annual-miss.yml']
+permissions:
+  contents: write
+concurrency: annual-miss-20261213
+jobs:
+  census:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          git fetch --depth=1 origin boatrace-data:refs/remotes/origin/boatrace-data research-archive:refs/remotes/origin/research-archive
+          python annual_miss.py
+          git add annual-tail/2026-12-13/skip-v1
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Record missed trifecta ranks and complete cost comparisons"
+          git push origin HEAD:refs/heads/research/annual-backfill-20261212
