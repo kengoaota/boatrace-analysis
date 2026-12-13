@@ -41,12 +41,12 @@
   },
   "axis8_coverage": {
     "prior_day_result_n": 1691,
-    "saved": 0,
+    "saved": 1,
     "saved_x20_without_axis": 1
   },
   "coverage": {
-    "pending": 189,
-    "saved": 1,
+    "pending": 188,
+    "saved": 2,
     "unavailable": 14
   },
   "date": "2026-12-13",
@@ -471,10 +471,273 @@
       "status": "pending"
     },
     {
+      "calculated_at": "2026-12-13T10:17:57.983762+09:00",
       "cutoff": "2026-12-13T10:25:00+09:00",
+      "entry_fetched_at": "2026-12-13T10:17:16+09:00",
+      "exclusion": {
+        "outside_top3": {
+          "lane": 6,
+          "probability": 0.8181998113695815
+        },
+        "positions": [
+          {
+            "lane": 6,
+            "probability": 0.9922003030481844
+          },
+          {
+            "lane": 6,
+            "probability": 0.9580585915747921
+          },
+          {
+            "lane": 1,
+            "probability": 0.9296664946712875
+          }
+        ]
+      },
+      "exclusion24": {
+        "combinations": [
+          "123",
+          "124",
+          "134",
+          "234"
+        ],
+        "excluded": [
+          {
+            "lane": 6,
+            "probability": 0.8181998113695815
+          },
+          {
+            "lane": 5,
+            "probability": 0.6480561228689693
+          }
+        ],
+        "fixed_pairs": [
+          {
+            "lanes": [
+              1,
+              2
+            ],
+            "probability": 0.4645154613315469
+          },
+          {
+            "lanes": [
+              1,
+              3
+            ],
+            "probability": 0.4493175886517329
+          },
+          {
+            "lanes": [
+              1,
+              4
+            ],
+            "probability": 0.42992049431689766
+          },
+          {
+            "lanes": [
+              2,
+              3
+            ],
+            "probability": 0.21115340697058846
+          },
+          {
+            "lanes": [
+              2,
+              4
+            ],
+            "probability": 0.207981386560026
+          },
+          {
+            "lanes": [
+              3,
+              4
+            ],
+            "probability": 0.20182584065131998
+          }
+        ],
+        "joint_probability": 0.4984582442435612,
+        "remaining": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "exhibition_fetched_at": "2026-12-13T10:17:21+09:00",
+      "exhibition_st_missing": 0,
+      "g_calculated_at": "2026-12-13T10:17:55.453925+09:00",
+      "g_file_sha256": "30809b40ffa7e51985c33fbedc7bf44f70801c4d1c0519ed367d293515708bb6",
+      "g_history_status": "coverage_limited_reference",
+      "g_source_sha": "42b95e3ffc6eaa418e19bebd3093c920ecab9e10",
+      "history_base": "2026-12-05",
+      "history_coverage": {
+        "2026-12-06": {
+          "cancelled": 1,
+          "missing": 5,
+          "nonstandard": 11,
+          "normal": 139,
+          "scheduled": 156,
+          "unknown_schedule": false
+        },
+        "2026-12-07": {
+          "cancelled": 0,
+          "missing": 0,
+          "nonstandard": 10,
+          "normal": 122,
+          "scheduled": 132,
+          "unknown_schedule": false
+        },
+        "2026-12-08": {
+          "cancelled": 0,
+          "missing": 4,
+          "nonstandard": 4,
+          "normal": 124,
+          "scheduled": 132,
+          "unknown_schedule": false
+        },
+        "2026-12-09": {
+          "cancelled": 0,
+          "missing": 1,
+          "nonstandard": 12,
+          "normal": 107,
+          "scheduled": 120,
+          "unknown_schedule": false
+        },
+        "2026-12-10": {
+          "cancelled": 0,
+          "missing": 0,
+          "nonstandard": 7,
+          "normal": 137,
+          "scheduled": 144,
+          "unknown_schedule": false
+        },
+        "2026-12-11": {
+          "cancelled": 0,
+          "missing": 8,
+          "nonstandard": 12,
+          "normal": 136,
+          "scheduled": 156,
+          "unknown_schedule": false
+        },
+        "2026-12-12": {
+          "cancelled": 0,
+          "missing": 0,
+          "nonstandard": 22,
+          "normal": 146,
+          "scheduled": 168,
+          "unknown_schedule": false
+        }
+      },
+      "history_status": "coverage_limited_reference",
       "key": "11-01",
-      "reason": "ValueError: G not saved",
-      "status": "pending"
+      "model": "X20_60d_venue_frozen",
+      "odds_used": false,
+      "optimized_i": {
+        "calculated_at": "2026-12-13T10:17:57.984196+09:00",
+        "history_through": "2026-12-12",
+        "lanes": [
+          1,
+          3
+        ],
+        "odds_used": false,
+        "policy": "x20-venue-first-v1",
+        "ticket": "123",
+        "virtual_only": true
+      },
+      "policy": "X20-fixed-snapshot-research-v1",
+      "production_axis8": {
+        "calculated_at": "2026-12-13T10:17:57.984810+09:00",
+        "history_n": 1691,
+        "history_through": "2026-12-12",
+        "individual_top3": {
+          "1": 0.8956538892278318,
+          "3": 0.5230093102481993
+        },
+        "lanes": [
+          1,
+          3
+        ],
+        "odds_at": "2026-12-13T10:17:40+09:00",
+        "odds_slot": 8,
+        "odds_used": true,
+        "policy": "venue-2pp-zero-excluded-high-odds-v2",
+        "probability": 0.4493175886517329,
+        "publisher_at": "2026-12-13T10:16:00+09:00",
+        "ticket_odds": {
+          "123": 7.6,
+          "132": 12.6,
+          "134": 12.5,
+          "143": 21.3,
+          "213": 49.5,
+          "231": 95.0,
+          "312": 47.5,
+          "314": 43.0,
+          "321": 91.3,
+          "341": 84.6,
+          "413": 73.7,
+          "431": 108.5
+        },
+        "tickets": [
+          "431",
+          "231",
+          "321",
+          "341",
+          "413",
+          "213",
+          "312",
+          "314"
+        ],
+        "tickets12": [
+          "431",
+          "231",
+          "321",
+          "341",
+          "413",
+          "213",
+          "312",
+          "314",
+          "143",
+          "132",
+          "134",
+          "123"
+        ],
+        "tickets24": [
+          "123",
+          "132",
+          "134",
+          "135",
+          "136",
+          "143",
+          "153",
+          "163",
+          "213",
+          "231",
+          "312",
+          "314",
+          "315",
+          "316",
+          "321",
+          "341",
+          "351",
+          "361",
+          "413",
+          "431",
+          "513",
+          "531",
+          "613",
+          "631"
+        ],
+        "venue_history_n": 93
+      },
+      "production_eligible": false,
+      "source_sha": "42b95e3ffc6eaa418e19bebd3093c920ecab9e10",
+      "state_sha256": "fd92913bc61616326ad398bfa2158f5a27283fdfde771be5acd1bc9bbb3fd449",
+      "status": "saved",
+      "trifecta": "1-2-4",
+      "trifecta_probability": 0.0815041613194196,
+      "trio": "1-2-4",
+      "trio_probability": 0.1561077740684672,
+      "virtual_only": true
     },
     {
       "cutoff": "2026-12-13T10:50:00+09:00",
