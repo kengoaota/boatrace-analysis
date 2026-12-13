@@ -1080,6 +1080,38 @@ def compact_choices(row,stats):
             out[f'{mode}_{rule}']=(ids,sum(q[i] for i in ids))
     return out
 
+
+# Diagnostic decomposition only: distinguish boat-set errors from order errors.
+def order_error_parts(tickets,actual):
+    ts=[tuple(map(int,t)) for t in tickets]
+    a=tuple(map(int,actual))
+    same_set=any(set(t)==set(a) for t in ts)
+    hit=a in ts
+    return dict(exact=int(hit),same_three=int(same_set),
+        order_only_miss=int(same_set and not hit),boat_set_miss=int(not same_set),
+        position_covered=[int(any(t[j]==a[j] for t in ts)) for j in range(3)],
+        best_overlap=max((len(set(t)&set(a)) for t in ts),default=0))
+
+def order_error_summary(rows,mode):
+    rows=[r for r in rows if not r['refund_race']]
+    xs=[r['results'][mode]['order_errors'] for r in rows]
+    n=len(xs)
+    if not n:return dict(n=0)
+    same=sum(x['same_three'] for x in xs);exact=sum(x['exact'] for x in xs)
+    return dict(n=n,exact=exact,same_three=same,order_only_miss=sum(x['order_only_miss'] for x in xs),
+        boat_set_miss=sum(x['boat_set_miss'] for x in xs),
+        position_covered=[sum(x['position_covered'][j] for x in xs) for j in range(3)],
+        position_coverage_pct=[100*sum(x['position_covered'][j] for x in xs)/n for j in range(3)],
+        exact_given_same_three_pct=100*exact/same if same else None,
+        overlap_counts={str(i):sum(x['best_overlap']==i for x in xs) for i in range(4)})
+
+def order_error_selftest():
+    x=order_error_parts(['123','132'],'213')
+    assert x['same_three']==1 and x['order_only_miss']==1 and x['position_covered']==[0,0,1]
+    x=order_error_parts(['123','124'],'126')
+    assert x['boat_set_miss']==1 and x['best_overlap']==2
+    assert order_error_parts(['123','124'],'123')['exact']==1
+
 def compact_evaluate(row,stats):
     idx=REPLAY_ORD.index(tuple(map(int,row['actual'])))
     ref=set(row['refunded'])
@@ -1090,7 +1122,8 @@ def compact_evaluate(row,stats):
         win=row['payout'] if hit else 0
         refund=100*sum(bool(ref.intersection(t)) for t in orders)
         results[name]=dict(hit=int(hit),stake=len(ids)*100,paid=win+refund,
-            win=win,refund=refund,predicted_mass=mass,tickets=[''.join(map(str,t)) for t in orders])
+            win=win,refund=refund,predicted_mass=mass,tickets=[''.join(map(str,t)) for t in orders],
+            order_errors=order_error_parts(orders,row['actual']))
     return dict(key=row['key'],results=results,matched=bool(row['boats']),refund_race=bool(ref))
 
 def compact_report(out,rows,training,coverage):
@@ -1109,6 +1142,7 @@ def compact_report(out,rows,training,coverage):
         production_eligible=False,axis_used=False,exclusion_used=False,odds_used=False,
         test_n=len(rows),training=training,coverage=coverage,daily=daily,metrics=metrics,
         matched_only_metrics=independent_metrics([r for r in rows if r['matched']]),
+        order_errors={m:order_error_summary(rows,m) for m in metrics},
         limitations=['all candidates use a common frozen X20 source, not independent usual forecast models',
             'fixed thresholds predeclared; results exploratory, not proof of future performance',
             'no race filtering, 3-point case is comparison only, no live forecast changes'])
@@ -1256,8 +1290,11 @@ def payout_rank_evaluate(row,stats,market,cutoff,band=(100,None)):
         refund=100*sum(bool(ref.intersection(REPLAY_ORD[i])) for i in ids)
         q=distributions['blend_bre' if mode=='rank_agreement' else mode]
         results[mode]=dict(hit=int(hit),stake=200,paid=win+refund,win=win,refund=refund,
-            predicted_mass=sum(q[i] for i in ids),tickets=[''.join(map(str,REPLAY_ORD[i])) for i in ids])
-    return dict(key=row['key'],day=row['day'],cutoff=cutoff,matched=qualified,refund_race=bool(ref),results=results)
+            predicted_mass=sum(q[i] for i in ids),tickets=[''.join(map(str,REPLAY_ORD[i])) for i in ids],
+            order_errors=order_error_parts([REPLAY_ORD[i] for i in ids],row['actual']))
+    actual_in_band=bool(qualified and market['quotes'][idx]>=band[0] and (band[1] is None or market['quotes'][idx]<band[1]))
+    return dict(key=row['key'],day=row['day'],cutoff=cutoff,matched=qualified,refund_race=bool(ref),
+        actual_in_band=actual_in_band,results=results)
 
 def payout_rank_summary(out,rows,coverage,band=(100,None),filename='independent120_payout_rank_summary_v1.json'):
     if not rows:return
@@ -1291,6 +1328,9 @@ def payout_rank_summary(out,rows,coverage,band=(100,None),filename='independent1
         market_band=dict(min_inclusive=band[0],max_exclusive=band[1]),
         test_n=len(rows),qualified_n=len(matched),coverage=coverage,metrics=summarize(rows),matched_metrics=summarize(matched),
         matched_risk=risk,daily_matched={d:summarize([r for r in matched if r['day']==d]) for d in days},
+        order_errors={m:order_error_summary(matched,m) for m in PAYOUT_RANK_MODES},
+        band_actual_n=sum(r['actual_in_band'] and not r['refund_race'] for r in matched),
+        order_errors_given_actual_in_band={m:order_error_summary([r for r in matched if r['actual_in_band']],m) for m in PAYOUT_RANK_MODES},
         limitations=['same frozen X20 source; agreement is among related probability variants, not ordinary independent models',
             'fixed pre-cutoff odds band; all races retained via two-point probability fallback when insufficient valid quotes',
             'short retrospective window; no live picks, no tuning against payout, no claim of stable profit',
@@ -1650,6 +1690,7 @@ def selftest():
     independent_selftest()
     rank_selftest()
     compact_selftest()
+    order_error_selftest()
     payout_exposure_selftest()
     payout_rank_selftest()
     print('X20 settlement and axis candidate replay tests passed')
