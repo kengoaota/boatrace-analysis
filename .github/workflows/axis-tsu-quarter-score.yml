@@ -1,0 +1,81 @@
+name: Score frozen Tsu 7R virtual research only
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/axis_tsu_quarter_score.py','.github/workflows/axis-tsu-quarter-score.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: axis-tsu-quarter-score
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate frozen snapshot against confirmed result
+        env:
+          FROZEN: aa3ee9bb873aa19b31e1347b07b5d75a22ae70f4
+        run: |
+          set -euo pipefail
+          branch=research-axis-tsu-quarter-score-results
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then exit 1; fi
+          git fetch --depth=1 origin "$FROZEN"
+          git show FETCH_HEAD:research/axis-trials/20261213-09-07.json > frozen.json
+          export SAVED_AT="$(git show -s --format=%cI FETCH_HEAD)"
+          python -m pip install numpy==2.2.6
+          python -m py_compile scripts/axis_tsu_quarter_score.py
+          mkdir official
+          path=live/2026-12-13/results/09-07.json
+          delay=$(($(date -d "2026-12-13T13:30:00+09:00" +%s)-$(date +%s)))
+          if [ "$delay" -gt 0 ]; then sleep "$delay"; fi
+          for round in {1..10}; do
+            export OFFICIAL="$(git ls-remote --heads origin boatrace-live | cut -f1)"
+            test -n "$OFFICIAL"
+            if gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$OFFICIAL" -H "Accept: application/vnd.github.raw+json" > candidate.json && jq -e '.status=="confirmed"' candidate.json >/dev/null; then
+              mv candidate.json official/09-07.json
+              break
+            fi
+            sleep 120
+          done
+          python scripts/axis_tsu_quarter_score.py
+          out="$RUNNER_TEMP/axis-replay"
+          mkdir -p "$out"
+          cp report.json "$out/"
+          (cd "$out" && sha256sum report.json > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: axis-tsu-quarter-score
+          path: ${{ runner.temp }}/axis-replay/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save isolated research generation
+        run: |
+          set -euo pipefail
+          branch=research-axis-tsu-quarter-score-results
+          target="$RUNNER_TEMP/axis-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/axis-replay/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Score frozen Tsu 7R $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
