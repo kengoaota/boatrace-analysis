@@ -1,0 +1,21 @@
+name: Count realized high payouts on locked cohorts
+on:
+  push:
+    branches: ['research/annual-backfill-20261212']
+    paths: ['count_high.py','.github/workflows/count-high.yml']
+permissions:
+  contents: write
+concurrency: count-high-20261213
+jobs:
+  census:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          python count_high.py
+          git add annual-tail/2026-12-13/skip-v1
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Count realized high payouts and matched prior tickets"
+          git push origin HEAD:refs/heads/research/annual-backfill-20261212
