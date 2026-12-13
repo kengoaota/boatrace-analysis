@@ -2425,6 +2425,8 @@ def run(a):
     rank_summary(a.out)
     payout_exposure_report(a.out,a.live,a.forecasts)
     dual_eval_report(a.out)
+    import x20_position_market
+    x20_position_market.report(a.out,write)
 def forward_selftest():
     day='2026-12-13'
     cut=stamp(day+'T12:00:00+09:00')
@@ -2448,6 +2450,8 @@ def forward_selftest():
 
 def selftest():
     forward_selftest()
+    import x20_position_market
+    x20_position_market.selftest()
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
     p['probabilities']=[1.0]+[0.0]*119
