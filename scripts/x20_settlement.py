@@ -1217,7 +1217,7 @@ def rank_selftest():
 PAYOUT_STUDY_POLICY='independent120-payout-exposure-v1'
 PAYOUT_STUDY_MODES=('baseline','band20','band50','band100','mixed20_50','mixed50_100')
 
-def payout_market(ref,day,key,cut,forecast_at,allow_partial=False):
+def payout_market(ref,day,key,cut,forecast_at,allow_partial=False,earlier_than=None):
     from urllib.parse import urlsplit,parse_qs
     decision=cut-datetime.timedelta(minutes=9)
     if forecast_at>decision:return None
@@ -1233,6 +1233,7 @@ def payout_market(ref,day,key,cut,forecast_at,allow_partial=False):
             if url.hostname!='www.boatrace.jp' or not url.path.endswith('/odds3t'):continue
             if query.get('hd')!=[day.replace('-','')] or query.get('jcd')!=[key[:2]] or query.get('rno')!=[str(int(key[3:]))]:continue
             fetched=stamp(page['fetched_at']);published=stamp(page['publisher_at'])
+            if earlier_than is not None and fetched>earlier_than:continue
             if not published<=fetched<=decision or published.astimezone(JST).date()!=cut.date():continue
             quotes=[]
             for t in REPLAY_ORD:
@@ -2441,6 +2442,8 @@ def run(a):
     x20_context_trial.run(a.out,write)
     import x20_expansion_trial
     x20_expansion_trial.run(a.out,write)
+    import specialist_trial
+    specialist_trial.run(a.out,a.live,payout_market,write)
 def forward_selftest():
     day='2026-12-13'
     cut=stamp(day+'T12:00:00+09:00')
@@ -2474,6 +2477,8 @@ def selftest():
     x20_context_trial.selftest()
     import x20_expansion_trial
     x20_expansion_trial.selftest()
+    import specialist_trial
+    specialist_trial.selftest()
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
     p['probabilities']=[1.0]+[0.0]*119
