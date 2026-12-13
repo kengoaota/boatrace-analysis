@@ -201,6 +201,18 @@ def mixed_forward_snapshot(summary,row,order,path,dest,key,rev,cut,scheduled):
                 raise ValueError("mixed forward provenance mismatch")
             summary["research_mixed_forward"]=recorded
             summary.pop("research_mixed_forward_status",None)
+            # Operational display only; the validated forward snapshot is
+            # the source of truth. No change to the adaptive purchase gate.
+            chosen=recorded["methods"]["variable_second_disagree"]
+            summary["production_variable2"]=dict(
+                policy=recorded["policy"],method="variable_second_disagree",
+                key=key,cutoff=recorded["cutoff"],calculated_at=recorded["calculated_at"],
+                source_sha256=recorded["source_sha256"],snapshot_sha256=sha(side),
+                tickets=chosen,points=len(chosen),
+                fixed1=recorded["methods"]["fixed1"],fixed2=recorded["methods"]["fixed2"],
+                free2=recorded["methods"]["free2"],mixed2=recorded["methods"]["mixed2"],
+                virtual_only=True,production_eligible=False,display_enabled=True,
+                retrospective=False,odds_used=False)
         else:
             summary["research_mixed_forward_status"]="pending" if scheduled and (cut-at).total_seconds()>=540 else "decision window missed"
     except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
