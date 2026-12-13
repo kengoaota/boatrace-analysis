@@ -690,13 +690,147 @@ def feature_selftest():
     assert ranked['axes']['baseline']['pairs'][0]==[1,2]
     assert all(v['stake'] in (100,200) for v in ranked['results'].values())
 
+
+# Optimize the chance that at least one of three distinct pairs is in the
+# actual top three. Overlap is measured exactly over the 20 unordered triples,
+# not by adding marginal pair probabilities. No result enters selection.
+COVER_POLICY='axis-three-pair-coverage-v1'
+COVER_TRIPLES=tuple(itertools.combinations(range(1,7),3))
+COVER_SETS=tuple(frozenset(t) for t in COVER_TRIPLES)
+COVER_TRIPLE_POOLS=tuple(tuple(i for i,t in enumerate(REPLAY_SETS) if t==s) for s in COVER_SETS)
+COVER_MASKS={p:sum(1<<j for j,t in enumerate(COVER_SETS) if set(p)<=t) for p in REPLAY_PAIRS}
+COVER_COMBOS=tuple(itertools.combinations(REPLAY_PAIRS,3))
+COVER_MODES=('baseline','all15_rank','anchor_greedy','anchor_exact','global_exact')
+def cover_choices(p):
+    q=p['probabilities']
+    if len(q)!=120 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or v<0 for v in q) or not math.isclose(sum(q),1,rel_tol=1e-6):
+        raise ValueError('invalid coverage probabilities')
+    if tuple(map(int,p['trifecta'].split('-')))!=REPLAY_ORD[max(range(120),key=lambda i:q[i])]:
+        raise ValueError('coverage order mismatch')
+    weights=[sum(q[i] for i in pool) for pool in COVER_TRIPLE_POOLS]
+    cache={0:0.0}
+    def mass(mask):
+        if mask not in cache:cache[mask]=sum(w for j,w in enumerate(weights) if mask&(1<<j))
+        return cache[mask]
+    def mask(pairs):
+        m=0
+        for pair in pairs:m|=COVER_MASKS[pair]
+        return m
+    def order(pairs,first=None):
+        left=set(pairs);chosen=[];m=0
+        if first is not None:
+            chosen.append(first);left.remove(first);m=COVER_MASKS[first]
+        while left:
+            pair=min(left,key=lambda x:(-mass(m|COVER_MASKS[x]),x))
+            chosen.append(pair);left.remove(pair);m|=COVER_MASKS[pair]
+        return chosen
+    absent={k:sum(v for t,v in zip(COVER_SETS,weights) if k not in t) for k in range(1,7)}
+    excluded=sorted(absent,key=lambda k:(-absent[k],k))[:2]
+    all_pairs=sorted(REPLAY_PAIRS,key=lambda pair:(-mass(COVER_MASKS[pair]),pair))
+    baseline=[x for x in all_pairs if not set(x)&set(excluded)][:3]
+    first=baseline[0]
+    greedy=order(REPLAY_PAIRS,first)[:3]
+    # For equal union mass keep higher single-pair probability, then
+    # deterministic lexicographic tie break.
+    def objective(pairs):
+        return (-mass(mask(pairs)),-max(mass(COVER_MASKS[x]) for x in pairs),pairs)
+    anchor=min((c for c in COVER_COMBOS if first in c),key=objective)
+    global_best=min(COVER_COMBOS,key=objective)
+    selections={'baseline':baseline,'all15_rank':all_pairs[:3],
+        'anchor_greedy':greedy,'anchor_exact':order(anchor,first),
+        'global_exact':order(global_best)}
+    output={}
+    for name,pairs in selections.items():
+        if len(set(pairs))!=3:raise ValueError('duplicate coverage pair')
+        m=mask(pairs)
+        pool=[i for i,t in enumerate(REPLAY_SETS) if any(set(pair)<=t for pair in pairs)]
+        if name=='baseline':pool=[i for i in pool if not REPLAY_SETS[i]&set(excluded)]
+        tickets=sorted(pool,key=lambda i:(-q[i],i))[:8]
+        output[name]=dict(pairs=[list(x) for x in pairs],probabilities=[mass(COVER_MASKS[x]) for x in pairs],
+            coverage=[mass(mask(pairs[:k])) for k in (1,2,3)],tickets=[REPLAY_ORD[i] for i in tickets])
+    return output
+
+def cover_row(p,raw,ph,rh,key):
+    if p.get('key')!=key or raw.get('venue')!=int(key[:2]) or raw.get('race')!=int(key[3:]):
+        raise ValueError('coverage race mismatch')
+    result=score(p,raw)
+    if result['status']!='settled':return None
+    actual=tuple(map(int,result['actual'].split('-')))
+    refunded=set()
+    for tab in raw.get('tables',[]):
+        if tab and tab[0] and norm(tab[0][0])=='返還':
+            for line in tab[1:]:
+                for c in line:refunded.update(map(int,re.findall('[1-6]',norm(c))))
+    if refunded.intersection(actual):raise ValueError('coverage refund conflict')
+    axes={};tickets={}
+    for name,c in cover_choices(p).items():
+        hits=[set(pair)<=set(actual) for pair in c['pairs']]
+        axes[name]=dict(pairs=c['pairs'],probabilities=c['probabilities'],hits=hits,coverage=c['coverage'])
+        for n in (2,4,8):
+            chosen=c['tickets'][:n]
+            if len(chosen)!=n or len(set(chosen))!=n:raise ValueError('coverage ticket count')
+            hit=actual in chosen;win=result['trifecta_payout'] if hit else 0
+            refund=100*sum(bool(refunded.intersection(t)) for t in chosen)
+            tickets[f'{name}_{n}']=dict(tickets=[''.join(map(str,t)) for t in chosen],hit=int(hit),
+                stake=n*100,paid=win+refund,refund=refund,win=win)
+    return dict(key=key,prediction_sha256=ph,result_sha256=rh,refund_race=bool(refunded),axes=axes,results=tickets)
+
+def cover_metrics(rows):
+    out=axis15_metrics(rows)
+    for mode,m in out.items():
+        xs=[r['axes'][mode] for r in rows]
+        m['mean_predicted_coverage']=[100*sum(x['coverage'][i] for x in xs)/len(xs) for i in range(3)]
+        m['mean_pairs_with_1']=sum(sum(1 in p for p in x['pairs']) for x in xs)/len(xs)
+        m['all_three_include_1_pct']=100*sum(all(1 in p for p in x['pairs']) for x in xs)/len(xs)
+    return out
+
+def cover_summary(out):
+    reports=[]
+    for path in sorted(out.glob('20??-??-??/axis_three_pair_coverage_v1.json')):
+        d=json.loads(path.read_text())
+        if d.get('policy')==COVER_POLICY and d.get('date')==path.parent.name:reports.append(d)
+    if not reports:return
+    rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
+    if len({(r['day'],r['key']) for r in rows})!=len(rows):raise ValueError('duplicate coverage race')
+    paired={}
+    for mode in COVER_MODES:
+        a=[r['axes']['baseline'] for r in rows];b=[r['axes'][mode] for r in rows]
+        paired[mode]=dict(n=len(rows),first_changed=sum(x['pairs'][0]!=y['pairs'][0] for x,y in zip(a,b)),
+            candidate_set_changed=sum({tuple(p) for p in x['pairs']}!={tuple(p) for p in y['pairs']} for x,y in zip(a,b)),
+            first_gain=sum(not x['hits'][0] and y['hits'][0] for x,y in zip(a,b)),
+            first_loss=sum(x['hits'][0] and not y['hits'][0] for x,y in zip(a,b)),
+            cover_gain=sum(not any(x['hits']) and any(y['hits']) for x,y in zip(a,b)),
+            cover_loss=sum(any(x['hits']) and not any(y['hits']) for x,y in zip(a,b)))
+    result=dict(policy=COVER_POLICY,research_only=True,retrospective=True,virtual_only=True,production_eligible=False,
+        n=len(rows),dates=[d['date'] for d in reports],axes=cover_metrics(rows),paired=paired,tickets=mix_metrics(rows),
+        normal_axes=cover_metrics([r for r in rows if not r['refund_race']]),
+        daily={d['date']:dict(n=len(d['races']),axes=cover_metrics(d['races']),tickets=replay_metrics(d['races'])) for d in reports},
+        coverage=[dict(date=d['date'],saved=d['saved'],settled=len(d['races']),pending=len(d['pending'])) for d in reports])
+    target=out/'axis_three_pair_coverage_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
+def cover_selftest():
+    q=[1/120]*120
+    p={'probabilities':q,'trifecta':'1-2-3'}
+    c=cover_choices(p)
+    assert set(c)==set(COVER_MODES)
+    assert all(len(x['tickets'])==8 and len(set(x['tickets']))==8 for x in c.values())
+    assert c['anchor_greedy']['pairs'][0]==c['baseline']['pairs'][0]==c['anchor_exact']['pairs'][0]
+    assert c['anchor_exact']['coverage'][2]+1e-9>=c['anchor_greedy']['coverage'][2]
+    assert c['global_exact']['coverage'][2]+1e-9>=c['anchor_exact']['coverage'][2]
+    assert c['global_exact']['coverage'][2]+1e-9>=c['all15_rank']['coverage'][2]
+    assert math.isclose(c['global_exact']['coverage'][2],.6)
+    for x in c.values():
+        assert x['coverage']==sorted(x['coverage']) and all(0<=v<=1+1e-9 for v in x['coverage'])
+
 def run(a):
     now=datetime.datetime.now(JST)
     # Backfill the available earlier immutable X20 days once. Daily
     # settlement continues only for yesterday and today.
     recent=[now.date()-datetime.timedelta(days=1),now.date()]
-    archive=[datetime.date(2026,12,k) for k in (9,10,11)]
-    historical=[d for d in archive if d<recent[0] and (not (a.out/str(d)/'axis_candidate_replay_v1.json').exists() or not (a.out/str(d)/'axis15_before_exclusion_v1.json').exists() or not (a.out/str(d)/'axis_racer_exhibition_v1.json').exists())]
+    archive=sorted({datetime.date(2026,12,k) for k in (9,10,11)} | {datetime.date.fromisoformat(p.parent.name) for p in a.out.glob('20??-??-??/axis15_before_exclusion_v1.json')})
+    historical=[d for d in archive if d<recent[0] and (not (a.out/str(d)/'axis_candidate_replay_v1.json').exists() or not (a.out/str(d)/'axis15_before_exclusion_v1.json').exists() or not (a.out/str(d)/'axis_racer_exhibition_v1.json').exists() or not (a.out/str(d)/'axis_three_pair_coverage_v1.json').exists())]
     for d in historical+recent:
         historical_only=d in historical
         day=str(d);latest,_=get(a.forecasts,f'{day}/x20_latest.json')
@@ -718,6 +852,10 @@ def run(a):
         feature_previous=json.loads(feature_target.read_text()) if feature_target.exists() else {}
         feature_cache={r['key']:r for r in feature_previous.get('races',[]) if feature_previous.get('policy')==FEATURE_POLICY}
         feature_rows={};feature_pending=[]
+        cover_target=folder/'axis_three_pair_coverage_v1.json'
+        cover_previous=json.loads(cover_target.read_text()) if cover_target.exists() else {}
+        cover_cache={r['key']:r for r in cover_previous.get('races',[]) if cover_previous.get('policy')==COVER_POLICY}
+        cover_rows={};cover_pending=[]
         for p in latest['races']:
             if p.get('status')!='saved':continue
             key=p['key'];cut=stamp(p['cutoff']);rev=cut.strftime('%H%M')
@@ -762,6 +900,15 @@ def run(a):
                         if trial is not None:feature_rows[key]=trial
                 except (KeyError,ValueError,TypeError,AssertionError,IndexError,AttributeError) as e:
                     feature_pending.append({'key':key,'reason':str(e)})
+                try:
+                    cached=cover_cache.get(key)
+                    if cached and cached['prediction_sha256']==ph and cached['result_sha256']==rh:
+                        cover_rows[key]=cached
+                    else:
+                        trial=cover_row(full,raw,ph,rh,key)
+                        if trial is not None:cover_rows[key]=trial
+                except (KeyError,ValueError,TypeError,AssertionError) as e:
+                    cover_pending.append({'key':key,'reason':str(e)})
                 if historical_only:continue
                 old=rows.get(key)
                 if old and old['prediction_sha256']==ph and old['result_sha256']==rh and (old.get('exclusion24') or old.get('status')=='cancelled'):continue
@@ -792,6 +939,11 @@ def run(a):
             production_eligible=False,saved=out['saved'],pending=pending+feature_pending,
             races=sorted(feature_rows.values(),key=lambda r:r['key']))
         if feature_report!=feature_previous:write(feature_target,feature_report)
+        cover_list=sorted(cover_rows.values(),key=lambda r:r['key'])
+        cover_report=dict(date=day,policy=COVER_POLICY,research_only=True,retrospective=True,virtual_only=True,
+            production_eligible=False,saved=out['saved'],pending=pending+cover_pending,
+            axes=cover_metrics(cover_list),tickets=replay_metrics(cover_list),races=cover_list)
+        if cover_report!=cover_previous:write(cover_target,cover_report)
         print(json.dumps({'date':day,'axis_candidate_replay_n':len(replay_list),
             'axis_candidate_replay_policy':REPLAY_VERSION},ensure_ascii=False))
         if not historical_only:print(json.dumps({'date':day,'saved':out['saved'],'pending':len(pending),'metrics':out['metrics']},ensure_ascii=False))
@@ -799,6 +951,7 @@ def run(a):
     axis15_summary(a.out)
     axis_cal_summary(a.out)
     feature_summary(a.out)
+    cover_summary(a.out)
 def selftest():
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
@@ -821,6 +974,7 @@ def selftest():
     axis15_selftest()
     axis_cal_selftest()
     feature_selftest()
+    cover_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
