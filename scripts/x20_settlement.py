@@ -1656,9 +1656,11 @@ def holdout_summary(out,conditional,set_rows,coverage,compact_rows):
 
 # Fixed normal-band market study. All policies are retrospective virtual
 # comparisons, not wagering instructions, and are kept out of live predictions.
-NORMAL_MARKET_POLICY='independent120-normal-market-v1'
+NORMAL_MARKET_POLICY='independent120-normal-market-v2'
 NORMAL_MARKET_MODES=('base','racer','triple','market_only','market_blend25','market_blend50',
-    'market_blend75','model_market_rank','model_quote_product')
+    'market_blend75','model_market_rank','model_quote_product',
+    'triple_market05','triple_market10','triple_market15','triple_market20',
+    'racer_market05','racer_market10','racer_market15','racer_market20')
 def normal_market_inputs(distribution,market):
     base=distribution['base'];model=distribution['triple']
     dist={k:distribution[k] for k in ('base','racer','triple')}
@@ -1673,6 +1675,11 @@ def normal_market_inputs(distribution,market):
     dist['market_only']=implied
     for name,w in (('market_blend25',.25),('market_blend50',.5),('market_blend75',.75)):
         dist[name]=[(1-w)*p+w*m for p,m in zip(model,implied)]
+    # Predeclared small-weight calibration comparisons, no outcome-based per-race selection.
+    for source in ('triple','racer'):
+        for pct in (5,10,15,20):
+            w=pct/100
+            dist[f'{source}_market{pct:02}']=[(1-w)*p+w*m for p,m in zip(distribution[source],implied)]
     dist['model_market_rank']=dist['market_blend50']
     dist['model_quote_product']=model
     scores['model_market_rank']=[p*math.sqrt(o) for p,o in zip(dist['model_market_rank'],quotes)]
@@ -1805,12 +1812,13 @@ def payout_exposure_report(out,live,forecasts):
     holdout_summary(out,cond_tests,set_tests,coverage,holdout_compact)
     set_research_report(out,{'all_available':normal_market_tests,
         'holdout_from_dec14':[r for r in normal_market_tests if r['day']>=HOLDOUT_START]},coverage,
-        modes=NORMAL_MARKET_MODES,policy=NORMAL_MARKET_POLICY,filename='independent120_normal_market_summary_v1.json',
+        modes=NORMAL_MARKET_MODES,policy=NORMAL_MARKET_POLICY,filename='independent120_normal_market_summary_v2.json',
         limitations=['fixed research variants on the same two-point virtual stakes; no race filtering',
             'verified predecision full 120 market only; missing quotes use common baseline and are reported separately',
             'normalized inverse quotes are a market proxy, not calibrated true probabilities',
             'quote-product ranking uses observed predecision odds, not settlement odds or guaranteed expected return',
             'December 14 onward is a separate fixed-policy holdout; historical November inputs not yet verified',
+            'small blend weights are predeclared and compared to each unblended source; no automatic adoption',
             'no live or production forecast changes'])
 
 def payout_exposure_selftest():
