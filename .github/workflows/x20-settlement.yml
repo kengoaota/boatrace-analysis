@@ -92,6 +92,109 @@ jobs:
               printf '%s\n' '{"status":"archive_fetch_failed","research_only":true}' > "$audit"
             fi
           fi
+          # One-time November historical benchmark, independent of production.
+          bench="$out/november_chronological_benchmark_v1.json"
+          if [ ! -f "$bench" ]; then
+            if timeout 90s git fetch --depth=1 origin research-archive:refs/remotes/origin/research-archive; then
+              BENCH_PATH="$bench" PYTHONPATH="$PWD" timeout 120s python - <<'PY' || printf '%s\n' '{"status":"benchmark_failed","research_only":true}' > "$bench"
+          import collections, datetime, itertools, json, math, os, subprocess, tempfile
+          from pathlib import Path
+          from model import archives
+          start=datetime.date(2026,10,1)
+          end=datetime.date(2026,11,30)
+          orders=list(itertools.permutations(range(1,7),3))
+          national=collections.Counter()
+          venue=collections.defaultdict(collections.Counter)
+          report={'policy':'november-chronological-benchmark-v1','research_only':True,
+                  'retrospective':True,'virtual_only':True,'production_eligible':False,
+                  'warmup':['2026-10-01','2026-10-31'],'test':['2026-11-01','2026-11-30'],
+                  'daily':{},'coverage':{},'realized_payout_diagnostics':{},
+                  'limitations':['Simple prior-day national/venue finish-frequency benchmark, not X20 or a reproduction of current methods.',
+                                 'Historical final payouts only for retrospective outcome scoring and payout diagnostics.',
+                                 'No historical odds selection, no exhibition or actual start/course input, no same-day training.',
+                                 'Nonstandard finish or unresolved refund retained in coverage, not scored as ordinary losses.',
+                                 'No live forecast or automatic adoption changes.']}
+          def read_archive(day,kind,tmp):
+              p=f'raw/{day}/{kind}{day[2:].replace("-","")}.lzh'
+              proc=subprocess.run(['git','show','origin/research-archive:'+p],capture_output=True,timeout=10)
+              if proc.returncode:return None
+              target=Path(tmp)/(kind+'.lzh')
+              target.write_bytes(proc.stdout)
+              return archives.text(target)
+          def count(metric,hit,paid,rank,q):
+              metric['n']+=1;metric['hits']+=int(hit);metric['paid']+=paid if hit else 0
+              metric['stake']+=200;metric['rank_sum']+=rank;metric['logloss_sum']-=math.log(q)
+          totals=collections.Counter()
+          bands=collections.defaultdict(collections.Counter)
+          coverage=collections.Counter()
+          with tempfile.TemporaryDirectory() as tmp:
+              for step in range((end-start).days+1):
+                  day=(start+datetime.timedelta(days=step)).isoformat()
+                  test=day.startswith('2026-11')
+                  c=collections.Counter()
+                  daily=collections.Counter()
+                  updates=[]
+                  try:
+                      bt=read_archive(day,'B',tmp);kt=read_archive(day,'K',tmp)
+                      boats=archives.program(bt) if bt is not None else {}
+                      results=archives.results(kt) if kt is not None else {}
+                  except (ValueError,RuntimeError,OSError,subprocess.SubprocessError):
+                      boats={};results={};c['archive_error_days']+=1
+                  for key in sorted(set(boats)|set(results)):
+                      c['stored_races']+=1
+                      if key not in results:
+                          c['result_missing']+=1;continue
+                      lanes,pay,_=results[key]
+                      if set(lanes)!=set(range(1,7)) or sorted(x[1] for x in lanes.values() if isinstance(x[1],int))!=list(range(1,7)):
+                          c['nonstandard_or_missing_finish']+=1;continue
+                      pos={x[1]:i for i,x in lanes.items()}
+                      actual=tuple(pos[i] for i in (1,2,3))
+                      payouts=pay.get('３連単',{})
+                      if set(payouts)!={actual} or payouts[actual]<70:
+                          c['trifecta_payout_unresolved']+=1;continue
+                      if key in boats and any(i in boats[key] and boats[key][i][0]!=lanes[i][0] for i in lanes):
+                          c['registration_conflict']+=1;continue
+                      c['full_program']+=int(set(boats.get(key,{}))==set(range(1,7)))
+                      c['verified_trifecta']+=1
+                      # Current-day outcomes are not added until every prediction for that day is scored.
+                      if test and national.total():
+                          gtotal=national.total()+120
+                          local=venue[key[0]]
+                          denom=local.total()+200
+                          q={o:(local[o]+200*(national[o]+1)/gtotal)/denom for o in orders}
+                          ranked=sorted(orders,key=lambda o:(-q[o],o))
+                          hit=actual in ranked[:2];rank=ranked.index(actual)+1
+                          payout=payouts[actual]
+                          count(daily,hit,payout,rank,q[actual])
+                          count(totals,hit,payout,rank,q[actual])
+                          label='under20' if payout<2000 else '20_50' if payout<5000 else '50_100' if payout<10000 else '100_plus'
+                          # Post-settlement category, never a selection condition.
+                          bands[label]['actual_n']+=1
+                          bands[label]['top2_hit_n']+=int(hit)
+                          bands[label]['actual_rank_sum']+=rank
+                          bands[label]['actual_probability_sum']+=q[actual]
+                      updates.append((key[0],actual))
+                  for v,o in updates:
+                      national[o]+=1;venue[v][o]+=1
+                  if test:
+                      coverage.update(c);report['daily'][day]={'coverage':dict(c),'metrics':dict(daily)}
+          def summarize(m):
+              n=m.get('n',0)
+              return dict(m,hit_pct=100*m['hits']/n if n else None,
+                          roi=100*m['paid']/m['stake'] if m.get('stake') else None,
+                          mean_actual_rank=m['rank_sum']/n if n else None,
+                          mean_logloss=m['logloss_sum']/n if n else None)
+          report['coverage']=dict(coverage)
+          report['overall']=summarize(totals)
+          for v in report['daily'].values():v['metrics']=summarize(v['metrics'])
+          report['realized_payout_diagnostics']={k:dict(v,mean_actual_rank=v['actual_rank_sum']/v['actual_n'],
+              mean_actual_probability=v['actual_probability_sum']/v['actual_n']) for k,v in sorted(bands.items())}
+          Path(os.environ['BENCH_PATH']).write_text(json.dumps(report,ensure_ascii=False,sort_keys=True,indent=2)+'\n')
+          PY
+            else
+              printf '%s\n' '{"status":"archive_fetch_failed","research_only":true}' > "$bench"
+            fi
+          fi
           git -C "$out" add .
           if git -C "$out" diff --cached --quiet; then exit 0; fi
           git -C "$out" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save X20 settled outcomes and exclusion metrics"
