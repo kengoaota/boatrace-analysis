@@ -1,0 +1,87 @@
+name: Variable 1-3 ticket paired study
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/axis_variable_trio.py','.github/workflows/axis-variable-trio.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: axis-variable-trio
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: 3e9c3975f18e775f3c7d3a0642ff26274eb4604e
+          path: saved-live
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ccbff9ab8a03c1d8d985e601eef59b81837560c2
+          path: saved-official
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: seeeek-debug/boatracecsv.github.io
+          ref: 576d1cee3498043207bec0d8915f422e608aa0eb
+          path: public_odds
+          persist-credentials: false
+          sparse-checkout: |
+            data/previews/od3/2026
+      - name: Reuse frozen historical research inputs
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin research-axis-variable-trio-results >/dev/null; then exit 1; fi
+          python -m pip install numpy==2.2.6
+          mkdir -p inputs/{axis,independent}
+          gh run download 48786398534 -n axis-rider-pair-replay -D inputs/axis
+          (cd inputs/axis && sha256sum -c SHA256SUMS)
+          gh run download 47856977906 -n independent-markets-audit -D inputs/independent
+          git fetch --depth=1 origin ed5e4f6268feaf1768ac2a5df8be8c52a83a9ae9
+          git show FETCH_HEAD:annual_observation_index.jsonl.gz > inputs/index.gz
+          gh release download unified-db-47982395376-1 -p SHA256SUMS -p boatrace_master.sqlite.zst
+          awk '$2=="boatrace_master.sqlite.zst"{print;found=1}END{exit !found}' SHA256SUMS | sha256sum -c -
+          zstd -dq boatrace_master.sqlite.zst -o boatrace_master.sqlite
+          python -m py_compile scripts/axis_variable_trio.py
+          out="$RUNNER_TEMP/axis-replay"
+          python scripts/axis_variable_trio.py --pred saved-live --live saved-official --axes inputs/axis/rows.json.gz --db boatrace_master.sqlite --independent inputs/independent/independent-market-probabilities.npz --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json comparison.csv > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: axis-variable-trio
+          path: ${{ runner.temp }}/axis-replay/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save isolated research generation
+        run: |
+          set -euo pipefail
+          branch=research-axis-variable-trio-results
+          target="$RUNNER_TEMP/axis-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/axis-replay/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save joint axis improvement research $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
