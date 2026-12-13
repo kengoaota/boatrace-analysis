@@ -56,3 +56,10 @@ research-independent-live の YYYY-MM-DD/adaptive_trend_reviews/HHMM.json に判
 ## 共通表示スキーマ
 
 通常表示と過去検証の項目名・列順・欠測表記の共通参照先は `scripts/display_layout.py`（display-layout-v1.1.0）。表示スキーマのみを共通化する。既存の予測・候補選定・収集処理は変更しない。通常表示の実行時接続はこの変更に含まれない。
+
+## 可変②型の本番比較表示（2026-12-13 追加）
+
+- 通常の詳細予測表示に「可変②型（1〜2点）」を既存方式と並列に追加する。見送り判定・対象会場・既存方式の選択や保存は変更しない。仮想購入比較専用であり、モデル昇格・自動購入・既存方式の置換ではない。
+- 出目は research-independent-live の当日 `YYYY-MM-DD/x20_latest.json` 内の `production_variable2.tickets` と `points` をそのまま表示する。日付・レースキー・締切・保存時刻を照合し、`display_enabled=true`、`virtual_only=true`、`retrospective=false`、`policy=axis-mixed-forward-v1`、`method=variable_second_disagree` を確認する。締切10分前（9分前許容）に保存した1〜2個の異なる3連単だけ有効。出目未保存なら「未算出」とし、再計算や過去の試験出目による補完は禁止。
+- 固定2点候補と自由2点候補の集合が一致なら固定1点、不一致なら混合2点を選ぶ。混合は固定1点と自由1点が異なる場合はその2点、一致なら自由2点。オッズは同一締切・締切前の保存値を各出目に併記する。欠測なら未取得。
+- 研究成績は `research-x20-results:axis_mixed_variable_v1.json` の `metrics.variable_second_disagree`。期間、照合R数、的中率・回収率・純利益を「遡及検証」と明示する。当日締切前保存分の実測成績とは混ぜない。未集計なら当日成績は未集計と表示する。固定1点・自由2点・混合2点を比較する場合は同じ保存レコードの対応出目だけを使用する。
