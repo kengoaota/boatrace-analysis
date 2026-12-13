@@ -1,0 +1,30 @@
+name: Nirentan historical JSON acquisition (one shot)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research-nirentan-annual-20261213]
+    paths: ['.github/workflows/nirentan-json-research.yml']
+permissions:
+  contents: read
+concurrency:
+  group: nirentan-json-research-20261213
+  cancel-in-progress: false
+jobs:
+  acquire:
+    if: github.ref == 'refs/heads/research-nirentan-annual-20261213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch daily historical exacta JSON
+        run: |
+          python -m py_compile nirentan_json_archive.py
+          python -u nirentan_json_archive.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nirentan-json-2026
+          path: nirentan_json_archive/
+          retention-days: 30
