@@ -218,6 +218,96 @@ def mixed_forward_snapshot(summary,row,order,path,dest,key,rev,cut,scheduled):
     except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
         summary["research_mixed_forward_status"]=f"{type(exc).__name__}: {exc}"
 
+
+# Forward research only: fixed baseline X20 within-band probability ranking.
+# Does not activate a purchase gate or replace existing production forecasts.
+_HIGH_POLICY="high-payout-band-base-forward-v1"
+_HIGH_BANDS={"20_50":(20,50),"50_100":(50,100),"100_plus":(100,None)}
+
+def high_band_choices(row,order,quotes):
+    q=np.asarray(row["probabilities"],float)
+    if q.shape!=(120,) or not np.isfinite(q).all() or (q<0).any() or abs(q.sum()-1)>1e-6:
+        raise ValueError("high research invalid probabilities")
+    if not np.array_equal(np.asarray(order)+1,np.asarray(_THIRD_ORDERS)):
+        raise ValueError("high research order mismatch")
+    if "".join(map(str,_THIRD_ORDERS[int(q.argmax())]))!=row["trifecta"].replace("-",""):
+        raise ValueError("high research forecast mismatch")
+    if len(quotes)!=120 or any(not np.isfinite(o) or o<=0 for o in quotes):
+        raise ValueError("high research incomplete market")
+    out={}
+    for name,(lo,hi) in _HIGH_BANDS.items():
+        pool=[i for i,o in enumerate(quotes) if o>=lo and (hi is None or o<hi)]
+        if len(pool)<2:
+            out[name]={"status":"insufficient_band_quotes","candidate_count":len(pool)}
+            continue
+        ids=sorted(pool,key=lambda i:(-q[i],i))[:2]
+        out[name]={"status":"saved","candidate_count":len(pool),"points":2,
+            "tickets":[{"combination":"".join(map(str,_THIRD_ORDERS[i])),
+                "odds":float(quotes[i]),"model_probability":float(q[i])} for i in ids]}
+    return out
+
+def high_market_snapshot(root,key,rev,cut,at):
+    from urllib.parse import urlsplit,parse_qs
+    venue,race=key.split("-")
+    valid=[]
+    for slot in (10,15,20):
+        p=root/"timed"/key/f"{rev}-{slot:02}.json"
+        try:
+            obj=read(p,{})
+            page=obj["pages"]["odds3t"]
+            if page["status"]!="saved" or page["matrix_complete"] is not True:continue
+            if timestamp(obj["deadline"])!=cut or timestamp(page["deadline"])!=cut:continue
+            u=urlsplit(page["source"]);query=parse_qs(u.query)
+            if u.hostname!="www.boatrace.jp" or not u.path.endswith("/odds3t"):continue
+            if query.get("hd")!=[cut.strftime("%Y%m%d")] or query.get("jcd")!=[venue] or query.get("rno")!=[str(int(race))]:continue
+            f=timestamp(page["fetched_at"]);pub=timestamp(page["publisher_at"])
+            if not pub<=f<=at or pub.astimezone(JST).date()!=cut.date():continue
+            quotes=[float(page["odds"]["-".join(map(str,o))]) for o in _THIRD_ORDERS]
+            if not all(np.isfinite(v) and v>0 for v in quotes):continue
+            valid.append((f,pub,slot,quotes,sha(p)))
+        except (KeyError,ValueError,TypeError,OSError,AttributeError):continue
+    if not valid:return None
+    f,pub,slot,quotes,digest=max(valid,key=lambda x:x[:2])
+    return dict(odds_at=f.isoformat(),publisher_at=pub.isoformat(),odds_slot=slot,market_sha256=digest,quotes=quotes)
+
+def high_forward_snapshot(summary,row,order,path,dest,root,key,rev,cut,scheduled):
+    if row.get("status")!="saved":return
+    side=dest/"high_forward_predictions"/key/rev/"high.json"
+    try:
+        if row.get("key")!=key or timestamp(row["cutoff"])!=cut or row.get("virtual_only") is not True:
+            raise ValueError("high research source mismatch")
+        source_at=timestamp(row["calculated_at"]);at=datetime.now(JST)
+        recorded=read(side,{})
+        if not recorded and scheduled and source_at<=at and 540<=(cut-at).total_seconds()<660:
+            market=high_market_snapshot(root,key,rev,cut,at)
+            if market:
+                choices=high_band_choices(row,order,market["quotes"])
+                at=datetime.now(JST)
+                if source_at<=at and 540<=(cut-at).total_seconds()<660:
+                    put(side,dict(key=key,cutoff=cut.isoformat(),calculated_at=at.isoformat(),
+                        policy=_HIGH_POLICY,source_sha256=sha(path),source_calculated_at=row["calculated_at"],
+                        market=market,bands=choices,virtual_only=True,research_only=True,
+                        production_eligible=False,retrospective=False),immutable=True)
+                    recorded=read(side,{})
+        if recorded:
+            at=timestamp(recorded["calculated_at"]);market=recorded["market"]
+            if (recorded["key"]!=key or timestamp(recorded["cutoff"])!=cut
+                or recorded["policy"]!=_HIGH_POLICY or recorded["source_sha256"]!=sha(path)
+                or timestamp(recorded["source_calculated_at"])!=source_at
+                or not source_at<=at<cut or not 540<=(cut-at).total_seconds()<660
+                or not timestamp(market["publisher_at"])<=timestamp(market["odds_at"])<=at
+                or recorded.get("virtual_only") is not True or recorded.get("production_eligible") is not False
+                or recorded.get("retrospective") is not False
+                or recorded["bands"]!=high_band_choices(row,order,market["quotes"])):
+                raise ValueError("high research sidecar provenance mismatch")
+            summary["research_high_forward"]={k:v for k,v in recorded.items() if k!="market"}
+            summary["research_high_forward"]["market"]={k:v for k,v in market.items() if k!="quotes"}
+            summary.pop("research_high_forward_status",None)
+        else:
+            summary["research_high_forward_status"]="pending_or_market_missing" if scheduled and (cut-at).total_seconds()>=540 else "decision window missed"
+    except (KeyError,ValueError,TypeError,AssertionError,OSError,AttributeError) as exc:
+        summary["research_high_forward_status"]=f"{type(exc).__name__}: {exc}"
+
 def run(a):
     sys.path.insert(0,str(a.adapter.resolve()/'analysis'))
     from x_frozen_feature_adapter import index_history,build,predict,ORDER
@@ -278,6 +368,7 @@ def run(a):
                     summary["production_axis8_status"]=f"{type(exc).__name__}: {exc}"
             third2_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
             mixed_forward_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
+            high_forward_snapshot(summary,old,ORDER,path,dest,root,key,rev,cut,r.get("status")=="scheduled")
             latest.append(summary);continue
         if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
             try:
@@ -321,6 +412,7 @@ def run(a):
                 summary={k:x for k,x in row.items() if k!="probabilities"}
                 third2_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
                 mixed_forward_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
+                high_forward_snapshot(summary,row,ORDER,path,dest,root,key,rev,cut,r.get("status")=="scheduled")
                 latest.append(summary);continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
         if now>=cut:
