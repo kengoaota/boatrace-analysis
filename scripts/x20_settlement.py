@@ -1579,6 +1579,63 @@ def cond_selftest():
     for m,v in x['scores'].items():
         assert abs(v['exact_logloss']-sum(v[k] for k in ('first_logloss','second_given_first_logloss','third_given_first_two_logloss')))<1e-9
 
+
+# Predeclared prospective holdout report. The December 12-13 exploratory
+# results are never counted in the holdout. No live or production selection.
+HOLDOUT_POLICY='independent120-holdout-20261214-v1'
+HOLDOUT_START='2026-12-14'
+HOLDOUT_MIN_DAYS=7
+HOLDOUT_MIN_N=1000
+
+def holdout_summary(out,conditional,set_rows,coverage):
+    def merge(band,mode_map):
+        secondary={(r['day'],r['key']):r for r in set_rows[band] if r['day']>=HOLDOUT_START}
+        merged=[]
+        for r in conditional[band]:
+            if r['day']<HOLDOUT_START:continue
+            other=secondary.get((r['day'],r['key']))
+            if other is None or r['matched']!=other['matched']:raise ValueError('holdout alignment mismatch')
+            results={}
+            for label,(source,mode) in mode_map.items():
+                results[label]=(r if source=='conditional' else other)['results'][mode]
+            merged.append(dict(day=r['day'],key=r['key'],cutoff=r['cutoff'],matched=r['matched'],
+                refund_race=r['refund_race'],results=results))
+        return merged
+    def compare(rows,challenger,reference):
+        if not rows:return {}
+        gain=sum(r['results'][challenger]['hit'] and not r['results'][reference]['hit'] for r in rows)
+        loss=sum(r['results'][reference]['hit'] and not r['results'][challenger]['hit'] for r in rows)
+        # Paired exact binomial test (descriptive; ignores dependence across races).
+        n=gain+loss
+        p=min(1.,2*sum(math.comb(n,k)/2**n for k in range(min(gain,loss)+1))) if n else 1.
+        metrics=independent_metrics(rows)
+        return dict(n=len(rows),gain=gain,loss=loss,paired_hit_p_value=p,
+            roi_difference_pct=metrics[challenger]['roi']-metrics[reference]['roi'],
+            profit_difference_yen=metrics[challenger]['profit']-metrics[reference]['profit'])
+    def summarize(rows,reference):
+        metrics=independent_metrics(rows) if rows else {}
+        days=sorted({r['day'] for r in rows})
+        return dict(n=len(rows),days=days,metrics=metrics,
+            comparisons={k:compare(rows,k,reference) for k in metrics if k!=reference},
+            daily={d:independent_metrics([r for r in rows if r['day']==d]) for d in days},
+            sample_floor_met=len(days)>=HOLDOUT_MIN_DAYS and len(rows)>=HOLDOUT_MIN_N)
+    normal=merge('normal',{'base':('conditional','base'),'racer':('conditional','racer'),'triple':('conditional','triple')})
+    mid=merge('20_50',{'base':('conditional','base'),'exhibition':('set','exhibition'),'triple_both':('conditional','triple_both')})
+    high=[r for r in mid if r['matched']]
+    result=dict(policy=HOLDOUT_POLICY,research_only=True,virtual_only=True,production_eligible=False,
+        holdout_start=HOLDOUT_START,exploration_end='2026-12-13',minimum_sample=dict(days=HOLDOUT_MIN_DAYS,races=HOLDOUT_MIN_N),
+        normal=dict(objective='roi',reference='racer',challenger='triple',**summarize(normal,'racer')),
+        mid=dict(objective='hit_pct',reference='exhibition',challenger='triple_both',
+            qualified=summarize(high,'exhibition'),all_races=summarize(mid,'exhibition'),missing=len(mid)-len(high)),
+        coverage=[c for c in coverage if c['date']>=HOLDOUT_START],
+        limitations=['fixed candidates, no use of exploratory dates in holdout totals',
+            'prior-day expanding training remains unchanged; no same-day labels',
+            'sample floor is necessary for review, not sufficient evidence for adoption',
+            'paired hit test is descriptive; races may be dependent; no production or live forecast changes'])
+    target=out/'independent120_holdout_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
 def payout_exposure_report(out,live,forecasts):
     reports=[]
     for path in sorted(out.glob('20??-??-??/independent120_rank_source_v1.json')):
@@ -1680,6 +1737,7 @@ def payout_exposure_report(out,live,forecasts):
             'triple_both uses set-corrected input; related frozen X20 variants, fixed shrinkage',
             'two equal virtual points, same-band matched comparisons, missing odds use common unrestricted baseline',
             'no production or live forecast changes'])
+    holdout_summary(out,cond_tests,set_tests,coverage)
 
 def payout_exposure_selftest():
     q=[1/120]*120;odds=[10.]*120
