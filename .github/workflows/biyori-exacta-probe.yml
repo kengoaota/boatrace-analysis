@@ -1,0 +1,34 @@
+name: Biyori exacta history one-race probe
+on:
+  push:
+    branches: [biyori-prioritize-other-races-20261214]
+    paths: ['.github/workflows/biyori-exacta-probe.yml']
+permissions:
+  contents: read
+concurrency:
+  group: biyori-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check saved collection state
+        id: gate
+        run: |
+          git fetch --no-tags --depth=1 origin +refs/heads/biyori-odds-archive:refs/remotes/origin/biyori-odds-archive
+          git show origin/biyori-odds-archive:biyori-unattended-state.json > state.json
+          python3 -c 'import json,os; s=json.load(open("state.json")); assert s.get("paused") is False,"Existing safety pause; no request"; print("Collection gate verified")'
+      - run: |
+          python3 -m py_compile scripts/biyori_exacta_probe.py
+          python3 -m pip install playwright
+          python3 -m playwright install chromium
+          python3 -u scripts/biyori_exacta_probe.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biyori-exacta-probe
+          path: biyori-exacta-probe.json
+          retention-days: 30
