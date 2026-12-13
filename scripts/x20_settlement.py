@@ -506,13 +506,197 @@ def axis_cal_selftest():
     assert len(axis_cal_rank(r,stats)['combined']['pairs'])==3
     assert not axis_cal_fit([dict(r,refund_race=True)])
 
+
+# Extra-feature axis research, independent of the live forecast. All feature
+# pages must match the timestamps recorded in the original X20 snapshot.
+FEATURE_POLICY='axis-racer-exhibition-residual-v1'
+FEATURE_MODES=('baseline','unrestricted','entry','exhibition','racer','combined')
+def feature_source(page,day,key,kind,at):
+    from urllib.parse import urlsplit,parse_qs
+    if not page or page.get('status')!='saved' or stamp(page['fetched_at'])!=at:return False
+    u=urlsplit(page['source']);q=parse_qs(u.query)
+    return (u.hostname=='www.boatrace.jp' and u.path.endswith('/'+kind)
+        and q.get('hd')==[day.replace('-','')] and q.get('jcd')==[key[:2]]
+        and q.get('rno')==[str(int(key[3:]))])
+
+def feature_pages(ref,day,key,p):
+    cut=stamp(p['cutoff']);at=stamp(p['calculated_at'])
+    et=stamp(p['entry_fetched_at']);xt=stamp(p['exhibition_fetched_at'])
+    if not max(et,xt)<=at<cut:raise ValueError('feature chronology mismatch')
+    root=f'live/{day}';rev=cut.strftime('%H%M')
+    entry=None;preview=None;eh=None;xh=None
+    for folder in ('morning_entries','recovery_entries'):
+        obj,h=get(ref,f'{root}/{folder}/{key}.json')
+        if feature_source(obj,day,key,'racelist',et):entry,eh=obj,h;break
+    paths=[f'{root}/exhibition_live/{key}/{rev}.json']+[f'{root}/timed/{key}/{rev}-{s:02}.json' for s in (20,15,10,8)]
+    for path in paths:
+        if entry and preview:break
+        obj,h=get(ref,path)
+        if not obj:continue
+        if obj.get('deadline') and stamp(obj['deadline'])!=cut:continue
+        pages=obj.get('pages',{})
+        if not entry and feature_source(pages.get('racelist'),day,key,'racelist',et):entry,eh=pages['racelist'],h
+        if not preview and feature_source(pages.get('beforeinfo'),day,key,'beforeinfo',xt):preview,xh=pages['beforeinfo'],h
+    if not entry or not preview:raise ValueError('exact entry/exhibition snapshot unavailable')
+    return entry,preview,eh,xh
+
+def feature_boats(entry,preview,raw):
+    boats={}
+    for row in entry.get('tables',[[]])[0]:
+        if len(row)<8 or not re.fullmatch('[1-6]',norm(row[0])):continue
+        m=re.match(r'^(\d{4})\s*/\s*([AB][12])\b',norm(row[2]))
+        if not m:continue
+        lane=int(norm(row[0]))
+        vals=[float(norm(row[k]).split()[2]) for k in (4,5,6,7)]
+        if lane in boats or any(not math.isfinite(v) or not 0<=v<=100 for v in vals):
+            raise ValueError('invalid entry rates')
+        boats[lane]=dict(reg=int(m[1]),grade=m[2],rates=vals)
+    finish={}
+    for tab in raw.get('tables',[]):
+        if not tab or list(map(norm,tab[0][:3]))!=['着','枠','ボートレーサー']:continue
+        for line in tab[1:]:
+            if len(line)<3:continue
+            f,l=map(norm,line[:2]);m=re.match(r'^(\d{4})\b',norm(line[2]))
+            if f not in tuple('123456') or l not in tuple('123456') or not m:continue
+            lane=int(l)
+            if lane in finish:raise ValueError('duplicate result lane')
+            finish[lane]=(int(m[1]),int(f))
+    if set(boats)!=set(range(1,7)) or set(finish)!=set(boats) or len({v['reg'] for v in boats.values()})!=6 or {v[1] for v in finish.values()}!=set(range(1,7)):
+        raise ValueError('six normal finishers and entry identities required')
+    if any(boats[l]['reg']!=finish[l][0] for l in boats):raise ValueError('entry/result racer identity mismatch')
+    ex={}
+    for x in preview['preview']['boats']:
+        lane=int(x['boat']);t=float(x['exhibition_time']);course=int(x['exhibition_course'])
+        st=norm(x.get('exhibition_st_raw','')).upper()
+        if st.startswith('F'):st=-float(st[1:])
+        else:st=float(st)
+        if lane in ex or not 5<t<9 or not math.isfinite(st) or not -.5<=st<=.5:raise ValueError('invalid exhibition')
+        ex[lane]=(t,course,st)
+    if set(ex)!=set(boats) or {v[1] for v in ex.values()}!=set(range(1,7)):raise ValueError('invalid exhibition courses')
+    for lane,b in boats.items():
+        t,c,st=ex[lane]
+        b.update(ex_rank=sum(v[0]<t for v in ex.values())+1,course=c,st=st,finish=finish[lane][1])
+    return boats
+
+def feature_row(ref,day,key,p,raw,ph,rh):
+    settled=score(p,raw)
+    if settled['status']!='settled':return None
+    # Exclude all refund races from this normal-finisher feature comparison.
+    if any(tab and tab[0] and norm(tab[0][0])=='返還' and any(re.search('[1-6]',norm(c)) for line in tab[1:] for c in line) for tab in raw.get('tables',[])):return None
+    if raw.get('venue')!=int(key[:2]) or raw.get('race')!=int(key[3:]):raise ValueError('feature race identity mismatch')
+    entry,preview,eh,xh=feature_pages(ref,day,key,p)
+    boats=feature_boats(entry,preview,raw)
+    q=p['probabilities'];actual=tuple(map(int,settled['actual'].split('-')))
+    if {l for l,b in boats.items() if b['finish']<=3}!=set(actual):raise ValueError('feature finish/payout mismatch')
+    excluded=set(settled['exclusion24']['excluded'])
+    pairs=[]
+    for pair,pool in REPLAY_PAIR_POOLS.items():
+        ranked=sorted(pool,key=lambda i:(-q[i],i))
+        xs=[boats[l] for l in pair]
+        regs=sorted(b['reg'] for b in xs)
+        features=dict(pair=''.join(map(str,pair)),venue_pair=key[:2]+':'+''.join(map(str,pair)),
+            national3=int(sum(b['rates'][0] for b in xs)/40),
+            local3=int(sum(b['rates'][1] for b in xs)/40),
+            motor3=int(sum(b['rates'][2] for b in xs)/40),
+            grade=sum(b['grade'].startswith('A') for b in xs),
+            exhibition_rank=sum(b['ex_rank'] for b in xs)//3,
+            exhibition_course=sum(b['course'] for b in xs)//3,
+            exhibition_start=sum(0<=b['st']<=.10 for b in xs),
+            racer_pair=':'.join(map(str,regs)))
+        pairs.append(dict(lanes=list(pair),p=sum(q[i] for i in pool),hit=set(pair)<=set(actual),
+            regs=regs,features=features,allowed=not set(pair)&excluded,
+            tickets=[''.join(map(str,REPLAY_ORD[i])) for i in ranked[:2]],
+            hard_tickets=[''.join(map(str,REPLAY_ORD[i])) for i in ranked if not REPLAY_SETS[i]&excluded][:2]))
+    return dict(key=key,prediction_sha256=ph,result_sha256=rh,entry_sha256=eh,preview_sha256=xh,
+        result_at=raw['fetched_at'],actual=''.join(map(str,actual)),payout=settled['trifecta_payout'],pairs=pairs)
+
+FEATURE_GROUPS={'entry':('national3','local3','motor3','grade'),
+    'exhibition':('exhibition_rank','exhibition_course','exhibition_start'),
+    'racer':('racer_pair','reg'),'base':('pair','venue_pair')}
+def feature_fit(rows):
+    stats={}
+    for row in rows:
+        for pair in row['pairs']:
+            residual=int(pair['hit'])-pair['p']
+            keys=list(pair['features'].items())+[('reg',r) for r in pair['regs']]
+            for k in keys:
+                n,s=stats.get(k,(0,0.0));stats[k]=(n+1,s+residual)
+    return stats
+
+def feature_rank(row,stats):
+    def correction(pair,group):
+        values=[]
+        for name in FEATURE_GROUPS[group]:
+            keys=[(name,r) for r in pair['regs']] if name=='reg' else [(name,pair['features'][name])]
+            prior=160 if group=='racer' else 100
+            for key in keys:
+                n,s=stats.get(key,(0,0.0));values.append(s/(n+prior))
+        return sum(values)/len(values)
+    def value(pair,mode):
+        p=pair['p']
+        if mode in ('baseline','unrestricted'):return p
+        base=correction(pair,'base')
+        adj=.35*base+.65*correction(pair,mode) if mode!='combined' else .25*sum(correction(pair,g) for g in FEATURE_GROUPS)
+        return p+max(-.06,min(.06,adj))
+    axes={};results={}
+    for mode in FEATURE_MODES:
+        pool=[p for p in row['pairs'] if p['allowed']] if mode=='baseline' else row['pairs']
+        ranked=sorted(pool,key=lambda p:(-value(p,mode),p['lanes']))[:3]
+        axes[mode]=dict(pairs=[x['lanes'] for x in ranked],probabilities=[x['p'] for x in ranked],hits=[x['hit'] for x in ranked])
+        tickets=ranked[0]['hard_tickets' if mode=='baseline' else 'tickets']
+        for n in (1,2):
+            pick=tickets[:n]
+            if len(pick)!=n or len(set(pick))!=n:raise ValueError('feature ticket count')
+            hit=row['actual'] in pick;win=row['payout'] if hit else 0
+            results[f'{mode}_{n}']=dict(tickets=pick,hit=int(hit),stake=100*n,paid=win,refund=0,win=win)
+    return dict(key=row['key'],axes=axes,results=results,refund_race=False)
+
+def feature_summary(out):
+    reports=[]
+    for path in sorted(out.glob('20??-??-??/axis_racer_exhibition_v1.json')):
+        d=json.loads(path.read_text())
+        if d.get('policy')==FEATURE_POLICY and d.get('date')==path.parent.name:reports.append(d)
+    if len(reports)<4:return
+    rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
+    if len({(r['day'],r['key']) for r in rows})!=len(rows):raise ValueError('duplicate feature race')
+    days=[d['date'] for d in reports];test=[];daily={};training={}
+    for day in days[3:]:
+        midnight=stamp(day+'T00:00:00+09:00')
+        earlier=[r for r in rows if r['day']<day and stamp(r['result_at'])<midnight]
+        stats=feature_fit(earlier)
+        current=[feature_rank(r,stats) for r in rows if r['day']==day]
+        training[day]=dict(n=len(earlier),dates=[d for d in days if d<day],test_n=len(current))
+        daily[day]=dict(axes=axis15_metrics(current),tickets=mix_metrics(current))
+        test.extend(current)
+    result=dict(policy=FEATURE_POLICY,research_only=True,virtual_only=True,retrospective=True,production_eligible=False,
+        source_n=len(rows),test_n=len(test),training=training,axes=axis15_metrics(test),tickets=mix_metrics(test),daily=daily,
+        coverage=[dict(date=d['date'],saved=d['saved'],matched=len(d['races']),pending=len(d['pending'])) for d in reports],
+        limitations=['exact entry and exhibition timestamps required','normal six-finisher subset only',
+            'racer and racer-pair residuals are sparse short-history estimates; no actual course history claim'])
+    target=out/'axis_racer_exhibition_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
+def feature_selftest():
+    # Deduplication and outcome-independent ranking on a complete toy field.
+    pairs=[]
+    for pair in REPLAY_PAIRS:
+        f={k:0 for k in ('pair','venue_pair','national3','local3','motor3','grade','exhibition_rank','exhibition_course','exhibition_start','racer_pair')}
+        ts=[''.join(map(str,REPLAY_ORD[i])) for i in REPLAY_PAIR_POOLS[pair][:2]]
+        pairs.append(dict(lanes=list(pair),p=.2,hit=pair==(1,2),regs=list(pair),features=f,allowed=True,tickets=ts,hard_tickets=ts))
+    row=dict(key='01-01',pairs=pairs,actual='123',payout=800)
+    ranked=feature_rank(row,feature_fit([]))
+    assert len(ranked['axes'])==6 and len(ranked['results'])==12
+    assert ranked['axes']['baseline']['pairs'][0]==[1,2]
+    assert all(v['stake'] in (100,200) for v in ranked['results'].values())
+
 def run(a):
     now=datetime.datetime.now(JST)
     # Backfill the available earlier immutable X20 days once. Daily
     # settlement continues only for yesterday and today.
     recent=[now.date()-datetime.timedelta(days=1),now.date()]
     archive=[datetime.date(2026,12,k) for k in (9,10,11)]
-    historical=[d for d in archive if d<recent[0] and (not (a.out/str(d)/'axis_candidate_replay_v1.json').exists() or not (a.out/str(d)/'axis15_before_exclusion_v1.json').exists())]
+    historical=[d for d in archive if d<recent[0] and (not (a.out/str(d)/'axis_candidate_replay_v1.json').exists() or not (a.out/str(d)/'axis15_before_exclusion_v1.json').exists() or not (a.out/str(d)/'axis_racer_exhibition_v1.json').exists())]
     for d in historical+recent:
         historical_only=d in historical
         day=str(d);latest,_=get(a.forecasts,f'{day}/x20_latest.json')
@@ -530,6 +714,10 @@ def run(a):
         axis15_previous=json.loads(axis15_target.read_text()) if axis15_target.exists() else {}
         axis15_cache={r['key']:r for r in axis15_previous.get('races',[]) if axis15_previous.get('policy')==AXIS15_POLICY}
         axis15_rows={};axis15_pending=[]
+        feature_target=folder/'axis_racer_exhibition_v1.json'
+        feature_previous=json.loads(feature_target.read_text()) if feature_target.exists() else {}
+        feature_cache={r['key']:r for r in feature_previous.get('races',[]) if feature_previous.get('policy')==FEATURE_POLICY}
+        feature_rows={};feature_pending=[]
         for p in latest['races']:
             if p.get('status')!='saved':continue
             key=p['key'];cut=stamp(p['cutoff']);rev=cut.strftime('%H%M')
@@ -565,6 +753,15 @@ def run(a):
                         if trial is not None:axis15_rows[key]=trial
                 except (KeyError,ValueError,TypeError,AssertionError) as e:
                     axis15_pending.append({'key':key,'reason':str(e)})
+                try:
+                    cached=feature_cache.get(key)
+                    if cached and cached['prediction_sha256']==ph and cached['result_sha256']==rh:
+                        feature_rows[key]=cached
+                    else:
+                        trial=feature_row(a.live,day,key,full,raw,ph,rh)
+                        if trial is not None:feature_rows[key]=trial
+                except (KeyError,ValueError,TypeError,AssertionError,IndexError,AttributeError) as e:
+                    feature_pending.append({'key':key,'reason':str(e)})
                 if historical_only:continue
                 old=rows.get(key)
                 if old and old['prediction_sha256']==ph and old['result_sha256']==rh and (old.get('exclusion24') or old.get('status')=='cancelled'):continue
@@ -591,12 +788,17 @@ def run(a):
             virtual_only=True,production_eligible=False,saved=out['saved'],pending=pending+axis15_pending,
             axes=axis15_metrics(axis_list),tickets=replay_metrics(axis_list),races=axis_list)
         if axis_report!=axis15_previous:write(axis15_target,axis_report)
+        feature_report=dict(date=day,policy=FEATURE_POLICY,research_only=True,retrospective=True,virtual_only=True,
+            production_eligible=False,saved=out['saved'],pending=pending+feature_pending,
+            races=sorted(feature_rows.values(),key=lambda r:r['key']))
+        if feature_report!=feature_previous:write(feature_target,feature_report)
         print(json.dumps({'date':day,'axis_candidate_replay_n':len(replay_list),
             'axis_candidate_replay_policy':REPLAY_VERSION},ensure_ascii=False))
         if not historical_only:print(json.dumps({'date':day,'saved':out['saved'],'pending':len(pending),'metrics':out['metrics']},ensure_ascii=False))
     replay_long_summary(a.out)
     axis15_summary(a.out)
     axis_cal_summary(a.out)
+    feature_summary(a.out)
 def selftest():
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
@@ -618,6 +820,7 @@ def selftest():
     mixed_selftest()
     axis15_selftest()
     axis_cal_selftest()
+    feature_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
