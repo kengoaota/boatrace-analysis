@@ -1,0 +1,60 @@
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from datetime import datetime,timedelta,date
+from unittest.mock import patch
+from tempfile import TemporaryDirectory
+from bs4 import BeautifulSoup
+import scheduled_live as s
+import fast_live as f
+from exacta_odds import exacta_observation
+
+def html(bad=False):
+    body='<div class="contentsFrame1">'
+    for ordered,label in [(True,'2連単オッズ'),(False,'2連複オッズ')]:
+        body+=f'<span class="title7_mainLabel">{label}</span><table><tbody>'
+        for r in range(5):
+            body+='<tr>'
+            for a in range(1,7):
+                others=[b for b in range(1,7) if b!=a]
+                b=others[r]
+                value='-' if bad and ordered and (a,b)==(1,2) else f'{a*10+b}.1'
+                body+=f'<td>{b}</td><td>{value}</td>'
+            body+='</tr>'
+        body+='</tbody></table>'
+    return BeautifulSoup(body+'</div>','html.parser')
+
+day=date(2026,12,14)
+deadline=datetime(2026,12,14,12,0,tzinfo=s.JST)
+received=deadline-timedelta(minutes=10)
+assert exacta_observation(html())['valid_quotes']==30
+assert exacta_observation(html(True))['status']=='partial'
+for n in (20,15,10,8):
+    assert f.optional_page(n,'odds2tf') and 'odds2tf' in f.SLOTS[n]
+    assert 'odds2tf' in s.SLOTS[n]
+assert f.group('odds2tf')=='two_boat' and f.LIMITS['two_boat']==1
+with patch('scheduled_live.request',return_value=(html(),received,'https://example.invalid/odds2tf')) as req,patch('scheduled_live.odds_metadata',return_value=(False,'11:50')):
+    row=s.fetch_page(day,1,1,'odds2tf',deadline,received)
+    assert req.call_count==1
+    assert row['status']=='saved' and len(row['odds'])==15
+    assert row['exacta']['status']=='saved' and len(row['exacta']['odds'])==30
+    assert row['exacta']['odds']['1-2']==12.1 and row['exacta']['odds']['2-1']==21.1
+    assert row['exacta']['fetched_at']==row['fetched_at'] and row['exacta']['publisher_at']==row['publisher_at']
+    assert row['exacta']['closing'] is False
+with patch('scheduled_live.request',return_value=(html(True),received,'url')),patch('scheduled_live.odds_metadata',return_value=(False,'11:50')):
+    row=s.fetch_page(day,1,1,'odds2tf',deadline,received)
+    assert row['status']=='saved' and row['exacta']['status']=='partial'
+    assert row['exacta']['valid_quotes']==29
+with patch('scheduled_live.request',return_value=(html(),deadline,'url')),patch('scheduled_live.odds_metadata',return_value=(True,None)):
+    assert s.fetch_page(day,1,1,'odds2tf',deadline,received)['status']=='missing'
+    row=s.fetch_page(day,1,1,'odds2tf',closing=True)
+    assert row['exacta']['closing'] is True and row['exacta']['valid_quotes']==30
+assert 'odds2tf' not in s.closing_pages(date(2026,12,13))
+assert 'odds2tf' in s.closing_pages(day)
+with TemporaryDirectory() as d:
+    root=Path(d)
+    with patch('scheduled_live.fetch_page',return_value={'status':'missing'}) as req:
+        s.save_closing_odds(root,day,'01-01',{'venue':1,'race':1})
+        s.save_closing_odds(root,day,'01-01',{'venue':1,'race':1})
+        assert sum(x.args[3]=='odds2tf' for x in req.call_args_list)==1
+print('exacta collection regression passed')
