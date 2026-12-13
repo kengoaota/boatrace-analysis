@@ -33,10 +33,30 @@ def live(raw):
     return next(iter(pays))
 
 def collect(dest,refs):
+    frozen=[git('rev-parse',r).decode().strip() for r in refs[:2]]
+    prior={}
+    saved=C.defaultdict(list)
+    if (dest/'manifest.json').exists():
+        last=json.loads((dest/'manifest.json').read_text())
+        assert sha((dest/'all.csv.gz').read_bytes())==last['files']['all.csv.gz']
+        prior={d['day']:d for d in last['days'] if d.get('count') and d.get('files')}
+        with gzip.open(dest/'all.csv.gz','rt',encoding='utf-8-sig') as f:
+            data=csv.reader(f);assert next(data)==HEADER
+            for r in data:
+                if r[0] not in prior:continue
+                for j in (1,2,4,6,7,13):
+                    if r[j]!='':r[j]=int(r[j])
+                for j in (10,11,12):
+                    if r[j]!='':r[j]=float(r[j])
+                saved[r[0]].append(r)
     index={r:set(git('ls-tree','-r','--name-only',r,'raw').decode().splitlines()) for r in refs[:2]}
     with tempfile.TemporaryDirectory() as tmp:
         for i in range((END-START).days+1):
             date=START+dt.timedelta(days=i);day=str(date)
+            if day in prior and last['commits'][:2]==frozen:
+                assert len(saved[day])==prior[day]['count']
+                yield prior[day],saved[day]
+                continue
             names={k:f'raw/{day}/{k}{date:%y%m%d}.lzh' for k in 'BK'}
             chosen=next((r for r in index if names['K'] in index[r]),None)
             meta=dict(day=day,source=chosen,errors={},files={})
@@ -75,7 +95,7 @@ def collect(dest,refs):
                         gap=one[3]-max(boats[l][3] for l in range(2,7))
                         features=[one[2],one[3],round(gap,2),one[5],sum(x[2][0]=='A' for x in boats.values())]
                     rows.append([day,v,n,''.join(map(str,t)),y,band(y),int(verified),int(standard),method,*(features or ['']*5)])
-            elif date==END:
+            elif day in ('2026-12-06','2026-12-07','2026-12-08','2026-12-13'):
                 ref=refs[2];meta['source']=ref
                 root=f'live/{day}'
                 races=json.loads(source(ref,root+'/schedule.json'))['races']
@@ -127,6 +147,30 @@ def analyze(rows):
         oct_dec=pre([r for r in matched if r[0]>='2026-10-01']),
         checked=sum(r[6]==1 for r in rows),standard=sum(r[7]==1 for r in rows))
 
+def test_risk(rows):
+    # Smoothing and factors fixed before testing. Fit on program fields only.
+    train=[r for r in rows if r[9] and r[0]<'2026-10-01']
+    test=[r for r in rows if r[9] and r[0]>='2026-10-01']
+    def factors(r):
+        return (r[1],r[2],r[9],max(-4,min(4,int(r[11]//.75))),int(r[12]//10),r[13])
+    def model(label):
+        prior=sum(map(label,train))/len(train)
+        counts=C.defaultdict(C.Counter)
+        for r in train:
+            for j,v in enumerate(factors(r)):counts[j,v][bool(label(r))]+=1
+        def score(r):
+            z=0
+            for j,v in enumerate(factors(r)):
+                c=counts[j,v]
+                rate=(c[True]+100*prior)/(sum(c.values())+100)
+                z+=rate-prior
+            return z
+        threshold=sorted(map(score,train))[int(.8*len(train))]
+        chosen=[r for r in test if score(r)>=threshold]
+        return dict(train_n=len(train),threshold=threshold,baseline=stats(test),selected=stats(chosen),
+                    monthly=split(chosen,lambda r:r[0][:7]),selected_high=stats([r for r in chosen if r[4]>=10000]))
+    return dict(payout=model(lambda r:r[4]>=10000),outside=model(lambda r:'1' not in r[3]))
+
 def run(dest,refs):
     dest=Path(dest);dest.mkdir(exist_ok=True,parents=True)
     code=sha(Path(__file__).read_bytes()+Path(ar.__file__).read_bytes())
@@ -143,6 +187,7 @@ def run(dest,refs):
     csvout(dest/'all.csv.gz',rows)
     csvout(dest/'high_5000.csv.gz',[r for r in rows if r[4]>=5000])
     result=analyze(rows)
+    result['pre_race_test']=test_risk(rows)
     result['listed']=sum(d['listed'] for d in days)
     result['missing_days']=[d['day'] for d in days if not d['count']]
     result['days']=len(days)
