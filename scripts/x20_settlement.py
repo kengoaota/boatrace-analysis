@@ -936,13 +936,174 @@ def independent_selftest():
     except ValueError:pass
     else:raise AssertionError('invalid independent distribution accepted')
 
+
+# Full-field prior-day calibration. No axis, exclusion, or odds in ranking.
+RANK_POLICY='independent120-prior-day-residual-v1'
+RANK_MODES=('baseline','lane_venue','entry','exhibition','racer','combined')
+RANK_GROUPS={'lane_venue':('lane','venue_lane'),'entry':('national3','local3','motor3','boat3','grade'),
+    'exhibition':('ex_rank','course','st_bucket'),'racer':('reg',)}
+
+def rank_boats(entry,preview):
+    # Prediction inputs only; no result identity or finish used here.
+    boats={}
+    for row in entry.get('tables',[[]])[0]:
+        if len(row)<8 or not re.fullmatch('[1-6]',norm(row[0])):continue
+        lane=int(norm(row[0]));m=re.match(r'^(\d{4})\s*/\s*([AB][12])\b',norm(row[2]))
+        if not m:continue
+        rates=[float(norm(row[k]).split()[2]) for k in (4,5,6,7)]
+        if lane in boats or any(not math.isfinite(v) or not 0<=v<=100 for v in rates):raise ValueError('invalid entry rates')
+        boats[lane]=dict(reg=int(m[1]),grade=m[2],**{k:int(v//10) for k,v in zip(('national3','local3','motor3','boat3'),rates)})
+    if set(boats)!=set(range(1,7)) or len({v['reg'] for v in boats.values()})!=6:raise ValueError('incomplete entry')
+    ex={}
+    for x in preview['preview']['boats']:
+        lane=int(x['boat']);t=float(x['exhibition_time']);c=int(x['exhibition_course'])
+        st=norm(x.get('exhibition_st_raw','')).upper()
+        st=-float(st[1:]) if st.startswith('F') else float(st)
+        if lane in ex or not 5<t<9 or not math.isfinite(st) or not -.5<=st<=.5:raise ValueError('invalid exhibition')
+        ex[lane]=(t,c,st)
+    if set(ex)!=set(boats) or {v[1] for v in ex.values()}!=set(boats):raise ValueError('incomplete exhibition')
+    for lane,b in boats.items():
+        t,c,st=ex[lane]
+        b.update(ex_rank=sum(v[0]<t for v in ex.values())+1,course=c,st_bucket=max(-5,min(5,math.floor(st/.05))))
+    return {str(l):v for l,v in boats.items()}
+
+def rank_source(ref,day,key,p,raw,ph,rh):
+    if p.get('key')!=key or raw.get('venue')!=int(key[:2]) or raw.get('race')!=int(key[3:]):raise ValueError('rank identity mismatch')
+    settled=score(p,raw)
+    if settled['status']!='settled':return None
+    q=p['probabilities']
+    independent_choices(q)
+    if tuple(map(int,p['trifecta'].split('-')))!=REPLAY_ORD[max(range(120),key=lambda i:q[i])]:raise ValueError('rank order mismatch')
+    refunded=set()
+    for tab in raw.get('tables',[]):
+        if tab and tab[0] and norm(tab[0][0])=='返還':
+            for line in tab[1:]:
+                for cell in line:refunded.update(map(int,re.findall('[1-6]',norm(cell))))
+    actual=settled['actual'].replace('-','')
+    if refunded.intersection(map(int,actual)):raise ValueError('rank refund conflict')
+    boats={};eh=xh=None;status='matched'
+    try:
+        entry,preview,eh,xh=feature_pages(ref,day,key,p)
+        boats=rank_boats(entry,preview)
+    except (KeyError,ValueError,TypeError,IndexError,AttributeError) as e:
+        status=str(e)
+    return dict(key=key,prediction_sha256=ph,result_sha256=rh,result_at=raw['fetched_at'],
+        q=q,actual=actual,payout=settled['trifecta_payout'],refunded=sorted(refunded),
+        boats=boats,feature_status=status,entry_sha256=eh,preview_sha256=xh)
+
+def rank_keys(row,lane,j,group):
+    if group=='lane_venue':
+        vals={'lane':lane,'venue_lane':row['key'][:2]+':'+str(lane)}
+    else:vals=row['boats'].get(str(lane),{})
+    return [(j,k,vals[k]) for k in RANK_GROUPS[group] if k in vals]
+
+def rank_fit(rows):
+    stats={}
+    for row in rows:
+        if row['refunded']:continue
+        q=row['q']
+        for j in range(3):
+            for lane in range(1,7):
+                expected=sum(v for order,v in zip(REPLAY_ORD,q) if order[j]==lane)
+                observed=int(int(row['actual'][j])==lane)
+                for group in RANK_GROUPS:
+                    for key in rank_keys(row,lane,j,group):
+                        o,e,n=stats.get(key,(0,0.,0))
+                        stats[key]=(o+observed,e+expected,n+1)
+    return stats
+
+def rank_distribution(row,stats,mode):
+    q=row['q']
+    if mode=='baseline':return list(q)
+    groups=tuple(RANK_GROUPS) if mode=='combined' else (mode,)
+    if not row['boats'] and mode in ('entry','exhibition','racer'):return list(q)
+    if not row['boats'] and mode=='combined':groups=('lane_venue',)
+    adj={}
+    for j in range(3):
+        for lane in range(1,7):
+            corrections=[]
+            for group in groups:
+                values=[]
+                for key in rank_keys(row,lane,j,group):
+                    o,e,n=stats.get(key,(0,0.,0))
+                    # Shrink toward no correction; sparse categories remain near baseline.
+                    prior=40 if group=='racer' else 25
+                    values.append(math.log((o+prior)/(e+prior)))
+                if values:corrections.append(sum(values)/len(values))
+            adj[j,lane]=max(-.35,min(.35,sum(corrections)/len(corrections))) if corrections else 0.
+    weighted=[v*math.exp(sum(adj[j,lane] for j,lane in enumerate(order))) for order,v in zip(REPLAY_ORD,q)]
+    total=sum(weighted)
+    return [v/total for v in weighted]
+
+def rank_evaluate(row,stats):
+    results={};scores={}
+    actual=tuple(map(int,row['actual']));idx=REPLAY_ORD.index(actual);ref=set(row['refunded'])
+    for mode in RANK_MODES:
+        q=rank_distribution(row,stats,mode)
+        ranked=sorted(range(120),key=lambda i:(-q[i],i))
+        scores[mode]=dict(logloss=-math.log(max(1e-15,q[idx])),brier=sum((v-int(i==idx))**2 for i,v in enumerate(q)),
+            actual_rank=ranked.index(idx)+1)
+        for n in INDEPENDENT_COUNTS:
+            chosen=ranked[:n];tickets=[REPLAY_ORD[i] for i in chosen]
+            hit=idx in chosen;win=row['payout'] if hit else 0
+            refund=100*sum(bool(ref.intersection(t)) for t in tickets)
+            results[f'{mode}_{n}']=dict(hit=int(hit),stake=n*100,paid=win+refund,win=win,refund=refund,
+                predicted_mass=sum(q[i] for i in chosen),tickets=[''.join(map(str,t)) for t in tickets])
+    return dict(key=row['key'],results=results,distribution_scores=scores,matched=bool(row['boats']),refund_race=bool(ref))
+
+def rank_summary(out):
+    reports=[]
+    for path in sorted(out.glob('20??-??-??/independent120_rank_source_v1.json')):
+        d=json.loads(path.read_text())
+        if d.get('policy')==RANK_POLICY and d.get('date')==path.parent.name:reports.append(d)
+    if len(reports)<4:return
+    rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
+    if len({(r['day'],r['key']) for r in rows})!=len(rows):raise ValueError('duplicate rank race')
+    days=[d['date'] for d in reports];tests=[];training={};daily={}
+    for day in days[3:]:
+        midnight=stamp(day+'T00:00:00+09:00')
+        earlier=[r for r in rows if r['day']<day and stamp(r['result_at'])<midnight]
+        stats=rank_fit(earlier)
+        today=[rank_evaluate(r,stats) for r in rows if r['day']==day]
+        tests.extend(today)
+        training[day]=dict(n=len(earlier),normal_n=sum(not r['refunded'] for r in earlier),
+            matched_n=sum(bool(r['boats']) for r in earlier),test_n=len(today))
+        daily[day]=independent_metrics(today)
+    matched=[r for r in tests if r['matched']]
+    scores={m:{k:sum(r['distribution_scores'][m][k] for r in tests)/len(tests) for k in ('logloss','brier','actual_rank')} for m in RANK_MODES} if tests else {}
+    result=dict(policy=RANK_POLICY,research_only=True,retrospective=True,virtual_only=True,production_eligible=False,
+        axis_used=False,exclusion_used=False,odds_used=False,source_n=len(rows),test_n=len(tests),matched_test_n=len(matched),
+        training=training,daily=daily,metrics=independent_metrics(tests),matched_only_metrics=independent_metrics(matched),
+        distribution_scores=scores,coverage=[dict(date=d['date'],scheduled=d['scheduled'],saved=d['saved'],settled=len(d['races']),
+            matched=sum(bool(r['boats']) for r in d['races']),pending=len(d['pending'])) for d in reports],
+        limitations=['same frozen X20 base; not independently trained models','fixed predeclared shrinkage, no same-day labels in training',
+            'missing feature data retained; feature modes fall back to base, combined to lane/venue',
+            'refund races retained for evaluation, omitted from training','no live prediction changes'])
+    target=out/'independent120_rank_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
+def rank_selftest():
+    q=[1/120]*120
+    row=dict(key='01-01',q=q,actual='654',payout=800,refunded=[],boats={})
+    assert rank_distribution(row,{},'baseline')==q
+    stats=rank_fit([row])
+    for m in RANK_MODES:
+        v=rank_distribution(row,stats,m)
+        assert math.isclose(sum(v),1)
+        assert v==rank_distribution(dict(row,actual='123',payout=9999),stats,m)
+    scored=rank_evaluate(row,stats)
+    assert len(scored['results'])==72
+    assert all(len(set(v['tickets']))*100==v['stake'] for v in scored['results'].values())
+    assert rank_distribution(row,stats,'entry')==q
+
 def run(a):
     now=datetime.datetime.now(JST)
     # Backfill the available earlier immutable X20 days once. Daily
     # settlement continues only for yesterday and today.
     recent=[now.date()-datetime.timedelta(days=1),now.date()]
     archive=sorted({datetime.date(2026,12,k) for k in (9,10,11)} | {datetime.date.fromisoformat(p.parent.name) for p in a.out.glob('20??-??-??/axis15_before_exclusion_v1.json')})
-    historical=[d for d in archive if d<recent[0] and (not (a.out/str(d)/'axis_candidate_replay_v1.json').exists() or not (a.out/str(d)/'axis15_before_exclusion_v1.json').exists() or not (a.out/str(d)/'axis_racer_exhibition_v1.json').exists() or not (a.out/str(d)/'axis_three_pair_coverage_v1.json').exists() or not (a.out/str(d)/'independent120_v1.json').exists())]
+    historical=[d for d in archive if d<recent[0] and (not (a.out/str(d)/'axis_candidate_replay_v1.json').exists() or not (a.out/str(d)/'axis15_before_exclusion_v1.json').exists() or not (a.out/str(d)/'axis_racer_exhibition_v1.json').exists() or not (a.out/str(d)/'axis_three_pair_coverage_v1.json').exists() or not (a.out/str(d)/'independent120_v1.json').exists() or not (a.out/str(d)/'independent120_rank_source_v1.json').exists())]
     for d in historical+recent:
         historical_only=d in historical
         day=str(d);latest,_=get(a.forecasts,f'{day}/x20_latest.json')
@@ -972,6 +1133,10 @@ def run(a):
         independent_previous=json.loads(independent_target.read_text()) if independent_target.exists() else {}
         independent_cache={r['key']:r for r in independent_previous.get('races',[]) if independent_previous.get('policy')==INDEPENDENT_POLICY}
         independent_rows={};independent_pending=[]
+        rank_target=folder/'independent120_rank_source_v1.json'
+        rank_previous=json.loads(rank_target.read_text()) if rank_target.exists() else {}
+        rank_cache={r['key']:r for r in rank_previous.get('races',[]) if rank_previous.get('policy')==RANK_POLICY}
+        rank_rows={};rank_pending=[]
         for p in latest['races']:
             if p.get('status')!='saved':continue
             key=p['key'];cut=stamp(p['cutoff']);rev=cut.strftime('%H%M')
@@ -1034,6 +1199,15 @@ def run(a):
                         if trial is not None:independent_rows[key]=trial
                 except (KeyError,ValueError,TypeError,AssertionError) as e:
                     independent_pending.append({'key':key,'reason':str(e)})
+                try:
+                    cached=rank_cache.get(key)
+                    if cached and cached['prediction_sha256']==ph and cached['result_sha256']==rh:
+                        rank_rows[key]=cached
+                    else:
+                        trial=rank_source(a.live,day,key,full,raw,ph,rh)
+                        if trial is not None:rank_rows[key]=trial
+                except (KeyError,ValueError,TypeError,AssertionError) as e:
+                    rank_pending.append({'key':key,'reason':str(e)})
                 if historical_only:continue
                 old=rows.get(key)
                 if old and old['prediction_sha256']==ph and old['result_sha256']==rh and (old.get('exclusion24') or old.get('status')=='cancelled'):continue
@@ -1074,6 +1248,10 @@ def run(a):
             production_eligible=False,scheduled=len(latest['races']),saved=out['saved'],pending=pending+independent_pending,
             metrics=independent_metrics(independent_list),races=independent_list)
         if independent_report!=independent_previous:write(independent_target,independent_report)
+        rank_report=dict(date=day,policy=RANK_POLICY,research_only=True,retrospective=True,virtual_only=True,
+            production_eligible=False,scheduled=len(latest['races']),saved=out['saved'],pending=pending+rank_pending,
+            races=sorted(rank_rows.values(),key=lambda r:r['key']))
+        if rank_report!=rank_previous:write(rank_target,rank_report)
         print(json.dumps({'date':day,'axis_candidate_replay_n':len(replay_list),
             'axis_candidate_replay_policy':REPLAY_VERSION},ensure_ascii=False))
         if not historical_only:print(json.dumps({'date':day,'saved':out['saved'],'pending':len(pending),'metrics':out['metrics']},ensure_ascii=False))
@@ -1083,6 +1261,7 @@ def run(a):
     feature_summary(a.out)
     cover_summary(a.out)
     independent_summary(a.out)
+    rank_summary(a.out)
 def selftest():
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
@@ -1107,6 +1286,7 @@ def selftest():
     feature_selftest()
     cover_selftest()
     independent_selftest()
+    rank_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
