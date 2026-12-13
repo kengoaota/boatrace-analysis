@@ -1,0 +1,29 @@
+name: Exacta historical predeadline recovery audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [research-nirentan-annual-20261213]
+    paths: ['.github/workflows/exacta-predeadline-recovery.yml']
+permissions:
+  contents: read
+concurrency:
+  group: exacta-predeadline-recovery-20261214
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.ref == 'refs/heads/research-nirentan-annual-20261213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git fetch --no-tags --depth=1 origin +refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
+      - run: |
+          python -m py_compile exacta_predeadline_recovery.py
+          python -u exacta_predeadline_recovery.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exacta-predeadline-recovery-20261214
+          path: exacta_predeadline_recovery/
+          retention-days: 30
