@@ -1387,6 +1387,45 @@ def payout_exposure_selftest():
     assert all(len(v)==len(set(v))==2 for v in c.values())
     assert payout_exposure_choices(q,[10.]*120)['band100']==[0,1]
 
+
+# Separate descriptive research leaderboards. Never use these in live picks.
+DUAL_EVAL_POLICY='independent120-dual-objective-v1'
+def dual_eval_report(out):
+    def load(name):
+        path=out/name
+        return json.loads(path.read_text()) if path.exists() else {}
+    normal=load('independent120_compact_summary_v1.json')
+    high=load('independent120_payout_rank_summary_v1.json')
+    if not normal or not high:return
+    if normal.get('policy')!=COMPACT_POLICY or high.get('policy')!=PAYOUT_RANK_POLICY:return
+    def record(name,m):
+        return dict(mode=name,n=m['n'],hits=m['hits'],hit_pct=m['hit_pct'],roi=m['roi'],profit=m['profit'],
+            average_tickets=m['average_tickets'],roi_without_largest_payout=m['roi_without_largest_payout'],
+            roi_without_top3_payouts=m['roi_without_top3_payouts'],
+            realized_100x_hits=m.get('realized_100x_hits'),changed_races_vs_racer=m.get('changed_races_vs_racer'))
+    # Exclude comparison-only fixed3 from the compact leaderboard.
+    nm=[record(k,v) for k,v in normal['metrics'].items() if not k.endswith('_fixed3') and v['average_tickets']<=2]
+    hm=[record(k,v) for k,v in high['matched_metrics'].items()]
+    if not nm or not hm:return
+    if len({v['n'] for v in nm})!=1 or len({v['n'] for v in hm})!=1:raise ValueError('unequal comparison coverage')
+    nm.sort(key=lambda v:(-v['roi'],-v['profit'],-v['hit_pct'],v['mode']))
+    hm.sort(key=lambda v:(-v['hit_pct'],-v['roi'],-v['profit'],v['mode']))
+    def leaders(xs,keys):
+        return [v['mode'] for v in xs if all(v[k]==xs[0][k] for k in keys)]
+    result=dict(policy=DUAL_EVAL_POLICY,research_only=True,retrospective=True,virtual_only=True,production_eligible=False,
+        normal=dict(objective=['roi','profit','hit_pct'],n=nm[0]['n'],leaderboard=nm,
+            tied_leaders=leaders(nm,('roi','profit','hit_pct')),coverage=normal.get('coverage'),daily=normal.get('daily')),
+        high=dict(objective=['hit_pct','roi','profit'],band='pre-cutoff >=100x',n=hm[0]['n'],
+            leaderboard=hm,tied_leaders=leaders(hm,('hit_pct','roi','profit')),coverage=high.get('coverage'),
+            daily_matched=high.get('daily_matched'),risk=high.get('matched_risk')),
+        limitations=['descriptive comparison only; no winner selection for production',
+            'normal and high have different eligible samples; high excludes market-missing rows from its within-band leaderboard',
+            'other odds bands have only exposure comparison, not six-model accuracy comparisons',
+            'all results are retrospective, short-history and use related model variants'])
+    target=out/'independent120_dual_objective_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
 def run(a):
     now=datetime.datetime.now(JST)
     # Backfill the available earlier immutable X20 days once. Daily
@@ -1553,6 +1592,7 @@ def run(a):
     independent_summary(a.out)
     rank_summary(a.out)
     payout_exposure_report(a.out,a.live,a.forecasts)
+    dual_eval_report(a.out)
 def selftest():
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
