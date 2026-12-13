@@ -26,6 +26,9 @@ def main(a):
     for folder in sorted(a.pred.glob("2026-12-*")):
         d=folder.name
         if not "2026-12-08"<=d<="2026-12-13":continue
+        if not (folder/"x20_latest.json").is_file():
+            coverage[d+":missing_x20_index"]+=1
+            continue
         latest=read(folder/"x20_latest.json");assert latest["date"]==d
         history=history_counts(a.live/"live",d)
         for x in latest["races"]:
