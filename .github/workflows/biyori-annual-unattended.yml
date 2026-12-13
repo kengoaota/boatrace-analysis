@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 6c838673aab47af2a7f82b5403c0115188fc5f6f
+          ref: 605ca83845169e43b4adaae2ff03a43b2bc7893e
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -40,7 +40,7 @@ jobs:
         env:
           RESUME: ${{ github.event_name == 'workflow_dispatch' && inputs.resume_after_review }}
           GH_TOKEN: ${{ github.token }}
-          REVIEWED_TRIAL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[review-biyori-48952506970]') }}
+          REVIEWED_TRIAL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[review-biyori-48987800943-other-races]') }}
         run: |
           set -euo pipefail
           # Existing persisted state is authoritative, including safety pauses.
@@ -69,9 +69,9 @@ jobs:
           else:
               allowed=os.environ.get('INITIAL_CONCLUSION')=='success'
               reason='initial run API status: '+os.environ.get('INITIAL_CONCLUSION','unknown')
-          trial=(os.environ.get('REVIEWED_TRIAL')=='true' and s.get('paused') is True and str(s.get('run_id'))=='48952506970' and str(s.get('exit_code'))=='75')
+          trial=(os.environ.get('REVIEWED_TRIAL')=='true' and s.get('paused') is True and str(s.get('run_id'))=='48987800943' and str(s.get('exit_code'))=='75')
           if os.environ.get('RESUME')=='true':allowed=True;reason='explicit reviewed resume'
-          if trial:allowed=True;reason='one bounded reviewed trial of tested deferred-target policy'
+          if trial:allowed=True;reason='one bounded reviewed trial prioritizing other unattempted races'
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('run='+str(allowed).lower()+'\n')
               f.write('trial='+str(trial).lower()+'\n')
@@ -145,7 +145,7 @@ jobs:
           trial="${{ steps.gate.outputs.trial }}"
           before=0
           if [[ "$trial" == true ]]; then
-            export BIYORI_BATCH_LIMIT=3 BIYORI_BUDGET_SECONDS=180
+            export BIYORI_BATCH_LIMIT=3 BIYORI_BUDGET_SECONDS=180 BIYORI_OTHER_RACE_TRIAL=1
             before=$(git ls-files 'biyori-odds/*.json' 'biyori-odds/**/*.json' | sort -u | wc -l)
           fi
           set +e
