@@ -1,0 +1,37 @@
+name: Nirentan chronological position research (one shot)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research-nirentan-annual-20261213]
+    paths: ['.github/workflows/nirentan-position-research.yml']
+permissions:
+  contents: read
+concurrency:
+  group: nirentan-position-research-20261213
+  cancel-in-progress: false
+jobs:
+  research:
+    if: github.ref == 'refs/heads/research-nirentan-annual-20261213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install research dependency
+        run: python -m pip install numpy
+      - name: Read existing official archives
+        run: git fetch --no-tags --depth=1 origin +refs/heads/boatrace-data:refs/remotes/origin/boatrace-data +refs/heads/research-archive:refs/remotes/origin/research-archive
+      - name: Chronological training and validation
+        run: |
+          python -m py_compile nirentan_position.py
+          python nirentan_position.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nirentan-position-research
+          path: nirentan_position.json
+          retention-days: 14
