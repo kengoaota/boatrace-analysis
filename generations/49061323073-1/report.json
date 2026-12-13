@@ -1,0 +1,1531 @@
+{
+  "version": "1.3.0",
+  "sha": "904cb4365f52e579277c5e88e209c2dd3b7964b4",
+  "research_only": true,
+  "scope": {
+    "scope": "Prior verified 13500 unique normal payouts only. Earlier missing/refunded/unsettled counts unknown. Exhibition timestamps unverified."
+  },
+  "rules": "Loss stages mutually exclusive. Vectors [count, total actual payout yen, largest actual payout yen]. 2 x 100 yen. Free top 2, open second outside constraints, hedge breaks axis, near tie requires 90% of second probability. keep_first fixes control top and uses best remaining mix. X20 historical replay through previous validation tree, delta excludes Toda 4R prospective snapshot. Previously seen dates; no promotion.",
+  "inputs": {
+    "saved-live": "a0408ece60f93ea84cf9d96b54e4b0825a4480ab",
+    "saved-official": "f90898e1169a4792920abe3fd0d33b9a9d746f82"
+  },
+  "coverage": {
+    "no_qualified_timestamp": 12175,
+    "public": 1288,
+    "live": 37
+  },
+  "x20_coverage": {
+    "2026-12-09:saved": 90,
+    "2026-12-09:matched": 87,
+    "2026-12-09:refund": 3,
+    "2026-12-09:no_eligible_quote": 10,
+    "2026-12-10:saved": 137,
+    "2026-12-10:matched": 135,
+    "2026-12-10:no_eligible_quote": 34,
+    "2026-12-10:refund": 2,
+    "2026-12-11:saved": 146,
+    "2026-12-11:matched": 143,
+    "2026-12-11:no_eligible_quote": 53,
+    "2026-12-11:refund": 3,
+    "2026-12-12:saved": 151,
+    "2026-12-12:matched": 147,
+    "2026-12-12:no_eligible_quote": 71,
+    "2026-12-12:refund": 4,
+    "2026-12-13:saved": 62,
+    "2026-12-13:matched": 49,
+    "2026-12-13:no_eligible_quote": 43,
+    "2026-12-13:FileNotFoundError": 13
+  },
+  "G": {
+    "all": {
+      "n": 13500,
+      "miss_axis": [
+        5774,
+        72254390,
+        820900
+      ],
+      "miss_exclusion_after_axis": [
+        2076,
+        11178400,
+        256790
+      ],
+      "miss_ranking": [
+        3307,
+        9908220,
+        35950
+      ],
+      "control_hit": [
+        2343,
+        2210860,
+        10870
+      ],
+      "control": {
+        "hits": 2343,
+        "hit_pct": 17.356,
+        "roi": 81.884,
+        "profit": -489140,
+        "without_max": 81.481,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "free": {
+        "hits": 2217,
+        "hit_pct": 16.422,
+        "roi": 81.039,
+        "profit": -511940,
+        "without_max": 80.813,
+        "changed": 5226,
+        "lost": [
+          397,
+          450330,
+          10870
+        ],
+        "gained": [
+          271,
+          427530,
+          6120
+        ]
+      },
+      "open_second": {
+        "hits": 2221,
+        "hit_pct": 16.452,
+        "roi": 80.929,
+        "profit": -514920,
+        "without_max": 80.702,
+        "changed": 5226,
+        "lost": [
+          378,
+          422380,
+          10870
+        ],
+        "gained": [
+          256,
+          396600,
+          6120
+        ]
+      },
+      "hedge": {
+        "hits": 1804,
+        "hit_pct": 13.363,
+        "roi": 79.193,
+        "profit": -561800,
+        "without_max": 78.921,
+        "changed": 13500,
+        "lost": [
+          1097,
+          1103770,
+          10870
+        ],
+        "gained": [
+          558,
+          1031110,
+          7340
+        ]
+      },
+      "near_tie": {
+        "hits": 2179,
+        "hit_pct": 16.141,
+        "roi": 79.609,
+        "profit": -550570,
+        "without_max": 79.349,
+        "changed": 5663,
+        "lost": [
+          415,
+          488930,
+          10870
+        ],
+        "gained": [
+          251,
+          427500,
+          7000
+        ]
+      }
+    },
+    "early": {
+      "n": 4307,
+      "miss_axis": [
+        1849,
+        22064340,
+        309550
+      ],
+      "miss_exclusion_after_axis": [
+        656,
+        4005060,
+        256790
+      ],
+      "miss_ranking": [
+        1071,
+        3131600,
+        35950
+      ],
+      "control_hit": [
+        731,
+        688130,
+        10870
+      ],
+      "control": {
+        "hits": 731,
+        "hit_pct": 16.972,
+        "roi": 79.885,
+        "profit": -173270,
+        "without_max": 78.623,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "free": {
+        "hits": 704,
+        "hit_pct": 16.345,
+        "roi": 81.41,
+        "profit": -160130,
+        "without_max": 80.849,
+        "changed": 1703,
+        "lost": [
+          123,
+          137000,
+          10870
+        ],
+        "gained": [
+          96,
+          150140,
+          3740
+        ]
+      },
+      "open_second": {
+        "hits": 709,
+        "hit_pct": 16.462,
+        "roi": 81.9,
+        "profit": -155910,
+        "without_max": 81.339,
+        "changed": 1703,
+        "lost": [
+          115,
+          125870,
+          10870
+        ],
+        "gained": [
+          93,
+          143230,
+          3740
+        ]
+      },
+      "hedge": {
+        "hits": 574,
+        "hit_pct": 13.327,
+        "roi": 80.707,
+        "profit": -166190,
+        "without_max": 79.855,
+        "changed": 4307,
+        "lost": [
+          349,
+          345600,
+          10870
+        ],
+        "gained": [
+          192,
+          352680,
+          7340
+        ]
+      },
+      "near_tie": {
+        "hits": 690,
+        "hit_pct": 16.02,
+        "roi": 77.597,
+        "profit": -192980,
+        "without_max": 77.035,
+        "changed": 1846,
+        "lost": [
+          128,
+          155870,
+          10870
+        ],
+        "gained": [
+          87,
+          136160,
+          3740
+        ]
+      }
+    },
+    "later": {
+      "n": 9193,
+      "miss_axis": [
+        3925,
+        50190050,
+        820900
+      ],
+      "miss_exclusion_after_axis": [
+        1420,
+        7173340,
+        219690
+      ],
+      "miss_ranking": [
+        2236,
+        6776620,
+        35180
+      ],
+      "control_hit": [
+        1612,
+        1522730,
+        6210
+      ],
+      "control": {
+        "hits": 1612,
+        "hit_pct": 17.535,
+        "roi": 82.82,
+        "profit": -315870,
+        "without_max": 82.482,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "free": {
+        "hits": 1513,
+        "hit_pct": 16.458,
+        "roi": 80.865,
+        "profit": -351810,
+        "without_max": 80.532,
+        "changed": 3523,
+        "lost": [
+          274,
+          313330,
+          6210
+        ],
+        "gained": [
+          175,
+          277390,
+          6120
+        ]
+      },
+      "open_second": {
+        "hits": 1512,
+        "hit_pct": 16.447,
+        "roi": 80.474,
+        "profit": -359010,
+        "without_max": 80.141,
+        "changed": 3523,
+        "lost": [
+          263,
+          296510,
+          6210
+        ],
+        "gained": [
+          163,
+          253370,
+          6120
+        ]
+      },
+      "hedge": {
+        "hits": 1230,
+        "hit_pct": 13.38,
+        "roi": 78.483,
+        "profit": -395610,
+        "without_max": 78.102,
+        "changed": 9193,
+        "lost": [
+          748,
+          758170,
+          6210
+        ],
+        "gained": [
+          366,
+          678430,
+          7000
+        ]
+      },
+      "near_tie": {
+        "hits": 1489,
+        "hit_pct": 16.197,
+        "roi": 80.551,
+        "profit": -357590,
+        "without_max": 80.17,
+        "changed": 3817,
+        "lost": [
+          287,
+          333060,
+          5030
+        ],
+        "gained": [
+          164,
+          291340,
+          7000
+        ]
+      }
+    },
+    "split": "2026-10-01"
+  },
+  "G_price": {
+    "all": {
+      "n": 1325,
+      "miss_axis": [
+        576,
+        6954750,
+        254270
+      ],
+      "miss_exclusion_after_axis": [
+        197,
+        1079860,
+        100410
+      ],
+      "miss_ranking": [
+        323,
+        1052740,
+        35950
+      ],
+      "control_hit": [
+        229,
+        208180,
+        4840
+      ],
+      "control": {
+        "hits": 229,
+        "hit_pct": 17.283,
+        "roi": 78.558,
+        "profit": -56820,
+        "without_max": 76.732,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "mix": {
+        "hits": 179,
+        "hit_pct": 13.509,
+        "roi": 79.815,
+        "profit": -53490,
+        "without_max": 76.94,
+        "changed": 768,
+        "lost": [
+          95,
+          77850,
+          3930
+        ],
+        "gained": [
+          45,
+          81180,
+          7620
+        ]
+      },
+      "keep_first": {
+        "hits": 197,
+        "hit_pct": 14.868,
+        "roi": 80.785,
+        "profit": -50920,
+        "without_max": 77.909,
+        "changed": 594,
+        "lost": [
+          67,
+          57720,
+          3930
+        ],
+        "gained": [
+          35,
+          63620,
+          7620
+        ]
+      },
+      "quarter": {
+        "hits": 212,
+        "hit_pct": 16.0,
+        "roi": 76.694,
+        "profit": -61760,
+        "without_max": 74.868,
+        "changed": 346,
+        "lost": [
+          36,
+          33810,
+          3930
+        ],
+        "gained": [
+          19,
+          28870,
+          2860
+        ]
+      }
+    },
+    "early": {
+      "n": 1288,
+      "miss_axis": [
+        560,
+        6781000,
+        254270
+      ],
+      "miss_exclusion_after_axis": [
+        190,
+        1058780,
+        100410
+      ],
+      "miss_ranking": [
+        316,
+        1004460,
+        35950
+      ],
+      "control_hit": [
+        222,
+        203500,
+        4840
+      ],
+      "control": {
+        "hits": 222,
+        "hit_pct": 17.236,
+        "roi": 78.998,
+        "profit": -54100,
+        "without_max": 77.12,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "mix": {
+        "hits": 174,
+        "hit_pct": 13.509,
+        "roi": 80.784,
+        "profit": -49500,
+        "without_max": 77.826,
+        "changed": 743,
+        "lost": [
+          92,
+          75490,
+          3930
+        ],
+        "gained": [
+          44,
+          80090,
+          7620
+        ]
+      },
+      "keep_first": {
+        "hits": 191,
+        "hit_pct": 14.829,
+        "roi": 81.475,
+        "profit": -47720,
+        "without_max": 78.517,
+        "changed": 577,
+        "lost": [
+          65,
+          56150,
+          3930
+        ],
+        "gained": [
+          34,
+          62530,
+          7620
+        ]
+      },
+      "quarter": {
+        "hits": 205,
+        "hit_pct": 15.916,
+        "roi": 76.852,
+        "profit": -59630,
+        "without_max": 74.973,
+        "changed": 333,
+        "lost": [
+          34,
+          32530,
+          3930
+        ],
+        "gained": [
+          17,
+          27000,
+          2860
+        ]
+      }
+    },
+    "later": {
+      "n": 37,
+      "miss_axis": [
+        16,
+        173750,
+        32870
+      ],
+      "miss_exclusion_after_axis": [
+        7,
+        21080,
+        5730
+      ],
+      "miss_ranking": [
+        7,
+        48280,
+        22690
+      ],
+      "control_hit": [
+        7,
+        4680,
+        1080
+      ],
+      "control": {
+        "hits": 7,
+        "hit_pct": 18.919,
+        "roi": 63.243,
+        "profit": -2720,
+        "without_max": 48.649,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "mix": {
+        "hits": 5,
+        "hit_pct": 13.514,
+        "roi": 46.081,
+        "profit": -3990,
+        "without_max": 31.351,
+        "changed": 25,
+        "lost": [
+          3,
+          2360,
+          1080
+        ],
+        "gained": [
+          1,
+          1090,
+          1090
+        ]
+      },
+      "keep_first": {
+        "hits": 6,
+        "hit_pct": 16.216,
+        "roi": 56.757,
+        "profit": -3200,
+        "without_max": 42.027,
+        "changed": 17,
+        "lost": [
+          2,
+          1570,
+          1080
+        ],
+        "gained": [
+          1,
+          1090,
+          1090
+        ]
+      },
+      "quarter": {
+        "hits": 7,
+        "hit_pct": 18.919,
+        "roi": 71.216,
+        "profit": -2130,
+        "without_max": 56.486,
+        "changed": 13,
+        "lost": [
+          2,
+          1280,
+          790
+        ],
+        "gained": [
+          2,
+          1870,
+          1090
+        ]
+      }
+    },
+    "split": "2026-10-01"
+  },
+  "X": {
+    "all": {
+      "n": 547,
+      "miss_axis": [
+        226,
+        3593660,
+        625030
+      ],
+      "miss_exclusion_after_axis": [
+        75,
+        370910,
+        46710
+      ],
+      "miss_ranking": [
+        126,
+        362040,
+        20550
+      ],
+      "control_hit": [
+        120,
+        112690,
+        10800
+      ],
+      "control": {
+        "hits": 120,
+        "hit_pct": 21.938,
+        "roi": 103.007,
+        "profit": 3290,
+        "without_max": 93.135,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "free": {
+        "hits": 119,
+        "hit_pct": 21.755,
+        "roi": 101.453,
+        "profit": 1590,
+        "without_max": 91.581,
+        "changed": 112,
+        "lost": [
+          7,
+          9510,
+          3120
+        ],
+        "gained": [
+          6,
+          7810,
+          1860
+        ]
+      },
+      "open_second": {
+        "hits": 118,
+        "hit_pct": 21.572,
+        "roi": 99.753,
+        "profit": -270,
+        "without_max": 89.881,
+        "changed": 112,
+        "lost": [
+          7,
+          9510,
+          3120
+        ],
+        "gained": [
+          5,
+          5950,
+          1530
+        ]
+      },
+      "hedge": {
+        "hits": 84,
+        "hit_pct": 15.356,
+        "roi": 85.512,
+        "profit": -15850,
+        "without_max": 81.828,
+        "changed": 547,
+        "lost": [
+          54,
+          56690,
+          10800
+        ],
+        "gained": [
+          18,
+          37550,
+          3640
+        ]
+      },
+      "near_tie": {
+        "hits": 113,
+        "hit_pct": 20.658,
+        "roi": 94.534,
+        "profit": -5980,
+        "without_max": 84.662,
+        "changed": 131,
+        "lost": [
+          8,
+          9900,
+          3120
+        ],
+        "gained": [
+          1,
+          630,
+          630
+        ]
+      }
+    },
+    "early": {
+      "n": 365,
+      "miss_axis": [
+        151,
+        2322460,
+        625030
+      ],
+      "miss_exclusion_after_axis": [
+        48,
+        249450,
+        46710
+      ],
+      "miss_ranking": [
+        88,
+        265910,
+        20550
+      ],
+      "control_hit": [
+        78,
+        71620,
+        4030
+      ],
+      "control": {
+        "hits": 78,
+        "hit_pct": 21.37,
+        "roi": 98.11,
+        "profit": -1380,
+        "without_max": 92.589,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "free": {
+        "hits": 77,
+        "hit_pct": 21.096,
+        "roi": 95.151,
+        "profit": -3540,
+        "without_max": 89.63,
+        "changed": 70,
+        "lost": [
+          5,
+          6650,
+          3120
+        ],
+        "gained": [
+          4,
+          4490,
+          1530
+        ]
+      },
+      "open_second": {
+        "hits": 77,
+        "hit_pct": 21.096,
+        "roi": 95.151,
+        "profit": -3540,
+        "without_max": 89.63,
+        "changed": 70,
+        "lost": [
+          5,
+          6650,
+          3120
+        ],
+        "gained": [
+          4,
+          4490,
+          1530
+        ]
+      },
+      "hedge": {
+        "hits": 57,
+        "hit_pct": 15.616,
+        "roi": 91.219,
+        "profit": -6410,
+        "without_max": 85.699,
+        "changed": 365,
+        "lost": [
+          34,
+          30880,
+          3120
+        ],
+        "gained": [
+          13,
+          25850,
+          3640
+        ]
+      },
+      "near_tie": {
+        "hits": 73,
+        "hit_pct": 20.0,
+        "roi": 88.945,
+        "profit": -8070,
+        "without_max": 83.425,
+        "changed": 93,
+        "lost": [
+          6,
+          7320,
+          3120
+        ],
+        "gained": [
+          1,
+          630,
+          630
+        ]
+      }
+    },
+    "later": {
+      "n": 182,
+      "miss_axis": [
+        75,
+        1271200,
+        128290
+      ],
+      "miss_exclusion_after_axis": [
+        27,
+        121460,
+        34660
+      ],
+      "miss_ranking": [
+        38,
+        96130,
+        7500
+      ],
+      "control_hit": [
+        42,
+        41070,
+        10800
+      ],
+      "control": {
+        "hits": 42,
+        "hit_pct": 23.077,
+        "roi": 112.83,
+        "profit": 4670,
+        "without_max": 83.159,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "free": {
+        "hits": 42,
+        "hit_pct": 23.077,
+        "roi": 114.093,
+        "profit": 5130,
+        "without_max": 84.423,
+        "changed": 42,
+        "lost": [
+          2,
+          2860,
+          1740
+        ],
+        "gained": [
+          2,
+          3320,
+          1860
+        ]
+      },
+      "open_second": {
+        "hits": 41,
+        "hit_pct": 22.527,
+        "roi": 108.984,
+        "profit": 3270,
+        "without_max": 79.313,
+        "changed": 42,
+        "lost": [
+          2,
+          2860,
+          1740
+        ],
+        "gained": [
+          1,
+          1460,
+          1460
+        ]
+      },
+      "hedge": {
+        "hits": 27,
+        "hit_pct": 14.835,
+        "roi": 74.066,
+        "profit": -9440,
+        "without_max": 66.621,
+        "changed": 182,
+        "lost": [
+          20,
+          25810,
+          10800
+        ],
+        "gained": [
+          5,
+          11700,
+          2710
+        ]
+      },
+      "near_tie": {
+        "hits": 40,
+        "hit_pct": 21.978,
+        "roi": 105.742,
+        "profit": 2090,
+        "without_max": 76.071,
+        "changed": 38,
+        "lost": [
+          2,
+          2580,
+          1460
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "split": "2026-12-12"
+  },
+  "X_price": {
+    "all": {
+      "n": 349,
+      "miss_axis": [
+        157,
+        2908760,
+        625030
+      ],
+      "miss_exclusion_after_axis": [
+        43,
+        180300,
+        31240
+      ],
+      "miss_ranking": [
+        78,
+        227140,
+        20550
+      ],
+      "control_hit": [
+        71,
+        71490,
+        10800
+      ],
+      "control": {
+        "hits": 71,
+        "hit_pct": 20.344,
+        "roi": 102.421,
+        "profit": 1690,
+        "without_max": 86.948,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "mix": {
+        "hits": 62,
+        "hit_pct": 17.765,
+        "roi": 125.745,
+        "profit": 17970,
+        "without_max": 110.272,
+        "changed": 224,
+        "lost": [
+          26,
+          19610,
+          1740
+        ],
+        "gained": [
+          17,
+          35890,
+          6820
+        ]
+      },
+      "keep_first": {
+        "hits": 70,
+        "hit_pct": 20.057,
+        "roi": 124.656,
+        "profit": 17210,
+        "without_max": 109.183,
+        "changed": 183,
+        "lost": [
+          14,
+          11760,
+          1740
+        ],
+        "gained": [
+          13,
+          27280,
+          6820
+        ]
+      },
+      "quarter": {
+        "hits": 75,
+        "hit_pct": 21.49,
+        "roi": 121.791,
+        "profit": 15210,
+        "without_max": 106.318,
+        "changed": 112,
+        "lost": [
+          5,
+          4510,
+          1360
+        ],
+        "gained": [
+          9,
+          18030,
+          6820
+        ]
+      }
+    },
+    "early": {
+      "n": 268,
+      "miss_axis": [
+        118,
+        2070920,
+        625030
+      ],
+      "miss_exclusion_after_axis": [
+        35,
+        153070,
+        31240
+      ],
+      "miss_ranking": [
+        61,
+        195690,
+        20550
+      ],
+      "control_hit": [
+        54,
+        47970,
+        3160
+      ],
+      "control": {
+        "hits": 54,
+        "hit_pct": 20.149,
+        "roi": 89.496,
+        "profit": -5630,
+        "without_max": 83.601,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "mix": {
+        "hits": 50,
+        "hit_pct": 18.657,
+        "roi": 120.765,
+        "profit": 11130,
+        "without_max": 108.041,
+        "changed": 176,
+        "lost": [
+          17,
+          12810,
+          1530
+        ],
+        "gained": [
+          13,
+          29570,
+          6820
+        ]
+      },
+      "keep_first": {
+        "hits": 55,
+        "hit_pct": 20.522,
+        "roi": 116.269,
+        "profit": 8720,
+        "without_max": 103.545,
+        "changed": 140,
+        "lost": [
+          9,
+          7690,
+          1530
+        ],
+        "gained": [
+          10,
+          22040,
+          6820
+        ]
+      },
+      "quarter": {
+        "hits": 56,
+        "hit_pct": 20.896,
+        "roi": 111.119,
+        "profit": 5960,
+        "without_max": 98.396,
+        "changed": 92,
+        "lost": [
+          5,
+          4510,
+          1360
+        ],
+        "gained": [
+          7,
+          16100,
+          6820
+        ]
+      }
+    },
+    "later": {
+      "n": 81,
+      "miss_axis": [
+        39,
+        837840,
+        128290
+      ],
+      "miss_exclusion_after_axis": [
+        8,
+        27230,
+        8320
+      ],
+      "miss_ranking": [
+        17,
+        31450,
+        3660
+      ],
+      "control_hit": [
+        17,
+        23520,
+        10800
+      ],
+      "control": {
+        "hits": 17,
+        "hit_pct": 20.988,
+        "roi": 145.185,
+        "profit": 7320,
+        "without_max": 78.519,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "mix": {
+        "hits": 12,
+        "hit_pct": 14.815,
+        "roi": 142.222,
+        "profit": 6840,
+        "without_max": 75.556,
+        "changed": 48,
+        "lost": [
+          9,
+          6800,
+          1740
+        ],
+        "gained": [
+          4,
+          6320,
+          2490
+        ]
+      },
+      "keep_first": {
+        "hits": 15,
+        "hit_pct": 18.519,
+        "roi": 152.407,
+        "profit": 8490,
+        "without_max": 85.741,
+        "changed": 43,
+        "lost": [
+          5,
+          4070,
+          1740
+        ],
+        "gained": [
+          3,
+          5240,
+          2490
+        ]
+      },
+      "quarter": {
+        "hits": 19,
+        "hit_pct": 23.457,
+        "roi": 157.099,
+        "profit": 9250,
+        "without_max": 90.432,
+        "changed": 20,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          2,
+          1930,
+          1080
+        ]
+      }
+    },
+    "split": "2026-12-12"
+  },
+  "new": {
+    "all": {
+      "n": 13,
+      "miss_axis": [
+        6,
+        65560,
+        35480
+      ],
+      "miss_exclusion_after_axis": [
+        1,
+        5910,
+        5910
+      ],
+      "miss_ranking": [
+        4,
+        7290,
+        3140
+      ],
+      "control_hit": [
+        2,
+        1030,
+        630
+      ],
+      "control": {
+        "hits": 2,
+        "hit_pct": 15.385,
+        "roi": 39.615,
+        "profit": -1570,
+        "without_max": 15.385,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "free": {
+        "hits": 3,
+        "hit_pct": 23.077,
+        "roi": 121.538,
+        "profit": 560,
+        "without_max": 39.615,
+        "changed": 4,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          1,
+          2130,
+          2130
+        ]
+      },
+      "open_second": {
+        "hits": 3,
+        "hit_pct": 23.077,
+        "roi": 121.538,
+        "profit": 560,
+        "without_max": 39.615,
+        "changed": 4,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          1,
+          2130,
+          2130
+        ]
+      },
+      "hedge": {
+        "hits": 3,
+        "hit_pct": 23.077,
+        "roi": 121.538,
+        "profit": 560,
+        "without_max": 39.615,
+        "changed": 13,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          1,
+          2130,
+          2130
+        ]
+      },
+      "near_tie": {
+        "hits": 3,
+        "hit_pct": 23.077,
+        "roi": 121.538,
+        "profit": 560,
+        "without_max": 39.615,
+        "changed": 5,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          1,
+          2130,
+          2130
+        ]
+      }
+    },
+    "early": null,
+    "later": {
+      "n": 13,
+      "miss_axis": [
+        6,
+        65560,
+        35480
+      ],
+      "miss_exclusion_after_axis": [
+        1,
+        5910,
+        5910
+      ],
+      "miss_ranking": [
+        4,
+        7290,
+        3140
+      ],
+      "control_hit": [
+        2,
+        1030,
+        630
+      ],
+      "control": {
+        "hits": 2,
+        "hit_pct": 15.385,
+        "roi": 39.615,
+        "profit": -1570,
+        "without_max": 15.385,
+        "changed": 0,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          0,
+          0,
+          0
+        ]
+      },
+      "free": {
+        "hits": 3,
+        "hit_pct": 23.077,
+        "roi": 121.538,
+        "profit": 560,
+        "without_max": 39.615,
+        "changed": 4,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          1,
+          2130,
+          2130
+        ]
+      },
+      "open_second": {
+        "hits": 3,
+        "hit_pct": 23.077,
+        "roi": 121.538,
+        "profit": 560,
+        "without_max": 39.615,
+        "changed": 4,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          1,
+          2130,
+          2130
+        ]
+      },
+      "hedge": {
+        "hits": 3,
+        "hit_pct": 23.077,
+        "roi": 121.538,
+        "profit": 560,
+        "without_max": 39.615,
+        "changed": 13,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          1,
+          2130,
+          2130
+        ]
+      },
+      "near_tie": {
+        "hits": 3,
+        "hit_pct": 23.077,
+        "roi": 121.538,
+        "profit": 560,
+        "without_max": 39.615,
+        "changed": 5,
+        "lost": [
+          0,
+          0,
+          0
+        ],
+        "gained": [
+          1,
+          2130,
+          2130
+        ]
+      }
+    },
+    "split": "2026-12-12"
+  },
+  "new_price": {}
+}
