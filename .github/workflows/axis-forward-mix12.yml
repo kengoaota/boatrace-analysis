@@ -32,7 +32,7 @@ jobs:
           ref: boatrace-live
           path: saved-official
           persist-credentials: false
-      - name: Save a single immutable research snapshot
+      - name: Wait for changed inputs and freeze first qualifying set
         run: |
           set -euo pipefail
           python -m pip install numpy==2.2.6
@@ -46,7 +46,24 @@ jobs:
             git -C "$target" switch --orphan "$branch"
           fi
           test "$GITHUB_RUN_ATTEMPT" = 1
-          python scripts/axis_forward_mix12.py
+          previous=""
+          for round in 1 2 3 4 5 6 7 8; do
+            if [ "$round" != 1 ]; then
+              sleep 45
+              git fetch --no-tags --depth=1 origin +refs/heads/research-independent-live:refs/remotes/origin/research-independent-live +refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
+              for pair in saved-live:research-independent-live saved-official:boatrace-live; do
+                path="${pair%:*}"
+                ref="refs/remotes/origin/${pair#*:}"
+                git -C "$path" fetch --no-tags --depth=1 "$GITHUB_WORKSPACE" "$ref"
+                git -C "$path" checkout -q --detach FETCH_HEAD
+              done
+            fi
+            current="$(git -C saved-live rev-parse HEAD).$(git -C saved-official rev-parse HEAD)"
+            if [ "$current" = "$previous" ]; then continue; fi
+            previous="$current"
+            python scripts/axis_forward_mix12.py
+            if python -c 'import json,sys;sys.exit(not json.load(open("freeze.json"))["tickets"])'; then break; fi
+          done
           cp freeze.json "$target/$GITHUB_RUN_ID.json"
           git -C "$target" add "$GITHUB_RUN_ID.json"
           git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Timestamp research-only pair predictions $GITHUB_RUN_ID"
