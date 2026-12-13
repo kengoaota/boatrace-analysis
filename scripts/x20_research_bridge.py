@@ -156,6 +156,56 @@ def third2_snapshot(summary, row, order, path, dest, key, rev, cut, scheduled):
     except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
         summary["production_third2_status"]=f"{type(exc).__name__}: {exc}"
 
+
+# Forward-only research comparison. The selection rule is frozen before
+# outcomes; existing production tickets and third2 snapshots are untouched.
+_MIX_FORWARD_POLICY = "axis-mixed-forward-v1"
+def mixed_forward_choices(row, order):
+    from scripts.x20_settlement import replay_choices, REPLAY_ORD
+    if not np.array_equal(np.asarray(order)+1,np.asarray(REPLAY_ORD)):
+        raise ValueError("mixed forward order mismatch")
+    choices=replay_choices(row)
+    def tickets(name):
+        return ["".join(map(str,REPLAY_ORD[i])) for i in choices[name]]
+    a,b,e,f=[tickets(k) for k in ("A_fixed_1","A_fixed_2","E_unrestricted_1","E_unrestricted_2")]
+    m=f if a==e else a+e
+    if len(set(m))!=2:raise ValueError("mixed forward duplicate")
+    return dict(fixed1=a,fixed2=b,free2=f,mixed2=m,
+        variable_second_disagree=m if set(b)!=set(f) else a)
+
+def mixed_forward_snapshot(summary,row,order,path,dest,key,rev,cut,scheduled):
+    if row.get("status")!="saved":return
+    side=dest/"mixed_forward_predictions"/key/rev/"mixed.json"
+    try:
+        if row.get("key")!=key or timestamp(row["cutoff"])!=cut or row.get("virtual_only") is not True:
+            raise ValueError("mixed forward source mismatch")
+        source_at=timestamp(row["calculated_at"])
+        at=datetime.now(JST)
+        recorded=read(side,{})
+        if not recorded and scheduled and source_at<=at and 540<=(cut-at).total_seconds()<660:
+            choices=mixed_forward_choices(row,order)
+            at=datetime.now(JST)
+            if source_at<=at and 540<=(cut-at).total_seconds()<660:
+                put(side,dict(key=key,cutoff=cut.isoformat(),calculated_at=at.isoformat(),
+                    source_sha256=sha(path),source_calculated_at=row["calculated_at"],
+                    policy=_MIX_FORWARD_POLICY,retrospective=False,virtual_only=True,
+                    production_eligible=False,odds_used=False,methods=choices),immutable=True)
+                recorded=read(side,{})
+        if recorded:
+            saved_at=timestamp(recorded["calculated_at"])
+            if (recorded["key"]!=key or timestamp(recorded["cutoff"])!=cut
+                or recorded["source_sha256"]!=sha(path) or recorded["policy"]!=_MIX_FORWARD_POLICY
+                or not source_at<=saved_at<cut or not 540<=(cut-saved_at).total_seconds()<660
+                or recorded.get("virtual_only") is not True or recorded.get("production_eligible") is not False
+                or recorded["methods"]!=mixed_forward_choices(row,order)):
+                raise ValueError("mixed forward provenance mismatch")
+            summary["research_mixed_forward"]=recorded
+            summary.pop("research_mixed_forward_status",None)
+        else:
+            summary["research_mixed_forward_status"]="pending" if scheduled and (cut-at).total_seconds()>=540 else "decision window missed"
+    except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
+        summary["research_mixed_forward_status"]=f"{type(exc).__name__}: {exc}"
+
 def run(a):
     sys.path.insert(0,str(a.adapter.resolve()/'analysis'))
     from x_frozen_feature_adapter import index_history,build,predict,ORDER
@@ -215,6 +265,7 @@ def run(a):
                 except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
                     summary["production_axis8_status"]=f"{type(exc).__name__}: {exc}"
             third2_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
+            mixed_forward_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
             latest.append(summary);continue
         if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
             try:
@@ -257,6 +308,7 @@ def run(a):
                 put(path,row,immutable=True)
                 summary={k:x for k,x in row.items() if k!="probabilities"}
                 third2_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
+                mixed_forward_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
                 latest.append(summary);continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
         if now>=cut:
