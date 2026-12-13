@@ -1,0 +1,35 @@
+name: Nirentan annual first-position bias (one shot)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research-nirentan-annual-20261213]
+    paths: ['.github/workflows/nirentan-first-bias.yml']
+permissions:
+  contents: read
+concurrency:
+  group: nirentan-first-bias-20261214
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/research-nirentan-annual-20261213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6
+      - name: Fetch archive only
+        run: git fetch --no-tags --depth=1 origin +refs/heads/boatrace-data:refs/remotes/origin/boatrace-data +refs/heads/research-archive:refs/remotes/origin/research-archive
+      - name: Evaluate annual first-position bias
+        run: |
+          python -m py_compile nirentan_first_bias.py
+          python -u nirentan_first_bias.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nirentan-first-bias-20261214
+          path: nirentan_first_bias.json
+          retention-days: 30
