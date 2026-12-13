@@ -1354,6 +1354,129 @@ def payout_rank_selftest():
     a=payout_rank_evaluate(row,{},None,'2026-12-12T10:00:00+09:00')
     assert not a['matched'] and all(x['stake']==200 for x in a['results'].values())
 
+
+# Retrospective set-level residual calibration; no production use.
+SET_RESEARCH_POLICY='independent120-set-calibration-v1'
+SET_GROUPS=tuple(itertools.combinations(range(1,7),3))
+SET_PAIRS=tuple(itertools.combinations(range(1,7),2))
+SET_INDEX={t:tuple(i for i,o in enumerate(REPLAY_ORD) if tuple(sorted(o))==t) for t in SET_GROUPS}
+SET_PAIR_INDEX={p:tuple(t for t in SET_GROUPS if set(p)<=set(t)) for p in SET_PAIRS}
+SET_MODES=('base','racer','exhibition','triple','pair','pair_features','joint')
+def set_features(row,p):
+    a,b=(row['boats'].get(str(i),{}) for i in p)
+    keys=[]
+    for field in ('grade','national3','ex_rank','course'):
+        if field in a and field in b:
+            keys.append(('feature',field,tuple(sorted((a[field],b[field])))))
+    return keys
+
+def set_fit(rows):
+    stats={}
+    def add(key,o,e):
+        x,y,n=stats.get(key,(0.,0.,0))
+        stats[key]=(x+o,y+e,n+1)
+    for row in rows:
+        if row['refunded']:continue
+        actual=set(map(int,row['actual']));q=row['q'];venue=row['key'][:2]
+        mass={t:sum(q[i] for i in SET_INDEX[t]) for t in SET_GROUPS}
+        for t,m in mass.items():
+            o=int(set(t)==actual)
+            add(('triple',t),o,m);add(('venue_triple',venue,t),o,m)
+        for p in SET_PAIRS:
+            m=sum(mass[t] for t in SET_PAIR_INDEX[p]);o=int(set(p)<=actual)
+            add(('pair',p),o,m);add(('venue_pair',venue,p),o,m)
+            for key in set_features(row,p):add(key,o,m)
+    return stats
+
+def set_distributions(row,stats,rank_stats):
+    q=list(row['q']);venue=row['key'][:2]
+    def correction(key,prior):
+        o,e,_=stats.get(key,(0.,0.,0))
+        return math.log((o+prior)/(e+prior))
+    groups={}
+    for t in SET_GROUPS:
+        triple=(correction(('triple',t),25)+correction(('venue_triple',venue,t),40))/2
+        ps=list(itertools.combinations(t,2))
+        pair=sum((correction(('pair',p),30)+correction(('venue_pair',venue,p),45))/2 for p in ps)/3
+        feature_values=[correction(k,40) for p in ps for k in set_features(row,p)]
+        feature=sum(feature_values)/len(feature_values) if feature_values else 0.
+        groups[t]=dict(triple=triple,pair=pair,pair_features=feature,joint=(triple+pair+feature)/3)
+    dist=dict(base=q,racer=rank_distribution(row,rank_stats,'racer'),exhibition=rank_distribution(row,rank_stats,'exhibition'))
+    for mode in ('triple','pair','pair_features','joint'):
+        weighted=[v*math.exp(max(-.45,min(.45,groups[tuple(sorted(o))][mode]))) for o,v in zip(REPLAY_ORD,q)]
+        total=sum(weighted);dist[mode]=[v/total for v in weighted]
+    return dist
+
+def set_research_evaluate(row,dist,market,cutoff,band=None):
+    pool=list(range(120))
+    if band is not None:
+        lo,hi=band
+        pool=[i for i in pool if market and market['quotes'][i]>=lo and (hi is None or market['quotes'][i]<hi)]
+    qualified=len(pool)>=2
+    actual=tuple(map(int,row['actual']));idx=REPLAY_ORD.index(actual);ref=set(row['refunded'])
+    results={};scores={}
+    for mode,q in dist.items():
+        # Unqualified rows retained on the same unrestricted two-point baseline.
+        used=q if qualified else dist['base']
+        ids=sorted(pool if qualified else range(120),key=lambda i:(-used[i],i))[:2]
+        orders=[REPLAY_ORD[i] for i in ids];hit=idx in ids;win=row['payout'] if hit else 0
+        refund=100*sum(bool(ref.intersection(t)) for t in orders)
+        results[mode]=dict(hit=int(hit),stake=200,paid=win+refund,win=win,refund=refund,
+            predicted_mass=sum(used[i] for i in ids),tickets=[''.join(map(str,t)) for t in orders],
+            order_errors=order_error_parts(orders,row['actual']))
+        actual_mass=sum(q[i] for i in SET_INDEX[tuple(sorted(actual))])
+        scores[mode]=dict(set_logloss=-math.log(max(1e-15,actual_mass)),exact_logloss=-math.log(max(1e-15,q[idx])))
+    actual_in_band=bool(band is not None and qualified and idx in pool)
+    return dict(day=row['day'],key=row['key'],cutoff=cutoff,matched=qualified,refund_race=bool(ref),
+        actual_in_band=actual_in_band,results=results,scores=scores)
+
+def set_research_report(out,by_band,coverage):
+    def summarize(rows):
+        metrics=independent_metrics(rows)
+        clean=[r for r in rows if not r['refund_race']]
+        return dict(n=len(rows),metrics=metrics,order_errors={m:order_error_summary(rows,m) for m in SET_MODES},
+            probability_scores={m:{k:sum(r['scores'][m][k] for r in clean)/len(clean)
+                for k in ('set_logloss','exact_logloss')} for m in SET_MODES} if clean else {})
+    reports={}
+    for band,rows in by_band.items():
+        if not rows:continue
+        matched=[r for r in rows if r['matched']]
+        actual_band=[r for r in matched if r['actual_in_band']]
+        risk={}
+        for mode in SET_MODES:
+            peak=cumulative=dd=streak=max_streak=0
+            for _,group in itertools.groupby(sorted(matched,key=lambda r:(r['cutoff'],r['key'])),key=lambda r:r['cutoff']):
+                rr=[r['results'][mode] for r in group]
+                cumulative+=sum(x['paid']-x['stake'] for x in rr);peak=max(peak,cumulative);dd=max(dd,peak-cumulative)
+                streak=0 if any(x['hit'] for x in rr) else streak+1;max_streak=max(streak,max_streak)
+            risk[mode]=dict(max_cutoff_group_drawdown_yen=dd,max_consecutive_no_hit_cutoff_groups=max_streak)
+        reports[band]=dict(all_races=summarize(rows),qualified=summarize(matched),
+            actual_in_band_order_errors={m:order_error_summary(actual_band,m) for m in SET_MODES},
+            daily_qualified={d:summarize([r for r in matched if r['day']==d]) for d in sorted({r['day'] for r in rows})},
+            qualified_risk=risk)
+    result=dict(policy=SET_RESEARCH_POLICY,research_only=True,retrospective=True,virtual_only=True,production_eligible=False,
+        axis_used=False,exclusion_used=False,coverage=coverage,bands=reports,
+        limitations=['fixed shrinkage, prior-day settled training only; no same-day result inputs to probability variants',
+            'pair features are category co-occurrence, not individual racer matchup history or causal effects',
+            'same frozen X20 source; all modes use two equal virtual points, missing odds retained via common baseline',
+            'within-band actual result diagnostics are retrospective only, not a race filter',
+            'no production or live forecast changes'])
+    target=out/'independent120_set_calibration_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if previous!=result:write(target,result)
+
+def set_research_selftest():
+    row=dict(day='2026-12-12',key='01-01',q=[1/120]*120,actual='123',payout=800,refunded=[],boats={})
+    assert len(SET_INDEX)==20 and all(len(ids)==6 for ids in SET_INDEX.values())
+    assert all(len(ts)==4 for ts in SET_PAIR_INDEX.values())
+    stats=set_fit([row])
+    d=set_distributions(row,stats,{})
+    assert set(d)==set(SET_MODES)
+    assert all(abs(sum(q)-1)<1e-9 for q in d.values())
+    assert d==set_distributions(dict(row,actual='654',payout=9999),stats,{})
+    x=set_research_evaluate(row,d,None,'2026-12-12T10:00:00+09:00',(100,None))
+    assert not x['matched'] and all(v['stake']==200 for v in x['results'].values())
+
 def payout_exposure_report(out,live,forecasts):
     reports=[]
     for path in sorted(out.glob('20??-??-??/independent120_rank_source_v1.json')):
@@ -1362,12 +1485,13 @@ def payout_exposure_report(out,live,forecasts):
     if len(reports)<4:return
     rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
     days=[d['date'] for d in reports]
-    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS}
+    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS};set_tests={name:[] for name in ('normal',*PAYOUT_RANK_BANDS)}
     for day in days[3:]:
         current=[r for r in rows if r['day']==day]
         midnight=stamp(day+'T00:00:00+09:00')
         earlier=[r for r in rows if r['day']<day and stamp(r['result_at'])<midnight]
         stats=rank_fit(earlier)
+        set_stats=set_fit(earlier)
         latest,_=get(forecasts,f'{day}/x20_latest.json')
         meta={r['key']:r for r in (latest or {}).get('races',[]) if r.get('status')=='saved'}
         target=out/day/'independent120_market_cache_v1.json'
@@ -1385,7 +1509,11 @@ def payout_exposure_report(out,live,forecasts):
                     market=payout_market(live,day,key,cut,at)
                     next_cache[key]=dict(prediction_sha256=row['prediction_sha256'],cutoff=p['cutoff'],forecast_at=p['calculated_at'],market=market)
             matched+=bool(market)
+            distribution=set_distributions(row,set_stats,stats)
+            cutoff=p['cutoff'] if p else day
+            set_tests['normal'].append(set_research_evaluate(row,distribution,market,cutoff))
             for band_name,band in PAYOUT_RANK_BANDS.items():
+                set_tests[band_name].append(set_research_evaluate(row,distribution,market,cutoff,band))
                 rank_tests[band_name].append(payout_rank_evaluate(row,stats,market,p['cutoff'] if p else day,band))
             q=rank_distribution(row,stats,'racer')
             idx=REPLAY_ORD.index(tuple(map(int,row['actual'])));ref=set(row['refunded'])
@@ -1437,6 +1565,7 @@ def payout_exposure_report(out,live,forecasts):
     target=out/'independent120_payout_bands_summary_v1.json'
     previous=json.loads(target.read_text()) if target.exists() else {}
     if band_report!=previous:write(target,band_report)
+    set_research_report(out,set_tests,coverage)
 
 def payout_exposure_selftest():
     q=[1/120]*120;odds=[10.]*120
@@ -1693,6 +1822,7 @@ def selftest():
     order_error_selftest()
     payout_exposure_selftest()
     payout_rank_selftest()
+    set_research_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
