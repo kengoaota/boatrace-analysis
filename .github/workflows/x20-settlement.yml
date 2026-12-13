@@ -34,6 +34,64 @@ jobs:
             git -C "$out" config --local http.https://github.com/.extraheader "$(git config --local --get http.https://github.com/.extraheader)"
           fi
           python scripts/x20_settlement.py --forecasts origin/research-independent-live --live origin/boatrace-live --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          # One-time compatibility inventory of existing annual research artifacts.
+          # This is independent of live scoring; do not repeatedly fetch the archives.
+          audit="$out/november_input_compatibility_v1.json"
+          if [ ! -f "$audit" ]; then
+            if timeout 60s git fetch --depth=1 origin research-annual-chronological-results:refs/remotes/origin/research-annual-chronological-results research-annual-x20-replay-results:refs/remotes/origin/research-annual-x20-replay-results; then
+              AUDIT_PATH="$audit" python - <<'PY' || printf '%s\n' '{"status":"inventory_failed","research_only":true}' > "$audit"
+          import collections, gzip, hashlib, json, os, subprocess
+          from pathlib import Path
+          sources = [
+              ('origin/research-annual-chronological-results', 'generations/48985325473-1/rows.json.gz'),
+              ('origin/research-annual-x20-replay-results', 'generations/48316002547-1/annual-x20-rows.json.gz'),
+          ]
+          def visit(x):
+              if isinstance(x,list):
+                  for v in x:
+                      yield from visit(v)
+              elif isinstance(x,dict):
+                  if any(k in x for k in ('day','date','race_date','hd')):
+                      yield x
+                  else:
+                      for v in x.values():
+                          if isinstance(v,(list,dict)):
+                              yield from visit(v)
+          def day(row):
+              for k in ('day','date','race_date','hd'):
+                  if k in row:
+                      v=str(row[k])
+                      if len(v)==8 and v.isdigit():v=v[:4]+'-'+v[4:6]+'-'+v[6:]
+                      return v[:10]
+              return ''
+          report = {'policy':'november-input-compatibility-v1','research_only':True,
+                    'production_eligible':False,'period':['2026-11-01','2026-11-30'],'sources':[],
+                    'limitations':['Inventory of retrospective archived rows, not frozen live forecasts.',
+                                   'Field presence does not prove availability before cutoff.',
+                                   'No result-derived features, imputed odds, prediction changes or new ROI estimates.']}
+          for ref,path in sources:
+              try:
+                  raw=subprocess.check_output(['git','show',ref+':'+path],timeout=30)
+                  data=gzip.decompress(raw).decode('utf-8')
+                  try: obj=json.loads(data)
+                  except json.JSONDecodeError: obj=[json.loads(line) for line in data.splitlines() if line.strip()]
+                  rows=list(visit(obj))
+                  nov=[v for v in rows if day(v).startswith('2026-11-')]
+                  fields=collections.Counter(k for v in nov for k,value in v.items() if value is not None)
+                  arrays=collections.Counter(k for v in nov for k,value in v.items() if isinstance(value,(list,dict)) and len(value)==120)
+                  report['sources'].append({'ref':ref,'path':path,'sha256':hashlib.sha256(raw).hexdigest(),
+                      'dated_rows':len(rows),'november_rows':len(nov),'daily':dict(sorted(collections.Counter(map(day,nov)).items())),
+                      'field_present_n':dict(sorted(fields.items())), 'length120_field_n':dict(sorted(arrays.items())),
+                      'root_type':type(obj).__name__, 'root_keys':sorted(obj)[:30] if isinstance(obj,dict) else [],
+                      'status':'inventoried' if nov else 'schema_or_dates_unresolved'})
+              except Exception as e:
+                  report['sources'].append({'ref':ref,'path':path,'status':'unresolved','error_type':type(e).__name__})
+          Path(os.environ['AUDIT_PATH']).write_text(json.dumps(report,ensure_ascii=False,sort_keys=True,indent=2)+'\n')
+          PY
+            else
+              printf '%s\n' '{"status":"archive_fetch_failed","research_only":true}' > "$audit"
+            fi
+          fi
           git -C "$out" add .
           if git -C "$out" diff --cached --quiet; then exit 0; fi
           git -C "$out" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save X20 settled outcomes and exclusion metrics"
