@@ -1,0 +1,55 @@
+name: Freeze third boat correction and control before cutoff
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/axis_forward_third.py','.github/workflows/axis-forward-third.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: axis-forward-third
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: research-independent-live
+          path: saved-live
+          persist-credentials: false
+      - name: Save a single immutable research snapshot
+        run: |
+          set -euo pipefail
+          python -m pip install numpy==2.2.6
+          branch=research-axis-forward-third-results
+          target="$RUNNER_TEMP/forward"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          mkdir training-pred training-live
+          git fetch --depth=1 origin a9cd382cc93fc2c98ac62ba7742dc925892845ee
+          git archive FETCH_HEAD 2026-12-09 2026-12-10 | tar -xf - -C training-pred
+          git fetch --depth=1 origin 070c5bc47974bdc61f64abce00949237a3bee0d8
+          git archive FETCH_HEAD live/2026-12-09/results live/2026-12-10/results | tar -xf - -C training-live
+          python scripts/axis_forward_third.py
+          cp freeze.json "$target/$GITHUB_RUN_ID.json"
+          git -C "$target" add "$GITHUB_RUN_ID.json"
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Timestamp research-only pair predictions $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git fetch --depth=1 origin "$branch"
+          git show "FETCH_HEAD:$GITHUB_RUN_ID.json" | cmp - freeze.json
