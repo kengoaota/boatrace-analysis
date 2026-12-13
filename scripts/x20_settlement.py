@@ -1705,6 +1705,64 @@ def normal_market_selftest():
     z=normal_market_evaluate(dict(row,actual='654',payout=9999),existing,market,'2026-12-12T10:00:00+09:00')
     assert all(x['results'][k]['tickets']==z['results'][k]['tickets'] for k in NORMAL_MARKET_MODES)
 
+
+# Statistical evidence audit, no new selections. Resample calendar-day
+# blocks, preserving within-day race dependence and stake weighting.
+STABILITY_POLICY='independent120-stability-audit-v1'
+STABILITY_MIN_DAYS=30
+STABILITY_MIN_RACES=5000
+def stability_audit(out,groups,coverage):
+    import random
+    def summarize(rows):
+        metrics=independent_metrics(rows) if rows else {}
+        days=sorted({r['day'] for r in rows})
+        by_day={d:[r for r in rows if r['day']==d] for d in days}
+        monthly={m:independent_metrics([r for r in rows if r['day'][:7]==m]) for m in sorted({d[:7] for d in days})}
+        weekly={w:independent_metrics([r for r in rows if datetime.date.fromisoformat(r['day']).isocalendar()[:2]==w])
+            for w in sorted({datetime.date.fromisoformat(d).isocalendar()[:2] for d in days})}
+        venue={v:independent_metrics([r for r in rows if r['key'][:2]==v]) for v in sorted({r['key'][:2] for r in rows})}
+        # Identical block draws for every mode, deterministic reproducibility.
+        rng=random.Random(20261213)
+        draws=[[rng.randrange(len(days)) for _ in days] for _ in range(1000)] if len(days)>=7 else []
+        evidence={}
+        for mode,m in metrics.items():
+            totals=[(sum(r['results'][mode]['stake'] for r in by_day[d]),sum(r['results'][mode]['paid'] for r in by_day[d])) for d in days]
+            samples=sorted(100*sum(totals[i][1] for i in draw)/sum(totals[i][0] for i in draw) for draw in draws)
+            ci=[samples[24],samples[974]] if samples else None
+            floor=len(days)>=STABILITY_MIN_DAYS and len(rows)>=STABILITY_MIN_RACES
+            evidence[mode]=dict(roi_day_block_95_pct=ci,positive_day_n=sum(p>s for s,p in totals),
+                positive_week_n=sum(x[mode]['profit']>0 for x in weekly.values()),
+                daily_roi_min=min(100*p/s for s,p in totals),daily_roi_max=max(100*p/s for s,p in totals),
+                sample_floor_met=floor,lower_bound_above_100=bool(ci and ci[0]>100),
+                sufficient_for_review=bool(floor and ci and ci[0]>100 and m['roi_without_top3_payouts']>100),
+                milestones={str(n):len(rows)>=n for n in (1000,5000,10000)})
+        return dict(n=len(rows),days=len(days),first_day=days[0] if days else None,last_day=days[-1] if days else None,
+            metrics=metrics,evidence=evidence,monthly=monthly,weekly={f'{y}-W{w:02}':v for (y,w),v in weekly.items()},venue=venue)
+    result=dict(policy=STABILITY_POLICY,research_only=True,virtual_only=True,production_eligible=False,
+        coverage=coverage,review_floor=dict(days=STABILITY_MIN_DAYS,races=STABILITY_MIN_RACES),
+        groups={name:dict(exploratory=summarize(rows),holdout=summarize([r for r in rows if r['day']>=HOLDOUT_START]))
+            for name,rows in groups.items()},
+        limitations=['1000 deterministic day-block bootstrap draws; approximate pointwise intervals, not multiplicity adjusted',
+            'fewer than seven observed days: no interval reported; 30 days and 5000 races are a review floor, not proof',
+            'calendar days may still be dependent, incomplete days retained, coverage reported separately',
+            'all modes already explored before holdout; no automatic selection or live changes',
+            'November replay not yet compatible with these frozen full-120 inputs; never backfill missing odds with final odds'])
+    target=out/'independent120_stability_audit_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
+def stability_selftest():
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        out=Path(d)
+        rows=[dict(day=f'2026-12-{i:02}',key='01-01',results={'base':dict(stake=200,paid=200,win=200,refund=0,hit=1,predicted_mass=.2)}) for i in range(14,21)]
+        stability_audit(out,{'sample':rows},[])
+        x=json.loads((out/'independent120_stability_audit_v1.json').read_text())
+        e=x['groups']['sample']['holdout']['evidence']['base']
+        assert e['roi_day_block_95_pct']==[100.,100.] and not e['sufficient_for_review']
+        stability_audit(out,{'empty':[]},[])
+        assert json.loads((out/'independent120_stability_audit_v1.json').read_text())['groups']['empty']['holdout']['n']==0
+
 def payout_exposure_report(out,live,forecasts):
     reports=[]
     for path in sorted(out.glob('20??-??-??/independent120_rank_source_v1.json')):
@@ -1820,6 +1878,11 @@ def payout_exposure_report(out,live,forecasts):
             'December 14 onward is a separate fixed-policy holdout; historical November inputs not yet verified',
             'small blend weights are predeclared and compared to each unblended source; no automatic adoption',
             'no live or production forecast changes'])
+    stability_audit(out,{'normal_all':cond_tests['normal'],
+        'normal_market_matched':[r for r in normal_market_tests if r['matched']],
+        'mid_matched':[r for r in cond_tests['20_50'] if r['matched']],
+        'large_matched':[r for r in cond_tests['50_100'] if r['matched']],
+        'longshot_matched':[r for r in cond_tests['100_plus'] if r['matched']]},coverage)
 
 def payout_exposure_selftest():
     q=[1/120]*120;odds=[10.]*120
@@ -2079,6 +2142,7 @@ def selftest():
     set_research_selftest()
     cond_selftest()
     normal_market_selftest()
+    stability_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
