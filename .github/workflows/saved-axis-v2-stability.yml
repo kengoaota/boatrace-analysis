@@ -1,0 +1,69 @@
+name: Saved X20 axis v2 stability diagnostics
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/saved_axis_v2_stability.py','.github/workflows/saved-axis-v2-stability.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: saved-axis-v2-stability
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: b2e844edf2ec9c45cf7798cfc8ee6ee1865a02c3
+          path: saved-live
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c8101642b7ade89b1f6e5b06f344831f3d3a3a85
+          path: saved-official
+          persist-credentials: false
+      - name: Compare immutable predeadline axis sets
+        run: |
+          set -euo pipefail
+          python3 -m pip install numpy==2.2.6
+          mkdir -p inputs/previous
+          gh run download 49055462041 -n saved-axis-v2-audit -D inputs/previous
+          (cd inputs/previous && sha256sum -c SHA256SUMS)
+          python3 -m py_compile scripts/saved_axis_v2_audit.py scripts/saved_axis_v2_stability.py
+          python3 scripts/saved_axis_v2_audit.py --pred saved-live --live saved-official --out "$RUNNER_TEMP/new-audit"
+          out="$RUNNER_TEMP/venue-learning"
+          python3 scripts/saved_axis_v2_stability.py --old inputs/previous/rows.json --fresh "$RUNNER_TEMP/new-audit/rows.json" --coverage "$RUNNER_TEMP/new-audit/report.json" --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saved-axis-v2-stability
+          path: ${{ runner.temp }}/venue-learning/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Persist research only
+        run: |
+          set -euo pipefail
+          branch=research-saved-axis-v2-stability-results
+          target="$RUNNER_TEMP/venue-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/venue-learning/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save separate-period saved prediction replay $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
