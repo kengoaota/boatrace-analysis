@@ -51,6 +51,14 @@ def defer_key(target):
     return f"{target['date']}/{int(target['venue']):02d}-{int(target['race']):02d}"
 def eligible_after(record,now):
     return not record or float(record['retry_after_epoch'])<=now
+
+def target_priority(x,deferred):
+    # A never-deferred race takes precedence over a previously failed race, even after cooldown.
+    return (defer_key(x) not in deferred,)+priority(x)
+
+def may_select(x,deferred,now,trial=False):
+    record=deferred.get(defer_key(x))
+    return not (trial and record) and eligible_after(record,now)
 class RateLimited(Exception):
     def __init__(self,seconds):self.seconds=seconds
 
@@ -171,16 +179,20 @@ def main():
         subprocess.run(['git','commit','-m','Record deferred historical odds target'],check=True)
         subprocess.run(['git','push','origin','HEAD:refs/heads/biyori-odds-archive'],check=True)
     latest=(datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date()-datetime.timedelta(days=1)).isoformat()
-    for x in sorted(source,key=priority,reverse=True):
+    trial=os.environ.get('BIYORI_OTHER_RACE_TRIAL')=='1'
+    trial_venues=set()
+    for x in sorted(source,key=lambda x:target_priority(x,deferred_state),reverse=True):
         if not ('2026-01-01'<=x['date']<=latest):continue
         if not any(y['slot'] in (10,20) and y['market']=='tierce' for y in x['missing_exact']):continue
         dest=root/x['date']/f"{int(x['venue']):02d}-{int(x['race']):02d}.json"
         if dest.exists() or dest in seen:continue
-        if not eligible_after(deferred_state.get(defer_key(x)),time.time()):
+        if not may_select(x,deferred_state,time.time(),trial):
             skipped_deferred+=1;continue
+        if trial and int(x['venue']) in trial_venues:continue
+        trial_venues.add(int(x['venue']))
         seen.add(dest);targets.append((x,dest))
         if len(targets)>=limit:break
-    print(json.dumps({'target_order':'newest_date_first; missing 10 minutes first within day','latest_completed_date':latest,'targets_by_date':dict(__import__('collections').Counter(x['date'] for x,_ in targets)),'deferred_cooldown_skipped':skipped_deferred},ensure_ascii=False),flush=True)
+    print(json.dumps({'target_order':'never-deferred first; newest date then missing 10 minutes; trial uses distinct venues','latest_completed_date':latest,'targets_by_date':dict(__import__('collections').Counter(x['date'] for x,_ in targets)),'deferred_cooldown_skipped':skipped_deferred},ensure_ascii=False),flush=True)
     pending=[];report=[];deferred=[];unavailable=[]
     def flush():
         if not pending:return
@@ -224,8 +236,9 @@ def main():
                         pace.failed()
                         print(json.dumps({'temporary_failure':str(e),'target':defer_key(target),'attempt':attempt+1,'interval_seconds':pace.interval}),flush=True)
                         page.close();flush()
-                        if attempt==2:
-                            deferred.append(str(dest));persist_deferred(target,str(e));break
+                        # A missing table is race-specific or ambiguous; defer immediately instead of hammering it.
+                        if attempt==2 or str(e) in ('history table not ready or unavailable','history tab not ready'):
+                            deferred.append(str(dest));persist_deferred(target,str(e));time.sleep(pace.interval);break
                         time.sleep(pace.cooldown(attempt));continue
                     finally:
                         if not page.is_closed():page.close()
@@ -242,7 +255,11 @@ def main():
             browser.close()
     finally:flush()
     print(json.dumps({'saved':len(report),'complete10':sum(bool(x['slots'].get('10',{}).get('complete')) for x in report),'deferred':deferred,'explicit_unavailable':unavailable,'elapsed_seconds':round(time.monotonic()-started,2),'final_interval_seconds':pace.interval},ensure_ascii=False))
-    if deferred:raise TemporaryFailure('deferred races remain')
+    if trial and not any(x['slots'].get('10',{}).get('complete') for x in report):
+        raise TemporaryFailure('reviewed alternate-race trial saved no complete 10-minute matrix')
+    if deferred and not report:raise TemporaryFailure('deferred races remain; no successful race')
+    if deferred and any(not x['slots'].get('10',{}).get('complete') for x in report):
+        raise TemporaryFailure('deferred races remain and saved matrix incomplete')
 if __name__=='__main__':
     try:main()
     except TemporaryFailure as e:
