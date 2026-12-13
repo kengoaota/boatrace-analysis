@@ -175,9 +175,61 @@ def replay_selftest():
     m=replay_metrics([a])['A_fixed_2']
     assert m['profit']==700 and m['roi']==450 and m['roi_without_largest_payout']==50
 
+
+def replay_long_summary(out):
+    reports=[]
+    for path in sorted(out.glob('20??-??-??/axis_candidate_replay_v1.json')):
+        report=json.loads(path.read_text())
+        if report.get('policy')!=REPLAY_VERSION or report.get('date')!=path.parent.name:continue
+        reports.append(report)
+    if not reports:return
+    rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
+    if len({(r['day'],r['key']) for r in rows})!=len(rows):
+        raise ValueError('duplicate replay race identity')
+    names=sorted({k for r in rows for k in r['results'] if k.endswith('_2')})
+    baseline='A_fixed_2'
+    paired={}
+    for name in names:
+        rr=[r for r in rows if name in r['results'] and baseline in r['results']]
+        n=len(rr)
+        a=[r['results'][baseline] for r in rr]
+        b=[r['results'][name] for r in rr]
+        if any(x['stake']!=y['stake'] for x,y in zip(a,b)):
+            raise ValueError('unequal paired stake')
+        stake=sum(x['stake'] for x in b);paid=sum(x['paid'] for x in b)
+        base_paid=sum(x['paid'] for x in a)
+        wins=sorted((x['win'] for x in b),reverse=True)
+        daily={d['date']:d['metrics'][name] for d in reports if name in d['metrics']}
+        paired[name]=dict(n=n,hit_gain=sum(y['hit'] and not x['hit'] for x,y in zip(a,b)),
+            hit_loss=sum(x['hit'] and not y['hit'] for x,y in zip(a,b)),
+            different_tickets=sum(set(x['tickets'])!=set(y['tickets']) for x,y in zip(a,b)),
+            profit_delta=paid-base_paid,roi_delta=100*(paid-base_paid)/stake if stake else None,
+            roi_without_top3_payouts=100*(paid-sum(wins[:3]))/stake if stake else None,
+            profitable_days=sum(m['profit']>0 for m in daily.values()),
+            days=len(daily),daily=daily)
+    summary=dict(policy=REPLAY_VERSION,retrospective=True,research_only=True,virtual_only=True,
+        production_eligible=False,dates=[d['date'] for d in reports],
+        coverage=[dict(date=d['date'],scheduled=d['scheduled'],saved=d['saved'],settled=d['settled'],
+            pending=len(d['pending'])) for d in reports],
+        total_n=len(rows),metrics=replay_metrics(rows),
+        normal_only_metrics=replay_metrics([r for r in rows if not r['refund_race']]),
+        earlier_period_metrics=replay_metrics([r for r in rows if r['day']<'2026-12-12']),
+        recent_period_metrics=replay_metrics([r for r in rows if r['day']>='2026-12-12']),
+        two_ticket_paired=paired)
+    target=out/'axis_candidate_replay_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if summary!=previous:write(target,summary)
+    print(json.dumps({'axis_candidate_replay_days':summary['dates'],'axis_candidate_replay_n':len(rows)},ensure_ascii=False))
+
 def run(a):
     now=datetime.datetime.now(JST)
-    for d in [now.date()-datetime.timedelta(days=1),now.date()]:
+    # Backfill the available earlier immutable X20 days once. Daily
+    # settlement continues only for yesterday and today.
+    recent=[now.date()-datetime.timedelta(days=1),now.date()]
+    archive=[datetime.date(2026,12,k) for k in (9,10,11)]
+    historical=[d for d in archive if d<recent[0] and not (a.out/str(d)/'axis_candidate_replay_v1.json').exists()]
+    for d in historical+recent:
+        historical_only=d in historical
         day=str(d);latest,_=get(a.forecasts,f'{day}/x20_latest.json')
         if not latest or latest.get('date')!=day:continue
         folder=a.out/day;target=folder/'x20_settlement.json'
@@ -215,6 +267,7 @@ def run(a):
                         if trial is not None:replay_rows[key]=trial
                 except (KeyError,ValueError,TypeError,AssertionError) as e:
                     replay_pending.append({'key':key,'reason':str(e)})
+                if historical_only:continue
                 old=rows.get(key)
                 if old and old['prediction_sha256']==ph and old['result_sha256']==rh and (old.get('exclusion24') or old.get('status')=='cancelled'):continue
                 q=score(full,raw);row=dict(key=key,cutoff=full['cutoff'],calculated_at=full['calculated_at'],result_at=raw['fetched_at'],history_status=full['history_status'],prediction_sha256=ph,result_sha256=rh,**q)
@@ -227,7 +280,7 @@ def run(a):
           metrics=metrics(settled),exclusion24=exclusion_metrics(settled),exclusion24_venue={v:exclusion_metrics([r for r in settled if r['key'].split('-')[0]==v]) for v in sorted({r['key'].split('-')[0] for r in settled})},verified_history=metrics([r for r in settled if r['history_status']=='verified_prior_day_reference']),
           coverage_limited=metrics([r for r in settled if r['history_status']!='verified_prior_day_reference']),
           pending=pending,races=sorted(rows.values(),key=lambda r:r['cutoff']))
-        if out!=previous:write(target,out)
+        if not historical_only and out!=previous:write(target,out)
         replay_list=sorted(replay_rows.values(),key=lambda r:r['key'])
         replay_report=dict(date=day,policy=REPLAY_VERSION,research_only=True,virtual_only=True,
             retrospective=True,production_eligible=False,odds_used=False,scheduled=len(latest['races']),
@@ -237,7 +290,8 @@ def run(a):
         if replay_report!=replay_previous:write(replay_target,replay_report)
         print(json.dumps({'date':day,'axis_candidate_replay_n':len(replay_list),
             'axis_candidate_replay_policy':REPLAY_VERSION},ensure_ascii=False))
-        print(json.dumps({'date':day,'saved':out['saved'],'pending':len(pending),'metrics':out['metrics']},ensure_ascii=False))
+        if not historical_only:print(json.dumps({'date':day,'saved':out['saved'],'pending':len(pending),'metrics':out['metrics']},ensure_ascii=False))
+    replay_long_summary(a.out)
 def selftest():
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
