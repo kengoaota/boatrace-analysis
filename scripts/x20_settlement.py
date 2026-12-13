@@ -298,13 +298,128 @@ def replay_long_summary(out):
     if summary!=previous:write(target,summary)
     print(json.dumps({'axis_candidate_replay_days':summary['dates'],'axis_candidate_replay_n':len(rows)},ensure_ascii=False))
 
+
+# Axis selection audit: compare the same frozen distribution, with and
+# without excluding lanes before ranking pairs. No result data enters selection.
+AXIS15_POLICY='axis15-before-exclusion-v1'
+def axis15_choices(p):
+    q=p['probabilities']
+    if len(q)!=120 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or v<0 for v in q) or not math.isclose(sum(q),1,rel_tol=1e-6):
+        raise ValueError('invalid axis15 probabilities')
+    if tuple(map(int,p['trifecta'].split('-')))!=REPLAY_ORD[max(range(120),key=lambda i:q[i])]:
+        raise ValueError('axis15 order mismatch')
+    absent={k:sum(v for c,v in zip(REPLAY_SETS,q) if k not in c) for k in range(1,7)}
+    excluded=sorted(absent,key=lambda k:(-absent[k],k))[:2]
+    masses={pair:sum(q[i] for i in pool) for pair,pool in REPLAY_PAIR_POOLS.items()}
+    all_pairs=sorted(REPLAY_PAIRS,key=lambda pair:(-masses[pair],pair))
+    old_pairs=[p for p in all_pairs if not set(p)&set(excluded)]
+    # Alternative objective: the mass of the best two ordered tickets for a pair.
+    top2_mass={p:sum(sorted((q[i] for i in REPLAY_PAIR_POOLS[p]),reverse=True)[:2]) for p in all_pairs}
+    ticket_pairs=sorted(all_pairs,key=lambda p:(-top2_mass[p],p))
+    candidates={'old6':old_pairs,'all15':all_pairs,'ticket_mass15':ticket_pairs}
+    output={}
+    for name,pairs in candidates.items():
+        pair=pairs[0]
+        pool=REPLAY_PAIR_POOLS[pair]
+        if name=='old6':pool=tuple(i for i in pool if not set(excluded)&REPLAY_SETS[i])
+        ranked=sorted(pool,key=lambda i:(-q[i],i))
+        output[name]=dict(pairs=[list(p) for p in pairs[:3]],
+            probabilities=[masses[p] for p in pairs[:3]],tickets=[REPLAY_ORD[i] for i in ranked[:8]])
+    # Isolate the effect of removing the hard exclusion on third-boat choice,
+    # while keeping the original first pair.
+    p=old_pairs[0]
+    ranked=sorted(REPLAY_PAIR_POOLS[p],key=lambda i:(-q[i],i))
+    output['old6_soft_third']=dict(pairs=[list(p) for p in old_pairs[:3]],
+        probabilities=[masses[p] for p in old_pairs[:3]],tickets=[REPLAY_ORD[i] for i in ranked[:8]])
+    return output
+
+def axis15_row(p,raw,ph,rh,key):
+    if p.get('key')!=key or raw.get('venue')!=int(key[:2]) or raw.get('race')!=int(key[3:]):
+        raise ValueError('axis15 race identity mismatch')
+    result=score(p,raw)
+    if result['status']!='settled':return None
+    actual=tuple(map(int,result['actual'].split('-')))
+    refunded=set()
+    for tab in raw.get('tables',[]):
+        if tab and tab[0] and norm(tab[0][0])=='返還':
+            for line in tab[1:]:
+                for cell in line:refunded.update(map(int,re.findall('[1-6]',norm(cell))))
+    if refunded.intersection(actual):raise ValueError('axis15 refund conflict')
+    axes={};tickets={}
+    for name,c in axis15_choices(p).items():
+        hits=[set(pair)<=set(actual) for pair in c['pairs']]
+        axes[name]=dict(pairs=c['pairs'],probabilities=c['probabilities'],hits=hits)
+        for n in REPLAY_COUNTS:
+            chosen=c['tickets'][:n]
+            if len(chosen)!=n or len(set(chosen))!=n:raise ValueError('axis15 unequal count')
+            h=actual in chosen
+            refund=100*sum(bool(refunded.intersection(x)) for x in chosen)
+            win=result['trifecta_payout'] if h else 0
+            tickets[f'{name}_{n}']=dict(tickets=[''.join(map(str,x)) for x in chosen],hit=int(h),
+                stake=n*100,paid=win+refund,refund=refund,win=win)
+    return dict(key=key,prediction_sha256=ph,result_sha256=rh,refund_race=bool(refunded),axes=axes,results=tickets)
+
+def axis15_metrics(rows):
+    out={}
+    for name in sorted({k for r in rows for k in r['axes']}):
+        xs=[r['axes'][name] for r in rows if name in r['axes']]
+        n=len(xs)
+        h=[sum(x['hits'][i] for x in xs) for i in range(3)]
+        union=[sum(any(x['hits'][:i]) for x in xs) for i in (1,2,3)]
+        out[name]=dict(n=n,hits=h,hit_pct=[100*v/n for v in h],
+            cumulative_hits=union,cumulative_pct=[100*v/n for v in union],
+            mean_probability=[sum(x['probabilities'][i] for x in xs)/n for i in range(3)],
+            first_pair_brier=sum((x['probabilities'][0]-int(x['hits'][0]))**2 for x in xs)/n)
+    return out
+
+def axis15_summary(out):
+    reports=[]
+    for path in sorted(out.glob('20??-??-??/axis15_before_exclusion_v1.json')):
+        d=json.loads(path.read_text())
+        if d.get('policy')==AXIS15_POLICY and d.get('date')==path.parent.name:reports.append(d)
+    if not reports:return
+    rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
+    if len({(r['day'],r['key']) for r in rows})!=len(rows):raise ValueError('duplicate axis15 race')
+    paired={}
+    for name in ('all15','ticket_mass15','old6_soft_third'):
+        xs=[r for r in rows if name in r['axes'] and 'old6' in r['axes']]
+        a=[r['axes']['old6'] for r in xs];b=[r['axes'][name] for r in xs]
+        paired[name]=dict(n=len(xs),changed=sum(x['pairs'][0]!=y['pairs'][0] for x,y in zip(a,b)),
+            rescue=sum(not x['hits'][0] and y['hits'][0] for x,y in zip(a,b)),
+            loss=sum(x['hits'][0] and not y['hits'][0] for x,y in zip(a,b)))
+    result=dict(policy=AXIS15_POLICY,research_only=True,retrospective=True,virtual_only=True,
+        production_eligible=False,n=len(rows),dates=[d['date'] for d in reports],
+        axes=axis15_metrics(rows),tickets=mix_metrics(rows),paired=paired,
+        normal_axes=axis15_metrics([r for r in rows if not r['refund_race']]),
+        daily={d['date']:dict(n=len(d['races']),axes=axis15_metrics(d['races']),tickets=replay_metrics(d['races'])) for d in reports},
+        coverage=[dict(date=d['date'],saved=d['saved'],settled=len(d['races']),pending=len(d['pending'])) for d in reports])
+    target=out/'axis15_before_exclusion_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
+def axis15_selftest():
+    p={'probabilities':[1.0]+[0.0]*119,'trifecta':'1-2-3'}
+    c=axis15_choices(p)
+    assert set(c)=={'old6','all15','ticket_mass15','old6_soft_third'}
+    assert all(x['pairs'][0]==[1,2] and x['tickets'][0]==(1,2,3) for x in c.values())
+    assert all(len(x['tickets'])==8 and len(set(x['tickets']))==8 for x in c.values())
+    # Synthetic distribution where the best joint pair contains a hard-excluded
+    # lane: verify that all15 can retain a pair which old6 cannot.
+    q=[0.0]*120
+    for ticket,weight in [((1,2,3),.26),((1,2,4),.24),((1,5,6),.25),((2,5,6),.25)]:
+        q[REPLAY_ORD.index(ticket)]=weight
+    p={'probabilities':q,'trifecta':'1-2-3'}
+    c=axis15_choices(p)
+    assert c['all15']['probabilities'][0]>=c['old6']['probabilities'][0]
+    assert all(len(set(x['tickets']))==8 for x in c.values())
+
 def run(a):
     now=datetime.datetime.now(JST)
     # Backfill the available earlier immutable X20 days once. Daily
     # settlement continues only for yesterday and today.
     recent=[now.date()-datetime.timedelta(days=1),now.date()]
     archive=[datetime.date(2026,12,k) for k in (9,10,11)]
-    historical=[d for d in archive if d<recent[0] and not (a.out/str(d)/'axis_candidate_replay_v1.json').exists()]
+    historical=[d for d in archive if d<recent[0] and (not (a.out/str(d)/'axis_candidate_replay_v1.json').exists() or not (a.out/str(d)/'axis15_before_exclusion_v1.json').exists())]
     for d in historical+recent:
         historical_only=d in historical
         day=str(d);latest,_=get(a.forecasts,f'{day}/x20_latest.json')
@@ -318,6 +433,10 @@ def run(a):
         replay_cache={r['key']:r for r in replay_previous.get('races',[]) if replay_previous.get('policy')==REPLAY_VERSION}
         replay_rows={}
         replay_pending=[]
+        axis15_target=folder/'axis15_before_exclusion_v1.json'
+        axis15_previous=json.loads(axis15_target.read_text()) if axis15_target.exists() else {}
+        axis15_cache={r['key']:r for r in axis15_previous.get('races',[]) if axis15_previous.get('policy')==AXIS15_POLICY}
+        axis15_rows={};axis15_pending=[]
         for p in latest['races']:
             if p.get('status')!='saved':continue
             key=p['key'];cut=stamp(p['cutoff']);rev=cut.strftime('%H%M')
@@ -344,6 +463,15 @@ def run(a):
                         if trial is not None:replay_rows[key]=trial
                 except (KeyError,ValueError,TypeError,AssertionError) as e:
                     replay_pending.append({'key':key,'reason':str(e)})
+                try:
+                    cached=axis15_cache.get(key)
+                    if cached and cached['prediction_sha256']==ph and cached['result_sha256']==rh:
+                        axis15_rows[key]=cached
+                    else:
+                        trial=axis15_row(full,raw,ph,rh,key)
+                        if trial is not None:axis15_rows[key]=trial
+                except (KeyError,ValueError,TypeError,AssertionError) as e:
+                    axis15_pending.append({'key':key,'reason':str(e)})
                 if historical_only:continue
                 old=rows.get(key)
                 if old and old['prediction_sha256']==ph and old['result_sha256']==rh and (old.get('exclusion24') or old.get('status')=='cancelled'):continue
@@ -365,10 +493,16 @@ def run(a):
             metrics=replay_metrics(replay_list),normal_only_metrics=replay_metrics([r for r in replay_list if not r['refund_race']]),
             races=replay_list)
         if replay_report!=replay_previous:write(replay_target,replay_report)
+        axis_list=sorted(axis15_rows.values(),key=lambda r:r['key'])
+        axis_report=dict(date=day,policy=AXIS15_POLICY,research_only=True,retrospective=True,
+            virtual_only=True,production_eligible=False,saved=out['saved'],pending=pending+axis15_pending,
+            axes=axis15_metrics(axis_list),tickets=replay_metrics(axis_list),races=axis_list)
+        if axis_report!=axis15_previous:write(axis15_target,axis_report)
         print(json.dumps({'date':day,'axis_candidate_replay_n':len(replay_list),
             'axis_candidate_replay_policy':REPLAY_VERSION},ensure_ascii=False))
         if not historical_only:print(json.dumps({'date':day,'saved':out['saved'],'pending':len(pending),'metrics':out['metrics']},ensure_ascii=False))
     replay_long_summary(a.out)
+    axis15_summary(a.out)
 def selftest():
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
@@ -388,6 +522,7 @@ def selftest():
     else:raise AssertionError('late prediction accepted')
     replay_selftest()
     mixed_selftest()
+    axis15_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
