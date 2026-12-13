@@ -1,0 +1,47 @@
+name: Nirentan annual research (one shot)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research-nirentan-annual-20261213]
+    paths: ['.github/workflows/nirentan-annual-research.yml']
+permissions:
+  contents: read
+concurrency:
+  group: nirentan-annual-research-20261213
+  cancel-in-progress: false
+jobs:
+  annual:
+    if: github.ref == 'refs/heads/research-nirentan-annual-20261213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Read research input branches
+        run: |
+          git fetch --no-tags --depth=1 origin +refs/heads/boatrace-data:refs/remotes/origin/boatrace-data +refs/heads/research-archive:refs/remotes/origin/research-archive +refs/heads/boatrace-live:refs/remotes/origin/boatrace-live +refs/heads/research-independent-live:refs/remotes/origin/research-independent-live
+      - name: Validate and run
+        run: |
+          python -m py_compile nirentan_annual.py
+          python nirentan_annual.py --out nirentan_annual.json
+      - name: Summarize
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          x=json.load(open("nirentan_annual.json"))
+          print("# Two-order annual research")
+          for k in ("range","total_listed","total_scored","average_winning_odds","median_winning_odds","missing_days"):
+              print(f"- {k}: {x[k]}")
+          print("| Model | Races | Points | Hits | ROI % | Profit JPY |")
+          print("|---|---:|---:|---:|---:|---:|")
+          for name,b in sorted(x["models"].items()):
+              a=b["overall"]
+              print(f"| {name} | {a['n']} | {a['points']} | {a['hits']} | {a['roi']} | {a['profit']} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nirentan-annual-research
+          path: nirentan_annual.json
+          retention-days: 14
