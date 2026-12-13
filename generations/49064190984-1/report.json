@@ -1,0 +1,5031 @@
+{
+  "version": "1.5.3",
+  "sha": "a40bf521c97f94f1589b1460288093fce536cd06",
+  "research_only": true,
+  "scope": {
+    "scope": "Prior verified 13500 unique normal payouts only. Earlier missing/refunded/unsettled counts unknown. Exhibition timestamps unverified."
+  },
+  "x20_coverage": {
+    "2026-12-09:saved": 90,
+    "2026-12-09:matched": 87,
+    "2026-12-09:refund": 3,
+    "2026-12-09:no_eligible_quote": 10,
+    "2026-12-10:saved": 137,
+    "2026-12-10:matched": 135,
+    "2026-12-10:no_eligible_quote": 34,
+    "2026-12-10:refund": 2,
+    "2026-12-11:saved": 146,
+    "2026-12-11:matched": 143,
+    "2026-12-11:no_eligible_quote": 53,
+    "2026-12-11:refund": 3,
+    "2026-12-12:saved": 151,
+    "2026-12-12:matched": 147,
+    "2026-12-12:no_eligible_quote": 71,
+    "2026-12-12:refund": 4,
+    "2026-12-13:saved": 68,
+    "2026-12-13:matched": 54,
+    "2026-12-13:no_eligible_quote": 46,
+    "2026-12-13:FileNotFoundError": 14
+  },
+  "rules": "Same max-mass trio and cohorts as v1.5.2. 100 yen per ticket. A B C are ascending lane numbers (lane) or first through third in most likely permutation (predicted). Rank means decreasing probability among six. Each encoding tests all 20 triples. Choose largest early ROI then hits, sensitivity excludes max payout. Posthoc leaders exploratory only. Split Nov 1 for G and Dec 12 for X20. Historical replay only, no promotion.",
+  "inputs": {
+    "saved-live": "a9cd382cc93fc2c98ac62ba7742dc925892845ee",
+    "saved-official": "070c5bc47974bdc61f64abce00949237a3bee0d8"
+  },
+  "G": {
+    "lane": {
+      "selected": "ABC-ACB-BAC",
+      "sensitivity_pick": "ABC-ACB-BAC",
+      "posthoc": "ACB-BAC-BCA",
+      "patterns": {
+        "ABC-ACB-BAC": {
+          "early": {
+            "n": 8689,
+            "hits": 1783,
+            "hit_pct": 20.5202,
+            "paid": 2166100,
+            "stake": 2606700,
+            "profit": -440600,
+            "roi": 83.0974,
+            "without_max": 82.5078,
+            "recovered": 809,
+            "lost_vs_top3": 107,
+            "gained_vs_top3": 121
+          },
+          "late": {
+            "n": 4811,
+            "hits": 992,
+            "hit_pct": 20.6194,
+            "paid": 1225250,
+            "stake": 1443300,
+            "profit": -218050,
+            "roi": 84.8923,
+            "without_max": 84.0899,
+            "recovered": 440,
+            "lost_vs_top3": 85,
+            "gained_vs_top3": 58
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2775,
+            "hit_pct": 20.5556,
+            "paid": 3391350,
+            "stake": 4050000,
+            "profit": -658650,
+            "roi": 83.737,
+            "without_max": 83.3575,
+            "recovered": 1249,
+            "lost_vs_top3": 192,
+            "gained_vs_top3": 179
+          }
+        },
+        "ABC-ACB-BCA": {
+          "early": {
+            "n": 8689,
+            "hits": 1604,
+            "hit_pct": 18.4601,
+            "paid": 2025280,
+            "stake": 2606700,
+            "profit": -581420,
+            "roi": 77.6952,
+            "without_max": 77.0265,
+            "recovered": 650,
+            "lost_vs_top3": 336,
+            "gained_vs_top3": 171
+          },
+          "late": {
+            "n": 4811,
+            "hits": 925,
+            "hit_pct": 19.2268,
+            "paid": 1246590,
+            "stake": 1443300,
+            "profit": -196710,
+            "roi": 86.3708,
+            "without_max": 84.611,
+            "recovered": 376,
+            "lost_vs_top3": 199,
+            "gained_vs_top3": 105
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2529,
+            "hit_pct": 18.7333,
+            "paid": 3271870,
+            "stake": 4050000,
+            "profit": -778130,
+            "roi": 80.7869,
+            "without_max": 80.1598,
+            "recovered": 1026,
+            "lost_vs_top3": 535,
+            "gained_vs_top3": 276
+          }
+        },
+        "ABC-ACB-CAB": {
+          "early": {
+            "n": 8689,
+            "hits": 1618,
+            "hit_pct": 18.6212,
+            "paid": 2075910,
+            "stake": 2606700,
+            "profit": -530790,
+            "roi": 79.6375,
+            "without_max": 79.0325,
+            "recovered": 659,
+            "lost_vs_top3": 255,
+            "gained_vs_top3": 104
+          },
+          "late": {
+            "n": 4811,
+            "hits": 916,
+            "hit_pct": 19.0397,
+            "paid": 1152600,
+            "stake": 1443300,
+            "profit": -290700,
+            "roi": 79.8587,
+            "without_max": 78.7681,
+            "recovered": 373,
+            "lost_vs_top3": 150,
+            "gained_vs_top3": 47
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2534,
+            "hit_pct": 18.7704,
+            "paid": 3228510,
+            "stake": 4050000,
+            "profit": -821490,
+            "roi": 79.7163,
+            "without_max": 79.3269,
+            "recovered": 1032,
+            "lost_vs_top3": 405,
+            "gained_vs_top3": 151
+          }
+        },
+        "ABC-ACB-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 1551,
+            "hit_pct": 17.8502,
+            "paid": 1974770,
+            "stake": 2606700,
+            "profit": -631930,
+            "roi": 75.7575,
+            "without_max": 75.1034,
+            "recovered": 597,
+            "lost_vs_top3": 337,
+            "gained_vs_top3": 119
+          },
+          "late": {
+            "n": 4811,
+            "hits": 883,
+            "hit_pct": 18.3538,
+            "paid": 1162830,
+            "stake": 1443300,
+            "profit": -280470,
+            "roi": 80.5674,
+            "without_max": 79.3293,
+            "recovered": 340,
+            "lost_vs_top3": 208,
+            "gained_vs_top3": 72
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2434,
+            "hit_pct": 18.0296,
+            "paid": 3137600,
+            "stake": 4050000,
+            "profit": -912400,
+            "roi": 77.4716,
+            "without_max": 77.0304,
+            "recovered": 937,
+            "lost_vs_top3": 545,
+            "gained_vs_top3": 191
+          }
+        },
+        "ABC-BAC-BCA": {
+          "early": {
+            "n": 8689,
+            "hits": 1322,
+            "hit_pct": 15.2146,
+            "paid": 2052090,
+            "stake": 2606700,
+            "profit": -554610,
+            "roi": 78.7237,
+            "without_max": 78.055,
+            "recovered": 582,
+            "lost_vs_top3": 705,
+            "gained_vs_top3": 258
+          },
+          "late": {
+            "n": 4811,
+            "hits": 739,
+            "hit_pct": 15.3606,
+            "paid": 1242910,
+            "stake": 1443300,
+            "profit": -200390,
+            "roi": 86.1158,
+            "without_max": 84.356,
+            "recovered": 316,
+            "lost_vs_top3": 420,
+            "gained_vs_top3": 140
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2061,
+            "hit_pct": 15.2667,
+            "paid": 3295000,
+            "stake": 4050000,
+            "profit": -755000,
+            "roi": 81.358,
+            "without_max": 80.7309,
+            "recovered": 898,
+            "lost_vs_top3": 1125,
+            "gained_vs_top3": 398
+          }
+        },
+        "ABC-BAC-CAB": {
+          "early": {
+            "n": 8689,
+            "hits": 1336,
+            "hit_pct": 15.3758,
+            "paid": 2102720,
+            "stake": 2606700,
+            "profit": -503980,
+            "roi": 80.666,
+            "without_max": 80.061,
+            "recovered": 591,
+            "lost_vs_top3": 624,
+            "gained_vs_top3": 191
+          },
+          "late": {
+            "n": 4811,
+            "hits": 730,
+            "hit_pct": 15.1736,
+            "paid": 1148920,
+            "stake": 1443300,
+            "profit": -294380,
+            "roi": 79.6037,
+            "without_max": 78.5131,
+            "recovered": 313,
+            "lost_vs_top3": 371,
+            "gained_vs_top3": 82
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2066,
+            "hit_pct": 15.3037,
+            "paid": 3251640,
+            "stake": 4050000,
+            "profit": -798360,
+            "roi": 80.2874,
+            "without_max": 79.898,
+            "recovered": 904,
+            "lost_vs_top3": 995,
+            "gained_vs_top3": 273
+          }
+        },
+        "ABC-BAC-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 1269,
+            "hit_pct": 14.6047,
+            "paid": 2001580,
+            "stake": 2606700,
+            "profit": -605120,
+            "roi": 76.786,
+            "without_max": 76.1319,
+            "recovered": 529,
+            "lost_vs_top3": 706,
+            "gained_vs_top3": 206
+          },
+          "late": {
+            "n": 4811,
+            "hits": 697,
+            "hit_pct": 14.4876,
+            "paid": 1159150,
+            "stake": 1443300,
+            "profit": -284150,
+            "roi": 80.3125,
+            "without_max": 79.0743,
+            "recovered": 280,
+            "lost_vs_top3": 429,
+            "gained_vs_top3": 107
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1966,
+            "hit_pct": 14.563,
+            "paid": 3160730,
+            "stake": 4050000,
+            "profit": -889270,
+            "roi": 78.0427,
+            "without_max": 77.6015,
+            "recovered": 809,
+            "lost_vs_top3": 1135,
+            "gained_vs_top3": 313
+          }
+        },
+        "ABC-BCA-CAB": {
+          "early": {
+            "n": 8689,
+            "hits": 1157,
+            "hit_pct": 13.3157,
+            "paid": 1961900,
+            "stake": 2606700,
+            "profit": -644800,
+            "roi": 75.2637,
+            "without_max": 74.5951,
+            "recovered": 432,
+            "lost_vs_top3": 853,
+            "gained_vs_top3": 241
+          },
+          "late": {
+            "n": 4811,
+            "hits": 663,
+            "hit_pct": 13.7809,
+            "paid": 1170260,
+            "stake": 1443300,
+            "profit": -273040,
+            "roi": 81.0822,
+            "without_max": 79.3224,
+            "recovered": 249,
+            "lost_vs_top3": 485,
+            "gained_vs_top3": 129
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1820,
+            "hit_pct": 13.4815,
+            "paid": 3132160,
+            "stake": 4050000,
+            "profit": -917840,
+            "roi": 77.3373,
+            "without_max": 76.7101,
+            "recovered": 681,
+            "lost_vs_top3": 1338,
+            "gained_vs_top3": 370
+          }
+        },
+        "ABC-BCA-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 1090,
+            "hit_pct": 12.5446,
+            "paid": 1860760,
+            "stake": 2606700,
+            "profit": -745940,
+            "roi": 71.3837,
+            "without_max": 70.7151,
+            "recovered": 370,
+            "lost_vs_top3": 935,
+            "gained_vs_top3": 256
+          },
+          "late": {
+            "n": 4811,
+            "hits": 630,
+            "hit_pct": 13.095,
+            "paid": 1180490,
+            "stake": 1443300,
+            "profit": -262810,
+            "roi": 81.791,
+            "without_max": 80.0312,
+            "recovered": 216,
+            "lost_vs_top3": 543,
+            "gained_vs_top3": 154
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1720,
+            "hit_pct": 12.7407,
+            "paid": 3041250,
+            "stake": 4050000,
+            "profit": -1008750,
+            "roi": 75.0926,
+            "without_max": 74.4654,
+            "recovered": 586,
+            "lost_vs_top3": 1478,
+            "gained_vs_top3": 410
+          }
+        },
+        "ABC-CAB-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 1104,
+            "hit_pct": 12.7057,
+            "paid": 1911390,
+            "stake": 2606700,
+            "profit": -695310,
+            "roi": 73.326,
+            "without_max": 72.672,
+            "recovered": 379,
+            "lost_vs_top3": 854,
+            "gained_vs_top3": 189
+          },
+          "late": {
+            "n": 4811,
+            "hits": 621,
+            "hit_pct": 12.9079,
+            "paid": 1086500,
+            "stake": 1443300,
+            "profit": -356800,
+            "roi": 75.2789,
+            "without_max": 74.0407,
+            "recovered": 213,
+            "lost_vs_top3": 494,
+            "gained_vs_top3": 96
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1725,
+            "hit_pct": 12.7778,
+            "paid": 2997890,
+            "stake": 4050000,
+            "profit": -1052110,
+            "roi": 74.022,
+            "without_max": 73.5807,
+            "recovered": 592,
+            "lost_vs_top3": 1348,
+            "gained_vs_top3": 285
+          }
+        },
+        "ACB-BAC-BCA": {
+          "early": {
+            "n": 8689,
+            "hits": 1117,
+            "hit_pct": 12.8553,
+            "paid": 2091850,
+            "stake": 2606700,
+            "profit": -514850,
+            "roi": 80.249,
+            "without_max": 79.5803,
+            "recovered": 854,
+            "lost_vs_top3": 915,
+            "gained_vs_top3": 263
+          },
+          "late": {
+            "n": 4811,
+            "hits": 638,
+            "hit_pct": 13.2613,
+            "paid": 1286880,
+            "stake": 1443300,
+            "profit": -156420,
+            "roi": 89.1623,
+            "without_max": 87.4025,
+            "recovered": 476,
+            "lost_vs_top3": 525,
+            "gained_vs_top3": 144
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1755,
+            "hit_pct": 13.0,
+            "paid": 3378730,
+            "stake": 4050000,
+            "profit": -671270,
+            "roi": 83.4254,
+            "without_max": 82.7983,
+            "recovered": 1330,
+            "lost_vs_top3": 1440,
+            "gained_vs_top3": 407
+          }
+        },
+        "ACB-BAC-CAB": {
+          "early": {
+            "n": 8689,
+            "hits": 1131,
+            "hit_pct": 13.0165,
+            "paid": 2142480,
+            "stake": 2606700,
+            "profit": -464220,
+            "roi": 82.1913,
+            "without_max": 81.5863,
+            "recovered": 863,
+            "lost_vs_top3": 834,
+            "gained_vs_top3": 196
+          },
+          "late": {
+            "n": 4811,
+            "hits": 629,
+            "hit_pct": 13.0742,
+            "paid": 1192890,
+            "stake": 1443300,
+            "profit": -250410,
+            "roi": 82.6502,
+            "without_max": 81.5596,
+            "recovered": 473,
+            "lost_vs_top3": 476,
+            "gained_vs_top3": 86
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1760,
+            "hit_pct": 13.037,
+            "paid": 3335370,
+            "stake": 4050000,
+            "profit": -714630,
+            "roi": 82.3548,
+            "without_max": 81.9654,
+            "recovered": 1336,
+            "lost_vs_top3": 1310,
+            "gained_vs_top3": 282
+          }
+        },
+        "ACB-BAC-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 1064,
+            "hit_pct": 12.2454,
+            "paid": 2041340,
+            "stake": 2606700,
+            "profit": -565360,
+            "roi": 78.3113,
+            "without_max": 77.6572,
+            "recovered": 801,
+            "lost_vs_top3": 916,
+            "gained_vs_top3": 211
+          },
+          "late": {
+            "n": 4811,
+            "hits": 596,
+            "hit_pct": 12.3883,
+            "paid": 1203120,
+            "stake": 1443300,
+            "profit": -240180,
+            "roi": 83.359,
+            "without_max": 82.1208,
+            "recovered": 440,
+            "lost_vs_top3": 534,
+            "gained_vs_top3": 111
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1660,
+            "hit_pct": 12.2963,
+            "paid": 3244460,
+            "stake": 4050000,
+            "profit": -805540,
+            "roi": 80.1101,
+            "without_max": 79.6689,
+            "recovered": 1241,
+            "lost_vs_top3": 1450,
+            "gained_vs_top3": 322
+          }
+        },
+        "ACB-BCA-CAB": {
+          "early": {
+            "n": 8689,
+            "hits": 952,
+            "hit_pct": 10.9564,
+            "paid": 2001660,
+            "stake": 2606700,
+            "profit": -605040,
+            "roi": 76.789,
+            "without_max": 76.1204,
+            "recovered": 704,
+            "lost_vs_top3": 1063,
+            "gained_vs_top3": 246
+          },
+          "late": {
+            "n": 4811,
+            "hits": 562,
+            "hit_pct": 11.6816,
+            "paid": 1214230,
+            "stake": 1443300,
+            "profit": -229070,
+            "roi": 84.1287,
+            "without_max": 82.3689,
+            "recovered": 409,
+            "lost_vs_top3": 590,
+            "gained_vs_top3": 133
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1514,
+            "hit_pct": 11.2148,
+            "paid": 3215890,
+            "stake": 4050000,
+            "profit": -834110,
+            "roi": 79.4047,
+            "without_max": 78.7775,
+            "recovered": 1113,
+            "lost_vs_top3": 1653,
+            "gained_vs_top3": 379
+          }
+        },
+        "ACB-BCA-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 885,
+            "hit_pct": 10.1853,
+            "paid": 1900520,
+            "stake": 2606700,
+            "profit": -706180,
+            "roi": 72.909,
+            "without_max": 72.2404,
+            "recovered": 642,
+            "lost_vs_top3": 1145,
+            "gained_vs_top3": 261
+          },
+          "late": {
+            "n": 4811,
+            "hits": 529,
+            "hit_pct": 10.9956,
+            "paid": 1224460,
+            "stake": 1443300,
+            "profit": -218840,
+            "roi": 84.8375,
+            "without_max": 83.0777,
+            "recovered": 376,
+            "lost_vs_top3": 648,
+            "gained_vs_top3": 158
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1414,
+            "hit_pct": 10.4741,
+            "paid": 3124980,
+            "stake": 4050000,
+            "profit": -925020,
+            "roi": 77.16,
+            "without_max": 76.5328,
+            "recovered": 1018,
+            "lost_vs_top3": 1793,
+            "gained_vs_top3": 419
+          }
+        },
+        "ACB-CAB-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 899,
+            "hit_pct": 10.3464,
+            "paid": 1951150,
+            "stake": 2606700,
+            "profit": -655550,
+            "roi": 74.8513,
+            "without_max": 74.1973,
+            "recovered": 651,
+            "lost_vs_top3": 1064,
+            "gained_vs_top3": 194
+          },
+          "late": {
+            "n": 4811,
+            "hits": 520,
+            "hit_pct": 10.8086,
+            "paid": 1130470,
+            "stake": 1443300,
+            "profit": -312830,
+            "roi": 78.3254,
+            "without_max": 77.0872,
+            "recovered": 373,
+            "lost_vs_top3": 599,
+            "gained_vs_top3": 100
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1419,
+            "hit_pct": 10.5111,
+            "paid": 3081620,
+            "stake": 4050000,
+            "profit": -968380,
+            "roi": 76.0894,
+            "without_max": 75.6481,
+            "recovered": 1024,
+            "lost_vs_top3": 1663,
+            "gained_vs_top3": 294
+          }
+        },
+        "BAC-BCA-CAB": {
+          "early": {
+            "n": 8689,
+            "hits": 670,
+            "hit_pct": 7.7109,
+            "paid": 2028470,
+            "stake": 2606700,
+            "profit": -578230,
+            "roi": 77.8175,
+            "without_max": 77.1489,
+            "recovered": 636,
+            "lost_vs_top3": 1432,
+            "gained_vs_top3": 333
+          },
+          "late": {
+            "n": 4811,
+            "hits": 376,
+            "hit_pct": 7.8154,
+            "paid": 1210550,
+            "stake": 1443300,
+            "profit": -232750,
+            "roi": 83.8738,
+            "without_max": 82.1139,
+            "recovered": 349,
+            "lost_vs_top3": 811,
+            "gained_vs_top3": 168
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1046,
+            "hit_pct": 7.7481,
+            "paid": 3239020,
+            "stake": 4050000,
+            "profit": -810980,
+            "roi": 79.9758,
+            "without_max": 79.3486,
+            "recovered": 985,
+            "lost_vs_top3": 2243,
+            "gained_vs_top3": 501
+          }
+        },
+        "BAC-BCA-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 603,
+            "hit_pct": 6.9398,
+            "paid": 1927330,
+            "stake": 2606700,
+            "profit": -679370,
+            "roi": 73.9375,
+            "without_max": 73.2689,
+            "recovered": 574,
+            "lost_vs_top3": 1514,
+            "gained_vs_top3": 348
+          },
+          "late": {
+            "n": 4811,
+            "hits": 343,
+            "hit_pct": 7.1295,
+            "paid": 1220780,
+            "stake": 1443300,
+            "profit": -222520,
+            "roi": 84.5826,
+            "without_max": 82.8227,
+            "recovered": 316,
+            "lost_vs_top3": 869,
+            "gained_vs_top3": 193
+          },
+          "all": {
+            "n": 13500,
+            "hits": 946,
+            "hit_pct": 7.0074,
+            "paid": 3148110,
+            "stake": 4050000,
+            "profit": -901890,
+            "roi": 77.7311,
+            "without_max": 77.104,
+            "recovered": 890,
+            "lost_vs_top3": 2383,
+            "gained_vs_top3": 541
+          }
+        },
+        "BAC-CAB-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 617,
+            "hit_pct": 7.1009,
+            "paid": 1977960,
+            "stake": 2606700,
+            "profit": -628740,
+            "roi": 75.8798,
+            "without_max": 75.2258,
+            "recovered": 583,
+            "lost_vs_top3": 1433,
+            "gained_vs_top3": 281
+          },
+          "late": {
+            "n": 4811,
+            "hits": 334,
+            "hit_pct": 6.9424,
+            "paid": 1126790,
+            "stake": 1443300,
+            "profit": -316510,
+            "roi": 78.0704,
+            "without_max": 76.8323,
+            "recovered": 313,
+            "lost_vs_top3": 820,
+            "gained_vs_top3": 135
+          },
+          "all": {
+            "n": 13500,
+            "hits": 951,
+            "hit_pct": 7.0444,
+            "paid": 3104750,
+            "stake": 4050000,
+            "profit": -945250,
+            "roi": 76.6605,
+            "without_max": 76.2193,
+            "recovered": 896,
+            "lost_vs_top3": 2253,
+            "gained_vs_top3": 416
+          }
+        },
+        "BCA-CAB-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 438,
+            "hit_pct": 5.0409,
+            "paid": 1837140,
+            "stake": 2606700,
+            "profit": -769560,
+            "roi": 70.4776,
+            "without_max": 69.809,
+            "recovered": 424,
+            "lost_vs_top3": 1662,
+            "gained_vs_top3": 331
+          },
+          "late": {
+            "n": 4811,
+            "hits": 267,
+            "hit_pct": 5.5498,
+            "paid": 1148130,
+            "stake": 1443300,
+            "profit": -295170,
+            "roi": 79.549,
+            "without_max": 77.7891,
+            "recovered": 249,
+            "lost_vs_top3": 934,
+            "gained_vs_top3": 182
+          },
+          "all": {
+            "n": 13500,
+            "hits": 705,
+            "hit_pct": 5.2222,
+            "paid": 2985270,
+            "stake": 4050000,
+            "profit": -1064730,
+            "roi": 73.7104,
+            "without_max": 73.0832,
+            "recovered": 673,
+            "lost_vs_top3": 2596,
+            "gained_vs_top3": 513
+          }
+        }
+      },
+      "paired_95pp": [
+        [
+          -1.044,
+          -0.082
+        ],
+        [
+          -9.145,
+          1.926
+        ]
+      ]
+    },
+    "predicted": {
+      "selected": "ABC-ACB-BAC",
+      "sensitivity_pick": "ABC-ACB-BAC",
+      "posthoc": "ACB-BAC-BCA",
+      "patterns": {
+        "ABC-ACB-BAC": {
+          "early": {
+            "n": 8689,
+            "hits": 1798,
+            "hit_pct": 20.6928,
+            "paid": 2196880,
+            "stake": 2606700,
+            "profit": -409820,
+            "roi": 84.2782,
+            "without_max": 83.6886,
+            "recovered": 817,
+            "lost_vs_top3": 54,
+            "gained_vs_top3": 83
+          },
+          "late": {
+            "n": 4811,
+            "hits": 1019,
+            "hit_pct": 21.1806,
+            "paid": 1280540,
+            "stake": 1443300,
+            "profit": -162760,
+            "roi": 88.7231,
+            "without_max": 87.6325,
+            "recovered": 454,
+            "lost_vs_top3": 40,
+            "gained_vs_top3": 40
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2817,
+            "hit_pct": 20.8667,
+            "paid": 3477420,
+            "stake": 4050000,
+            "profit": -572580,
+            "roi": 85.8622,
+            "without_max": 85.4736,
+            "recovered": 1271,
+            "lost_vs_top3": 94,
+            "gained_vs_top3": 123
+          }
+        },
+        "ABC-ACB-BCA": {
+          "early": {
+            "n": 8689,
+            "hits": 1605,
+            "hit_pct": 18.4716,
+            "paid": 2014560,
+            "stake": 2606700,
+            "profit": -592140,
+            "roi": 77.2839,
+            "without_max": 76.6153,
+            "recovered": 632,
+            "lost_vs_top3": 322,
+            "gained_vs_top3": 158
+          },
+          "late": {
+            "n": 4811,
+            "hits": 928,
+            "hit_pct": 19.2891,
+            "paid": 1259080,
+            "stake": 1443300,
+            "profit": -184220,
+            "roi": 87.2362,
+            "without_max": 85.4763,
+            "recovered": 368,
+            "lost_vs_top3": 188,
+            "gained_vs_top3": 97
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2533,
+            "hit_pct": 18.763,
+            "paid": 3273640,
+            "stake": 4050000,
+            "profit": -776360,
+            "roi": 80.8306,
+            "without_max": 80.2035,
+            "recovered": 1000,
+            "lost_vs_top3": 510,
+            "gained_vs_top3": 255
+          }
+        },
+        "ABC-ACB-CAB": {
+          "early": {
+            "n": 8689,
+            "hits": 1600,
+            "hit_pct": 18.4141,
+            "paid": 2011550,
+            "stake": 2606700,
+            "profit": -595150,
+            "roi": 77.1685,
+            "without_max": 76.5635,
+            "recovered": 628,
+            "lost_vs_top3": 284,
+            "gained_vs_top3": 115
+          },
+          "late": {
+            "n": 4811,
+            "hits": 913,
+            "hit_pct": 18.9773,
+            "paid": 1135980,
+            "stake": 1443300,
+            "profit": -307320,
+            "roi": 78.7071,
+            "without_max": 77.884,
+            "recovered": 354,
+            "lost_vs_top3": 160,
+            "gained_vs_top3": 54
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2513,
+            "hit_pct": 18.6148,
+            "paid": 3147530,
+            "stake": 4050000,
+            "profit": -902470,
+            "roi": 77.7168,
+            "without_max": 77.3274,
+            "recovered": 982,
+            "lost_vs_top3": 444,
+            "gained_vs_top3": 169
+          }
+        },
+        "ABC-ACB-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 1559,
+            "hit_pct": 17.9422,
+            "paid": 1994200,
+            "stake": 2606700,
+            "profit": -612500,
+            "roi": 76.5029,
+            "without_max": 75.8488,
+            "recovered": 587,
+            "lost_vs_top3": 327,
+            "gained_vs_top3": 117
+          },
+          "late": {
+            "n": 4811,
+            "hits": 892,
+            "hit_pct": 18.5408,
+            "paid": 1154540,
+            "stake": 1443300,
+            "profit": -288760,
+            "roi": 79.9931,
+            "without_max": 78.7549,
+            "recovered": 332,
+            "lost_vs_top3": 191,
+            "gained_vs_top3": 64
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2451,
+            "hit_pct": 18.1556,
+            "paid": 3148740,
+            "stake": 4050000,
+            "profit": -901260,
+            "roi": 77.7467,
+            "without_max": 77.3054,
+            "recovered": 919,
+            "lost_vs_top3": 518,
+            "gained_vs_top3": 181
+          }
+        },
+        "ABC-BAC-BCA": {
+          "early": {
+            "n": 8689,
+            "hits": 1350,
+            "hit_pct": 15.5369,
+            "paid": 2088830,
+            "stake": 2606700,
+            "profit": -517870,
+            "roi": 80.1331,
+            "without_max": 79.4645,
+            "recovered": 495,
+            "lost_vs_top3": 646,
+            "gained_vs_top3": 227
+          },
+          "late": {
+            "n": 4811,
+            "hits": 768,
+            "hit_pct": 15.9634,
+            "paid": 1306500,
+            "stake": 1443300,
+            "profit": -136800,
+            "roi": 90.5217,
+            "without_max": 88.7619,
+            "recovered": 276,
+            "lost_vs_top3": 378,
+            "gained_vs_top3": 127
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2118,
+            "hit_pct": 15.6889,
+            "paid": 3395330,
+            "stake": 4050000,
+            "profit": -654670,
+            "roi": 83.8353,
+            "without_max": 83.2081,
+            "recovered": 771,
+            "lost_vs_top3": 1024,
+            "gained_vs_top3": 354
+          }
+        },
+        "ABC-BAC-CAB": {
+          "early": {
+            "n": 8689,
+            "hits": 1345,
+            "hit_pct": 15.4793,
+            "paid": 2085820,
+            "stake": 2606700,
+            "profit": -520880,
+            "roi": 80.0176,
+            "without_max": 79.4127,
+            "recovered": 491,
+            "lost_vs_top3": 608,
+            "gained_vs_top3": 184
+          },
+          "late": {
+            "n": 4811,
+            "hits": 753,
+            "hit_pct": 15.6516,
+            "paid": 1183400,
+            "stake": 1443300,
+            "profit": -259900,
+            "roi": 81.9927,
+            "without_max": 80.9021,
+            "recovered": 262,
+            "lost_vs_top3": 350,
+            "gained_vs_top3": 84
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2098,
+            "hit_pct": 15.5407,
+            "paid": 3269220,
+            "stake": 4050000,
+            "profit": -780780,
+            "roi": 80.7215,
+            "without_max": 80.3321,
+            "recovered": 753,
+            "lost_vs_top3": 958,
+            "gained_vs_top3": 268
+          }
+        },
+        "ABC-BAC-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 1304,
+            "hit_pct": 15.0075,
+            "paid": 2068470,
+            "stake": 2606700,
+            "profit": -538230,
+            "roi": 79.3521,
+            "without_max": 78.698,
+            "recovered": 450,
+            "lost_vs_top3": 651,
+            "gained_vs_top3": 186
+          },
+          "late": {
+            "n": 4811,
+            "hits": 732,
+            "hit_pct": 15.2151,
+            "paid": 1201960,
+            "stake": 1443300,
+            "profit": -241340,
+            "roi": 83.2786,
+            "without_max": 82.0405,
+            "recovered": 240,
+            "lost_vs_top3": 381,
+            "gained_vs_top3": 94
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2036,
+            "hit_pct": 15.0815,
+            "paid": 3270430,
+            "stake": 4050000,
+            "profit": -779570,
+            "roi": 80.7514,
+            "without_max": 80.3101,
+            "recovered": 690,
+            "lost_vs_top3": 1032,
+            "gained_vs_top3": 280
+          }
+        },
+        "ABC-BCA-CAB": {
+          "early": {
+            "n": 8689,
+            "hits": 1152,
+            "hit_pct": 13.2581,
+            "paid": 1903500,
+            "stake": 2606700,
+            "profit": -703200,
+            "roi": 73.0234,
+            "without_max": 72.3547,
+            "recovered": 306,
+            "lost_vs_top3": 876,
+            "gained_vs_top3": 259
+          },
+          "late": {
+            "n": 4811,
+            "hits": 662,
+            "hit_pct": 13.7601,
+            "paid": 1161940,
+            "stake": 1443300,
+            "profit": -281360,
+            "roi": 80.5058,
+            "without_max": 78.7459,
+            "recovered": 176,
+            "lost_vs_top3": 498,
+            "gained_vs_top3": 141
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1814,
+            "hit_pct": 13.437,
+            "paid": 3065440,
+            "stake": 4050000,
+            "profit": -984560,
+            "roi": 75.6899,
+            "without_max": 75.0627,
+            "recovered": 482,
+            "lost_vs_top3": 1374,
+            "gained_vs_top3": 400
+          }
+        },
+        "ABC-BCA-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 1111,
+            "hit_pct": 12.7863,
+            "paid": 1886150,
+            "stake": 2606700,
+            "profit": -720550,
+            "roi": 72.3578,
+            "without_max": 71.6891,
+            "recovered": 265,
+            "lost_vs_top3": 919,
+            "gained_vs_top3": 261
+          },
+          "late": {
+            "n": 4811,
+            "hits": 641,
+            "hit_pct": 13.3236,
+            "paid": 1180500,
+            "stake": 1443300,
+            "profit": -262800,
+            "roi": 81.7917,
+            "without_max": 80.0319,
+            "recovered": 154,
+            "lost_vs_top3": 529,
+            "gained_vs_top3": 151
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1752,
+            "hit_pct": 12.9778,
+            "paid": 3066650,
+            "stake": 4050000,
+            "profit": -983350,
+            "roi": 75.7198,
+            "without_max": 75.0926,
+            "recovered": 419,
+            "lost_vs_top3": 1448,
+            "gained_vs_top3": 412
+          }
+        },
+        "ABC-CAB-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 1106,
+            "hit_pct": 12.7287,
+            "paid": 1883140,
+            "stake": 2606700,
+            "profit": -723560,
+            "roi": 72.2423,
+            "without_max": 71.5882,
+            "recovered": 261,
+            "lost_vs_top3": 881,
+            "gained_vs_top3": 218
+          },
+          "late": {
+            "n": 4811,
+            "hits": 626,
+            "hit_pct": 13.0118,
+            "paid": 1057400,
+            "stake": 1443300,
+            "profit": -385900,
+            "roi": 73.2627,
+            "without_max": 72.0245,
+            "recovered": 140,
+            "lost_vs_top3": 501,
+            "gained_vs_top3": 108
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1732,
+            "hit_pct": 12.8296,
+            "paid": 2940540,
+            "stake": 4050000,
+            "profit": -1109460,
+            "roi": 72.6059,
+            "without_max": 72.1647,
+            "recovered": 401,
+            "lost_vs_top3": 1382,
+            "gained_vs_top3": 326
+          }
+        },
+        "ACB-BAC-BCA": {
+          "early": {
+            "n": 8689,
+            "hits": 1115,
+            "hit_pct": 12.8323,
+            "paid": 2120100,
+            "stake": 2606700,
+            "profit": -486600,
+            "roi": 81.3327,
+            "without_max": 80.6641,
+            "recovered": 972,
+            "lost_vs_top3": 888,
+            "gained_vs_top3": 234
+          },
+          "late": {
+            "n": 4811,
+            "hits": 633,
+            "hit_pct": 13.1573,
+            "paid": 1315980,
+            "stake": 1443300,
+            "profit": -127320,
+            "roi": 91.1785,
+            "without_max": 89.4187,
+            "recovered": 549,
+            "lost_vs_top3": 518,
+            "gained_vs_top3": 132
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1748,
+            "hit_pct": 12.9481,
+            "paid": 3436080,
+            "stake": 4050000,
+            "profit": -613920,
+            "roi": 84.8415,
+            "without_max": 84.2143,
+            "recovered": 1521,
+            "lost_vs_top3": 1406,
+            "gained_vs_top3": 366
+          }
+        },
+        "ACB-BAC-CAB": {
+          "early": {
+            "n": 8689,
+            "hits": 1110,
+            "hit_pct": 12.7748,
+            "paid": 2117090,
+            "stake": 2606700,
+            "profit": -489610,
+            "roi": 81.2172,
+            "without_max": 80.6123,
+            "recovered": 968,
+            "lost_vs_top3": 850,
+            "gained_vs_top3": 191
+          },
+          "late": {
+            "n": 4811,
+            "hits": 618,
+            "hit_pct": 12.8456,
+            "paid": 1192880,
+            "stake": 1443300,
+            "profit": -250420,
+            "roi": 82.6495,
+            "without_max": 81.5589,
+            "recovered": 535,
+            "lost_vs_top3": 490,
+            "gained_vs_top3": 89
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1728,
+            "hit_pct": 12.8,
+            "paid": 3309970,
+            "stake": 4050000,
+            "profit": -740030,
+            "roi": 81.7277,
+            "without_max": 81.3383,
+            "recovered": 1503,
+            "lost_vs_top3": 1340,
+            "gained_vs_top3": 280
+          }
+        },
+        "ACB-BAC-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 1069,
+            "hit_pct": 12.3029,
+            "paid": 2099740,
+            "stake": 2606700,
+            "profit": -506960,
+            "roi": 80.5517,
+            "without_max": 79.8976,
+            "recovered": 927,
+            "lost_vs_top3": 893,
+            "gained_vs_top3": 193
+          },
+          "late": {
+            "n": 4811,
+            "hits": 597,
+            "hit_pct": 12.4091,
+            "paid": 1211440,
+            "stake": 1443300,
+            "profit": -231860,
+            "roi": 83.9354,
+            "without_max": 82.6973,
+            "recovered": 513,
+            "lost_vs_top3": 521,
+            "gained_vs_top3": 99
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1666,
+            "hit_pct": 12.3407,
+            "paid": 3311180,
+            "stake": 4050000,
+            "profit": -738820,
+            "roi": 81.7575,
+            "without_max": 81.3163,
+            "recovered": 1440,
+            "lost_vs_top3": 1414,
+            "gained_vs_top3": 292
+          }
+        },
+        "ACB-BCA-CAB": {
+          "early": {
+            "n": 8689,
+            "hits": 917,
+            "hit_pct": 10.5536,
+            "paid": 1934770,
+            "stake": 2606700,
+            "profit": -671930,
+            "roi": 74.223,
+            "without_max": 73.5543,
+            "recovered": 783,
+            "lost_vs_top3": 1118,
+            "gained_vs_top3": 266
+          },
+          "late": {
+            "n": 4811,
+            "hits": 527,
+            "hit_pct": 10.9541,
+            "paid": 1171420,
+            "stake": 1443300,
+            "profit": -271880,
+            "roi": 81.1626,
+            "without_max": 79.4028,
+            "recovered": 449,
+            "lost_vs_top3": 638,
+            "gained_vs_top3": 146
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1444,
+            "hit_pct": 10.6963,
+            "paid": 3106190,
+            "stake": 4050000,
+            "profit": -943810,
+            "roi": 76.696,
+            "without_max": 76.0689,
+            "recovered": 1232,
+            "lost_vs_top3": 1756,
+            "gained_vs_top3": 412
+          }
+        },
+        "ACB-BCA-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 876,
+            "hit_pct": 10.0817,
+            "paid": 1917420,
+            "stake": 2606700,
+            "profit": -689280,
+            "roi": 73.5574,
+            "without_max": 72.8887,
+            "recovered": 742,
+            "lost_vs_top3": 1161,
+            "gained_vs_top3": 268
+          },
+          "late": {
+            "n": 4811,
+            "hits": 506,
+            "hit_pct": 10.5176,
+            "paid": 1189980,
+            "stake": 1443300,
+            "profit": -253320,
+            "roi": 82.4486,
+            "without_max": 80.6887,
+            "recovered": 427,
+            "lost_vs_top3": 669,
+            "gained_vs_top3": 156
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1382,
+            "hit_pct": 10.237,
+            "paid": 3107400,
+            "stake": 4050000,
+            "profit": -942600,
+            "roi": 76.7259,
+            "without_max": 76.0988,
+            "recovered": 1169,
+            "lost_vs_top3": 1830,
+            "gained_vs_top3": 424
+          }
+        },
+        "ACB-CAB-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 871,
+            "hit_pct": 10.0242,
+            "paid": 1914410,
+            "stake": 2606700,
+            "profit": -692290,
+            "roi": 73.4419,
+            "without_max": 72.7878,
+            "recovered": 738,
+            "lost_vs_top3": 1123,
+            "gained_vs_top3": 225
+          },
+          "late": {
+            "n": 4811,
+            "hits": 491,
+            "hit_pct": 10.2058,
+            "paid": 1066880,
+            "stake": 1443300,
+            "profit": -376420,
+            "roi": 73.9195,
+            "without_max": 72.6814,
+            "recovered": 413,
+            "lost_vs_top3": 641,
+            "gained_vs_top3": 113
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1362,
+            "hit_pct": 10.0889,
+            "paid": 2981290,
+            "stake": 4050000,
+            "profit": -1068710,
+            "roi": 73.6121,
+            "without_max": 73.1709,
+            "recovered": 1151,
+            "lost_vs_top3": 1764,
+            "gained_vs_top3": 338
+          }
+        },
+        "BAC-BCA-CAB": {
+          "early": {
+            "n": 8689,
+            "hits": 662,
+            "hit_pct": 7.6188,
+            "paid": 2009040,
+            "stake": 2606700,
+            "profit": -597660,
+            "roi": 77.0722,
+            "without_max": 76.4035,
+            "recovered": 646,
+            "lost_vs_top3": 1442,
+            "gained_vs_top3": 335
+          },
+          "late": {
+            "n": 4811,
+            "hits": 367,
+            "hit_pct": 7.6284,
+            "paid": 1218840,
+            "stake": 1443300,
+            "profit": -224460,
+            "roi": 84.4481,
+            "without_max": 82.6883,
+            "recovered": 357,
+            "lost_vs_top3": 828,
+            "gained_vs_top3": 176
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1029,
+            "hit_pct": 7.6222,
+            "paid": 3227880,
+            "stake": 4050000,
+            "profit": -822120,
+            "roi": 79.7007,
+            "without_max": 79.0736,
+            "recovered": 1003,
+            "lost_vs_top3": 2270,
+            "gained_vs_top3": 511
+          }
+        },
+        "BAC-BCA-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 621,
+            "hit_pct": 7.147,
+            "paid": 1991690,
+            "stake": 2606700,
+            "profit": -615010,
+            "roi": 76.4066,
+            "without_max": 75.7379,
+            "recovered": 605,
+            "lost_vs_top3": 1485,
+            "gained_vs_top3": 337
+          },
+          "late": {
+            "n": 4811,
+            "hits": 346,
+            "hit_pct": 7.1919,
+            "paid": 1237400,
+            "stake": 1443300,
+            "profit": -205900,
+            "roi": 85.7341,
+            "without_max": 83.9742,
+            "recovered": 335,
+            "lost_vs_top3": 859,
+            "gained_vs_top3": 186
+          },
+          "all": {
+            "n": 13500,
+            "hits": 967,
+            "hit_pct": 7.163,
+            "paid": 3229090,
+            "stake": 4050000,
+            "profit": -820910,
+            "roi": 79.7306,
+            "without_max": 79.1035,
+            "recovered": 940,
+            "lost_vs_top3": 2344,
+            "gained_vs_top3": 523
+          }
+        },
+        "BAC-CAB-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 616,
+            "hit_pct": 7.0894,
+            "paid": 1988680,
+            "stake": 2606700,
+            "profit": -618020,
+            "roi": 76.2911,
+            "without_max": 75.637,
+            "recovered": 601,
+            "lost_vs_top3": 1447,
+            "gained_vs_top3": 294
+          },
+          "late": {
+            "n": 4811,
+            "hits": 331,
+            "hit_pct": 6.8801,
+            "paid": 1114300,
+            "stake": 1443300,
+            "profit": -329000,
+            "roi": 77.205,
+            "without_max": 75.9669,
+            "recovered": 321,
+            "lost_vs_top3": 831,
+            "gained_vs_top3": 143
+          },
+          "all": {
+            "n": 13500,
+            "hits": 947,
+            "hit_pct": 7.0148,
+            "paid": 3102980,
+            "stake": 4050000,
+            "profit": -947020,
+            "roi": 76.6168,
+            "without_max": 76.1756,
+            "recovered": 922,
+            "lost_vs_top3": 2278,
+            "gained_vs_top3": 437
+          }
+        },
+        "BCA-CAB-CBA": {
+          "early": {
+            "n": 8689,
+            "hits": 423,
+            "hit_pct": 4.8682,
+            "paid": 1806360,
+            "stake": 2606700,
+            "profit": -800340,
+            "roi": 69.2968,
+            "without_max": 68.6282,
+            "recovered": 416,
+            "lost_vs_top3": 1715,
+            "gained_vs_top3": 369
+          },
+          "late": {
+            "n": 4811,
+            "hits": 240,
+            "hit_pct": 4.9886,
+            "paid": 1092840,
+            "stake": 1443300,
+            "profit": -350460,
+            "roi": 75.7181,
+            "without_max": 73.9583,
+            "recovered": 235,
+            "lost_vs_top3": 979,
+            "gained_vs_top3": 200
+          },
+          "all": {
+            "n": 13500,
+            "hits": 663,
+            "hit_pct": 4.9111,
+            "paid": 2899200,
+            "stake": 4050000,
+            "profit": -1150800,
+            "roi": 71.5852,
+            "without_max": 70.958,
+            "recovered": 651,
+            "lost_vs_top3": 2694,
+            "gained_vs_top3": 569
+          }
+        }
+      },
+      "paired_95pp": [
+        [
+          -0.337,
+          0.312
+        ],
+        [
+          -3.88,
+          4.178
+        ]
+      ]
+    },
+    "rank": {
+      "selected": "2-3-4",
+      "sensitivity_pick": "2-3-4",
+      "posthoc": "1-3-5",
+      "patterns": {
+        "1-2-3": {
+          "early": {
+            "n": 8689,
+            "hits": 1769,
+            "hit_pct": 20.3591,
+            "paid": 2094800,
+            "stake": 2606700,
+            "profit": -511900,
+            "roi": 80.3621,
+            "without_max": 79.7725,
+            "recovered": 791,
+            "lost_vs_top3": 0,
+            "gained_vs_top3": 0
+          },
+          "late": {
+            "n": 4811,
+            "hits": 1019,
+            "hit_pct": 21.1806,
+            "paid": 1277630,
+            "stake": 1443300,
+            "profit": -165670,
+            "roi": 88.5214,
+            "without_max": 87.4309,
+            "recovered": 455,
+            "lost_vs_top3": 0,
+            "gained_vs_top3": 0
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2788,
+            "hit_pct": 20.6519,
+            "paid": 3372430,
+            "stake": 4050000,
+            "profit": -677570,
+            "roi": 83.2699,
+            "without_max": 82.8812,
+            "recovered": 1246,
+            "lost_vs_top3": 0,
+            "gained_vs_top3": 0
+          }
+        },
+        "1-2-4": {
+          "early": {
+            "n": 8689,
+            "hits": 1648,
+            "hit_pct": 18.9665,
+            "paid": 2100650,
+            "stake": 2606700,
+            "profit": -506050,
+            "roi": 80.5866,
+            "without_max": 79.9179,
+            "recovered": 669,
+            "lost_vs_top3": 311,
+            "gained_vs_top3": 190
+          },
+          "late": {
+            "n": 4811,
+            "hits": 919,
+            "hit_pct": 19.1021,
+            "paid": 1115210,
+            "stake": 1443300,
+            "profit": -328090,
+            "roi": 77.2681,
+            "without_max": 76.1664,
+            "recovered": 357,
+            "lost_vs_top3": 188,
+            "gained_vs_top3": 88
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2567,
+            "hit_pct": 19.0148,
+            "paid": 3215860,
+            "stake": 4050000,
+            "profit": -834140,
+            "roi": 79.404,
+            "without_max": 78.9736,
+            "recovered": 1026,
+            "lost_vs_top3": 499,
+            "gained_vs_top3": 278
+          }
+        },
+        "1-2-5": {
+          "early": {
+            "n": 8689,
+            "hits": 1611,
+            "hit_pct": 18.5407,
+            "paid": 2047630,
+            "stake": 2606700,
+            "profit": -559070,
+            "roi": 78.5526,
+            "without_max": 77.9023,
+            "recovered": 631,
+            "lost_vs_top3": 311,
+            "gained_vs_top3": 153
+          },
+          "late": {
+            "n": 4811,
+            "hits": 920,
+            "hit_pct": 19.1228,
+            "paid": 1225080,
+            "stake": 1443300,
+            "profit": -218220,
+            "roi": 84.8805,
+            "without_max": 83.4082,
+            "recovered": 356,
+            "lost_vs_top3": 188,
+            "gained_vs_top3": 89
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2531,
+            "hit_pct": 18.7481,
+            "paid": 3272710,
+            "stake": 4050000,
+            "profit": -777290,
+            "roi": 80.8077,
+            "without_max": 80.283,
+            "recovered": 987,
+            "lost_vs_top3": 499,
+            "gained_vs_top3": 242
+          }
+        },
+        "1-2-6": {
+          "early": {
+            "n": 8689,
+            "hits": 1567,
+            "hit_pct": 18.0343,
+            "paid": 1949900,
+            "stake": 2606700,
+            "profit": -656800,
+            "roi": 74.8034,
+            "without_max": 74.1493,
+            "recovered": 591,
+            "lost_vs_top3": 311,
+            "gained_vs_top3": 109
+          },
+          "late": {
+            "n": 4811,
+            "hits": 894,
+            "hit_pct": 18.5824,
+            "paid": 1139470,
+            "stake": 1443300,
+            "profit": -303830,
+            "roi": 78.9489,
+            "without_max": 77.1891,
+            "recovered": 334,
+            "lost_vs_top3": 188,
+            "gained_vs_top3": 63
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2461,
+            "hit_pct": 18.2296,
+            "paid": 3089370,
+            "stake": 4050000,
+            "profit": -960630,
+            "roi": 76.2807,
+            "without_max": 75.6536,
+            "recovered": 925,
+            "lost_vs_top3": 499,
+            "gained_vs_top3": 172
+          }
+        },
+        "1-3-4": {
+          "early": {
+            "n": 8689,
+            "hits": 1342,
+            "hit_pct": 15.4448,
+            "paid": 2088980,
+            "stake": 2606700,
+            "profit": -517720,
+            "roi": 80.1389,
+            "without_max": 79.4702,
+            "recovered": 494,
+            "lost_vs_top3": 617,
+            "gained_vs_top3": 190
+          },
+          "late": {
+            "n": 4811,
+            "hits": 759,
+            "hit_pct": 15.7763,
+            "paid": 1208220,
+            "stake": 1443300,
+            "profit": -235080,
+            "roi": 83.7123,
+            "without_max": 82.6107,
+            "recovered": 270,
+            "lost_vs_top3": 348,
+            "gained_vs_top3": 88
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2101,
+            "hit_pct": 15.563,
+            "paid": 3297200,
+            "stake": 4050000,
+            "profit": -752800,
+            "roi": 81.4123,
+            "without_max": 80.982,
+            "recovered": 764,
+            "lost_vs_top3": 965,
+            "gained_vs_top3": 278
+          }
+        },
+        "1-3-5": {
+          "early": {
+            "n": 8689,
+            "hits": 1305,
+            "hit_pct": 15.019,
+            "paid": 2035960,
+            "stake": 2606700,
+            "profit": -570740,
+            "roi": 78.1049,
+            "without_max": 77.4546,
+            "recovered": 456,
+            "lost_vs_top3": 617,
+            "gained_vs_top3": 153
+          },
+          "late": {
+            "n": 4811,
+            "hits": 760,
+            "hit_pct": 15.7971,
+            "paid": 1318090,
+            "stake": 1443300,
+            "profit": -125210,
+            "roi": 91.3247,
+            "without_max": 89.8524,
+            "recovered": 269,
+            "lost_vs_top3": 348,
+            "gained_vs_top3": 89
+          },
+          "all": {
+            "n": 13500,
+            "hits": 2065,
+            "hit_pct": 15.2963,
+            "paid": 3354050,
+            "stake": 4050000,
+            "profit": -695950,
+            "roi": 82.816,
+            "without_max": 82.2914,
+            "recovered": 725,
+            "lost_vs_top3": 965,
+            "gained_vs_top3": 242
+          }
+        },
+        "1-3-6": {
+          "early": {
+            "n": 8689,
+            "hits": 1261,
+            "hit_pct": 14.5126,
+            "paid": 1938230,
+            "stake": 2606700,
+            "profit": -668470,
+            "roi": 74.3557,
+            "without_max": 73.7016,
+            "recovered": 416,
+            "lost_vs_top3": 617,
+            "gained_vs_top3": 109
+          },
+          "late": {
+            "n": 4811,
+            "hits": 734,
+            "hit_pct": 15.2567,
+            "paid": 1232480,
+            "stake": 1443300,
+            "profit": -210820,
+            "roi": 85.3932,
+            "without_max": 83.6333,
+            "recovered": 247,
+            "lost_vs_top3": 348,
+            "gained_vs_top3": 63
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1995,
+            "hit_pct": 14.7778,
+            "paid": 3170710,
+            "stake": 4050000,
+            "profit": -879290,
+            "roi": 78.2891,
+            "without_max": 77.662,
+            "recovered": 663,
+            "lost_vs_top3": 965,
+            "gained_vs_top3": 172
+          }
+        },
+        "1-4-5": {
+          "early": {
+            "n": 8689,
+            "hits": 1184,
+            "hit_pct": 13.6264,
+            "paid": 2041810,
+            "stake": 2606700,
+            "profit": -564890,
+            "roi": 78.3293,
+            "without_max": 77.6606,
+            "recovered": 334,
+            "lost_vs_top3": 928,
+            "gained_vs_top3": 343
+          },
+          "late": {
+            "n": 4811,
+            "hits": 660,
+            "hit_pct": 13.7186,
+            "paid": 1155670,
+            "stake": 1443300,
+            "profit": -287630,
+            "roi": 80.0714,
+            "without_max": 78.599,
+            "recovered": 171,
+            "lost_vs_top3": 536,
+            "gained_vs_top3": 177
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1844,
+            "hit_pct": 13.6593,
+            "paid": 3197480,
+            "stake": 4050000,
+            "profit": -852520,
+            "roi": 78.9501,
+            "without_max": 78.4254,
+            "recovered": 505,
+            "lost_vs_top3": 1464,
+            "gained_vs_top3": 520
+          }
+        },
+        "1-4-6": {
+          "early": {
+            "n": 8689,
+            "hits": 1140,
+            "hit_pct": 13.12,
+            "paid": 1944080,
+            "stake": 2606700,
+            "profit": -662620,
+            "roi": 74.5801,
+            "without_max": 73.9115,
+            "recovered": 294,
+            "lost_vs_top3": 928,
+            "gained_vs_top3": 299
+          },
+          "late": {
+            "n": 4811,
+            "hits": 634,
+            "hit_pct": 13.1781,
+            "paid": 1070060,
+            "stake": 1443300,
+            "profit": -373240,
+            "roi": 74.1398,
+            "without_max": 72.38,
+            "recovered": 149,
+            "lost_vs_top3": 536,
+            "gained_vs_top3": 151
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1774,
+            "hit_pct": 13.1407,
+            "paid": 3014140,
+            "stake": 4050000,
+            "profit": -1035860,
+            "roi": 74.4232,
+            "without_max": 73.796,
+            "recovered": 443,
+            "lost_vs_top3": 1464,
+            "gained_vs_top3": 450
+          }
+        },
+        "1-5-6": {
+          "early": {
+            "n": 8689,
+            "hits": 1103,
+            "hit_pct": 12.6942,
+            "paid": 1891060,
+            "stake": 2606700,
+            "profit": -715640,
+            "roi": 72.5461,
+            "without_max": 71.892,
+            "recovered": 256,
+            "lost_vs_top3": 928,
+            "gained_vs_top3": 262
+          },
+          "late": {
+            "n": 4811,
+            "hits": 635,
+            "hit_pct": 13.1989,
+            "paid": 1179930,
+            "stake": 1443300,
+            "profit": -263370,
+            "roi": 81.7522,
+            "without_max": 79.9924,
+            "recovered": 148,
+            "lost_vs_top3": 536,
+            "gained_vs_top3": 152
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1738,
+            "hit_pct": 12.8741,
+            "paid": 3070990,
+            "stake": 4050000,
+            "profit": -979010,
+            "roi": 75.8269,
+            "without_max": 75.1998,
+            "recovered": 404,
+            "lost_vs_top3": 1464,
+            "gained_vs_top3": 414
+          }
+        },
+        "2-3-4": {
+          "early": {
+            "n": 8689,
+            "hits": 1118,
+            "hit_pct": 12.8668,
+            "paid": 2112180,
+            "stake": 2606700,
+            "profit": -494520,
+            "roi": 81.0289,
+            "without_max": 80.3602,
+            "recovered": 977,
+            "lost_vs_top3": 841,
+            "gained_vs_top3": 190
+          },
+          "late": {
+            "n": 4811,
+            "hits": 624,
+            "hit_pct": 12.9703,
+            "paid": 1193450,
+            "stake": 1443300,
+            "profit": -249850,
+            "roi": 82.689,
+            "without_max": 81.5873,
+            "recovered": 541,
+            "lost_vs_top3": 483,
+            "gained_vs_top3": 88
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1742,
+            "hit_pct": 12.9037,
+            "paid": 3305630,
+            "stake": 4050000,
+            "profit": -744370,
+            "roi": 81.6205,
+            "without_max": 81.1901,
+            "recovered": 1518,
+            "lost_vs_top3": 1324,
+            "gained_vs_top3": 278
+          }
+        },
+        "2-3-5": {
+          "early": {
+            "n": 8689,
+            "hits": 1081,
+            "hit_pct": 12.441,
+            "paid": 2059160,
+            "stake": 2606700,
+            "profit": -547540,
+            "roi": 78.9949,
+            "without_max": 78.3447,
+            "recovered": 939,
+            "lost_vs_top3": 841,
+            "gained_vs_top3": 153
+          },
+          "late": {
+            "n": 4811,
+            "hits": 625,
+            "hit_pct": 12.9911,
+            "paid": 1303320,
+            "stake": 1443300,
+            "profit": -139980,
+            "roi": 90.3014,
+            "without_max": 88.8291,
+            "recovered": 540,
+            "lost_vs_top3": 483,
+            "gained_vs_top3": 89
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1706,
+            "hit_pct": 12.637,
+            "paid": 3362480,
+            "stake": 4050000,
+            "profit": -687520,
+            "roi": 83.0242,
+            "without_max": 82.4995,
+            "recovered": 1479,
+            "lost_vs_top3": 1324,
+            "gained_vs_top3": 242
+          }
+        },
+        "2-3-6": {
+          "early": {
+            "n": 8689,
+            "hits": 1037,
+            "hit_pct": 11.9346,
+            "paid": 1961430,
+            "stake": 2606700,
+            "profit": -645270,
+            "roi": 75.2457,
+            "without_max": 74.5916,
+            "recovered": 899,
+            "lost_vs_top3": 841,
+            "gained_vs_top3": 109
+          },
+          "late": {
+            "n": 4811,
+            "hits": 599,
+            "hit_pct": 12.4506,
+            "paid": 1217710,
+            "stake": 1443300,
+            "profit": -225590,
+            "roi": 84.3698,
+            "without_max": 82.61,
+            "recovered": 518,
+            "lost_vs_top3": 483,
+            "gained_vs_top3": 63
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1636,
+            "hit_pct": 12.1185,
+            "paid": 3179140,
+            "stake": 4050000,
+            "profit": -870860,
+            "roi": 78.4973,
+            "without_max": 77.8701,
+            "recovered": 1417,
+            "lost_vs_top3": 1324,
+            "gained_vs_top3": 172
+          }
+        },
+        "2-4-5": {
+          "early": {
+            "n": 8689,
+            "hits": 960,
+            "hit_pct": 11.0485,
+            "paid": 2065010,
+            "stake": 2606700,
+            "profit": -541690,
+            "roi": 79.2193,
+            "without_max": 78.5507,
+            "recovered": 817,
+            "lost_vs_top3": 1152,
+            "gained_vs_top3": 343
+          },
+          "late": {
+            "n": 4811,
+            "hits": 525,
+            "hit_pct": 10.9125,
+            "paid": 1140900,
+            "stake": 1443300,
+            "profit": -302400,
+            "roi": 79.048,
+            "without_max": 77.5757,
+            "recovered": 442,
+            "lost_vs_top3": 671,
+            "gained_vs_top3": 177
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1485,
+            "hit_pct": 11.0,
+            "paid": 3205910,
+            "stake": 4050000,
+            "profit": -844090,
+            "roi": 79.1583,
+            "without_max": 78.6336,
+            "recovered": 1259,
+            "lost_vs_top3": 1823,
+            "gained_vs_top3": 520
+          }
+        },
+        "2-4-6": {
+          "early": {
+            "n": 8689,
+            "hits": 916,
+            "hit_pct": 10.5421,
+            "paid": 1967280,
+            "stake": 2606700,
+            "profit": -639420,
+            "roi": 75.4701,
+            "without_max": 74.8015,
+            "recovered": 777,
+            "lost_vs_top3": 1152,
+            "gained_vs_top3": 299
+          },
+          "late": {
+            "n": 4811,
+            "hits": 499,
+            "hit_pct": 10.3721,
+            "paid": 1055290,
+            "stake": 1443300,
+            "profit": -388010,
+            "roi": 73.1165,
+            "without_max": 71.3566,
+            "recovered": 420,
+            "lost_vs_top3": 671,
+            "gained_vs_top3": 151
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1415,
+            "hit_pct": 10.4815,
+            "paid": 3022570,
+            "stake": 4050000,
+            "profit": -1027430,
+            "roi": 74.6314,
+            "without_max": 74.0042,
+            "recovered": 1197,
+            "lost_vs_top3": 1823,
+            "gained_vs_top3": 450
+          }
+        },
+        "2-5-6": {
+          "early": {
+            "n": 8689,
+            "hits": 879,
+            "hit_pct": 10.1162,
+            "paid": 1914260,
+            "stake": 2606700,
+            "profit": -692440,
+            "roi": 73.4361,
+            "without_max": 72.7821,
+            "recovered": 739,
+            "lost_vs_top3": 1152,
+            "gained_vs_top3": 262
+          },
+          "late": {
+            "n": 4811,
+            "hits": 500,
+            "hit_pct": 10.3928,
+            "paid": 1165160,
+            "stake": 1443300,
+            "profit": -278140,
+            "roi": 80.7289,
+            "without_max": 78.969,
+            "recovered": 419,
+            "lost_vs_top3": 671,
+            "gained_vs_top3": 152
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1379,
+            "hit_pct": 10.2148,
+            "paid": 3079420,
+            "stake": 4050000,
+            "profit": -970580,
+            "roi": 76.0351,
+            "without_max": 75.4079,
+            "recovered": 1158,
+            "lost_vs_top3": 1823,
+            "gained_vs_top3": 414
+          }
+        },
+        "3-4-5": {
+          "early": {
+            "n": 8689,
+            "hits": 654,
+            "hit_pct": 7.5268,
+            "paid": 2053340,
+            "stake": 2606700,
+            "profit": -553360,
+            "roi": 78.7716,
+            "without_max": 78.103,
+            "recovered": 642,
+            "lost_vs_top3": 1458,
+            "gained_vs_top3": 343
+          },
+          "late": {
+            "n": 4811,
+            "hits": 365,
+            "hit_pct": 7.5868,
+            "paid": 1233910,
+            "stake": 1443300,
+            "profit": -209390,
+            "roi": 85.4923,
+            "without_max": 84.02,
+            "recovered": 355,
+            "lost_vs_top3": 831,
+            "gained_vs_top3": 177
+          },
+          "all": {
+            "n": 13500,
+            "hits": 1019,
+            "hit_pct": 7.5481,
+            "paid": 3287250,
+            "stake": 4050000,
+            "profit": -762750,
+            "roi": 81.1667,
+            "without_max": 80.642,
+            "recovered": 997,
+            "lost_vs_top3": 2289,
+            "gained_vs_top3": 520
+          }
+        },
+        "3-4-6": {
+          "early": {
+            "n": 8689,
+            "hits": 610,
+            "hit_pct": 7.0204,
+            "paid": 1955610,
+            "stake": 2606700,
+            "profit": -651090,
+            "roi": 75.0224,
+            "without_max": 74.3538,
+            "recovered": 602,
+            "lost_vs_top3": 1458,
+            "gained_vs_top3": 299
+          },
+          "late": {
+            "n": 4811,
+            "hits": 339,
+            "hit_pct": 7.0464,
+            "paid": 1148300,
+            "stake": 1443300,
+            "profit": -295000,
+            "roi": 79.5607,
+            "without_max": 77.8009,
+            "recovered": 333,
+            "lost_vs_top3": 831,
+            "gained_vs_top3": 151
+          },
+          "all": {
+            "n": 13500,
+            "hits": 949,
+            "hit_pct": 7.0296,
+            "paid": 3103910,
+            "stake": 4050000,
+            "profit": -946090,
+            "roi": 76.6398,
+            "without_max": 76.0126,
+            "recovered": 935,
+            "lost_vs_top3": 2289,
+            "gained_vs_top3": 450
+          }
+        },
+        "3-5-6": {
+          "early": {
+            "n": 8689,
+            "hits": 573,
+            "hit_pct": 6.5945,
+            "paid": 1902590,
+            "stake": 2606700,
+            "profit": -704110,
+            "roi": 72.9885,
+            "without_max": 72.3344,
+            "recovered": 564,
+            "lost_vs_top3": 1458,
+            "gained_vs_top3": 262
+          },
+          "late": {
+            "n": 4811,
+            "hits": 340,
+            "hit_pct": 7.0671,
+            "paid": 1258170,
+            "stake": 1443300,
+            "profit": -185130,
+            "roi": 87.1731,
+            "without_max": 85.4133,
+            "recovered": 332,
+            "lost_vs_top3": 831,
+            "gained_vs_top3": 152
+          },
+          "all": {
+            "n": 13500,
+            "hits": 913,
+            "hit_pct": 6.763,
+            "paid": 3160760,
+            "stake": 4050000,
+            "profit": -889240,
+            "roi": 78.0435,
+            "without_max": 77.4163,
+            "recovered": 896,
+            "lost_vs_top3": 2289,
+            "gained_vs_top3": 414
+          }
+        },
+        "4-5-6": {
+          "early": {
+            "n": 8689,
+            "hits": 452,
+            "hit_pct": 5.202,
+            "paid": 1908440,
+            "stake": 2606700,
+            "profit": -698260,
+            "roi": 73.2129,
+            "without_max": 72.5442,
+            "recovered": 442,
+            "lost_vs_top3": 1769,
+            "gained_vs_top3": 452
+          },
+          "late": {
+            "n": 4811,
+            "hits": 240,
+            "hit_pct": 4.9886,
+            "paid": 1095750,
+            "stake": 1443300,
+            "profit": -347550,
+            "roi": 75.9198,
+            "without_max": 74.1599,
+            "recovered": 234,
+            "lost_vs_top3": 1019,
+            "gained_vs_top3": 240
+          },
+          "all": {
+            "n": 13500,
+            "hits": 692,
+            "hit_pct": 5.1259,
+            "paid": 3004190,
+            "stake": 4050000,
+            "profit": -1045810,
+            "roi": 74.1775,
+            "without_max": 73.5504,
+            "recovered": 676,
+            "lost_vs_top3": 2788,
+            "gained_vs_top3": 692
+          }
+        }
+      },
+      "paired_95pp": [
+        [
+          -9.137,
+          -7.322
+        ],
+        [
+          -11.601,
+          0.132
+        ]
+      ]
+    }
+  },
+  "X": {
+    "lane": {
+      "selected": "ABC-BAC-CAB",
+      "sensitivity_pick": "ABC-BAC-CAB",
+      "posthoc": "ABC-ACB-BAC",
+      "patterns": {
+        "ABC-ACB-BAC": {
+          "early": {
+            "n": 365,
+            "hits": 77,
+            "hit_pct": 21.0959,
+            "paid": 75920,
+            "stake": 109500,
+            "profit": -33580,
+            "roi": 69.3333,
+            "without_max": 65.8813,
+            "recovered": 25,
+            "lost_vs_top3": 7,
+            "gained_vs_top3": 4
+          },
+          "late": {
+            "n": 201,
+            "hits": 55,
+            "hit_pct": 27.3632,
+            "paid": 67680,
+            "stake": 60300,
+            "profit": 7380,
+            "roi": 112.2388,
+            "without_max": 94.3284,
+            "recovered": 18,
+            "lost_vs_top3": 3,
+            "gained_vs_top3": 4
+          },
+          "all": {
+            "n": 566,
+            "hits": 132,
+            "hit_pct": 23.3216,
+            "paid": 143600,
+            "stake": 169800,
+            "profit": -26200,
+            "roi": 84.5701,
+            "without_max": 78.2097,
+            "recovered": 43,
+            "lost_vs_top3": 10,
+            "gained_vs_top3": 8
+          }
+        },
+        "ABC-ACB-BCA": {
+          "early": {
+            "n": 365,
+            "hits": 67,
+            "hit_pct": 18.3562,
+            "paid": 63890,
+            "stake": 109500,
+            "profit": -45610,
+            "roi": 58.347,
+            "without_max": 53.7352,
+            "recovered": 20,
+            "lost_vs_top3": 17,
+            "gained_vs_top3": 4
+          },
+          "late": {
+            "n": 201,
+            "hits": 50,
+            "hit_pct": 24.8756,
+            "paid": 55490,
+            "stake": 60300,
+            "profit": -4810,
+            "roi": 92.0232,
+            "without_max": 79.6849,
+            "recovered": 17,
+            "lost_vs_top3": 11,
+            "gained_vs_top3": 7
+          },
+          "all": {
+            "n": 566,
+            "hits": 117,
+            "hit_pct": 20.6714,
+            "paid": 119380,
+            "stake": 169800,
+            "profit": -50420,
+            "roi": 70.3062,
+            "without_max": 65.9246,
+            "recovered": 37,
+            "lost_vs_top3": 28,
+            "gained_vs_top3": 11
+          }
+        },
+        "ABC-ACB-CAB": {
+          "early": {
+            "n": 365,
+            "hits": 74,
+            "hit_pct": 20.274,
+            "paid": 89200,
+            "stake": 109500,
+            "profit": -20300,
+            "roi": 81.4612,
+            "without_max": 75.2329,
+            "recovered": 24,
+            "lost_vs_top3": 12,
+            "gained_vs_top3": 6
+          },
+          "late": {
+            "n": 201,
+            "hits": 48,
+            "hit_pct": 23.8806,
+            "paid": 46260,
+            "stake": 60300,
+            "profit": -14040,
+            "roi": 76.7164,
+            "without_max": 71.0614,
+            "recovered": 16,
+            "lost_vs_top3": 10,
+            "gained_vs_top3": 4
+          },
+          "all": {
+            "n": 566,
+            "hits": 122,
+            "hit_pct": 21.5548,
+            "paid": 135460,
+            "stake": 169800,
+            "profit": -34340,
+            "roi": 79.7762,
+            "without_max": 75.7597,
+            "recovered": 40,
+            "lost_vs_top3": 22,
+            "gained_vs_top3": 10
+          }
+        },
+        "ABC-ACB-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 65,
+            "hit_pct": 17.8082,
+            "paid": 61530,
+            "stake": 109500,
+            "profit": -47970,
+            "roi": 56.1918,
+            "without_max": 48.6301,
+            "recovered": 18,
+            "lost_vs_top3": 18,
+            "gained_vs_top3": 3
+          },
+          "late": {
+            "n": 201,
+            "hits": 46,
+            "hit_pct": 22.8856,
+            "paid": 41630,
+            "stake": 60300,
+            "profit": -18670,
+            "roi": 69.0381,
+            "without_max": 64.6766,
+            "recovered": 14,
+            "lost_vs_top3": 12,
+            "gained_vs_top3": 4
+          },
+          "all": {
+            "n": 566,
+            "hits": 111,
+            "hit_pct": 19.6113,
+            "paid": 103160,
+            "stake": 169800,
+            "profit": -66640,
+            "roi": 60.7538,
+            "without_max": 55.8775,
+            "recovered": 32,
+            "lost_vs_top3": 30,
+            "gained_vs_top3": 7
+          }
+        },
+        "ABC-BAC-BCA": {
+          "early": {
+            "n": 365,
+            "hits": 61,
+            "hit_pct": 16.7123,
+            "paid": 69780,
+            "stake": 109500,
+            "profit": -39720,
+            "roi": 63.726,
+            "without_max": 59.1142,
+            "recovered": 18,
+            "lost_vs_top3": 26,
+            "gained_vs_top3": 7
+          },
+          "late": {
+            "n": 201,
+            "hits": 40,
+            "hit_pct": 19.9005,
+            "paid": 63490,
+            "stake": 60300,
+            "profit": 3190,
+            "roi": 105.2902,
+            "without_max": 87.3798,
+            "recovered": 11,
+            "lost_vs_top3": 20,
+            "gained_vs_top3": 6
+          },
+          "all": {
+            "n": 566,
+            "hits": 101,
+            "hit_pct": 17.8445,
+            "paid": 133270,
+            "stake": 169800,
+            "profit": -36530,
+            "roi": 78.4865,
+            "without_max": 72.126,
+            "recovered": 29,
+            "lost_vs_top3": 46,
+            "gained_vs_top3": 13
+          }
+        },
+        "ABC-BAC-CAB": {
+          "early": {
+            "n": 365,
+            "hits": 68,
+            "hit_pct": 18.6301,
+            "paid": 95090,
+            "stake": 109500,
+            "profit": -14410,
+            "roi": 86.8402,
+            "without_max": 80.6119,
+            "recovered": 22,
+            "lost_vs_top3": 21,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 38,
+            "hit_pct": 18.9055,
+            "paid": 54260,
+            "stake": 60300,
+            "profit": -6040,
+            "roi": 89.9834,
+            "without_max": 72.073,
+            "recovered": 10,
+            "lost_vs_top3": 19,
+            "gained_vs_top3": 3
+          },
+          "all": {
+            "n": 566,
+            "hits": 106,
+            "hit_pct": 18.7279,
+            "paid": 149350,
+            "stake": 169800,
+            "profit": -20450,
+            "roi": 87.9564,
+            "without_max": 81.596,
+            "recovered": 32,
+            "lost_vs_top3": 40,
+            "gained_vs_top3": 12
+          }
+        },
+        "ABC-BAC-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 59,
+            "hit_pct": 16.1644,
+            "paid": 67420,
+            "stake": 109500,
+            "profit": -42080,
+            "roi": 61.5708,
+            "without_max": 54.0091,
+            "recovered": 16,
+            "lost_vs_top3": 27,
+            "gained_vs_top3": 6
+          },
+          "late": {
+            "n": 201,
+            "hits": 36,
+            "hit_pct": 17.9104,
+            "paid": 49630,
+            "stake": 60300,
+            "profit": -10670,
+            "roi": 82.3051,
+            "without_max": 64.3947,
+            "recovered": 8,
+            "lost_vs_top3": 21,
+            "gained_vs_top3": 3
+          },
+          "all": {
+            "n": 566,
+            "hits": 95,
+            "hit_pct": 16.7845,
+            "paid": 117050,
+            "stake": 169800,
+            "profit": -52750,
+            "roi": 68.934,
+            "without_max": 62.5736,
+            "recovered": 24,
+            "lost_vs_top3": 48,
+            "gained_vs_top3": 9
+          }
+        },
+        "ABC-BCA-CAB": {
+          "early": {
+            "n": 365,
+            "hits": 58,
+            "hit_pct": 15.8904,
+            "paid": 83060,
+            "stake": 109500,
+            "profit": -26440,
+            "roi": 75.8539,
+            "without_max": 69.6256,
+            "recovered": 17,
+            "lost_vs_top3": 31,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 33,
+            "hit_pct": 16.4179,
+            "paid": 42070,
+            "stake": 60300,
+            "profit": -18230,
+            "roi": 69.7678,
+            "without_max": 57.4295,
+            "recovered": 9,
+            "lost_vs_top3": 27,
+            "gained_vs_top3": 6
+          },
+          "all": {
+            "n": 566,
+            "hits": 91,
+            "hit_pct": 16.0777,
+            "paid": 125130,
+            "stake": 169800,
+            "profit": -44670,
+            "roi": 73.6926,
+            "without_max": 69.311,
+            "recovered": 26,
+            "lost_vs_top3": 58,
+            "gained_vs_top3": 15
+          }
+        },
+        "ABC-BCA-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 49,
+            "hit_pct": 13.4247,
+            "paid": 55390,
+            "stake": 109500,
+            "profit": -54110,
+            "roi": 50.5845,
+            "without_max": 43.0228,
+            "recovered": 11,
+            "lost_vs_top3": 37,
+            "gained_vs_top3": 6
+          },
+          "late": {
+            "n": 201,
+            "hits": 31,
+            "hit_pct": 15.4229,
+            "paid": 37440,
+            "stake": 60300,
+            "profit": -22860,
+            "roi": 62.0896,
+            "without_max": 49.7512,
+            "recovered": 7,
+            "lost_vs_top3": 29,
+            "gained_vs_top3": 6
+          },
+          "all": {
+            "n": 566,
+            "hits": 80,
+            "hit_pct": 14.1343,
+            "paid": 92830,
+            "stake": 169800,
+            "profit": -76970,
+            "roi": 54.6702,
+            "without_max": 49.7939,
+            "recovered": 18,
+            "lost_vs_top3": 66,
+            "gained_vs_top3": 12
+          }
+        },
+        "ABC-CAB-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 56,
+            "hit_pct": 15.3425,
+            "paid": 80700,
+            "stake": 109500,
+            "profit": -28800,
+            "roi": 73.6986,
+            "without_max": 66.137,
+            "recovered": 15,
+            "lost_vs_top3": 32,
+            "gained_vs_top3": 8
+          },
+          "late": {
+            "n": 201,
+            "hits": 29,
+            "hit_pct": 14.4279,
+            "paid": 28210,
+            "stake": 60300,
+            "profit": -32090,
+            "roi": 46.7828,
+            "without_max": 41.1277,
+            "recovered": 6,
+            "lost_vs_top3": 28,
+            "gained_vs_top3": 3
+          },
+          "all": {
+            "n": 566,
+            "hits": 85,
+            "hit_pct": 15.0177,
+            "paid": 108910,
+            "stake": 169800,
+            "profit": -60890,
+            "roi": 64.1402,
+            "without_max": 59.2638,
+            "recovered": 21,
+            "lost_vs_top3": 60,
+            "gained_vs_top3": 11
+          }
+        },
+        "ACB-BAC-BCA": {
+          "early": {
+            "n": 365,
+            "hits": 38,
+            "hit_pct": 10.411,
+            "paid": 56000,
+            "stake": 109500,
+            "profit": -53500,
+            "roi": 51.1416,
+            "without_max": 46.5297,
+            "recovered": 24,
+            "lost_vs_top3": 48,
+            "gained_vs_top3": 6
+          },
+          "late": {
+            "n": 201,
+            "hits": 35,
+            "hit_pct": 17.4129,
+            "paid": 65850,
+            "stake": 60300,
+            "profit": 5550,
+            "roi": 109.204,
+            "without_max": 91.2935,
+            "recovered": 20,
+            "lost_vs_top3": 26,
+            "gained_vs_top3": 7
+          },
+          "all": {
+            "n": 566,
+            "hits": 73,
+            "hit_pct": 12.8975,
+            "paid": 121850,
+            "stake": 169800,
+            "profit": -47950,
+            "roi": 71.7609,
+            "without_max": 65.4005,
+            "recovered": 44,
+            "lost_vs_top3": 74,
+            "gained_vs_top3": 13
+          }
+        },
+        "ACB-BAC-CAB": {
+          "early": {
+            "n": 365,
+            "hits": 45,
+            "hit_pct": 12.3288,
+            "paid": 81310,
+            "stake": 109500,
+            "profit": -28190,
+            "roi": 74.2557,
+            "without_max": 68.0274,
+            "recovered": 28,
+            "lost_vs_top3": 43,
+            "gained_vs_top3": 8
+          },
+          "late": {
+            "n": 201,
+            "hits": 33,
+            "hit_pct": 16.4179,
+            "paid": 56620,
+            "stake": 60300,
+            "profit": -3680,
+            "roi": 93.8972,
+            "without_max": 75.9867,
+            "recovered": 19,
+            "lost_vs_top3": 25,
+            "gained_vs_top3": 4
+          },
+          "all": {
+            "n": 566,
+            "hits": 78,
+            "hit_pct": 13.7809,
+            "paid": 137930,
+            "stake": 169800,
+            "profit": -31870,
+            "roi": 81.2309,
+            "without_max": 74.8704,
+            "recovered": 47,
+            "lost_vs_top3": 68,
+            "gained_vs_top3": 12
+          }
+        },
+        "ACB-BAC-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 36,
+            "hit_pct": 9.863,
+            "paid": 53640,
+            "stake": 109500,
+            "profit": -55860,
+            "roi": 48.9863,
+            "without_max": 41.4247,
+            "recovered": 22,
+            "lost_vs_top3": 49,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 31,
+            "hit_pct": 15.4229,
+            "paid": 51990,
+            "stake": 60300,
+            "profit": -8310,
+            "roi": 86.2189,
+            "without_max": 68.3085,
+            "recovered": 17,
+            "lost_vs_top3": 27,
+            "gained_vs_top3": 4
+          },
+          "all": {
+            "n": 566,
+            "hits": 67,
+            "hit_pct": 11.8375,
+            "paid": 105630,
+            "stake": 169800,
+            "profit": -64170,
+            "roi": 62.2085,
+            "without_max": 55.8481,
+            "recovered": 39,
+            "lost_vs_top3": 76,
+            "gained_vs_top3": 9
+          }
+        },
+        "ACB-BCA-CAB": {
+          "early": {
+            "n": 365,
+            "hits": 35,
+            "hit_pct": 9.589,
+            "paid": 69280,
+            "stake": 109500,
+            "profit": -40220,
+            "roi": 63.2694,
+            "without_max": 57.0411,
+            "recovered": 23,
+            "lost_vs_top3": 53,
+            "gained_vs_top3": 8
+          },
+          "late": {
+            "n": 201,
+            "hits": 28,
+            "hit_pct": 13.9303,
+            "paid": 44430,
+            "stake": 60300,
+            "profit": -15870,
+            "roi": 73.6816,
+            "without_max": 61.3433,
+            "recovered": 18,
+            "lost_vs_top3": 33,
+            "gained_vs_top3": 7
+          },
+          "all": {
+            "n": 566,
+            "hits": 63,
+            "hit_pct": 11.1307,
+            "paid": 113710,
+            "stake": 169800,
+            "profit": -56090,
+            "roi": 66.967,
+            "without_max": 62.5854,
+            "recovered": 41,
+            "lost_vs_top3": 86,
+            "gained_vs_top3": 15
+          }
+        },
+        "ACB-BCA-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 26,
+            "hit_pct": 7.1233,
+            "paid": 41610,
+            "stake": 109500,
+            "profit": -67890,
+            "roi": 38.0,
+            "without_max": 30.4384,
+            "recovered": 17,
+            "lost_vs_top3": 59,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 26,
+            "hit_pct": 12.9353,
+            "paid": 39800,
+            "stake": 60300,
+            "profit": -20500,
+            "roi": 66.0033,
+            "without_max": 53.665,
+            "recovered": 16,
+            "lost_vs_top3": 35,
+            "gained_vs_top3": 7
+          },
+          "all": {
+            "n": 566,
+            "hits": 52,
+            "hit_pct": 9.1873,
+            "paid": 81410,
+            "stake": 169800,
+            "profit": -88390,
+            "roi": 47.9446,
+            "without_max": 43.0683,
+            "recovered": 33,
+            "lost_vs_top3": 94,
+            "gained_vs_top3": 12
+          }
+        },
+        "ACB-CAB-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 33,
+            "hit_pct": 9.0411,
+            "paid": 66920,
+            "stake": 109500,
+            "profit": -42580,
+            "roi": 61.1142,
+            "without_max": 53.5525,
+            "recovered": 21,
+            "lost_vs_top3": 54,
+            "gained_vs_top3": 7
+          },
+          "late": {
+            "n": 201,
+            "hits": 24,
+            "hit_pct": 11.9403,
+            "paid": 30570,
+            "stake": 60300,
+            "profit": -29730,
+            "roi": 50.6965,
+            "without_max": 45.0415,
+            "recovered": 15,
+            "lost_vs_top3": 34,
+            "gained_vs_top3": 4
+          },
+          "all": {
+            "n": 566,
+            "hits": 57,
+            "hit_pct": 10.0707,
+            "paid": 97490,
+            "stake": 169800,
+            "profit": -72310,
+            "roi": 57.4146,
+            "without_max": 52.5383,
+            "recovered": 36,
+            "lost_vs_top3": 88,
+            "gained_vs_top3": 11
+          }
+        },
+        "BAC-BCA-CAB": {
+          "early": {
+            "n": 365,
+            "hits": 29,
+            "hit_pct": 7.9452,
+            "paid": 75170,
+            "stake": 109500,
+            "profit": -34330,
+            "roi": 68.6484,
+            "without_max": 62.4201,
+            "recovered": 21,
+            "lost_vs_top3": 62,
+            "gained_vs_top3": 11
+          },
+          "late": {
+            "n": 201,
+            "hits": 18,
+            "hit_pct": 8.9552,
+            "paid": 52430,
+            "stake": 60300,
+            "profit": -7870,
+            "roi": 86.9486,
+            "without_max": 69.0381,
+            "recovered": 12,
+            "lost_vs_top3": 42,
+            "gained_vs_top3": 6
+          },
+          "all": {
+            "n": 566,
+            "hits": 47,
+            "hit_pct": 8.3039,
+            "paid": 127600,
+            "stake": 169800,
+            "profit": -42200,
+            "roi": 75.1472,
+            "without_max": 68.7868,
+            "recovered": 33,
+            "lost_vs_top3": 104,
+            "gained_vs_top3": 17
+          }
+        },
+        "BAC-BCA-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 20,
+            "hit_pct": 5.4795,
+            "paid": 47500,
+            "stake": 109500,
+            "profit": -62000,
+            "roi": 43.379,
+            "without_max": 35.8174,
+            "recovered": 15,
+            "lost_vs_top3": 68,
+            "gained_vs_top3": 8
+          },
+          "late": {
+            "n": 201,
+            "hits": 16,
+            "hit_pct": 7.9602,
+            "paid": 47800,
+            "stake": 60300,
+            "profit": -12500,
+            "roi": 79.2703,
+            "without_max": 61.3599,
+            "recovered": 10,
+            "lost_vs_top3": 44,
+            "gained_vs_top3": 6
+          },
+          "all": {
+            "n": 566,
+            "hits": 36,
+            "hit_pct": 6.3604,
+            "paid": 95300,
+            "stake": 169800,
+            "profit": -74500,
+            "roi": 56.1249,
+            "without_max": 49.7644,
+            "recovered": 25,
+            "lost_vs_top3": 112,
+            "gained_vs_top3": 14
+          }
+        },
+        "BAC-CAB-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 27,
+            "hit_pct": 7.3973,
+            "paid": 72810,
+            "stake": 109500,
+            "profit": -36690,
+            "roi": 66.4932,
+            "without_max": 58.9315,
+            "recovered": 19,
+            "lost_vs_top3": 63,
+            "gained_vs_top3": 10
+          },
+          "late": {
+            "n": 201,
+            "hits": 14,
+            "hit_pct": 6.9652,
+            "paid": 38570,
+            "stake": 60300,
+            "profit": -21730,
+            "roi": 63.9635,
+            "without_max": 46.0531,
+            "recovered": 9,
+            "lost_vs_top3": 43,
+            "gained_vs_top3": 3
+          },
+          "all": {
+            "n": 566,
+            "hits": 41,
+            "hit_pct": 7.2438,
+            "paid": 111380,
+            "stake": 169800,
+            "profit": -58420,
+            "roi": 65.5948,
+            "without_max": 59.2344,
+            "recovered": 28,
+            "lost_vs_top3": 106,
+            "gained_vs_top3": 13
+          }
+        },
+        "BCA-CAB-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 17,
+            "hit_pct": 4.6575,
+            "paid": 60780,
+            "stake": 109500,
+            "profit": -48720,
+            "roi": 55.5068,
+            "without_max": 47.9452,
+            "recovered": 14,
+            "lost_vs_top3": 73,
+            "gained_vs_top3": 10
+          },
+          "late": {
+            "n": 201,
+            "hits": 9,
+            "hit_pct": 4.4776,
+            "paid": 26380,
+            "stake": 60300,
+            "profit": -33920,
+            "roi": 43.7479,
+            "without_max": 31.4096,
+            "recovered": 8,
+            "lost_vs_top3": 51,
+            "gained_vs_top3": 6
+          },
+          "all": {
+            "n": 566,
+            "hits": 26,
+            "hit_pct": 4.5936,
+            "paid": 87160,
+            "stake": 169800,
+            "profit": -82640,
+            "roi": 51.331,
+            "without_max": 46.4547,
+            "recovered": 22,
+            "lost_vs_top3": 124,
+            "gained_vs_top3": 16
+          }
+        }
+      }
+    },
+    "predicted": {
+      "selected": "ABC-BAC-CAB",
+      "sensitivity_pick": "ABC-BAC-CAB",
+      "posthoc": "ABC-ACB-BCA",
+      "patterns": {
+        "ABC-ACB-BAC": {
+          "early": {
+            "n": 365,
+            "hits": 76,
+            "hit_pct": 20.8219,
+            "paid": 78230,
+            "stake": 109500,
+            "profit": -31270,
+            "roi": 71.4429,
+            "without_max": 65.2146,
+            "recovered": 23,
+            "lost_vs_top3": 5,
+            "gained_vs_top3": 1
+          },
+          "late": {
+            "n": 201,
+            "hits": 53,
+            "hit_pct": 26.3682,
+            "paid": 62730,
+            "stake": 60300,
+            "profit": 2430,
+            "roi": 104.0299,
+            "without_max": 86.1194,
+            "recovered": 17,
+            "lost_vs_top3": 3,
+            "gained_vs_top3": 2
+          },
+          "all": {
+            "n": 566,
+            "hits": 129,
+            "hit_pct": 22.7915,
+            "paid": 140960,
+            "stake": 169800,
+            "profit": -28840,
+            "roi": 83.0153,
+            "without_max": 76.6549,
+            "recovered": 40,
+            "lost_vs_top3": 8,
+            "gained_vs_top3": 3
+          }
+        },
+        "ABC-ACB-BCA": {
+          "early": {
+            "n": 365,
+            "hits": 69,
+            "hit_pct": 18.9041,
+            "paid": 75530,
+            "stake": 109500,
+            "profit": -33970,
+            "roi": 68.9772,
+            "without_max": 61.4155,
+            "recovered": 20,
+            "lost_vs_top3": 15,
+            "gained_vs_top3": 4
+          },
+          "late": {
+            "n": 201,
+            "hits": 52,
+            "hit_pct": 25.8706,
+            "paid": 68130,
+            "stake": 60300,
+            "profit": 7830,
+            "roi": 112.9851,
+            "without_max": 95.0746,
+            "recovered": 17,
+            "lost_vs_top3": 9,
+            "gained_vs_top3": 7
+          },
+          "all": {
+            "n": 566,
+            "hits": 121,
+            "hit_pct": 21.3781,
+            "paid": 143660,
+            "stake": 169800,
+            "profit": -26140,
+            "roi": 84.6054,
+            "without_max": 78.245,
+            "recovered": 37,
+            "lost_vs_top3": 24,
+            "gained_vs_top3": 11
+          }
+        },
+        "ABC-ACB-CAB": {
+          "early": {
+            "n": 365,
+            "hits": 70,
+            "hit_pct": 19.1781,
+            "paid": 78420,
+            "stake": 109500,
+            "profit": -31080,
+            "roi": 71.6164,
+            "without_max": 65.9909,
+            "recovered": 21,
+            "lost_vs_top3": 14,
+            "gained_vs_top3": 4
+          },
+          "late": {
+            "n": 201,
+            "hits": 49,
+            "hit_pct": 24.3781,
+            "paid": 58350,
+            "stake": 60300,
+            "profit": -1950,
+            "roi": 96.7662,
+            "without_max": 78.8557,
+            "recovered": 14,
+            "lost_vs_top3": 8,
+            "gained_vs_top3": 3
+          },
+          "all": {
+            "n": 566,
+            "hits": 119,
+            "hit_pct": 21.0247,
+            "paid": 136770,
+            "stake": 169800,
+            "profit": -33030,
+            "roi": 80.5477,
+            "without_max": 74.1873,
+            "recovered": 35,
+            "lost_vs_top3": 22,
+            "gained_vs_top3": 7
+          }
+        },
+        "ABC-ACB-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 68,
+            "hit_pct": 18.6301,
+            "paid": 66190,
+            "stake": 109500,
+            "profit": -43310,
+            "roi": 60.4475,
+            "without_max": 56.7671,
+            "recovered": 20,
+            "lost_vs_top3": 17,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 48,
+            "hit_pct": 23.8806,
+            "paid": 53770,
+            "stake": 60300,
+            "profit": -6530,
+            "roi": 89.1708,
+            "without_max": 71.2604,
+            "recovered": 11,
+            "lost_vs_top3": 7,
+            "gained_vs_top3": 1
+          },
+          "all": {
+            "n": 566,
+            "hits": 116,
+            "hit_pct": 20.4947,
+            "paid": 119960,
+            "stake": 169800,
+            "profit": -49840,
+            "roi": 70.6478,
+            "without_max": 64.2874,
+            "recovered": 31,
+            "lost_vs_top3": 24,
+            "gained_vs_top3": 6
+          }
+        },
+        "ABC-BAC-BCA": {
+          "early": {
+            "n": 365,
+            "hits": 59,
+            "hit_pct": 16.1644,
+            "paid": 79170,
+            "stake": 109500,
+            "profit": -30330,
+            "roi": 72.3014,
+            "without_max": 64.7397,
+            "recovered": 13,
+            "lost_vs_top3": 26,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 42,
+            "hit_pct": 20.8955,
+            "paid": 63790,
+            "stake": 60300,
+            "profit": 3490,
+            "roi": 105.7877,
+            "without_max": 87.8773,
+            "recovered": 12,
+            "lost_vs_top3": 19,
+            "gained_vs_top3": 7
+          },
+          "all": {
+            "n": 566,
+            "hits": 101,
+            "hit_pct": 17.8445,
+            "paid": 142960,
+            "stake": 169800,
+            "profit": -26840,
+            "roi": 84.1932,
+            "without_max": 77.8327,
+            "recovered": 25,
+            "lost_vs_top3": 45,
+            "gained_vs_top3": 12
+          }
+        },
+        "ABC-BAC-CAB": {
+          "early": {
+            "n": 365,
+            "hits": 60,
+            "hit_pct": 16.4384,
+            "paid": 82060,
+            "stake": 109500,
+            "profit": -27440,
+            "roi": 74.9406,
+            "without_max": 68.7123,
+            "recovered": 14,
+            "lost_vs_top3": 25,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 39,
+            "hit_pct": 19.403,
+            "paid": 54010,
+            "stake": 60300,
+            "profit": -6290,
+            "roi": 89.5688,
+            "without_max": 71.6584,
+            "recovered": 9,
+            "lost_vs_top3": 18,
+            "gained_vs_top3": 3
+          },
+          "all": {
+            "n": 566,
+            "hits": 99,
+            "hit_pct": 17.4912,
+            "paid": 136070,
+            "stake": 169800,
+            "profit": -33730,
+            "roi": 80.1355,
+            "without_max": 73.775,
+            "recovered": 23,
+            "lost_vs_top3": 43,
+            "gained_vs_top3": 8
+          }
+        },
+        "ABC-BAC-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 58,
+            "hit_pct": 15.8904,
+            "paid": 69830,
+            "stake": 109500,
+            "profit": -39670,
+            "roi": 63.7717,
+            "without_max": 57.5434,
+            "recovered": 13,
+            "lost_vs_top3": 28,
+            "gained_vs_top3": 6
+          },
+          "late": {
+            "n": 201,
+            "hits": 38,
+            "hit_pct": 18.9055,
+            "paid": 49430,
+            "stake": 60300,
+            "profit": -10870,
+            "roi": 81.9735,
+            "without_max": 64.063,
+            "recovered": 6,
+            "lost_vs_top3": 17,
+            "gained_vs_top3": 1
+          },
+          "all": {
+            "n": 566,
+            "hits": 96,
+            "hit_pct": 16.9611,
+            "paid": 119260,
+            "stake": 169800,
+            "profit": -50540,
+            "roi": 70.2356,
+            "without_max": 63.8751,
+            "recovered": 19,
+            "lost_vs_top3": 45,
+            "gained_vs_top3": 7
+          }
+        },
+        "ABC-BCA-CAB": {
+          "early": {
+            "n": 365,
+            "hits": 53,
+            "hit_pct": 14.5205,
+            "paid": 79360,
+            "stake": 109500,
+            "profit": -30140,
+            "roi": 72.4749,
+            "without_max": 64.9132,
+            "recovered": 11,
+            "lost_vs_top3": 35,
+            "gained_vs_top3": 8
+          },
+          "late": {
+            "n": 201,
+            "hits": 38,
+            "hit_pct": 18.9055,
+            "paid": 59410,
+            "stake": 60300,
+            "profit": -890,
+            "roi": 98.524,
+            "without_max": 80.6136,
+            "recovered": 9,
+            "lost_vs_top3": 24,
+            "gained_vs_top3": 8
+          },
+          "all": {
+            "n": 566,
+            "hits": 91,
+            "hit_pct": 16.0777,
+            "paid": 138770,
+            "stake": 169800,
+            "profit": -31030,
+            "roi": 81.7256,
+            "without_max": 75.3651,
+            "recovered": 20,
+            "lost_vs_top3": 59,
+            "gained_vs_top3": 16
+          }
+        },
+        "ABC-BCA-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 51,
+            "hit_pct": 13.9726,
+            "paid": 67130,
+            "stake": 109500,
+            "profit": -42370,
+            "roi": 61.3059,
+            "without_max": 53.7443,
+            "recovered": 10,
+            "lost_vs_top3": 38,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 37,
+            "hit_pct": 18.408,
+            "paid": 54830,
+            "stake": 60300,
+            "profit": -5470,
+            "roi": 90.9287,
+            "without_max": 73.0182,
+            "recovered": 6,
+            "lost_vs_top3": 23,
+            "gained_vs_top3": 6
+          },
+          "all": {
+            "n": 566,
+            "hits": 88,
+            "hit_pct": 15.5477,
+            "paid": 121960,
+            "stake": 169800,
+            "profit": -47840,
+            "roi": 71.8257,
+            "without_max": 65.4653,
+            "recovered": 16,
+            "lost_vs_top3": 61,
+            "gained_vs_top3": 15
+          }
+        },
+        "ABC-CAB-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 52,
+            "hit_pct": 14.2466,
+            "paid": 70020,
+            "stake": 109500,
+            "profit": -39480,
+            "roi": 63.9452,
+            "without_max": 58.3196,
+            "recovered": 11,
+            "lost_vs_top3": 37,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 34,
+            "hit_pct": 16.9154,
+            "paid": 45050,
+            "stake": 60300,
+            "profit": -15250,
+            "roi": 74.7098,
+            "without_max": 56.7993,
+            "recovered": 3,
+            "lost_vs_top3": 22,
+            "gained_vs_top3": 2
+          },
+          "all": {
+            "n": 566,
+            "hits": 86,
+            "hit_pct": 15.1943,
+            "paid": 115070,
+            "stake": 169800,
+            "profit": -54730,
+            "roi": 67.768,
+            "without_max": 61.4075,
+            "recovered": 14,
+            "lost_vs_top3": 59,
+            "gained_vs_top3": 11
+          }
+        },
+        "ACB-BAC-BCA": {
+          "early": {
+            "n": 365,
+            "hits": 42,
+            "hit_pct": 11.5068,
+            "paid": 66680,
+            "stake": 109500,
+            "profit": -42820,
+            "roi": 60.895,
+            "without_max": 53.3333,
+            "recovered": 28,
+            "lost_vs_top3": 43,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 30,
+            "hit_pct": 14.9254,
+            "paid": 49010,
+            "stake": 60300,
+            "profit": -11290,
+            "roi": 81.2769,
+            "without_max": 68.9386,
+            "recovered": 23,
+            "lost_vs_top3": 32,
+            "gained_vs_top3": 8
+          },
+          "all": {
+            "n": 566,
+            "hits": 72,
+            "hit_pct": 12.7208,
+            "paid": 115690,
+            "stake": 169800,
+            "profit": -54110,
+            "roi": 68.1331,
+            "without_max": 63.2568,
+            "recovered": 51,
+            "lost_vs_top3": 75,
+            "gained_vs_top3": 13
+          }
+        },
+        "ACB-BAC-CAB": {
+          "early": {
+            "n": 365,
+            "hits": 43,
+            "hit_pct": 11.7808,
+            "paid": 69570,
+            "stake": 109500,
+            "profit": -39930,
+            "roi": 63.5342,
+            "without_max": 57.3059,
+            "recovered": 29,
+            "lost_vs_top3": 42,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 27,
+            "hit_pct": 13.4328,
+            "paid": 39230,
+            "stake": 60300,
+            "profit": -21070,
+            "roi": 65.058,
+            "without_max": 58.6899,
+            "recovered": 20,
+            "lost_vs_top3": 31,
+            "gained_vs_top3": 4
+          },
+          "all": {
+            "n": 566,
+            "hits": 70,
+            "hit_pct": 12.3675,
+            "paid": 108800,
+            "stake": 169800,
+            "profit": -61000,
+            "roi": 64.0754,
+            "without_max": 60.0589,
+            "recovered": 49,
+            "lost_vs_top3": 73,
+            "gained_vs_top3": 9
+          }
+        },
+        "ACB-BAC-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 41,
+            "hit_pct": 11.2329,
+            "paid": 57340,
+            "stake": 109500,
+            "profit": -52160,
+            "roi": 52.3653,
+            "without_max": 46.137,
+            "recovered": 28,
+            "lost_vs_top3": 45,
+            "gained_vs_top3": 6
+          },
+          "late": {
+            "n": 201,
+            "hits": 26,
+            "hit_pct": 12.9353,
+            "paid": 34650,
+            "stake": 60300,
+            "profit": -25650,
+            "roi": 57.4627,
+            "without_max": 51.0945,
+            "recovered": 17,
+            "lost_vs_top3": 30,
+            "gained_vs_top3": 2
+          },
+          "all": {
+            "n": 566,
+            "hits": 67,
+            "hit_pct": 11.8375,
+            "paid": 91990,
+            "stake": 169800,
+            "profit": -77810,
+            "roi": 54.1755,
+            "without_max": 50.159,
+            "recovered": 45,
+            "lost_vs_top3": 75,
+            "gained_vs_top3": 8
+          }
+        },
+        "ACB-BCA-CAB": {
+          "early": {
+            "n": 365,
+            "hits": 36,
+            "hit_pct": 9.863,
+            "paid": 66870,
+            "stake": 109500,
+            "profit": -42630,
+            "roi": 61.0685,
+            "without_max": 53.5068,
+            "recovered": 26,
+            "lost_vs_top3": 52,
+            "gained_vs_top3": 8
+          },
+          "late": {
+            "n": 201,
+            "hits": 26,
+            "hit_pct": 12.9353,
+            "paid": 44630,
+            "stake": 60300,
+            "profit": -15670,
+            "roi": 74.0133,
+            "without_max": 61.675,
+            "recovered": 20,
+            "lost_vs_top3": 37,
+            "gained_vs_top3": 9
+          },
+          "all": {
+            "n": 566,
+            "hits": 62,
+            "hit_pct": 10.9541,
+            "paid": 111500,
+            "stake": 169800,
+            "profit": -58300,
+            "roi": 65.6655,
+            "without_max": 60.7892,
+            "recovered": 46,
+            "lost_vs_top3": 89,
+            "gained_vs_top3": 17
+          }
+        },
+        "ACB-BCA-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 34,
+            "hit_pct": 9.3151,
+            "paid": 54640,
+            "stake": 109500,
+            "profit": -54860,
+            "roi": 49.8995,
+            "without_max": 42.3379,
+            "recovered": 25,
+            "lost_vs_top3": 55,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 25,
+            "hit_pct": 12.4378,
+            "paid": 40050,
+            "stake": 60300,
+            "profit": -20250,
+            "roi": 66.4179,
+            "without_max": 54.0796,
+            "recovered": 17,
+            "lost_vs_top3": 36,
+            "gained_vs_top3": 7
+          },
+          "all": {
+            "n": 566,
+            "hits": 59,
+            "hit_pct": 10.424,
+            "paid": 94690,
+            "stake": 169800,
+            "profit": -75110,
+            "roi": 55.7656,
+            "without_max": 50.8893,
+            "recovered": 42,
+            "lost_vs_top3": 91,
+            "gained_vs_top3": 16
+          }
+        },
+        "ACB-CAB-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 35,
+            "hit_pct": 9.589,
+            "paid": 57530,
+            "stake": 109500,
+            "profit": -51970,
+            "roi": 52.5388,
+            "without_max": 46.9132,
+            "recovered": 26,
+            "lost_vs_top3": 54,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 22,
+            "hit_pct": 10.9453,
+            "paid": 30270,
+            "stake": 60300,
+            "profit": -30030,
+            "roi": 50.199,
+            "without_max": 44.5439,
+            "recovered": 14,
+            "lost_vs_top3": 35,
+            "gained_vs_top3": 3
+          },
+          "all": {
+            "n": 566,
+            "hits": 57,
+            "hit_pct": 10.0707,
+            "paid": 87800,
+            "stake": 169800,
+            "profit": -82000,
+            "roi": 51.7079,
+            "without_max": 48.0801,
+            "recovered": 40,
+            "lost_vs_top3": 89,
+            "gained_vs_top3": 12
+          }
+        },
+        "BAC-BCA-CAB": {
+          "early": {
+            "n": 365,
+            "hits": 26,
+            "hit_pct": 7.1233,
+            "paid": 70510,
+            "stake": 109500,
+            "profit": -38990,
+            "roi": 64.3927,
+            "without_max": 56.8311,
+            "recovered": 19,
+            "lost_vs_top3": 63,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 16,
+            "hit_pct": 7.9602,
+            "paid": 40290,
+            "stake": 60300,
+            "profit": -20010,
+            "roi": 66.8159,
+            "without_max": 54.4776,
+            "recovered": 15,
+            "lost_vs_top3": 47,
+            "gained_vs_top3": 9
+          },
+          "all": {
+            "n": 566,
+            "hits": 42,
+            "hit_pct": 7.4205,
+            "paid": 110800,
+            "stake": 169800,
+            "profit": -59000,
+            "roi": 65.2532,
+            "without_max": 60.3769,
+            "recovered": 34,
+            "lost_vs_top3": 110,
+            "gained_vs_top3": 18
+          }
+        },
+        "BAC-BCA-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 24,
+            "hit_pct": 6.5753,
+            "paid": 58280,
+            "stake": 109500,
+            "profit": -51220,
+            "roi": 53.2237,
+            "without_max": 45.6621,
+            "recovered": 18,
+            "lost_vs_top3": 66,
+            "gained_vs_top3": 10
+          },
+          "late": {
+            "n": 201,
+            "hits": 15,
+            "hit_pct": 7.4627,
+            "paid": 35710,
+            "stake": 60300,
+            "profit": -24590,
+            "roi": 59.2206,
+            "without_max": 46.8823,
+            "recovered": 12,
+            "lost_vs_top3": 46,
+            "gained_vs_top3": 7
+          },
+          "all": {
+            "n": 566,
+            "hits": 39,
+            "hit_pct": 6.8905,
+            "paid": 93990,
+            "stake": 169800,
+            "profit": -75810,
+            "roi": 55.3534,
+            "without_max": 50.477,
+            "recovered": 30,
+            "lost_vs_top3": 112,
+            "gained_vs_top3": 17
+          }
+        },
+        "BAC-CAB-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 25,
+            "hit_pct": 6.8493,
+            "paid": 61170,
+            "stake": 109500,
+            "profit": -48330,
+            "roi": 55.863,
+            "without_max": 49.6347,
+            "recovered": 19,
+            "lost_vs_top3": 65,
+            "gained_vs_top3": 10
+          },
+          "late": {
+            "n": 201,
+            "hits": 12,
+            "hit_pct": 5.9701,
+            "paid": 25930,
+            "stake": 60300,
+            "profit": -34370,
+            "roi": 43.0017,
+            "without_max": 36.6335,
+            "recovered": 9,
+            "lost_vs_top3": 45,
+            "gained_vs_top3": 3
+          },
+          "all": {
+            "n": 566,
+            "hits": 37,
+            "hit_pct": 6.5371,
+            "paid": 87100,
+            "stake": 169800,
+            "profit": -82700,
+            "roi": 51.2956,
+            "without_max": 47.2792,
+            "recovered": 28,
+            "lost_vs_top3": 110,
+            "gained_vs_top3": 13
+          }
+        },
+        "BCA-CAB-CBA": {
+          "early": {
+            "n": 365,
+            "hits": 18,
+            "hit_pct": 4.9315,
+            "paid": 58470,
+            "stake": 109500,
+            "profit": -51030,
+            "roi": 53.3973,
+            "without_max": 45.8356,
+            "recovered": 16,
+            "lost_vs_top3": 75,
+            "gained_vs_top3": 13
+          },
+          "late": {
+            "n": 201,
+            "hits": 11,
+            "hit_pct": 5.4726,
+            "paid": 31330,
+            "stake": 60300,
+            "profit": -28970,
+            "roi": 51.9569,
+            "without_max": 39.6186,
+            "recovered": 9,
+            "lost_vs_top3": 51,
+            "gained_vs_top3": 8
+          },
+          "all": {
+            "n": 566,
+            "hits": 29,
+            "hit_pct": 5.1237,
+            "paid": 89800,
+            "stake": 169800,
+            "profit": -80000,
+            "roi": 52.8857,
+            "without_max": 48.0094,
+            "recovered": 25,
+            "lost_vs_top3": 126,
+            "gained_vs_top3": 21
+          }
+        }
+      }
+    },
+    "rank": {
+      "selected": "1-2-3",
+      "sensitivity_pick": "1-2-3",
+      "posthoc": "1-3-4",
+      "patterns": {
+        "1-2-3": {
+          "early": {
+            "n": 365,
+            "hits": 80,
+            "hit_pct": 21.9178,
+            "paid": 85760,
+            "stake": 109500,
+            "profit": -23740,
+            "roi": 78.3196,
+            "without_max": 72.0913,
+            "recovered": 25,
+            "lost_vs_top3": 0,
+            "gained_vs_top3": 0
+          },
+          "late": {
+            "n": 201,
+            "hits": 54,
+            "hit_pct": 26.8657,
+            "paid": 67780,
+            "stake": 60300,
+            "profit": 7480,
+            "roi": 112.4046,
+            "without_max": 94.4942,
+            "recovered": 16,
+            "lost_vs_top3": 0,
+            "gained_vs_top3": 0
+          },
+          "all": {
+            "n": 566,
+            "hits": 134,
+            "hit_pct": 23.6749,
+            "paid": 153540,
+            "stake": 169800,
+            "profit": -16260,
+            "roi": 90.424,
+            "without_max": 84.0636,
+            "recovered": 41,
+            "lost_vs_top3": 0,
+            "gained_vs_top3": 0
+          }
+        },
+        "1-2-4": {
+          "early": {
+            "n": 365,
+            "hits": 72,
+            "hit_pct": 19.726,
+            "paid": 74550,
+            "stake": 109500,
+            "profit": -34950,
+            "roi": 68.0822,
+            "without_max": 62.4566,
+            "recovered": 19,
+            "lost_vs_top3": 13,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 55,
+            "hit_pct": 27.3632,
+            "paid": 74700,
+            "stake": 60300,
+            "profit": 14400,
+            "roi": 123.8806,
+            "without_max": 105.9701,
+            "recovered": 18,
+            "lost_vs_top3": 9,
+            "gained_vs_top3": 10
+          },
+          "all": {
+            "n": 566,
+            "hits": 127,
+            "hit_pct": 22.4382,
+            "paid": 149250,
+            "stake": 169800,
+            "profit": -20550,
+            "roi": 87.8975,
+            "without_max": 81.5371,
+            "recovered": 37,
+            "lost_vs_top3": 22,
+            "gained_vs_top3": 15
+          }
+        },
+        "1-2-5": {
+          "early": {
+            "n": 365,
+            "hits": 71,
+            "hit_pct": 19.4521,
+            "paid": 73780,
+            "stake": 109500,
+            "profit": -35720,
+            "roi": 67.379,
+            "without_max": 62.2009,
+            "recovered": 18,
+            "lost_vs_top3": 13,
+            "gained_vs_top3": 4
+          },
+          "late": {
+            "n": 201,
+            "hits": 45,
+            "hit_pct": 22.3881,
+            "paid": 48420,
+            "stake": 60300,
+            "profit": -11880,
+            "roi": 80.2985,
+            "without_max": 62.3881,
+            "recovered": 8,
+            "lost_vs_top3": 9,
+            "gained_vs_top3": 0
+          },
+          "all": {
+            "n": 566,
+            "hits": 116,
+            "hit_pct": 20.4947,
+            "paid": 122200,
+            "stake": 169800,
+            "profit": -47600,
+            "roi": 71.967,
+            "without_max": 65.6066,
+            "recovered": 26,
+            "lost_vs_top3": 22,
+            "gained_vs_top3": 4
+          }
+        },
+        "1-2-6": {
+          "early": {
+            "n": 365,
+            "hits": 72,
+            "hit_pct": 19.726,
+            "paid": 76280,
+            "stake": 109500,
+            "profit": -33220,
+            "roi": 69.6621,
+            "without_max": 62.1005,
+            "recovered": 19,
+            "lost_vs_top3": 13,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 45,
+            "hit_pct": 22.3881,
+            "paid": 48420,
+            "stake": 60300,
+            "profit": -11880,
+            "roi": 80.2985,
+            "without_max": 62.3881,
+            "recovered": 8,
+            "lost_vs_top3": 9,
+            "gained_vs_top3": 0
+          },
+          "all": {
+            "n": 566,
+            "hits": 117,
+            "hit_pct": 20.6714,
+            "paid": 124700,
+            "stake": 169800,
+            "profit": -45100,
+            "roi": 73.4393,
+            "without_max": 67.0789,
+            "recovered": 27,
+            "lost_vs_top3": 22,
+            "gained_vs_top3": 5
+          }
+        },
+        "1-3-4": {
+          "early": {
+            "n": 365,
+            "hits": 58,
+            "hit_pct": 15.8904,
+            "paid": 77720,
+            "stake": 109500,
+            "profit": -31780,
+            "roi": 70.9772,
+            "without_max": 64.7489,
+            "recovered": 16,
+            "lost_vs_top3": 27,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 48,
+            "hit_pct": 23.8806,
+            "paid": 77850,
+            "stake": 60300,
+            "profit": 17550,
+            "roi": 129.1045,
+            "without_max": 111.194,
+            "recovered": 18,
+            "lost_vs_top3": 16,
+            "gained_vs_top3": 10
+          },
+          "all": {
+            "n": 566,
+            "hits": 106,
+            "hit_pct": 18.7279,
+            "paid": 155570,
+            "stake": 169800,
+            "profit": -14230,
+            "roi": 91.6196,
+            "without_max": 85.2591,
+            "recovered": 34,
+            "lost_vs_top3": 43,
+            "gained_vs_top3": 15
+          }
+        },
+        "1-3-5": {
+          "early": {
+            "n": 365,
+            "hits": 57,
+            "hit_pct": 15.6164,
+            "paid": 76950,
+            "stake": 109500,
+            "profit": -32550,
+            "roi": 70.274,
+            "without_max": 64.0457,
+            "recovered": 15,
+            "lost_vs_top3": 27,
+            "gained_vs_top3": 4
+          },
+          "late": {
+            "n": 201,
+            "hits": 38,
+            "hit_pct": 18.9055,
+            "paid": 51570,
+            "stake": 60300,
+            "profit": -8730,
+            "roi": 85.5224,
+            "without_max": 67.6119,
+            "recovered": 8,
+            "lost_vs_top3": 16,
+            "gained_vs_top3": 0
+          },
+          "all": {
+            "n": 566,
+            "hits": 95,
+            "hit_pct": 16.7845,
+            "paid": 128520,
+            "stake": 169800,
+            "profit": -41280,
+            "roi": 75.689,
+            "without_max": 69.3286,
+            "recovered": 23,
+            "lost_vs_top3": 43,
+            "gained_vs_top3": 4
+          }
+        },
+        "1-3-6": {
+          "early": {
+            "n": 365,
+            "hits": 58,
+            "hit_pct": 15.8904,
+            "paid": 79450,
+            "stake": 109500,
+            "profit": -30050,
+            "roi": 72.5571,
+            "without_max": 64.9954,
+            "recovered": 16,
+            "lost_vs_top3": 27,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 38,
+            "hit_pct": 18.9055,
+            "paid": 51570,
+            "stake": 60300,
+            "profit": -8730,
+            "roi": 85.5224,
+            "without_max": 67.6119,
+            "recovered": 8,
+            "lost_vs_top3": 16,
+            "gained_vs_top3": 0
+          },
+          "all": {
+            "n": 566,
+            "hits": 96,
+            "hit_pct": 16.9611,
+            "paid": 131020,
+            "stake": 169800,
+            "profit": -38780,
+            "roi": 77.1614,
+            "without_max": 70.8009,
+            "recovered": 24,
+            "lost_vs_top3": 43,
+            "gained_vs_top3": 5
+          }
+        },
+        "1-4-5": {
+          "early": {
+            "n": 365,
+            "hits": 49,
+            "hit_pct": 13.4247,
+            "paid": 65740,
+            "stake": 109500,
+            "profit": -43760,
+            "roi": 60.0365,
+            "without_max": 54.411,
+            "recovered": 9,
+            "lost_vs_top3": 40,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 39,
+            "hit_pct": 19.403,
+            "paid": 58490,
+            "stake": 60300,
+            "profit": -1810,
+            "roi": 96.9983,
+            "without_max": 79.0879,
+            "recovered": 10,
+            "lost_vs_top3": 25,
+            "gained_vs_top3": 10
+          },
+          "all": {
+            "n": 566,
+            "hits": 88,
+            "hit_pct": 15.5477,
+            "paid": 124230,
+            "stake": 169800,
+            "profit": -45570,
+            "roi": 73.1625,
+            "without_max": 66.8021,
+            "recovered": 19,
+            "lost_vs_top3": 65,
+            "gained_vs_top3": 19
+          }
+        },
+        "1-4-6": {
+          "early": {
+            "n": 365,
+            "hits": 50,
+            "hit_pct": 13.6986,
+            "paid": 68240,
+            "stake": 109500,
+            "profit": -41260,
+            "roi": 62.3196,
+            "without_max": 54.758,
+            "recovered": 10,
+            "lost_vs_top3": 40,
+            "gained_vs_top3": 10
+          },
+          "late": {
+            "n": 201,
+            "hits": 39,
+            "hit_pct": 19.403,
+            "paid": 58490,
+            "stake": 60300,
+            "profit": -1810,
+            "roi": 96.9983,
+            "without_max": 79.0879,
+            "recovered": 10,
+            "lost_vs_top3": 25,
+            "gained_vs_top3": 10
+          },
+          "all": {
+            "n": 566,
+            "hits": 89,
+            "hit_pct": 15.7244,
+            "paid": 126730,
+            "stake": 169800,
+            "profit": -43070,
+            "roi": 74.6349,
+            "without_max": 68.2744,
+            "recovered": 20,
+            "lost_vs_top3": 65,
+            "gained_vs_top3": 20
+          }
+        },
+        "1-5-6": {
+          "early": {
+            "n": 365,
+            "hits": 49,
+            "hit_pct": 13.4247,
+            "paid": 67470,
+            "stake": 109500,
+            "profit": -42030,
+            "roi": 61.6164,
+            "without_max": 54.0548,
+            "recovered": 9,
+            "lost_vs_top3": 40,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 29,
+            "hit_pct": 14.4279,
+            "paid": 32210,
+            "stake": 60300,
+            "profit": -28090,
+            "roi": 53.4163,
+            "without_max": 35.5058,
+            "recovered": 0,
+            "lost_vs_top3": 25,
+            "gained_vs_top3": 0
+          },
+          "all": {
+            "n": 566,
+            "hits": 78,
+            "hit_pct": 13.7809,
+            "paid": 99680,
+            "stake": 169800,
+            "profit": -70120,
+            "roi": 58.7044,
+            "without_max": 52.3439,
+            "recovered": 9,
+            "lost_vs_top3": 65,
+            "gained_vs_top3": 9
+          }
+        },
+        "2-3-4": {
+          "early": {
+            "n": 365,
+            "hits": 45,
+            "hit_pct": 12.3288,
+            "paid": 69230,
+            "stake": 109500,
+            "profit": -40270,
+            "roi": 63.2237,
+            "without_max": 56.9954,
+            "recovered": 30,
+            "lost_vs_top3": 40,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 35,
+            "hit_pct": 17.4129,
+            "paid": 61850,
+            "stake": 60300,
+            "profit": 1550,
+            "roi": 102.5705,
+            "without_max": 90.2322,
+            "recovered": 26,
+            "lost_vs_top3": 29,
+            "gained_vs_top3": 10
+          },
+          "all": {
+            "n": 566,
+            "hits": 80,
+            "hit_pct": 14.1343,
+            "paid": 131080,
+            "stake": 169800,
+            "profit": -38720,
+            "roi": 77.1967,
+            "without_max": 72.8151,
+            "recovered": 56,
+            "lost_vs_top3": 69,
+            "gained_vs_top3": 15
+          }
+        },
+        "2-3-5": {
+          "early": {
+            "n": 365,
+            "hits": 44,
+            "hit_pct": 12.0548,
+            "paid": 68460,
+            "stake": 109500,
+            "profit": -41040,
+            "roi": 62.5205,
+            "without_max": 56.2922,
+            "recovered": 29,
+            "lost_vs_top3": 40,
+            "gained_vs_top3": 4
+          },
+          "late": {
+            "n": 201,
+            "hits": 25,
+            "hit_pct": 12.4378,
+            "paid": 35570,
+            "stake": 60300,
+            "profit": -24730,
+            "roi": 58.9884,
+            "without_max": 52.6202,
+            "recovered": 16,
+            "lost_vs_top3": 29,
+            "gained_vs_top3": 0
+          },
+          "all": {
+            "n": 566,
+            "hits": 69,
+            "hit_pct": 12.1908,
+            "paid": 104030,
+            "stake": 169800,
+            "profit": -65770,
+            "roi": 61.2662,
+            "without_max": 57.2497,
+            "recovered": 45,
+            "lost_vs_top3": 69,
+            "gained_vs_top3": 4
+          }
+        },
+        "2-3-6": {
+          "early": {
+            "n": 365,
+            "hits": 45,
+            "hit_pct": 12.3288,
+            "paid": 70960,
+            "stake": 109500,
+            "profit": -38540,
+            "roi": 64.8037,
+            "without_max": 57.242,
+            "recovered": 30,
+            "lost_vs_top3": 40,
+            "gained_vs_top3": 5
+          },
+          "late": {
+            "n": 201,
+            "hits": 25,
+            "hit_pct": 12.4378,
+            "paid": 35570,
+            "stake": 60300,
+            "profit": -24730,
+            "roi": 58.9884,
+            "without_max": 52.6202,
+            "recovered": 16,
+            "lost_vs_top3": 29,
+            "gained_vs_top3": 0
+          },
+          "all": {
+            "n": 566,
+            "hits": 70,
+            "hit_pct": 12.3675,
+            "paid": 106530,
+            "stake": 169800,
+            "profit": -63270,
+            "roi": 62.7385,
+            "without_max": 57.8622,
+            "recovered": 46,
+            "lost_vs_top3": 69,
+            "gained_vs_top3": 5
+          }
+        },
+        "2-4-5": {
+          "early": {
+            "n": 365,
+            "hits": 36,
+            "hit_pct": 9.863,
+            "paid": 57250,
+            "stake": 109500,
+            "profit": -52250,
+            "roi": 52.2831,
+            "without_max": 46.6575,
+            "recovered": 23,
+            "lost_vs_top3": 53,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 26,
+            "hit_pct": 12.9353,
+            "paid": 42490,
+            "stake": 60300,
+            "profit": -17810,
+            "roi": 70.4643,
+            "without_max": 58.126,
+            "recovered": 18,
+            "lost_vs_top3": 38,
+            "gained_vs_top3": 10
+          },
+          "all": {
+            "n": 566,
+            "hits": 62,
+            "hit_pct": 10.9541,
+            "paid": 99740,
+            "stake": 169800,
+            "profit": -70060,
+            "roi": 58.7397,
+            "without_max": 54.3581,
+            "recovered": 41,
+            "lost_vs_top3": 91,
+            "gained_vs_top3": 19
+          }
+        },
+        "2-4-6": {
+          "early": {
+            "n": 365,
+            "hits": 37,
+            "hit_pct": 10.137,
+            "paid": 59750,
+            "stake": 109500,
+            "profit": -49750,
+            "roi": 54.5662,
+            "without_max": 47.0046,
+            "recovered": 24,
+            "lost_vs_top3": 53,
+            "gained_vs_top3": 10
+          },
+          "late": {
+            "n": 201,
+            "hits": 26,
+            "hit_pct": 12.9353,
+            "paid": 42490,
+            "stake": 60300,
+            "profit": -17810,
+            "roi": 70.4643,
+            "without_max": 58.126,
+            "recovered": 18,
+            "lost_vs_top3": 38,
+            "gained_vs_top3": 10
+          },
+          "all": {
+            "n": 566,
+            "hits": 63,
+            "hit_pct": 11.1307,
+            "paid": 102240,
+            "stake": 169800,
+            "profit": -67560,
+            "roi": 60.212,
+            "without_max": 55.3357,
+            "recovered": 42,
+            "lost_vs_top3": 91,
+            "gained_vs_top3": 20
+          }
+        },
+        "2-5-6": {
+          "early": {
+            "n": 365,
+            "hits": 36,
+            "hit_pct": 9.863,
+            "paid": 58980,
+            "stake": 109500,
+            "profit": -50520,
+            "roi": 53.863,
+            "without_max": 46.3014,
+            "recovered": 23,
+            "lost_vs_top3": 53,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 16,
+            "hit_pct": 7.9602,
+            "paid": 16210,
+            "stake": 60300,
+            "profit": -44090,
+            "roi": 26.8823,
+            "without_max": 23.7313,
+            "recovered": 8,
+            "lost_vs_top3": 38,
+            "gained_vs_top3": 0
+          },
+          "all": {
+            "n": 566,
+            "hits": 52,
+            "hit_pct": 9.1873,
+            "paid": 75190,
+            "stake": 169800,
+            "profit": -94610,
+            "roi": 44.2815,
+            "without_max": 39.4052,
+            "recovered": 31,
+            "lost_vs_top3": 91,
+            "gained_vs_top3": 9
+          }
+        },
+        "3-4-5": {
+          "early": {
+            "n": 365,
+            "hits": 22,
+            "hit_pct": 6.0274,
+            "paid": 60420,
+            "stake": 109500,
+            "profit": -49080,
+            "roi": 55.1781,
+            "without_max": 48.9498,
+            "recovered": 20,
+            "lost_vs_top3": 67,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 19,
+            "hit_pct": 9.4527,
+            "paid": 45640,
+            "stake": 60300,
+            "profit": -14660,
+            "roi": 75.6882,
+            "without_max": 63.3499,
+            "recovered": 18,
+            "lost_vs_top3": 45,
+            "gained_vs_top3": 10
+          },
+          "all": {
+            "n": 566,
+            "hits": 41,
+            "hit_pct": 7.2438,
+            "paid": 106060,
+            "stake": 169800,
+            "profit": -63740,
+            "roi": 62.4617,
+            "without_max": 58.0801,
+            "recovered": 38,
+            "lost_vs_top3": 112,
+            "gained_vs_top3": 19
+          }
+        },
+        "3-4-6": {
+          "early": {
+            "n": 365,
+            "hits": 23,
+            "hit_pct": 6.3014,
+            "paid": 62920,
+            "stake": 109500,
+            "profit": -46580,
+            "roi": 57.4612,
+            "without_max": 49.8995,
+            "recovered": 21,
+            "lost_vs_top3": 67,
+            "gained_vs_top3": 10
+          },
+          "late": {
+            "n": 201,
+            "hits": 19,
+            "hit_pct": 9.4527,
+            "paid": 45640,
+            "stake": 60300,
+            "profit": -14660,
+            "roi": 75.6882,
+            "without_max": 63.3499,
+            "recovered": 18,
+            "lost_vs_top3": 45,
+            "gained_vs_top3": 10
+          },
+          "all": {
+            "n": 566,
+            "hits": 42,
+            "hit_pct": 7.4205,
+            "paid": 108560,
+            "stake": 169800,
+            "profit": -61240,
+            "roi": 63.934,
+            "without_max": 59.0577,
+            "recovered": 39,
+            "lost_vs_top3": 112,
+            "gained_vs_top3": 20
+          }
+        },
+        "3-5-6": {
+          "early": {
+            "n": 365,
+            "hits": 22,
+            "hit_pct": 6.0274,
+            "paid": 62150,
+            "stake": 109500,
+            "profit": -47350,
+            "roi": 56.758,
+            "without_max": 49.1963,
+            "recovered": 20,
+            "lost_vs_top3": 67,
+            "gained_vs_top3": 9
+          },
+          "late": {
+            "n": 201,
+            "hits": 9,
+            "hit_pct": 4.4776,
+            "paid": 19360,
+            "stake": 60300,
+            "profit": -40940,
+            "roi": 32.1061,
+            "without_max": 25.738,
+            "recovered": 8,
+            "lost_vs_top3": 45,
+            "gained_vs_top3": 0
+          },
+          "all": {
+            "n": 566,
+            "hits": 31,
+            "hit_pct": 5.477,
+            "paid": 81510,
+            "stake": 169800,
+            "profit": -88290,
+            "roi": 48.0035,
+            "without_max": 43.1272,
+            "recovered": 28,
+            "lost_vs_top3": 112,
+            "gained_vs_top3": 9
+          }
+        },
+        "4-5-6": {
+          "early": {
+            "n": 365,
+            "hits": 14,
+            "hit_pct": 3.8356,
+            "paid": 50940,
+            "stake": 109500,
+            "profit": -58560,
+            "roi": 46.5205,
+            "without_max": 38.9589,
+            "recovered": 14,
+            "lost_vs_top3": 80,
+            "gained_vs_top3": 14
+          },
+          "late": {
+            "n": 201,
+            "hits": 10,
+            "hit_pct": 4.9751,
+            "paid": 26280,
+            "stake": 60300,
+            "profit": -34020,
+            "roi": 43.5821,
+            "without_max": 31.2438,
+            "recovered": 10,
+            "lost_vs_top3": 54,
+            "gained_vs_top3": 10
+          },
+          "all": {
+            "n": 566,
+            "hits": 24,
+            "hit_pct": 4.2403,
+            "paid": 77220,
+            "stake": 169800,
+            "profit": -92580,
+            "roi": 45.477,
+            "without_max": 40.6007,
+            "recovered": 24,
+            "lost_vs_top3": 134,
+            "gained_vs_top3": 24
+          }
+        }
+      }
+    }
+  }
+}
