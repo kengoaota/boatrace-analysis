@@ -65,9 +65,9 @@ def main():
                     pr=normalize(q);gp=C.Counter()
                     for (a,b),v in pr.items():gp[g[a]+"-"+g[b]]+=v
                     # Common denominator across all complete races, absent categories have zero mass.
-                    for a in grades:
-                        for b in grades:
-                            z=a+"-"+b
+                    for grade_first in grades:
+                        for grade_second in grades:
+                            z=grade_first+"-"+grade_second
                             market[z].update(n=1,expected=gp[z],actual=int(win==z))
             for s,c in updates.items():prior[s].update(c)
     def rates(c):
