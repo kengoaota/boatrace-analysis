@@ -2444,6 +2444,8 @@ def run(a):
     x20_expansion_trial.run(a.out,write)
     import specialist_trial
     specialist_trial.run(a.out,a.live,payout_market,write)
+    import payout_gate_trial
+    payout_gate_trial.run(a.out,write)
 def forward_selftest():
     day='2026-12-13'
     cut=stamp(day+'T12:00:00+09:00')
@@ -2479,6 +2481,8 @@ def selftest():
     x20_expansion_trial.selftest()
     import specialist_trial
     specialist_trial.selftest()
+    import payout_gate_trial
+    payout_gate_trial.selftest()
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
     p['probabilities']=[1.0]+[0.0]*119
