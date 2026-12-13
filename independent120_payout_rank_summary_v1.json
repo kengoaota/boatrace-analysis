@@ -5,6 +5,7 @@
       "market_matched": 135,
       "market_missing": 15,
       "n": 150,
+      "qualified_n": 135,
       "training_n": 373
     },
     {
@@ -12,6 +13,7 @@
       "market_matched": 131,
       "market_missing": 30,
       "n": 161,
+      "qualified_n": 131,
       "training_n": 523
     }
   ],
@@ -287,10 +289,14 @@
   },
   "limitations": [
     "same frozen X20 source; agreement is among related probability variants, not ordinary independent models",
-    "fixed 100x band; all races retained via two-point probability fallback when insufficient valid quotes",
+    "fixed pre-cutoff odds band; all races retained via two-point probability fallback when insufficient valid quotes",
     "short retrospective window; no live picks, no tuning against payout, no claim of stable profit",
     "risk uses equal virtual stakes and cutoff-group chronology; matched subset only"
   ],
+  "market_band": {
+    "max_exclusive": null,
+    "min_inclusive": 100
+  },
   "matched_metrics": {
     "base": {
       "average_tickets": 2.0,
