@@ -1811,6 +1811,67 @@ def flexible_coverage_selftest():
     y=set_research_evaluate(row,existing,{'quotes':[25.]+[None]*119},'2026-12-12T10:00:00+09:00',(20,50))
     assert not y['matched']
 
+
+# Diagnose predictive probability quality against the observed market proxy.
+# No ticket selection, odds-derived target, or production modification.
+MARKET_CALIBRATION_POLICY='independent120-market-calibration-v1'
+MARKET_CALIBRATION_MODES=('base','racer','triple','exhibition','triple_both','market_proxy')
+def market_calibration_row(row,distribution,conditional,market):
+    if not market or row['refunded']:return None
+    quotes=market['quotes']
+    if len(quotes)!=120 or any(v is None or not math.isfinite(v) or v<=0 for v in quotes):return None
+    inv=[1/v for v in quotes];total=sum(inv);proxy=[v/total for v in inv]
+    probs={m:distribution[m] for m in MARKET_CALIBRATION_MODES[:4]}
+    probs['triple_both']=conditional['triple_both'];probs['market_proxy']=proxy
+    idx=REPLAY_ORD.index(tuple(map(int,row['actual'])))
+    actual_odds=quotes[idx]
+    band='under20' if actual_odds<20 else '20_50' if actual_odds<50 else '50_100' if actual_odds<100 else '100_plus'
+    actual_set=tuple(sorted(REPLAY_ORD[idx]))
+    scores={}
+    for mode,q in probs.items():
+        rank=1+sum(v>q[idx] for v in q)
+        scores[mode]=dict(order_logloss=-math.log(max(1e-15,q[idx])),
+            order_brier=sum((v-int(i==idx))**2 for i,v in enumerate(q)),
+            set_logloss=-math.log(max(1e-15,sum(q[i] for i in SET_INDEX[actual_set]))),
+            actual_rank=rank)
+    return dict(day=row['day'],key=row['key'],actual_band=band,scores=scores)
+
+def market_calibration_report(out,rows,coverage):
+    def summarize(rs):
+        if not rs:return dict(n=0)
+        by_day={d:[r for r in rs if r['day']==d] for d in sorted({r['day'] for r in rs})}
+        metric={}
+        for m in MARKET_CALIBRATION_MODES:
+            a={k:sum(r['scores'][m][k] for r in rs)/len(rs) for k in rs[0]['scores'][m]}
+            a['order_logloss_delta_vs_market']=a['order_logloss']-sum(r['scores']['market_proxy']['order_logloss'] for r in rs)/len(rs)
+            a['days_better_than_market']=sum(sum(r['scores'][m]['order_logloss']-r['scores']['market_proxy']['order_logloss'] for r in d)<0 for d in by_day.values())
+            metric[m]=a
+        return dict(n=len(rs),days=len(by_day),metrics=metric)
+    def cohort(rs):
+        return dict(overall=summarize(rs),
+            actual_preclose_odds_band={b:summarize([r for r in rs if r['actual_band']==b]) for b in ('under20','20_50','50_100','100_plus')},
+            monthly={m:summarize([r for r in rs if r['day'][:7]==m]) for m in sorted({r['day'][:7] for r in rs})},
+            venue={v:summarize([r for r in rs if r['key'][:2]==v]) for v in sorted({r['key'][:2] for r in rs})})
+    result=dict(policy=MARKET_CALIBRATION_POLICY,research_only=True,production_eligible=False,
+        coverage=coverage,all_available=cohort(rows),holdout=cohort([r for r in rows if r['day']>=HOLDOUT_START]),
+        limitations=['complete verified preclose quotes only; missing odds remain included in separate coverage audit',
+            'inverse odds normalized as a proxy, not true market probabilities',
+            'actual-outcome quote bands are post-outcome diagnostics, not pre-race selection rules',
+            'logloss and Brier are probability scores, not evidence of profitable wagering',
+            'no ticket selection, no new ROI calculation, no production changes'])
+    target=out/'independent120_market_calibration_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
+def market_calibration_selftest():
+    row=dict(day='2026-12-12',key='01-01',q=[1/120]*120,actual='123',payout=800,refunded=[],boats={})
+    d=set_distributions(row,{}, {});c=cond_distributions(row,{},d)
+    x=market_calibration_row(row,d,c,{'quotes':[10.]*120})
+    assert x['actual_band']=='under20'
+    assert abs(x['scores']['market_proxy']['order_logloss']-math.log(120))<1e-9
+    assert market_calibration_row(row,d,c,{'quotes':[None]+[10.]*119}) is None
+    assert market_calibration_row(dict(row,refunded=[6]),d,c,{'quotes':[10.]*120}) is None
+
 def payout_exposure_report(out,live,forecasts):
     reports=[]
     for path in sorted(out.glob('20??-??-??/independent120_rank_source_v1.json')):
@@ -1819,7 +1880,7 @@ def payout_exposure_report(out,live,forecasts):
     if len(reports)<4:return
     rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
     days=[d['date'] for d in reports]
-    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS};set_tests={name:[] for name in ('normal',*PAYOUT_RANK_BANDS)};cond_tests={name:[] for name in set_tests};holdout_compact=[];normal_market_tests=[];flex_rows=[]
+    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS};set_tests={name:[] for name in ('normal',*PAYOUT_RANK_BANDS)};cond_tests={name:[] for name in set_tests};holdout_compact=[];normal_market_tests=[];flex_rows=[];market_calibration_rows=[]
     for day in days[3:]:
         current=[r for r in rows if r['day']==day]
         midnight=stamp(day+'T00:00:00+09:00')
@@ -1864,6 +1925,8 @@ def payout_exposure_report(out,live,forecasts):
             flex_rows.append(dict(audit,quality=flexible_market_quality(observed),known_quotes=sum(v is not None for v in quotes),
                 baseline_quotes_known=sum(quotes[i] is not None for i in ids),features_available=bool(row.get('boats'))))
             conditional=cond_distributions(row,cond_stats,distribution)
+            calibration=market_calibration_row(row,distribution,conditional,market)
+            if calibration is not None:market_calibration_rows.append(calibration)
             normal_market_tests.append(normal_market_evaluate(row,distribution,market,cutoff))
             set_tests['normal'].append(set_research_evaluate(row,distribution,market,cutoff))
             cond_tests['normal'].append(cond_evaluate(row,conditional,market,cutoff))
@@ -1946,6 +2009,7 @@ def payout_exposure_report(out,live,forecasts):
             'small blend weights are predeclared and compared to each unblended source; no automatic adoption',
             'no live or production forecast changes'])
     flexible_coverage_report(out,flex_rows,coverage)
+    market_calibration_report(out,market_calibration_rows,coverage)
     stability_audit(out,{'normal_all':cond_tests['normal'],
         'normal_market_matched':[r for r in normal_market_tests if r['matched']],
         'mid_matched':[r for r in cond_tests['20_50'] if r['matched']],
@@ -2212,6 +2276,7 @@ def selftest():
     normal_market_selftest()
     stability_selftest()
     flexible_coverage_selftest()
+    market_calibration_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
