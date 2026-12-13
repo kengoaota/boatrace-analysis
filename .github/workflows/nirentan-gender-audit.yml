@@ -1,0 +1,38 @@
+name: Nirentan gender composition audit (one shot)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research-nirentan-annual-20261213]
+    paths: ['.github/workflows/nirentan-gender-audit.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nirentan-gender-audit-20261214
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/research-nirentan-annual-20261213'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49127543825
+          name: nirentan-json-2026
+          path: baseline
+      - name: Fetch archived race data
+        run: git fetch --no-tags --depth=1 origin +refs/heads/boatrace-data:refs/remotes/origin/boatrace-data +refs/heads/research-archive:refs/remotes/origin/research-archive
+      - name: Evaluate official gender composition
+        run: |
+          python -m py_compile nirentan_gender_audit.py
+          python -u nirentan_gender_audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nirentan-gender-audit-20261214
+          path: nirentan_gender_audit.json
+          retention-days: 30
