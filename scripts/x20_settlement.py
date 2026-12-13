@@ -2194,7 +2194,12 @@ def forward_score(day,p,name,s,raw,rh,now):
     if (s['key']!=key or stamp(s['cutoff'])!=cut or str(cut.astimezone(JST).date())!=day
         or s['retrospective'] is not False or s['virtual_only'] is not True or not at<cut or at>now):
         raise ValueError('invalid forward identity or time')
-    if name=='normal':
+    if name=='tail_split':
+        tickets=s['tickets']
+        if (s['policy']!='tail-split-v1' or s['model_sha256']!='efe8a429d4b93bdee07eb948e3b4004abf65c5622cdf44bdb202358b4fbb9b25'
+            or s['status']!='saved' or not 540<=(cut-at).total_seconds()<660 or stamp(s['entry_fetched_at'])>at
+            or len(tickets)!=2 or not all(tickets) or tickets[0][0]==tickets[1][0]):raise ValueError('invalid tail')
+    elif name=='normal':
         if s['policy']!='axis-mixed-forward-v1' or s['method']!='variable_second_disagree':
             raise ValueError('wrong normal policy')
         tickets=s['tickets']
@@ -2230,12 +2235,15 @@ def forward_daily(folder,day,latest,inputs,now,shadow=False):
     old=json.loads(target.read_text()) if target.exists() else {}
     report=dict(policy=policy,date=day,virtual_only=True,research_only=True,
         retrospective=False,production_eligible=False,scheduled=len(latest['races']),methods={})
-    for name in (('50_100','100_plus') if shadow else ('normal',*BANDS)):
+    for name in (('50_100','100_plus') if shadow else (('normal',*BANDS,'tail_split') if day>='2026-12-14' else ('normal',*BANDS))):
         cache={r['key']:r for r in old.get('methods',{}).get(name,{}).get('races',[]) if old.get('policy')==policy}
         rows=[];pending=[]
         for p in latest['races']:
             s=p.get('production_variable2' if name=='normal' else 'research_high_forward')
-            if not s or p.get('status')!='saved':continue
+            if name=='tail_split':
+                s=p.get('production_tail')
+                if not s or s.get('status')!='saved':continue
+            elif not s or p.get('status')!='saved':continue
             if shadow:
                 study=s.get('position_shadow') or {}
                 if study.get('policy')!=policy:continue
@@ -2297,7 +2305,10 @@ def run(a):
         rank_cache={r['key']:r for r in rank_previous.get('races',[]) if rank_previous.get('policy')==RANK_POLICY}
         rank_rows={};rank_pending=[];forward_inputs={}
         for p in latest['races']:
-            if p.get('status')!='saved':continue
+            if p.get('status')!='saved':
+                if (p.get('production_tail') or {}).get('status')=='saved':
+                    forward_inputs[p['key']]=get(a.live,f"live/{day}/results/{p['key']}.json")
+                continue
             key=p['key'];cut=stamp(p['cutoff']);rev=cut.strftime('%H%M')
             try:
                 full,ph=get(a.forecasts,f'{day}/x20_predictions/{key}/{rev}/X20_60d_venue_frozen.json')

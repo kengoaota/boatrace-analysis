@@ -318,6 +318,44 @@ def high_forward_snapshot(summary,row,order,path,dest,root,key,rev,cut,scheduled
     except (KeyError,ValueError,TypeError,AssertionError,OSError,AttributeError) as exc:
         summary["research_high_forward_status"]=f"{type(exc).__name__}: {exc}"
 
+
+def tail_snapshot(summary,dest,root,scheduled):
+    try:
+        key=summary['key']
+        cut=timestamp(summary['cutoff']).astimezone(JST)
+        if str(cut.date())<'2026-12-14':return
+        rev=cut.strftime('%H%M')
+        side=dest/'tail_predictions'/key/rev/'two.json'
+        rec=read(side,{})
+        if not rec:
+            now=datetime.now(JST)
+            if not scheduled or not 540<=(cut-now).total_seconds()<660:return
+            from scripts.tail_v1 import state,select,SHA
+            b,e=entry(root,key,records(root,key,rev),now)
+            if not b:
+                summary['production_tail_status']='entry_missing'
+                return
+            boats={i:(x[0],'',*x[1:]) for i,x in b.items()}
+            reason,tickets=select(state(),boats,*map(int,key.split('-')))
+            market=high_market_snapshot(root,key,rev,cut,now) if tickets else None
+            odds={}
+            if market:
+                odds={t:market['quotes'][_THIRD_ORDERS.index(tuple(map(int,t)))] for t in tickets}
+                market={k:v for k,v in market.items() if k!='quotes'}
+            at=datetime.now(JST)
+            if not 540<=(cut-at).total_seconds()<660:return
+            put(side,dict(key=key,policy='tail-split-v1',cutoff=cut.isoformat(),calculated_at=at.isoformat(),
+                entry_fetched_at=e['fetched_at'],model_sha256=SHA,virtual_only=True,retrospective=False,
+                status='saved' if tickets else 'skip',reason=reason,tickets=tickets,odds=odds,market=market),immutable=True)
+            rec=read(side,{})
+        at=timestamp(rec['calculated_at'])
+        if (rec['key']==key and timestamp(rec['cutoff'])==cut and rec['policy']=='tail-split-v1'
+            and rec['model_sha256']=='efe8a429d4b93bdee07eb948e3b4004abf65c5622cdf44bdb202358b4fbb9b25' and rec['virtual_only'] is True and rec['retrospective'] is False
+            and timestamp(rec['entry_fetched_at'])<=at<=datetime.now(JST) and 540<=(cut-at).total_seconds()<660):
+            summary['production_tail']=rec
+    except Exception as exc:
+        summary['production_tail_status']=f'{type(exc).__name__}: {exc}'
+
 def run(a):
     sys.path.insert(0,str(a.adapter.resolve()/'analysis'))
     from x_frozen_feature_adapter import index_history,build,predict,ORDER
@@ -432,6 +470,8 @@ def run(a):
             else:reason='G saved but X20 snapshot missing before cutoff'
         latest.append(dict(key=key,cutoff=cut.isoformat(),status='pending' if now<cut else 'unavailable',reason=reason))
     from collections import Counter
+    for item in sorted(latest,key=lambda x:x['cutoff']):
+        tail_snapshot(item,dest,root,rows[item['key']].get('status')=='scheduled')
     counts=Counter(r['status'] for r in latest)
     missing=Counter(r.get('reason','unknown') for r in latest if r['status']=='unavailable')
     put(dest/'x20_latest.json',dict(date=str(today),adaptive_review=report,research_only=True,production_eligible=False,history_coverage=cov,coverage=dict(counts),axis8_coverage={'saved':sum(bool(x.get('production_axis8')) for x in latest),'saved_x20_without_axis':sum(x.get('status')=='saved' and not x.get('production_axis8') for x in latest),'prior_day_result_n':sum(axis_counts[0].values())},unavailable_reasons=dict(missing),races=latest))
