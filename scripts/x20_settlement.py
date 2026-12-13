@@ -1407,18 +1407,19 @@ def set_distributions(row,stats,rank_stats):
         total=sum(weighted);dist[mode]=[v/total for v in weighted]
     return dist
 
-def set_research_evaluate(row,dist,market,cutoff,band=None):
+def set_research_evaluate(row,dist,market,cutoff,band=None,rank_scores=None,require_market=False):
     pool=list(range(120))
     if band is not None:
         lo,hi=band
         pool=[i for i in pool if market and market['quotes'][i]>=lo and (hi is None or market['quotes'][i]<hi)]
-    qualified=len(pool)>=2
+    qualified=len(pool)>=2 and (not require_market or market is not None)
     actual=tuple(map(int,row['actual']));idx=REPLAY_ORD.index(actual);ref=set(row['refunded'])
     results={};scores={}
     for mode,q in dist.items():
         # Unqualified rows retained on the same unrestricted two-point baseline.
         used=q if qualified else dist['base']
-        ids=sorted(pool if qualified else range(120),key=lambda i:(-used[i],i))[:2]
+        score=rank_scores.get(mode,used) if qualified and rank_scores else used
+        ids=sorted(pool if qualified else range(120),key=lambda i:(-score[i],i))[:2]
         orders=[REPLAY_ORD[i] for i in ids];hit=idx in ids;win=row['payout'] if hit else 0
         refund=100*sum(bool(ref.intersection(t)) for t in orders)
         results[mode]=dict(hit=int(hit),stake=200,paid=win+refund,win=win,refund=refund,
@@ -1652,6 +1653,51 @@ def holdout_summary(out,conditional,set_rows,coverage,compact_rows):
     previous=json.loads(target.read_text()) if target.exists() else {}
     if result!=previous:write(target,result)
 
+
+# Fixed normal-band market study. All policies are retrospective virtual
+# comparisons, not wagering instructions, and are kept out of live predictions.
+NORMAL_MARKET_POLICY='independent120-normal-market-v1'
+NORMAL_MARKET_MODES=('base','racer','triple','market_only','market_blend25','market_blend50',
+    'market_blend75','model_market_rank','model_quote_product')
+def normal_market_inputs(distribution,market):
+    base=distribution['base'];model=distribution['triple']
+    dist={k:distribution[k] for k in ('base','racer','triple')}
+    scores={}
+    if market is None:
+        for k in NORMAL_MARKET_MODES[3:]:dist[k]=base
+        return dist,scores
+    quotes=market['quotes']
+    if len(quotes)!=120 or not all(math.isfinite(v) and v>0 for v in quotes):
+        raise ValueError('normal market requires verified complete quotes')
+    inv=[1/v for v in quotes];total=sum(inv);implied=[v/total for v in inv]
+    dist['market_only']=implied
+    for name,w in (('market_blend25',.25),('market_blend50',.5),('market_blend75',.75)):
+        dist[name]=[(1-w)*p+w*m for p,m in zip(model,implied)]
+    dist['model_market_rank']=dist['market_blend50']
+    dist['model_quote_product']=model
+    scores['model_market_rank']=[p*math.sqrt(o) for p,o in zip(dist['model_market_rank'],quotes)]
+    scores['model_quote_product']=[p*o for p,o in zip(model,quotes)]
+    return dist,scores
+
+def normal_market_evaluate(row,distribution,market,cutoff):
+    dist,scores=normal_market_inputs(distribution,market)
+    return set_research_evaluate(row,dist,market,cutoff,rank_scores=scores,require_market=True)
+
+def normal_market_selftest():
+    row=dict(day='2026-12-12',key='01-01',q=[1/120]*120,actual='123',payout=800,refunded=[],boats={})
+    existing=set_distributions(row,{}, {})
+    quotes=[10.]*120;quotes[119]=50.
+    market=dict(quotes=quotes)
+    d,s=normal_market_inputs(existing,market)
+    assert set(d)==set(NORMAL_MARKET_MODES)
+    assert all(abs(sum(q)-1)<1e-9 for q in d.values())
+    x=normal_market_evaluate(row,existing,market,'2026-12-12T10:00:00+09:00')
+    assert x['matched'] and all(v['stake']==200 for v in x['results'].values())
+    y=normal_market_evaluate(row,existing,None,'2026-12-12T10:00:00+09:00')
+    assert not y['matched'] and len({tuple(v['tickets']) for v in y['results'].values()})==1
+    z=normal_market_evaluate(dict(row,actual='654',payout=9999),existing,market,'2026-12-12T10:00:00+09:00')
+    assert all(x['results'][k]['tickets']==z['results'][k]['tickets'] for k in NORMAL_MARKET_MODES)
+
 def payout_exposure_report(out,live,forecasts):
     reports=[]
     for path in sorted(out.glob('20??-??-??/independent120_rank_source_v1.json')):
@@ -1660,7 +1706,7 @@ def payout_exposure_report(out,live,forecasts):
     if len(reports)<4:return
     rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
     days=[d['date'] for d in reports]
-    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS};set_tests={name:[] for name in ('normal',*PAYOUT_RANK_BANDS)};cond_tests={name:[] for name in set_tests};holdout_compact=[]
+    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS};set_tests={name:[] for name in ('normal',*PAYOUT_RANK_BANDS)};cond_tests={name:[] for name in set_tests};holdout_compact=[];normal_market_tests=[]
     for day in days[3:]:
         current=[r for r in rows if r['day']==day]
         midnight=stamp(day+'T00:00:00+09:00')
@@ -1688,6 +1734,7 @@ def payout_exposure_report(out,live,forecasts):
             distribution=set_distributions(row,set_stats,stats)
             cutoff=p['cutoff'] if p else day
             conditional=cond_distributions(row,cond_stats,distribution)
+            normal_market_tests.append(normal_market_evaluate(row,distribution,market,cutoff))
             set_tests['normal'].append(set_research_evaluate(row,distribution,market,cutoff))
             cond_tests['normal'].append(cond_evaluate(row,conditional,market,cutoff))
             if day>=HOLDOUT_START:
@@ -1756,6 +1803,15 @@ def payout_exposure_report(out,live,forecasts):
             'two equal virtual points, same-band matched comparisons, missing odds use common unrestricted baseline',
             'no production or live forecast changes'])
     holdout_summary(out,cond_tests,set_tests,coverage,holdout_compact)
+    set_research_report(out,{'all_available':normal_market_tests,
+        'holdout_from_dec14':[r for r in normal_market_tests if r['day']>=HOLDOUT_START]},coverage,
+        modes=NORMAL_MARKET_MODES,policy=NORMAL_MARKET_POLICY,filename='independent120_normal_market_summary_v1.json',
+        limitations=['fixed research variants on the same two-point virtual stakes; no race filtering',
+            'verified predecision full 120 market only; missing quotes use common baseline and are reported separately',
+            'normalized inverse quotes are a market proxy, not calibrated true probabilities',
+            'quote-product ranking uses observed predecision odds, not settlement odds or guaranteed expected return',
+            'December 14 onward is a separate fixed-policy holdout; historical November inputs not yet verified',
+            'no live or production forecast changes'])
 
 def payout_exposure_selftest():
     q=[1/120]*120;odds=[10.]*120
@@ -2014,6 +2070,7 @@ def selftest():
     payout_rank_selftest()
     set_research_selftest()
     cond_selftest()
+    normal_market_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
