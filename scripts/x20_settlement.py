@@ -1051,6 +1051,85 @@ def rank_evaluate(row,stats):
                 predicted_mass=sum(q[i] for i in chosen),tickets=[''.join(map(str,t)) for t in tickets])
     return dict(key=row['key'],results=results,distribution_scores=scores,matched=bool(row['boats']),refund_race=bool(ref))
 
+
+# Compact full-field forecast research. Equal-stake virtual evaluation only.
+COMPACT_POLICY='independent120-compact-v1'
+COMPACT_MODES=('base','racer','exhibition','blend_re','blend_bre')
+COMPACT_RULES=('fixed1','fixed2','fixed3','ratio65','ratio80','ratio95','consensus')
+
+def compact_distributions(row,stats):
+    b=rank_distribution(row,stats,'baseline')
+    r=rank_distribution(row,stats,'racer')
+    e=rank_distribution(row,stats,'exhibition')
+    return dict(base=b,racer=r,exhibition=e,blend_re=[(x+y)/2 for x,y in zip(r,e)],
+        blend_bre=[(x+y+z)/3 for x,y,z in zip(b,r,e)])
+
+def compact_choices(row,stats):
+    distributions=compact_distributions(row,stats)
+    rankings={k:sorted(range(120),key=lambda i:(-q[i],i)) for k,q in distributions.items()}
+    unanimous=len({rankings[m][0] for m in ('base','racer','exhibition')})==1
+    out={}
+    for mode,q in distributions.items():
+        ranked=rankings[mode]
+        ratio=q[ranked[1]]/q[ranked[0]] if q[ranked[0]]>0 else 1.
+        counts=dict(fixed1=1,fixed2=2,fixed3=3,ratio65=1+int(ratio>=.65),
+            ratio80=1+int(ratio>=.80),ratio95=1+int(ratio>=.95),
+            consensus=1 if unanimous and ratio<.80 else 2)
+        for rule,n in counts.items():
+            ids=ranked[:n]
+            out[f'{mode}_{rule}']=(ids,sum(q[i] for i in ids))
+    return out
+
+def compact_evaluate(row,stats):
+    idx=REPLAY_ORD.index(tuple(map(int,row['actual'])))
+    ref=set(row['refunded'])
+    results={}
+    for name,(ids,mass) in compact_choices(row,stats).items():
+        orders=[REPLAY_ORD[i] for i in ids]
+        hit=idx in ids
+        win=row['payout'] if hit else 0
+        refund=100*sum(bool(ref.intersection(t)) for t in orders)
+        results[name]=dict(hit=int(hit),stake=len(ids)*100,paid=win+refund,
+            win=win,refund=refund,predicted_mass=mass,tickets=[''.join(map(str,t)) for t in orders])
+    return dict(key=row['key'],results=results,matched=bool(row['boats']),refund_race=bool(ref))
+
+def compact_report(out,rows,training,coverage):
+    if not rows:return
+    days=sorted({r['day'] for r in rows})
+    daily={d:independent_metrics([r for r in rows if r['day']==d]) for d in days}
+    metrics=independent_metrics(rows)
+    for name,m in metrics.items():
+        xs=[r['results'][name] for r in rows]
+        m['one_point_races']=sum(x['stake']==100 for x in xs)
+        m['two_point_races']=sum(x['stake']==200 for x in xs)
+        m['three_point_races']=sum(x['stake']==300 for x in xs)
+        m['incremental_hits_vs_base2']=m['hits']-metrics['base_fixed2']['hits']
+        m['incremental_profit_vs_base2']=m['profit']-metrics['base_fixed2']['profit']
+    result=dict(policy=COMPACT_POLICY,research_only=True,retrospective=True,virtual_only=True,
+        production_eligible=False,axis_used=False,exclusion_used=False,odds_used=False,
+        test_n=len(rows),training=training,coverage=coverage,daily=daily,metrics=metrics,
+        matched_only_metrics=independent_metrics([r for r in rows if r['matched']]),
+        limitations=['all candidates use a common frozen X20 source, not independent usual forecast models',
+            'fixed thresholds predeclared; results exploratory, not proof of future performance',
+            'no race filtering, 3-point case is comparison only, no live forecast changes'])
+    target=out/'independent120_compact_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
+def compact_selftest():
+    row=dict(key='01-01',q=[1/120]*120,actual='654',payout=800,refunded=[],boats={})
+    a=compact_choices(row,{})
+    assert len(a)==35
+    assert a==compact_choices(dict(row,actual='123',payout=9999),{})
+    for name,(ids,mass) in a.items():
+        assert len(ids)==len(set(ids)) and 0<mass<=1
+        assert len(ids)<= (3 if name.endswith('fixed3') else 2)
+    assert len(a['base_ratio95'][0])==2
+    q=[0.]*120;q[0]=.9;q[1]=.1
+    assert len(compact_choices(dict(row,q=q),{})['base_consensus'][0])==1
+    x=compact_evaluate(dict(row,actual='123',refunded=[6]),{})
+    assert x['results']['base_fixed1']['paid']==800
+
 def rank_summary(out):
     reports=[]
     for path in sorted(out.glob('20??-??-??/independent120_rank_source_v1.json')):
@@ -1059,12 +1138,13 @@ def rank_summary(out):
     if len(reports)<4:return
     rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
     if len({(r['day'],r['key']) for r in rows})!=len(rows):raise ValueError('duplicate rank race')
-    days=[d['date'] for d in reports];tests=[];training={};daily={}
+    days=[d['date'] for d in reports];tests=[];training={};daily={};compact_rows=[]
     for day in days[3:]:
         midnight=stamp(day+'T00:00:00+09:00')
         earlier=[r for r in rows if r['day']<day and stamp(r['result_at'])<midnight]
         stats=rank_fit(earlier)
         today=[rank_evaluate(r,stats) for r in rows if r['day']==day]
+        compact_rows.extend(dict(compact_evaluate(r,stats),day=day) for r in rows if r['day']==day)
         tests.extend(today)
         training[day]=dict(n=len(earlier),normal_n=sum(not r['refunded'] for r in earlier),
             matched_n=sum(bool(r['boats']) for r in earlier),test_n=len(today))
@@ -1082,6 +1162,7 @@ def rank_summary(out):
     target=out/'independent120_rank_summary_v1.json'
     previous=json.loads(target.read_text()) if target.exists() else {}
     if result!=previous:write(target,result)
+    compact_report(out,compact_rows,training,result['coverage'])
 
 def rank_selftest():
     q=[1/120]*120
@@ -1287,6 +1368,7 @@ def selftest():
     cover_selftest()
     independent_selftest()
     rank_selftest()
+    compact_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
