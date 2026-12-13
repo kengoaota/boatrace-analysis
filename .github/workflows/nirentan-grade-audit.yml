@@ -27,7 +27,7 @@ jobs:
           path: baseline
       - name: Fetch official archives
         run: git fetch --no-tags --depth=1 origin +refs/heads/boatrace-data:refs/remotes/origin/boatrace-data +refs/heads/research-archive:refs/remotes/origin/research-archive
-      - name: Evaluate grade associations
+      - name: Evaluate grade associations (mapping fix)
         run: |
           python -m py_compile nirentan_grade_audit.py
           python -u nirentan_grade_audit.py
