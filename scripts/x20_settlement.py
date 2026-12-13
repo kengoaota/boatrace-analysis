@@ -1430,20 +1430,21 @@ def set_research_evaluate(row,dist,market,cutoff,band=None):
     return dict(day=row['day'],key=row['key'],cutoff=cutoff,matched=qualified,refund_race=bool(ref),
         actual_in_band=actual_in_band,results=results,scores=scores)
 
-def set_research_report(out,by_band,coverage):
+def set_research_report(out,by_band,coverage,modes=SET_MODES,policy=SET_RESEARCH_POLICY,
+        filename='independent120_set_calibration_summary_v1.json',score_keys=('set_logloss','exact_logloss'),limitations=None):
     def summarize(rows):
         metrics=independent_metrics(rows)
         clean=[r for r in rows if not r['refund_race']]
-        return dict(n=len(rows),metrics=metrics,order_errors={m:order_error_summary(rows,m) for m in SET_MODES},
+        return dict(n=len(rows),metrics=metrics,order_errors={m:order_error_summary(rows,m) for m in modes},
             probability_scores={m:{k:sum(r['scores'][m][k] for r in clean)/len(clean)
-                for k in ('set_logloss','exact_logloss')} for m in SET_MODES} if clean else {})
+                for k in score_keys} for m in modes} if clean else {})
     reports={}
     for band,rows in by_band.items():
         if not rows:continue
         matched=[r for r in rows if r['matched']]
         actual_band=[r for r in matched if r['actual_in_band']]
         risk={}
-        for mode in SET_MODES:
+        for mode in modes:
             peak=cumulative=dd=streak=max_streak=0
             for _,group in itertools.groupby(sorted(matched,key=lambda r:(r['cutoff'],r['key'])),key=lambda r:r['cutoff']):
                 rr=[r['results'][mode] for r in group]
@@ -1451,17 +1452,17 @@ def set_research_report(out,by_band,coverage):
                 streak=0 if any(x['hit'] for x in rr) else streak+1;max_streak=max(streak,max_streak)
             risk[mode]=dict(max_cutoff_group_drawdown_yen=dd,max_consecutive_no_hit_cutoff_groups=max_streak)
         reports[band]=dict(all_races=summarize(rows),qualified=summarize(matched),
-            actual_in_band_order_errors={m:order_error_summary(actual_band,m) for m in SET_MODES},
+            actual_in_band_order_errors={m:order_error_summary(actual_band,m) for m in modes},
             daily_qualified={d:summarize([r for r in matched if r['day']==d]) for d in sorted({r['day'] for r in rows})},
             qualified_risk=risk)
-    result=dict(policy=SET_RESEARCH_POLICY,research_only=True,retrospective=True,virtual_only=True,production_eligible=False,
+    result=dict(policy=policy,research_only=True,retrospective=True,virtual_only=True,production_eligible=False,
         axis_used=False,exclusion_used=False,coverage=coverage,bands=reports,
-        limitations=['fixed shrinkage, prior-day settled training only; no same-day result inputs to probability variants',
+        limitations=limitations or ['fixed shrinkage, prior-day settled training only; no same-day result inputs to probability variants',
             'pair features are category co-occurrence, not individual racer matchup history or causal effects',
             'same frozen X20 source; all modes use two equal virtual points, missing odds retained via common baseline',
             'within-band actual result diagnostics are retrospective only, not a race filter',
             'no production or live forecast changes'])
-    target=out/'independent120_set_calibration_summary_v1.json'
+    target=out/filename
     previous=json.loads(target.read_text()) if target.exists() else {}
     if previous!=result:write(target,result)
 
@@ -1477,6 +1478,107 @@ def set_research_selftest():
     x=set_research_evaluate(row,d,None,'2026-12-12T10:00:00+09:00',(100,None))
     assert not x['matched'] and all(v['stake']==200 for v in x['results'].values())
 
+
+# Conditional-order retrospective calibration. Training uses realized prefixes
+# only on already-settled prior days; inference enumerates every possible prefix.
+COND_POLICY='independent120-conditional-order-v1'
+COND_MODES=('base','racer','triple','second','third','both','triple_both')
+COND_FIRST={a:tuple(i for i,t in enumerate(REPLAY_ORD) if t[0]==a) for a in range(1,7)}
+COND_PAIR={(a,b):tuple(i for i in COND_FIRST[a] if REPLAY_ORD[i][1]==b)
+           for a in range(1,7) for b in range(1,7) if a!=b}
+
+def cond_keys(row,prefix,lane):
+    stage=len(prefix)+1;venue=row['key'][:2]
+    keys=[((stage,'prefix',prefix,lane),25),((stage,'venue',venue,prefix,lane),40)]
+    if stage==3:
+        keys.extend([((stage,'first',prefix[0],lane),25),((stage,'second',prefix[1],lane),25)])
+    candidate=row['boats'].get(str(lane),{})
+    for j,leader in enumerate(prefix):
+        other=row['boats'].get(str(leader),{})
+        for field in ('grade','national3','ex_rank','course'):
+            if field in candidate and field in other:
+                keys.append(((stage,'feature',j,field,other[field],candidate[field]),40))
+    return keys
+
+def cond_fit(rows):
+    stats={}
+    def add(key,observed,expected):
+        o,e,n=stats.get(key,(0.,0.,0))
+        stats[key]=(o+observed,e+expected,n+1)
+    for row in rows:
+        if row['refunded']:continue
+        q=row['q'];actual=tuple(map(int,row['actual']))
+        for length in (1,2):
+            prefix=actual[:length]
+            ids=COND_FIRST[prefix[0]] if length==1 else COND_PAIR[prefix]
+            total=sum(q[i] for i in ids)
+            if total<=0:continue
+            for lane in range(1,7):
+                if lane in prefix:continue
+                expected=sum(q[i] for i in ids if REPLAY_ORD[i][length]==lane)/total
+                observed=int(lane==actual[length])
+                for key,_ in cond_keys(row,prefix,lane):add(key,observed,expected)
+    return stats
+
+def cond_distribution(row,stats,q,second=True,third=True):
+    def factor(prefix,lane):
+        terms=[]
+        for key,prior in cond_keys(row,prefix,lane):
+            o,e,_=stats.get(key,(0.,0.,0))
+            terms.append(math.log((o+prior)/(e+prior)))
+        return math.exp(max(-.5,min(.5,sum(terms)/len(terms)))) if terms else 1.
+    out=[0.]*120
+    for a,first_ids in COND_FIRST.items():
+        first_mass=sum(q[i] for i in first_ids)
+        if first_mass<=0:continue
+        pairs={b:COND_PAIR[a,b] for b in range(1,7) if b!=a}
+        raw={b:sum(q[i] for i in ids) for b,ids in pairs.items()}
+        weighted={b:m*(factor((a,),b) if second else 1.) for b,m in raw.items()}
+        second_total=sum(weighted.values())
+        for b,ids in pairs.items():
+            if raw[b]<=0:continue
+            third_weights=[q[i]*(factor((a,b),REPLAY_ORD[i][2]) if third else 1.) for i in ids]
+            third_total=sum(third_weights)
+            prefix_mass=first_mass*weighted[b]/second_total
+            for i,w in zip(ids,third_weights):out[i]=prefix_mass*w/third_total
+    return out
+
+def cond_distributions(row,stats,existing):
+    q=existing['base']
+    return dict(base=q,racer=existing['racer'],triple=existing['triple'],
+        second=cond_distribution(row,stats,q,second=True,third=False),
+        third=cond_distribution(row,stats,q,second=False,third=True),
+        both=cond_distribution(row,stats,q),
+        triple_both=cond_distribution(row,stats,existing['triple']))
+
+def cond_evaluate(row,dist,market,cutoff,band=None):
+    x=set_research_evaluate(row,dist,market,cutoff,band)
+    actual=tuple(map(int,row['actual']));idx=REPLAY_ORD.index(actual)
+    for mode,q in dist.items():
+        first=sum(q[i] for i in COND_FIRST[actual[0]])
+        pair=sum(q[i] for i in COND_PAIR[actual[:2]])
+        safe=lambda v:-math.log(max(1e-15,v))
+        x['scores'][mode].update(first_logloss=safe(first),
+            second_given_first_logloss=safe(pair/first if first>0 else 0.),
+            third_given_first_two_logloss=safe(q[idx]/pair if pair>0 else 0.))
+    return x
+
+def cond_selftest():
+    row=dict(day='2026-12-12',key='01-01',q=[1/120]*120,actual='123',payout=800,refunded=[],boats={})
+    stats=cond_fit([row])
+    q=cond_distribution(row,stats,row['q'])
+    assert abs(sum(q)-1)<1e-9
+    for a,ids in COND_FIRST.items():assert abs(sum(q[i] for i in ids)-1/6)<1e-9
+    third=cond_distribution(row,stats,row['q'],second=False,third=True)
+    for p,ids in COND_PAIR.items():assert abs(sum(third[i] for i in ids)-1/30)<1e-9
+    assert q==cond_distribution(dict(row,actual='654',payout=9999),stats,row['q'])
+    assert all(abs(a-b)<1e-12 for a,b in zip(row['q'],cond_distribution(row,{},row['q'])))
+    d=cond_distributions(row,stats,set_distributions(row,set_fit([row]),{}))
+    x=cond_evaluate(row,d,None,'2026-12-12T10:00:00+09:00')
+    assert set(x['results'])==set(COND_MODES)
+    for m,v in x['scores'].items():
+        assert abs(v['exact_logloss']-sum(v[k] for k in ('first_logloss','second_given_first_logloss','third_given_first_two_logloss')))<1e-9
+
 def payout_exposure_report(out,live,forecasts):
     reports=[]
     for path in sorted(out.glob('20??-??-??/independent120_rank_source_v1.json')):
@@ -1485,13 +1587,14 @@ def payout_exposure_report(out,live,forecasts):
     if len(reports)<4:return
     rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
     days=[d['date'] for d in reports]
-    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS};set_tests={name:[] for name in ('normal',*PAYOUT_RANK_BANDS)}
+    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS};set_tests={name:[] for name in ('normal',*PAYOUT_RANK_BANDS)};cond_tests={name:[] for name in set_tests}
     for day in days[3:]:
         current=[r for r in rows if r['day']==day]
         midnight=stamp(day+'T00:00:00+09:00')
         earlier=[r for r in rows if r['day']<day and stamp(r['result_at'])<midnight]
         stats=rank_fit(earlier)
         set_stats=set_fit(earlier)
+        cond_stats=cond_fit(earlier)
         latest,_=get(forecasts,f'{day}/x20_latest.json')
         meta={r['key']:r for r in (latest or {}).get('races',[]) if r.get('status')=='saved'}
         target=out/day/'independent120_market_cache_v1.json'
@@ -1511,9 +1614,12 @@ def payout_exposure_report(out,live,forecasts):
             matched+=bool(market)
             distribution=set_distributions(row,set_stats,stats)
             cutoff=p['cutoff'] if p else day
+            conditional=cond_distributions(row,cond_stats,distribution)
             set_tests['normal'].append(set_research_evaluate(row,distribution,market,cutoff))
+            cond_tests['normal'].append(cond_evaluate(row,conditional,market,cutoff))
             for band_name,band in PAYOUT_RANK_BANDS.items():
                 set_tests[band_name].append(set_research_evaluate(row,distribution,market,cutoff,band))
+                cond_tests[band_name].append(cond_evaluate(row,conditional,market,cutoff,band))
                 rank_tests[band_name].append(payout_rank_evaluate(row,stats,market,p['cutoff'] if p else day,band))
             q=rank_distribution(row,stats,'racer')
             idx=REPLAY_ORD.index(tuple(map(int,row['actual'])));ref=set(row['refunded'])
@@ -1566,6 +1672,14 @@ def payout_exposure_report(out,live,forecasts):
     previous=json.loads(target.read_text()) if target.exists() else {}
     if band_report!=previous:write(target,band_report)
     set_research_report(out,set_tests,coverage)
+    set_research_report(out,cond_tests,coverage,modes=COND_MODES,policy=COND_POLICY,
+        filename='independent120_conditional_order_summary_v1.json',
+        score_keys=('set_logloss','exact_logloss','first_logloss','second_given_first_logloss','third_given_first_two_logloss'),
+        limitations=['prior-day settled training, observed prefixes used only for training or diagnostic scoring',
+            'inference enumerates all possible prefixes; conditional correction preserves first-place mass of input distribution',
+            'triple_both uses set-corrected input; related frozen X20 variants, fixed shrinkage',
+            'two equal virtual points, same-band matched comparisons, missing odds use common unrestricted baseline',
+            'no production or live forecast changes'])
 
 def payout_exposure_selftest():
     q=[1/120]*120;odds=[10.]*120
@@ -1823,6 +1937,7 @@ def selftest():
     payout_exposure_selftest()
     payout_rank_selftest()
     set_research_selftest()
+    cond_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
