@@ -87,6 +87,94 @@ def metrics(rows):
 def write(path,obj):
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(json.dumps(obj,ensure_ascii=False,indent=2,sort_keys=True)+'\n')
+
+# Fixed policies for retrospective comparisons. No outcome or payout is used
+# to select a ticket. Never publish these replays as live forecasts.
+REPLAY_VERSION='axis-candidate-replay-v1'
+REPLAY_COUNTS=(1,2,3,4,8)
+REPLAY_ORD=tuple(itertools.permutations(range(1,7),3))
+REPLAY_SETS=tuple(frozenset(c) for c in REPLAY_ORD)
+REPLAY_PAIRS=tuple(itertools.combinations(range(1,7),2))
+REPLAY_PAIR_POOLS={p:tuple(i for i,c in enumerate(REPLAY_SETS) if set(p)<=c) for p in REPLAY_PAIRS}
+REPLAY_JOINT_POOLS=tuple(tuple(i for i in REPLAY_PAIR_POOLS[p] if not set(e)&REPLAY_SETS[i])
+    for p in REPLAY_PAIRS for e in REPLAY_PAIRS if not set(p)&set(e))
+
+def replay_choices(p):
+    q=p['probabilities']
+    if len(q)!=120 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or v<0 for v in q) or not math.isclose(sum(q),1,rel_tol=1e-6):
+        raise ValueError('invalid replay probabilities')
+    if tuple(map(int,p['trifecta'].split('-')))!=REPLAY_ORD[max(range(120),key=lambda i:q[i])]:
+        raise ValueError('replay order mismatch')
+    absent={k:sum(v for c,v in zip(REPLAY_SETS,q) if k not in c) for k in range(1,7)}
+    excluded=sorted(absent,key=lambda k:(-absent[k],k))[:2]
+    pairs=sorted((pair for pair in REPLAY_PAIRS if not set(pair)&set(excluded)),
+        key=lambda pair:(-sum(q[i] for i in REPLAY_PAIR_POOLS[pair]),pair))
+    def rank(pool):return sorted(pool,key=lambda i:(-q[i],i))
+    pools={}
+    for name,k,t in [('A_fixed',1,0),('B_top2',2,0),('B_top3',3,0),('C_top3_70',3,.7),('C_top3_80',3,.8),('C_top3_90',3,.9)]:
+        ex={k for k in excluded if absent[k]>=t}
+        pool=rank(i for i,c in enumerate(REPLAY_SETS) if not c&ex and any(set(pair)<=c for pair in pairs[:k]))
+        pools[name]=pool
+    joint=[rank(pool) for pool in REPLAY_JOINT_POOLS]
+    unrestricted=rank(range(120))
+    choices={}
+    for n in REPLAY_COUNTS:
+        for name,pool in pools.items():choices[f'{name}_{n}']=pool[:n]
+        choices[f'D_joint_{n}']=max(joint,key=lambda pool:sum(q[i] for i in pool[:n]))[:n]
+        choices[f'E_unrestricted_{n}']=unrestricted[:n]
+    if any(len(v)!=int(k.rsplit('_',1)[1]) or len(set(v))!=len(v) for k,v in choices.items()):
+        raise ValueError('replay unequal ticket counts')
+    return choices
+
+def replay_row(p,raw,ph,rh,key):
+    if p.get('key')!=key or raw.get('venue')!=int(key[:2]) or raw.get('race')!=int(key[3:]):
+        raise ValueError('replay race identity mismatch')
+    settled=score(p,raw)
+    if settled['status']!='settled':return None
+    actual=tuple(map(int,settled['actual'].split('-')))
+    refunded=set()
+    for tab in raw.get('tables',[]):
+        if tab and tab[0] and norm(tab[0][0])=='返還':
+            for line in tab[1:]:
+                for cell in line:refunded.update(map(int,re.findall('[1-6]',norm(cell))))
+    if refunded.intersection(actual):raise ValueError('replay refund conflict')
+    results={}
+    for name,indices in replay_choices(p).items():
+        tickets=[REPLAY_ORD[i] for i in indices]
+        hit=actual in tickets
+        refund=100*sum(bool(refunded.intersection(c)) for c in tickets)
+        win=settled['trifecta_payout'] if hit else 0
+        results[name]=dict(hit=int(hit),stake=100*len(tickets),paid=win+refund,refund=refund,win=win,
+            tickets=[''.join(map(str,c)) for c in tickets])
+    return dict(key=key,prediction_sha256=ph,result_sha256=rh,results=results,refund_race=bool(refunded))
+
+def replay_metrics(rows):
+    out={}
+    for name in sorted({k for r in rows for k in r['results']}):
+        xs=[r['results'][name] for r in rows if name in r['results']]
+        n=len(xs);stake=sum(x['stake'] for x in xs);paid=sum(x['paid'] for x in xs)
+        largest=max((x['win'] for x in xs),default=0)
+        out[name]=dict(n=n,hits=sum(x['hit'] for x in xs),stake=stake,paid=paid,
+            refund=sum(x['refund'] for x in xs),profit=paid-stake,
+            hit_pct=100*sum(x['hit'] for x in xs)/n if n else None,
+            roi=100*paid/stake if stake else None,
+            roi_without_largest_payout=100*(paid-largest)/stake if stake else None)
+    return out
+
+def replay_selftest():
+    p={'probabilities':[1.0]+[0.0]*119,'trifecta':'1-2-3'}
+    choices=replay_choices(p)
+    assert len(choices)==40
+    assert all(v[0]==0 for v in choices.values())
+    assert all(len(v)==int(k.rsplit('_',1)[1]) and len(set(v))==len(v) for k,v in choices.items())
+    assert len(REPLAY_JOINT_POOLS)==90 and all(len(v)==12 for v in REPLAY_JOINT_POOLS)
+    assert all(not set(REPLAY_ORD[i])&{4,5} for i in choices['A_fixed_8'])
+    # Outcome data cannot enter the selection function; changing a payout is
+    # irrelevant to selection. The metrics retain gross stake and refunds.
+    a={'results':{'A_fixed_2':{'hit':1,'stake':200,'paid':900,'refund':100,'win':800}}}
+    m=replay_metrics([a])['A_fixed_2']
+    assert m['profit']==700 and m['roi']==450 and m['roi_without_largest_payout']==50
+
 def run(a):
     now=datetime.datetime.now(JST)
     for d in [now.date()-datetime.timedelta(days=1),now.date()]:
@@ -96,6 +184,11 @@ def run(a):
         previous=json.loads(target.read_text()) if target.exists() else {}
         rows={r['key']:r for r in previous.get('races',[]) if r.get('status') in ('settled','cancelled')}
         pending=[]
+        replay_target=folder/'axis_candidate_replay_v1.json'
+        replay_previous=json.loads(replay_target.read_text()) if replay_target.exists() else {}
+        replay_cache={r['key']:r for r in replay_previous.get('races',[]) if replay_previous.get('policy')==REPLAY_VERSION}
+        replay_rows={}
+        replay_pending=[]
         for p in latest['races']:
             if p.get('status')!='saved':continue
             key=p['key'];cut=stamp(p['cutoff']);rev=cut.strftime('%H%M')
@@ -111,6 +204,17 @@ def run(a):
                     else:reason='awaiting official result publication'
                     raise ValueError(reason)
                 if full['key']!=key or full['cutoff']!=p['cutoff'] or cut.date()!=d:raise ValueError('race identity mismatch')
+                # Research replay uses the same immutable inputs, not new
+                # predictions. Reuse unchanged source/result SHA pairs.
+                try:
+                    cached=replay_cache.get(key)
+                    if cached and cached['prediction_sha256']==ph and cached['result_sha256']==rh:
+                        replay_rows[key]=cached
+                    else:
+                        trial=replay_row(full,raw,ph,rh,key)
+                        if trial is not None:replay_rows[key]=trial
+                except (KeyError,ValueError,TypeError,AssertionError) as e:
+                    replay_pending.append({'key':key,'reason':str(e)})
                 old=rows.get(key)
                 if old and old['prediction_sha256']==ph and old['result_sha256']==rh and (old.get('exclusion24') or old.get('status')=='cancelled'):continue
                 q=score(full,raw);row=dict(key=key,cutoff=full['cutoff'],calculated_at=full['calculated_at'],result_at=raw['fetched_at'],history_status=full['history_status'],prediction_sha256=ph,result_sha256=rh,**q)
@@ -124,6 +228,15 @@ def run(a):
           coverage_limited=metrics([r for r in settled if r['history_status']!='verified_prior_day_reference']),
           pending=pending,races=sorted(rows.values(),key=lambda r:r['cutoff']))
         if out!=previous:write(target,out)
+        replay_list=sorted(replay_rows.values(),key=lambda r:r['key'])
+        replay_report=dict(date=day,policy=REPLAY_VERSION,research_only=True,virtual_only=True,
+            retrospective=True,production_eligible=False,odds_used=False,scheduled=len(latest['races']),
+            saved=out['saved'],settled=len(replay_list),pending=pending+replay_pending,
+            metrics=replay_metrics(replay_list),normal_only_metrics=replay_metrics([r for r in replay_list if not r['refund_race']]),
+            races=replay_list)
+        if replay_report!=replay_previous:write(replay_target,replay_report)
+        print(json.dumps({'date':day,'axis_candidate_replay_n':len(replay_list),
+            'axis_candidate_replay_policy':REPLAY_VERSION},ensure_ascii=False))
         print(json.dumps({'date':day,'saved':out['saved'],'pending':len(pending),'metrics':out['metrics']},ensure_ascii=False))
 def selftest():
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
@@ -142,7 +255,8 @@ def selftest():
     try:score(p,raw)
     except ValueError:pass
     else:raise AssertionError('late prediction accepted')
-    print('X20 settlement tests passed')
+    replay_selftest()
+    print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
     if a.self_test:selftest()
