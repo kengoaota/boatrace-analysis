@@ -413,6 +413,99 @@ def axis15_selftest():
     assert c['all15']['probabilities'][0]>=c['old6']['probabilities'][0]
     assert all(len(set(x['tickets']))==8 for x in c.values())
 
+
+# Strict earlier-day residual calibration of axis-pair probabilities.
+# Reuse cached settled pairs; do not re-read full probability distributions.
+# This tests pair ranking only, not ticket selection or payouts.
+AXIS_CAL_POLICY='axis-pair-prior-day-calibration-v1'
+def axis_cal_candidates(row):
+    result={}
+    for name in ('old6','all15','ticket_mass15'):
+        x=row['axes'][name]
+        for pair,p,h in zip(x['pairs'],x['probabilities'],x['hits']):
+            k=tuple(pair)
+            if k in result:
+                if abs(result[k][0]-p)>1e-9 or result[k][1]!=h:
+                    raise ValueError('inconsistent cached axis candidate')
+            result[k]=(p,h)
+    return result
+
+def axis_cal_fit(rows):
+    # Learn residuals rather than raw rates, with strong fixed shrinkage.
+    # A pair is counted once per race, irrespective of how many policies show it.
+    stats={}
+    for row in rows:
+        if row['refund_race']:continue
+        venue=row['key'].split('-')[0]
+        for pair,(p,h) in axis_cal_candidates(row).items():
+            for key in (('pair',pair),('venue',venue,pair),('inside',1 in pair)):
+                n,total=stats.get(key,(0,0.0))
+                stats[key]=(n+1,total+int(h)-p)
+    return stats
+
+def axis_cal_rank(row,stats):
+    candidates=axis_cal_candidates(row)
+    venue=row['key'].split('-')[0]
+    def residual(key,prior):
+        n,s=stats.get(key,(0,0.0))
+        return s/(n+prior)
+    def corrected(pair,mode):
+        p=candidates[pair][0]
+        a=residual(('pair',pair),80)
+        b=residual(('venue',venue,pair),100)
+        c=residual(('inside',1 in pair),120)
+        adj={'national_pair':a,'venue_pair':.6*a+.4*b,
+             'lane_bias':.7*a+.3*c,'combined':.5*a+.3*b+.2*c}[mode]
+        return p+max(-.06,min(.06,adj))
+    out={}
+    for mode in ('national_pair','venue_pair','lane_bias','combined'):
+        ranked=sorted(candidates,key=lambda pair:(-corrected(pair,mode),pair))[:3]
+        out[mode]=dict(pairs=[list(p) for p in ranked],
+            probabilities=[candidates[p][0] for p in ranked],
+            hits=[candidates[p][1] for p in ranked])
+    out['baseline']=row['axes']['old6']
+    return out
+
+def axis_cal_summary(out):
+    reports=[]
+    for path in sorted(out.glob('20??-??-??/axis15_before_exclusion_v1.json')):
+        d=json.loads(path.read_text())
+        if d.get('policy')==AXIS15_POLICY and d.get('date')==path.parent.name:reports.append(d)
+    if len(reports)<4:return
+    rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
+    if len({(r['day'],r['key']) for r in rows})!=len(rows):raise ValueError('duplicate calibration race')
+    days=[d['date'] for d in reports]
+    test=[];daily={};training={}
+    for day in days[3:]:
+        earlier=[r for r in rows if r['day']<day and not r['refund_race']]
+        stats=axis_cal_fit(earlier)
+        current=[dict(r,axes=axis_cal_rank(r,stats)) for r in rows if r['day']==day and not r['refund_race']]
+        training[day]=dict(n=len(earlier),dates=[d for d in days if d<day],test_n=len(current))
+        daily[day]=axis15_metrics(current)
+        test.extend(current)
+    paired={}
+    for name in ('national_pair','venue_pair','lane_bias','combined'):
+        a=[r['axes']['baseline'] for r in test];b=[r['axes'][name] for r in test]
+        paired[name]=dict(n=len(test),changed=sum(x['pairs'][0]!=y['pairs'][0] for x,y in zip(a,b)),
+            rescue=sum(not x['hits'][0] and y['hits'][0] for x,y in zip(a,b)),
+            loss=sum(x['hits'][0] and not y['hits'][0] for x,y in zip(a,b)))
+    result=dict(policy=AXIS_CAL_POLICY,research_only=True,retrospective=True,virtual_only=True,
+        production_eligible=False,scope='union of cached top3 candidates; excludes refund races',
+        training=training,n=len(test),metrics=axis15_metrics(test),paired=paired,daily=daily,
+        ticket_roi=None,limitations=['no separate racer or exhibition features in cached rows',
+            'pair-ranking audit only; no live or ticket profitability claim'])
+    target=out/'axis_pair_prior_day_calibration_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
+def axis_cal_selftest():
+    x=dict(pairs=[[1,2],[1,3],[2,3]],probabilities=[.6,.5,.4],hits=[True,False,False])
+    r=dict(key='01-01',refund_race=False,axes={k:x for k in ('old6','all15','ticket_mass15')})
+    stats=axis_cal_fit([r])
+    assert stats[('pair',(1,2))][0]==1
+    assert len(axis_cal_rank(r,stats)['combined']['pairs'])==3
+    assert not axis_cal_fit([dict(r,refund_race=True)])
+
 def run(a):
     now=datetime.datetime.now(JST)
     # Backfill the available earlier immutable X20 days once. Daily
@@ -503,6 +596,7 @@ def run(a):
         if not historical_only:print(json.dumps({'date':day,'saved':out['saved'],'pending':len(pending),'metrics':out['metrics']},ensure_ascii=False))
     replay_long_summary(a.out)
     axis15_summary(a.out)
+    axis_cal_summary(a.out)
 def selftest():
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
@@ -523,6 +617,7 @@ def selftest():
     replay_selftest()
     mixed_selftest()
     axis15_selftest()
+    axis_cal_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
