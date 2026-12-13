@@ -1,0 +1,2363 @@
+{
+  "version": "1.8.0",
+  "sha": "0082962d9207c71e9f475afa35e485a288be8430",
+  "scope": {
+    "scope": "Prior verified 13500 unique normal payouts only. Earlier missing/refunded/unsettled counts unknown. Exhibition timestamps unverified."
+  },
+  "research_only": true,
+  "coverage": {
+    "no_qualified_timestamp": 12175,
+    "public": 1288,
+    "live": 37
+  },
+  "x20_coverage": {
+    "2026-12-09:saved": 90,
+    "2026-12-09:matched": 87,
+    "2026-12-09:refund": 3,
+    "2026-12-09:no_eligible_quote": 10,
+    "2026-12-10:saved": 137,
+    "2026-12-10:matched": 135,
+    "2026-12-10:no_eligible_quote": 34,
+    "2026-12-10:refund": 2,
+    "2026-12-11:saved": 146,
+    "2026-12-11:matched": 143,
+    "2026-12-11:no_eligible_quote": 53,
+    "2026-12-11:refund": 3,
+    "2026-12-12:saved": 151,
+    "2026-12-12:matched": 147,
+    "2026-12-12:no_eligible_quote": 71,
+    "2026-12-12:refund": 4,
+    "2026-12-13:saved": 85,
+    "2026-12-13:matched": 71,
+    "2026-12-13:no_eligible_quote": 59,
+    "2026-12-13:FileNotFoundError": 14
+  },
+  "slots": {
+    "preferred10": 356,
+    "unavailable": 105,
+    "fallback15": 122
+  },
+  "rules": "Same trio, quarter odds rank, 100 yen per ticket. Earlier block tertiles per signal. Pick variable rule on early ROI excluding largest payout. Day-matched reference reassigns sizes uniformly within day in expectation. G split Sep12 and X20 split Dec12, no pooling. No promotion. Preclose odds per v1.6 and v1.7. Prior periods already inspected.",
+  "inputs": {
+    "saved-live": "3e9c3975f18e775f3c7d3a0642ff26274eb4604e",
+    "saved-official": "ccbff9ab8a03c1d8d985e601eef59b81837560c2"
+  },
+  "G": {
+    "split": "2026-09-12",
+    "thresholds": {
+      "mass": [
+        0.13369357206841484,
+        0.15852910027696682
+      ],
+      "gap": [
+        0.8519714022824789,
+        1.067918301002575
+      ],
+      "extra_ev": [
+        0.46405304518526863,
+        0.6368104601219473
+      ],
+      "extra_prob": [
+        0.05467634835394038,
+        0.06725594283903678
+      ],
+      "joint": [
+        0.23685474271202134,
+        0.28438935185625897
+      ]
+    },
+    "chosen": "extra_prob",
+    "early": {
+      "1": {
+        "n": 761,
+        "counts": [
+          761,
+          0,
+          0
+        ],
+        "hits": 73,
+        "hit_pct": 9.593,
+        "stake": 76100,
+        "profit": -20390,
+        "roi": 73.206,
+        "wo_max": 69.645,
+        "wo3": 63.706,
+        "matched_excess_yen": 0.0
+      },
+      "2": {
+        "n": 761,
+        "counts": [
+          0,
+          761,
+          0
+        ],
+        "hits": 134,
+        "hit_pct": 17.608,
+        "stake": 152200,
+        "profit": -27000,
+        "roi": 82.26,
+        "wo_max": 79.941,
+        "wo3": 76.386,
+        "matched_excess_yen": 0.0
+      },
+      "3": {
+        "n": 761,
+        "counts": [
+          0,
+          0,
+          761
+        ],
+        "hits": 165,
+        "hit_pct": 21.682,
+        "stake": 228300,
+        "profit": -22100,
+        "roi": 90.32,
+        "wo_max": 83.412,
+        "wo3": 77.232,
+        "matched_excess_yen": 0.0
+      },
+      "mass": {
+        "n": 761,
+        "counts": [
+          254,
+          253,
+          254
+        ],
+        "hits": 133,
+        "hit_pct": 17.477,
+        "stake": 152200,
+        "profit": -16050,
+        "roi": 89.455,
+        "wo_max": 86.104,
+        "wo3": 81.708,
+        "matched_excess_yen": 8260.3
+      },
+      "gap": {
+        "n": 761,
+        "counts": [
+          254,
+          253,
+          254
+        ],
+        "hits": 119,
+        "hit_pct": 15.637,
+        "stake": 152200,
+        "profit": -35720,
+        "roi": 76.531,
+        "wo_max": 73.18,
+        "wo3": 68.16,
+        "matched_excess_yen": -14040.9
+      },
+      "extra_ev": {
+        "n": 761,
+        "counts": [
+          254,
+          253,
+          254
+        ],
+        "hits": 112,
+        "hit_pct": 14.717,
+        "stake": 152200,
+        "profit": -23490,
+        "roi": 84.566,
+        "wo_max": 74.205,
+        "wo3": 66.419,
+        "matched_excess_yen": 506.2
+      },
+      "extra_prob": {
+        "n": 761,
+        "counts": [
+          254,
+          253,
+          254
+        ],
+        "hits": 137,
+        "hit_pct": 18.003,
+        "stake": 152200,
+        "profit": -16040,
+        "roi": 89.461,
+        "wo_max": 86.11,
+        "wo3": 81.708,
+        "matched_excess_yen": 6211.2
+      },
+      "breakeven": {
+        "n": 761,
+        "counts": [
+          594,
+          145,
+          22
+        ],
+        "hits": 84,
+        "hit_pct": 11.038,
+        "stake": 95000,
+        "profit": -21050,
+        "roi": 77.842,
+        "wo_max": 74.989,
+        "wo3": 69.674,
+        "matched_excess_yen": 523.9
+      },
+      "joint": {
+        "n": 761,
+        "counts": [
+          254,
+          253,
+          254
+        ],
+        "hits": 122,
+        "hit_pct": 16.032,
+        "stake": 152200,
+        "profit": -16140,
+        "roi": 89.396,
+        "wo_max": 79.034,
+        "wo3": 73.292,
+        "matched_excess_yen": 7190.1
+      }
+    },
+    "late": {
+      "1": {
+        "n": 564,
+        "counts": [
+          564,
+          0,
+          0
+        ],
+        "hits": 55,
+        "hit_pct": 9.752,
+        "stake": 56400,
+        "profit": -8900,
+        "roi": 84.22,
+        "wo_max": 75.638,
+        "wo3": 70.213,
+        "matched_excess_yen": 0.0
+      },
+      "2": {
+        "n": 564,
+        "counts": [
+          0,
+          564,
+          0
+        ],
+        "hits": 96,
+        "hit_pct": 17.021,
+        "stake": 112800,
+        "profit": -9420,
+        "roi": 91.649,
+        "wo_max": 87.358,
+        "wo3": 80.328,
+        "matched_excess_yen": 0.0
+      },
+      "3": {
+        "n": 564,
+        "counts": [
+          0,
+          0,
+          564
+        ],
+        "hits": 117,
+        "hit_pct": 20.745,
+        "stake": 169200,
+        "profit": -15140,
+        "roi": 91.052,
+        "wo_max": 87.506,
+        "wo3": 81.738,
+        "matched_excess_yen": 0.0
+      },
+      "mass": {
+        "n": 564,
+        "counts": [
+          178,
+          158,
+          228
+        ],
+        "hits": 96,
+        "hit_pct": 17.021,
+        "stake": 117800,
+        "profit": -17590,
+        "roi": 85.068,
+        "wo_max": 80.891,
+        "wo3": 73.387,
+        "matched_excess_yen": -5651.1
+      },
+      "gap": {
+        "n": 564,
+        "counts": [
+          194,
+          169,
+          201
+        ],
+        "hits": 92,
+        "hit_pct": 16.312,
+        "stake": 113500,
+        "profit": -9160,
+        "roi": 91.93,
+        "wo_max": 87.665,
+        "wo3": 79.903,
+        "matched_excess_yen": 1291.6
+      },
+      "extra_ev": {
+        "n": 564,
+        "counts": [
+          162,
+          204,
+          198
+        ],
+        "hits": 92,
+        "hit_pct": 16.312,
+        "stake": 116400,
+        "profit": -4740,
+        "roi": 95.928,
+        "wo_max": 90.773,
+        "wo3": 82.784,
+        "matched_excess_yen": 5252.2
+      },
+      "extra_prob": {
+        "n": 564,
+        "counts": [
+          188,
+          164,
+          212
+        ],
+        "hits": 95,
+        "hit_pct": 16.844,
+        "stake": 115200,
+        "profit": -18390,
+        "roi": 84.036,
+        "wo_max": 79.766,
+        "wo3": 73.194,
+        "matched_excess_yen": -6045.5
+      },
+      "breakeven": {
+        "n": 564,
+        "counts": [
+          439,
+          111,
+          14
+        ],
+        "hits": 65,
+        "hit_pct": 11.525,
+        "stake": 70300,
+        "profit": -1730,
+        "roi": 97.539,
+        "wo_max": 90.654,
+        "wo3": 80.697,
+        "matched_excess_yen": 7109.1
+      },
+      "joint": {
+        "n": 564,
+        "counts": [
+          163,
+          203,
+          198
+        ],
+        "hits": 93,
+        "hit_pct": 16.489,
+        "stake": 116300,
+        "profit": -6590,
+        "roi": 94.334,
+        "wo_max": 89.175,
+        "wo3": 80.782,
+        "matched_excess_yen": 4069.4
+      }
+    },
+    "all": {
+      "1": {
+        "n": 1325,
+        "counts": [
+          1325,
+          0,
+          0
+        ],
+        "hits": 128,
+        "hit_pct": 9.66,
+        "stake": 132500,
+        "profit": -29290,
+        "roi": 77.894,
+        "wo_max": 74.242,
+        "wo3": 70.423,
+        "matched_excess_yen": 0.0
+      },
+      "2": {
+        "n": 1325,
+        "counts": [
+          0,
+          1325,
+          0
+        ],
+        "hits": 230,
+        "hit_pct": 17.358,
+        "stake": 265000,
+        "profit": -36420,
+        "roi": 86.257,
+        "wo_max": 84.43,
+        "wo3": 81.438,
+        "matched_excess_yen": 0.0
+      },
+      "3": {
+        "n": 1325,
+        "counts": [
+          0,
+          0,
+          1325
+        ],
+        "hits": 282,
+        "hit_pct": 21.283,
+        "stake": 397500,
+        "profit": -37240,
+        "roi": 90.631,
+        "wo_max": 86.664,
+        "wo3": 82.888,
+        "matched_excess_yen": 0.0
+      },
+      "mass": {
+        "n": 1325,
+        "counts": [
+          432,
+          411,
+          482
+        ],
+        "hits": 229,
+        "hit_pct": 17.283,
+        "stake": 270000,
+        "profit": -33640,
+        "roi": 87.541,
+        "wo_max": 85.652,
+        "wo3": 82.037,
+        "matched_excess_yen": 2609.2
+      },
+      "gap": {
+        "n": 1325,
+        "counts": [
+          448,
+          422,
+          455
+        ],
+        "hits": 211,
+        "hit_pct": 15.925,
+        "stake": 265700,
+        "profit": -44880,
+        "roi": 83.109,
+        "wo_max": 81.189,
+        "wo3": 77.689,
+        "matched_excess_yen": -12749.3
+      },
+      "extra_ev": {
+        "n": 1325,
+        "counts": [
+          416,
+          457,
+          452
+        ],
+        "hits": 204,
+        "hit_pct": 15.396,
+        "stake": 268600,
+        "profit": -28230,
+        "roi": 89.49,
+        "wo_max": 83.619,
+        "wo3": 78.031,
+        "matched_excess_yen": 5758.5
+      },
+      "extra_prob": {
+        "n": 1325,
+        "counts": [
+          442,
+          417,
+          466
+        ],
+        "hits": 232,
+        "hit_pct": 17.509,
+        "stake": 267400,
+        "profit": -34430,
+        "roi": 87.124,
+        "wo_max": 85.217,
+        "wo3": 81.567,
+        "matched_excess_yen": 165.7
+      },
+      "breakeven": {
+        "n": 1325,
+        "counts": [
+          1033,
+          256,
+          36
+        ],
+        "hits": 149,
+        "hit_pct": 11.245,
+        "stake": 165300,
+        "profit": -22780,
+        "roi": 86.219,
+        "wo_max": 83.291,
+        "wo3": 79.056,
+        "matched_excess_yen": 7633.0
+      },
+      "joint": {
+        "n": 1325,
+        "counts": [
+          417,
+          456,
+          452
+        ],
+        "hits": 215,
+        "hit_pct": 16.226,
+        "stake": 268500,
+        "profit": -22730,
+        "roi": 91.534,
+        "wo_max": 85.661,
+        "wo3": 81.527,
+        "matched_excess_yen": 11259.6
+      }
+    },
+    "by_date": {
+      "2026-09-12": {
+        "1": {
+          "n": 66,
+          "counts": [
+            66,
+            0,
+            0
+          ],
+          "hits": 8,
+          "hit_pct": 12.121,
+          "stake": 6600,
+          "profit": 3750,
+          "roi": 156.818,
+          "wo_max": 83.485,
+          "wo3": 50.606,
+          "matched_excess_yen": 0.0
+        },
+        "2": {
+          "n": 66,
+          "counts": [
+            0,
+            66,
+            0
+          ],
+          "hits": 12,
+          "hit_pct": 18.182,
+          "stake": 13200,
+          "profit": 5070,
+          "roi": 138.409,
+          "wo_max": 101.742,
+          "wo3": 60.909,
+          "matched_excess_yen": 0.0
+        },
+        "3": {
+          "n": 66,
+          "counts": [
+            0,
+            0,
+            66
+          ],
+          "hits": 17,
+          "hit_pct": 25.758,
+          "stake": 19800,
+          "profit": 13850,
+          "roi": 169.949,
+          "wo_max": 145.505,
+          "wo3": 101.01,
+          "matched_excess_yen": 0.0
+        },
+        "mass": {
+          "n": 66,
+          "counts": [
+            30,
+            13,
+            23
+          ],
+          "hits": 11,
+          "hit_pct": 16.667,
+          "stake": 12500,
+          "profit": 1110,
+          "roi": 108.88,
+          "wo_max": 70.16,
+          "wo3": 47.04,
+          "matched_excess_yen": -6419.7
+        },
+        "gap": {
+          "n": 66,
+          "counts": [
+            20,
+            21,
+            25
+          ],
+          "hits": 13,
+          "hit_pct": 19.697,
+          "stake": 13700,
+          "profit": 12390,
+          "roi": 190.438,
+          "wo_max": 155.109,
+          "wo3": 90.803,
+          "matched_excess_yen": 4394.2
+        },
+        "extra_ev": {
+          "n": 66,
+          "counts": [
+            15,
+            26,
+            25
+          ],
+          "hits": 12,
+          "hit_pct": 18.182,
+          "stake": 14200,
+          "profit": 6080,
+          "roi": 142.817,
+          "wo_max": 108.732,
+          "wo3": 56.62,
+          "matched_excess_yen": -2015.8
+        },
+        "extra_prob": {
+          "n": 66,
+          "counts": [
+            24,
+            22,
+            20
+          ],
+          "hits": 12,
+          "hit_pct": 18.182,
+          "stake": 12800,
+          "profit": 3470,
+          "roi": 127.109,
+          "wo_max": 89.297,
+          "wo3": 56.484,
+          "matched_excess_yen": -3780.6
+        },
+        "breakeven": {
+          "n": 66,
+          "counts": [
+            49,
+            16,
+            1
+          ],
+          "hits": 9,
+          "hit_pct": 13.636,
+          "stake": 8400,
+          "profit": 4890,
+          "roi": 158.214,
+          "wo_max": 100.595,
+          "wo3": 49.524,
+          "matched_excess_yen": 667.0
+        },
+        "joint": {
+          "n": 66,
+          "counts": [
+            18,
+            30,
+            18
+          ],
+          "hits": 11,
+          "hit_pct": 16.667,
+          "stake": 13200,
+          "profit": 2620,
+          "roi": 119.848,
+          "wo_max": 83.182,
+          "wo3": 49.242,
+          "matched_excess_yen": -4484.5
+        }
+      },
+      "2026-09-13": {
+        "1": {
+          "n": 108,
+          "counts": [
+            108,
+            0,
+            0
+          ],
+          "hits": 6,
+          "hit_pct": 5.556,
+          "stake": 10800,
+          "profit": -6740,
+          "roi": 37.593,
+          "wo_max": 26.944,
+          "wo3": 12.87,
+          "matched_excess_yen": 0.0
+        },
+        "2": {
+          "n": 108,
+          "counts": [
+            0,
+            108,
+            0
+          ],
+          "hits": 16,
+          "hit_pct": 14.815,
+          "stake": 21600,
+          "profit": -150,
+          "roi": 99.306,
+          "wo_max": 80.787,
+          "wo3": 53.333,
+          "matched_excess_yen": 0.0
+        },
+        "3": {
+          "n": 108,
+          "counts": [
+            0,
+            0,
+            108
+          ],
+          "hits": 19,
+          "hit_pct": 17.593,
+          "stake": 32400,
+          "profit": -5870,
+          "roi": 81.883,
+          "wo_max": 69.537,
+          "wo3": 49.907,
+          "matched_excess_yen": 0.0
+        },
+        "mass": {
+          "n": 108,
+          "counts": [
+            36,
+            34,
+            38
+          ],
+          "hits": 12,
+          "hit_pct": 11.111,
+          "stake": 21800,
+          "profit": -8840,
+          "roi": 59.45,
+          "wo_max": 41.101,
+          "wo3": 28.165,
+          "matched_excess_yen": -4480.7
+        },
+        "gap": {
+          "n": 108,
+          "counts": [
+            39,
+            32,
+            37
+          ],
+          "hits": 15,
+          "hit_pct": 13.889,
+          "stake": 21400,
+          "profit": -1350,
+          "roi": 93.692,
+          "wo_max": 75.0,
+          "wo3": 45.28,
+          "matched_excess_yen": 3139.4
+        },
+        "extra_ev": {
+          "n": 108,
+          "counts": [
+            27,
+            39,
+            42
+          ],
+          "hits": 16,
+          "hit_pct": 14.815,
+          "stake": 23100,
+          "profit": 270,
+          "roi": 101.169,
+          "wo_max": 83.853,
+          "wo3": 56.32,
+          "matched_excess_yen": 4291.9
+        },
+        "extra_prob": {
+          "n": 108,
+          "counts": [
+            42,
+            27,
+            39
+          ],
+          "hits": 11,
+          "hit_pct": 10.185,
+          "stake": 21300,
+          "profit": -12340,
+          "roi": 42.066,
+          "wo_max": 34.46,
+          "wo3": 23.427,
+          "matched_excess_yen": -7561.7
+        },
+        "breakeven": {
+          "n": 108,
+          "counts": [
+            83,
+            20,
+            5
+          ],
+          "hits": 10,
+          "hit_pct": 9.259,
+          "stake": 13800,
+          "profit": -360,
+          "roi": 97.391,
+          "wo_max": 68.913,
+          "wo3": 41.159,
+          "matched_excess_yen": 5119.4
+        },
+        "joint": {
+          "n": 108,
+          "counts": [
+            27,
+            36,
+            45
+          ],
+          "hits": 16,
+          "hit_pct": 14.815,
+          "stake": 23400,
+          "profit": -250,
+          "roi": 98.932,
+          "wo_max": 81.838,
+          "wo3": 54.658,
+          "matched_excess_yen": 3930.8
+        }
+      },
+      "2026-09-14": {
+        "1": {
+          "n": 98,
+          "counts": [
+            98,
+            0,
+            0
+          ],
+          "hits": 12,
+          "hit_pct": 12.245,
+          "stake": 9800,
+          "profit": 1290,
+          "roi": 113.163,
+          "wo_max": 97.143,
+          "wo3": 67.449,
+          "matched_excess_yen": 0.0
+        },
+        "2": {
+          "n": 98,
+          "counts": [
+            0,
+            98,
+            0
+          ],
+          "hits": 19,
+          "hit_pct": 19.388,
+          "stake": 19600,
+          "profit": -1490,
+          "roi": 92.398,
+          "wo_max": 82.704,
+          "wo3": 67.092,
+          "matched_excess_yen": 0.0
+        },
+        "3": {
+          "n": 98,
+          "counts": [
+            0,
+            0,
+            98
+          ],
+          "hits": 23,
+          "hit_pct": 23.469,
+          "stake": 29400,
+          "profit": 710,
+          "roi": 102.415,
+          "wo_max": 85.68,
+          "wo3": 67.585,
+          "matched_excess_yen": 0.0
+        },
+        "mass": {
+          "n": 98,
+          "counts": [
+            24,
+            26,
+            48
+          ],
+          "hits": 23,
+          "hit_pct": 23.469,
+          "stake": 22000,
+          "profit": 8110,
+          "roi": 136.864,
+          "wo_max": 114.5,
+          "wo3": 90.318,
+          "matched_excess_yen": 7841.6
+        },
+        "gap": {
+          "n": 98,
+          "counts": [
+            25,
+            34,
+            39
+          ],
+          "hits": 18,
+          "hit_pct": 18.367,
+          "stake": 21000,
+          "profit": -2970,
+          "roi": 85.857,
+          "wo_max": 73.524,
+          "wo3": 57.0,
+          "matched_excess_yen": -3064.7
+        },
+        "extra_ev": {
+          "n": 98,
+          "counts": [
+            29,
+            31,
+            38
+          ],
+          "hits": 18,
+          "hit_pct": 18.367,
+          "stake": 20500,
+          "profit": -1390,
+          "roi": 93.22,
+          "wo_max": 79.902,
+          "wo3": 62.976,
+          "matched_excess_yen": -1575.7
+        },
+        "extra_prob": {
+          "n": 98,
+          "counts": [
+            30,
+            24,
+            44
+          ],
+          "hits": 22,
+          "hit_pct": 22.449,
+          "stake": 21000,
+          "profit": 7880,
+          "roi": 137.524,
+          "wo_max": 114.095,
+          "wo3": 88.762,
+          "matched_excess_yen": 7531.2
+        },
+        "breakeven": {
+          "n": 98,
+          "counts": [
+            70,
+            26,
+            2
+          ],
+          "hits": 14,
+          "hit_pct": 14.286,
+          "stake": 12800,
+          "profit": 140,
+          "roi": 101.094,
+          "wo_max": 88.828,
+          "wo3": 65.938,
+          "matched_excess_yen": -400.6
+        },
+        "joint": {
+          "n": 98,
+          "counts": [
+            25,
+            31,
+            42
+          ],
+          "hits": 20,
+          "hit_pct": 20.408,
+          "stake": 21300,
+          "profit": 3230,
+          "roi": 115.164,
+          "wo_max": 92.066,
+          "wo3": 70.329,
+          "matched_excess_yen": 3068.0
+        }
+      },
+      "2026-09-15": {
+        "1": {
+          "n": 88,
+          "counts": [
+            88,
+            0,
+            0
+          ],
+          "hits": 10,
+          "hit_pct": 11.364,
+          "stake": 8800,
+          "profit": -1580,
+          "roi": 82.045,
+          "wo_max": 69.432,
+          "wo3": 48.636,
+          "matched_excess_yen": 0.0
+        },
+        "2": {
+          "n": 88,
+          "counts": [
+            0,
+            88,
+            0
+          ],
+          "hits": 17,
+          "hit_pct": 19.318,
+          "stake": 17600,
+          "profit": -2230,
+          "roi": 87.33,
+          "wo_max": 70.795,
+          "wo3": 56.534,
+          "matched_excess_yen": 0.0
+        },
+        "3": {
+          "n": 88,
+          "counts": [
+            0,
+            0,
+            88
+          ],
+          "hits": 21,
+          "hit_pct": 23.864,
+          "stake": 26400,
+          "profit": -4100,
+          "roi": 84.47,
+          "wo_max": 73.447,
+          "wo3": 58.22,
+          "matched_excess_yen": 0.0
+        },
+        "mass": {
+          "n": 88,
+          "counts": [
+            26,
+            26,
+            36
+          ],
+          "hits": 19,
+          "hit_pct": 21.591,
+          "stake": 18600,
+          "profit": -1090,
+          "roi": 94.14,
+          "wo_max": 82.634,
+          "wo3": 66.613,
+          "matched_excess_yen": 1713.0
+        },
+        "gap": {
+          "n": 88,
+          "counts": [
+            36,
+            18,
+            34
+          ],
+          "hits": 16,
+          "hit_pct": 18.182,
+          "stake": 17400,
+          "profit": -4550,
+          "roi": 73.851,
+          "wo_max": 65.805,
+          "wo3": 51.782,
+          "matched_excess_yen": -1863.4
+        },
+        "extra_ev": {
+          "n": 88,
+          "counts": [
+            29,
+            30,
+            29
+          ],
+          "hits": 16,
+          "hit_pct": 18.182,
+          "stake": 17600,
+          "profit": -2860,
+          "roi": 83.75,
+          "wo_max": 67.216,
+          "wo3": 53.352,
+          "matched_excess_yen": -228.0
+        },
+        "extra_prob": {
+          "n": 88,
+          "counts": [
+            26,
+            29,
+            33
+          ],
+          "hits": 18,
+          "hit_pct": 20.455,
+          "stake": 18300,
+          "profit": -2370,
+          "roi": 87.049,
+          "wo_max": 75.355,
+          "wo3": 60.437,
+          "matched_excess_yen": 369.2
+        },
+        "breakeven": {
+          "n": 88,
+          "counts": [
+            70,
+            16,
+            2
+          ],
+          "hits": 10,
+          "hit_pct": 11.364,
+          "stake": 10800,
+          "profit": -3580,
+          "roi": 66.852,
+          "wo_max": 56.574,
+          "wo3": 39.63,
+          "matched_excess_yen": -1824.5
+        },
+        "joint": {
+          "n": 88,
+          "counts": [
+            29,
+            34,
+            25
+          ],
+          "hits": 15,
+          "hit_pct": 17.045,
+          "stake": 17200,
+          "profit": -5370,
+          "roi": 68.779,
+          "wo_max": 61.047,
+          "wo3": 48.779,
+          "matched_excess_yen": -2823.0
+        }
+      },
+      "2026-09-16": {
+        "1": {
+          "n": 76,
+          "counts": [
+            76,
+            0,
+            0
+          ],
+          "hits": 9,
+          "hit_pct": 11.842,
+          "stake": 7600,
+          "profit": -490,
+          "roi": 93.553,
+          "wo_max": 75.789,
+          "wo3": 47.895,
+          "matched_excess_yen": 0.0
+        },
+        "2": {
+          "n": 76,
+          "counts": [
+            0,
+            76,
+            0
+          ],
+          "hits": 14,
+          "hit_pct": 18.421,
+          "stake": 15200,
+          "profit": -800,
+          "roi": 94.737,
+          "wo_max": 74.539,
+          "wo3": 54.868,
+          "matched_excess_yen": 0.0
+        },
+        "3": {
+          "n": 76,
+          "counts": [
+            0,
+            0,
+            76
+          ],
+          "hits": 16,
+          "hit_pct": 21.053,
+          "stake": 22800,
+          "profit": -5720,
+          "roi": 74.912,
+          "wo_max": 61.447,
+          "wo3": 44.868,
+          "matched_excess_yen": 0.0
+        },
+        "mass": {
+          "n": 76,
+          "counts": [
+            22,
+            21,
+            33
+          ],
+          "hits": 13,
+          "hit_pct": 17.105,
+          "stake": 16300,
+          "profit": -5730,
+          "roi": 64.847,
+          "wo_max": 54.785,
+          "wo3": 39.939,
+          "matched_excess_yen": -2883.4
+        },
+        "gap": {
+          "n": 76,
+          "counts": [
+            29,
+            27,
+            20
+          ],
+          "hits": 12,
+          "hit_pct": 15.789,
+          "stake": 14300,
+          "profit": -3560,
+          "roi": 75.105,
+          "wo_max": 63.636,
+          "wo3": 45.105,
+          "matched_excess_yen": -1583.6
+        },
+        "extra_ev": {
+          "n": 76,
+          "counts": [
+            26,
+            29,
+            21
+          ],
+          "hits": 13,
+          "hit_pct": 17.105,
+          "stake": 14700,
+          "profit": -990,
+          "roi": 93.265,
+          "wo_max": 72.381,
+          "wo3": 52.041,
+          "matched_excess_yen": 1063.4
+        },
+        "extra_prob": {
+          "n": 76,
+          "counts": [
+            28,
+            17,
+            31
+          ],
+          "hits": 13,
+          "hit_pct": 17.105,
+          "stake": 15500,
+          "profit": -4930,
+          "roi": 68.194,
+          "wo_max": 57.613,
+          "wo3": 42.0,
+          "matched_excess_yen": -2237.4
+        },
+        "breakeven": {
+          "n": 76,
+          "counts": [
+            64,
+            11,
+            1
+          ],
+          "hits": 11,
+          "hit_pct": 14.474,
+          "stake": 8900,
+          "profit": 2920,
+          "roi": 132.809,
+          "wo_max": 98.315,
+          "wo3": 64.719,
+          "matched_excess_yen": 3523.7
+        },
+        "joint": {
+          "n": 76,
+          "counts": [
+            29,
+            24,
+            23
+          ],
+          "hits": 13,
+          "hit_pct": 17.105,
+          "stake": 14600,
+          "profit": -1500,
+          "roi": 89.726,
+          "wo_max": 68.699,
+          "wo3": 48.219,
+          "matched_excess_yen": 670.7
+        }
+      },
+      "2026-09-17": {
+        "1": {
+          "n": 91,
+          "counts": [
+            91,
+            0,
+            0
+          ],
+          "hits": 5,
+          "hit_pct": 5.495,
+          "stake": 9100,
+          "profit": -4940,
+          "roi": 45.714,
+          "wo_max": 30.989,
+          "wo3": 12.857,
+          "matched_excess_yen": 0.0
+        },
+        "2": {
+          "n": 91,
+          "counts": [
+            0,
+            91,
+            0
+          ],
+          "hits": 12,
+          "hit_pct": 13.187,
+          "stake": 18200,
+          "profit": -6420,
+          "roi": 64.725,
+          "wo_max": 52.692,
+          "wo3": 37.418,
+          "matched_excess_yen": 0.0
+        },
+        "3": {
+          "n": 91,
+          "counts": [
+            0,
+            0,
+            91
+          ],
+          "hits": 15,
+          "hit_pct": 16.484,
+          "stake": 27300,
+          "profit": -6910,
+          "roi": 74.689,
+          "wo_max": 52.711,
+          "wo3": 39.231,
+          "matched_excess_yen": 0.0
+        },
+        "mass": {
+          "n": 91,
+          "counts": [
+            28,
+            25,
+            38
+          ],
+          "hits": 12,
+          "hit_pct": 13.187,
+          "stake": 19200,
+          "profit": -7750,
+          "roi": 59.635,
+          "wo_max": 51.875,
+          "wo3": 37.396,
+          "matched_excess_yen": -1580.8
+        },
+        "gap": {
+          "n": 91,
+          "counts": [
+            31,
+            25,
+            35
+          ],
+          "hits": 12,
+          "hit_pct": 13.187,
+          "stake": 18600,
+          "profit": -6020,
+          "roi": 67.634,
+          "wo_max": 55.86,
+          "wo3": 40.108,
+          "matched_excess_yen": 84.3
+        },
+        "extra_ev": {
+          "n": 91,
+          "counts": [
+            24,
+            34,
+            33
+          ],
+          "hits": 11,
+          "hit_pct": 12.088,
+          "stake": 19100,
+          "profit": -2650,
+          "roi": 86.126,
+          "wo_max": 54.712,
+          "wo3": 35.707,
+          "matched_excess_yen": 3557.4
+        },
+        "extra_prob": {
+          "n": 91,
+          "counts": [
+            26,
+            32,
+            33
+          ],
+          "hits": 13,
+          "hit_pct": 14.286,
+          "stake": 18900,
+          "profit": -6700,
+          "roi": 64.55,
+          "wo_max": 56.667,
+          "wo3": 41.958,
+          "matched_excess_yen": -525.2
+        },
+        "breakeven": {
+          "n": 91,
+          "counts": [
+            69,
+            19,
+            3
+          ],
+          "hits": 6,
+          "hit_pct": 6.593,
+          "stake": 11600,
+          "profit": -5250,
+          "roi": 54.741,
+          "wo_max": 35.862,
+          "wo3": 16.897,
+          "matched_excess_yen": 64.0
+        },
+        "joint": {
+          "n": 91,
+          "counts": [
+            19,
+            34,
+            38
+          ],
+          "hits": 12,
+          "hit_pct": 13.187,
+          "stake": 20100,
+          "profit": -2820,
+          "roi": 85.97,
+          "wo_max": 56.119,
+          "wo3": 38.06,
+          "matched_excess_yen": 3495.6
+        }
+      },
+      "2026-12-05": {
+        "1": {
+          "n": 37,
+          "counts": [
+            37,
+            0,
+            0
+          ],
+          "hits": 5,
+          "hit_pct": 13.514,
+          "stake": 3700,
+          "profit": -190,
+          "roi": 94.865,
+          "wo_max": 65.676,
+          "wo3": 25.135,
+          "matched_excess_yen": 0.0
+        },
+        "2": {
+          "n": 37,
+          "counts": [
+            0,
+            37,
+            0
+          ],
+          "hits": 6,
+          "hit_pct": 16.216,
+          "stake": 7400,
+          "profit": -3400,
+          "roi": 54.054,
+          "wo_max": 39.459,
+          "wo3": 19.189,
+          "matched_excess_yen": 0.0
+        },
+        "3": {
+          "n": 37,
+          "counts": [
+            0,
+            0,
+            37
+          ],
+          "hits": 6,
+          "hit_pct": 16.216,
+          "stake": 11100,
+          "profit": -7100,
+          "roi": 36.036,
+          "wo_max": 26.306,
+          "wo3": 12.793,
+          "matched_excess_yen": 0.0
+        },
+        "mass": {
+          "n": 37,
+          "counts": [
+            12,
+            13,
+            12
+          ],
+          "hits": 6,
+          "hit_pct": 16.216,
+          "stake": 7400,
+          "profit": -3400,
+          "roi": 54.054,
+          "wo_max": 39.459,
+          "wo3": 19.189,
+          "matched_excess_yen": 158.9
+        },
+        "gap": {
+          "n": 37,
+          "counts": [
+            14,
+            12,
+            11
+          ],
+          "hits": 6,
+          "hit_pct": 16.216,
+          "stake": 7100,
+          "profit": -3100,
+          "roi": 56.338,
+          "wo_max": 41.127,
+          "wo3": 20.0,
+          "matched_excess_yen": 185.4
+        },
+        "extra_ev": {
+          "n": 37,
+          "counts": [
+            12,
+            15,
+            10
+          ],
+          "hits": 6,
+          "hit_pct": 16.216,
+          "stake": 7200,
+          "profit": -3200,
+          "roi": 55.556,
+          "wo_max": 40.556,
+          "wo3": 19.722,
+          "matched_excess_yen": 158.9
+        },
+        "extra_prob": {
+          "n": 37,
+          "counts": [
+            12,
+            13,
+            12
+          ],
+          "hits": 6,
+          "hit_pct": 16.216,
+          "stake": 7400,
+          "profit": -3400,
+          "roi": 54.054,
+          "wo_max": 39.459,
+          "wo3": 19.189,
+          "matched_excess_yen": 158.9
+        },
+        "breakeven": {
+          "n": 37,
+          "counts": [
+            34,
+            3,
+            0
+          ],
+          "hits": 5,
+          "hit_pct": 13.514,
+          "stake": 4000,
+          "profit": -490,
+          "roi": 87.75,
+          "wo_max": 60.75,
+          "wo3": 23.25,
+          "matched_excess_yen": -39.7
+        },
+        "joint": {
+          "n": 37,
+          "counts": [
+            16,
+            14,
+            7
+          ],
+          "hits": 6,
+          "hit_pct": 16.216,
+          "stake": 6500,
+          "profit": -2500,
+          "roi": 61.538,
+          "wo_max": 44.923,
+          "wo3": 21.846,
+          "matched_excess_yen": 211.9
+        }
+      }
+    },
+    "incremental": {
+      "all": [
+        {
+          "hits": 128,
+          "profit": -29290,
+          "roi": 77.894
+        },
+        {
+          "hits": 102,
+          "profit": -7130,
+          "roi": 94.619
+        },
+        {
+          "hits": 52,
+          "profit": -820,
+          "roi": 99.381
+        }
+      ],
+      "late": [
+        {
+          "hits": 55,
+          "profit": -8900,
+          "roi": 84.22
+        },
+        {
+          "hits": 41,
+          "profit": -520,
+          "roi": 99.078
+        },
+        {
+          "hits": 21,
+          "profit": -5720,
+          "roi": 89.858
+        }
+      ]
+    }
+  },
+  "X": {
+    "split": "2026-12-12",
+    "thresholds": {
+      "mass": [
+        0.18158490521007764,
+        0.2272500866049454
+      ],
+      "gap": [
+        1.0262211851167404,
+        1.3328688685818197
+      ],
+      "extra_ev": [
+        0.714770468886991,
+        0.9515300989496628
+      ],
+      "extra_prob": [
+        0.07485060810888157,
+        0.09364387703124724
+      ],
+      "joint": [
+        0.34311111109870024,
+        0.4080500959146718
+      ]
+    },
+    "chosen": "breakeven",
+    "early": {
+      "1": {
+        "n": 327,
+        "counts": [
+          327,
+          0,
+          0
+        ],
+        "hits": 38,
+        "hit_pct": 11.621,
+        "stake": 32700,
+        "profit": 810,
+        "roi": 102.477,
+        "wo_max": 81.621,
+        "wo3": 71.193,
+        "matched_excess_yen": 0.0
+      },
+      "2": {
+        "n": 327,
+        "counts": [
+          0,
+          327,
+          0
+        ],
+        "hits": 58,
+        "hit_pct": 17.737,
+        "stake": 65400,
+        "profit": -11980,
+        "roi": 81.682,
+        "wo_max": 71.254,
+        "wo3": 65.275,
+        "matched_excess_yen": 0.0
+      },
+      "3": {
+        "n": 327,
+        "counts": [
+          0,
+          0,
+          327
+        ],
+        "hits": 67,
+        "hit_pct": 20.489,
+        "stake": 98100,
+        "profit": -25850,
+        "roi": 73.649,
+        "wo_max": 66.697,
+        "wo3": 57.064,
+        "matched_excess_yen": 0.0
+      },
+      "mass": {
+        "n": 327,
+        "counts": [
+          109,
+          109,
+          109
+        ],
+        "hits": 56,
+        "hit_pct": 17.125,
+        "stake": 65400,
+        "profit": -15120,
+        "roi": 76.881,
+        "wo_max": 66.453,
+        "wo3": 61.116,
+        "matched_excess_yen": -2761.3
+      },
+      "gap": {
+        "n": 327,
+        "counts": [
+          109,
+          109,
+          109
+        ],
+        "hits": 57,
+        "hit_pct": 17.431,
+        "stake": 65400,
+        "profit": -11550,
+        "roi": 82.339,
+        "wo_max": 71.911,
+        "wo3": 65.612,
+        "matched_excess_yen": 802.6
+      },
+      "extra_ev": {
+        "n": 327,
+        "counts": [
+          109,
+          109,
+          109
+        ],
+        "hits": 55,
+        "hit_pct": 16.82,
+        "stake": 65400,
+        "profit": -5890,
+        "roi": 90.994,
+        "wo_max": 80.566,
+        "wo3": 66.116,
+        "matched_excess_yen": 6613.0
+      },
+      "extra_prob": {
+        "n": 327,
+        "counts": [
+          109,
+          109,
+          109
+        ],
+        "hits": 56,
+        "hit_pct": 17.125,
+        "stake": 65400,
+        "profit": -15200,
+        "roi": 76.758,
+        "wo_max": 66.33,
+        "wo3": 60.994,
+        "matched_excess_yen": -2966.5
+      },
+      "breakeven": {
+        "n": 327,
+        "counts": [
+          201,
+          56,
+          70
+        ],
+        "hits": 45,
+        "hit_pct": 13.761,
+        "stake": 52300,
+        "profit": -1790,
+        "roi": 96.577,
+        "wo_max": 83.537,
+        "wo3": 65.468,
+        "matched_excess_yen": 5255.7
+      },
+      "joint": {
+        "n": 327,
+        "counts": [
+          109,
+          109,
+          109
+        ],
+        "hits": 56,
+        "hit_pct": 17.125,
+        "stake": 65400,
+        "profit": -9590,
+        "roi": 85.336,
+        "wo_max": 74.908,
+        "wo3": 65.841,
+        "matched_excess_yen": 2661.6
+      }
+    },
+    "late": {
+      "1": {
+        "n": 151,
+        "counts": [
+          151,
+          0,
+          0
+        ],
+        "hits": 23,
+        "hit_pct": 15.232,
+        "stake": 15100,
+        "profit": 13550,
+        "roi": 189.735,
+        "wo_max": 118.212,
+        "wo3": 96.623,
+        "matched_excess_yen": 0.0
+      },
+      "2": {
+        "n": 151,
+        "counts": [
+          0,
+          151,
+          0
+        ],
+        "hits": 35,
+        "hit_pct": 23.179,
+        "stake": 30200,
+        "profit": 14040,
+        "roi": 146.49,
+        "wo_max": 110.728,
+        "wo3": 93.775,
+        "matched_excess_yen": 0.0
+      },
+      "3": {
+        "n": 151,
+        "counts": [
+          0,
+          0,
+          151
+        ],
+        "hits": 44,
+        "hit_pct": 29.139,
+        "stake": 45300,
+        "profit": 16850,
+        "roi": 137.196,
+        "wo_max": 113.355,
+        "wo3": 97.351,
+        "matched_excess_yen": 0.0
+      },
+      "mass": {
+        "n": 151,
+        "counts": [
+          38,
+          58,
+          55
+        ],
+        "hits": 37,
+        "hit_pct": 24.503,
+        "stake": 31900,
+        "profit": 14110,
+        "roi": 144.232,
+        "wo_max": 110.376,
+        "wo3": 94.326,
+        "matched_excess_yen": -828.2
+      },
+      "gap": {
+        "n": 151,
+        "counts": [
+          52,
+          41,
+          58
+        ],
+        "hits": 33,
+        "hit_pct": 21.854,
+        "stake": 30800,
+        "profit": 10750,
+        "roi": 134.903,
+        "wo_max": 99.838,
+        "wo3": 82.63,
+        "matched_excess_yen": -4042.4
+      },
+      "extra_ev": {
+        "n": 151,
+        "counts": [
+          46,
+          46,
+          59
+        ],
+        "hits": 37,
+        "hit_pct": 24.503,
+        "stake": 31500,
+        "profit": 20080,
+        "roi": 163.746,
+        "wo_max": 129.46,
+        "wo3": 106.444,
+        "matched_excess_yen": 5226.3
+      },
+      "extra_prob": {
+        "n": 151,
+        "counts": [
+          43,
+          55,
+          53
+        ],
+        "hits": 36,
+        "hit_pct": 23.841,
+        "stake": 31200,
+        "profit": 13160,
+        "roi": 142.179,
+        "wo_max": 107.564,
+        "wo3": 91.154,
+        "matched_excess_yen": -1755.8
+      },
+      "breakeven": {
+        "n": 151,
+        "counts": [
+          86,
+          31,
+          34
+        ],
+        "hits": 30,
+        "hit_pct": 19.868,
+        "stake": 25000,
+        "profit": 19030,
+        "roi": 176.12,
+        "wo_max": 132.92,
+        "wo3": 103.92,
+        "matched_excess_yen": 4776.9
+      },
+      "joint": {
+        "n": 151,
+        "counts": [
+          43,
+          46,
+          62
+        ],
+        "hits": 37,
+        "hit_pct": 24.503,
+        "stake": 32100,
+        "profit": 18800,
+        "roi": 158.567,
+        "wo_max": 124.922,
+        "wo3": 102.336,
+        "matched_excess_yen": 3989.2
+      }
+    },
+    "all": {
+      "1": {
+        "n": 478,
+        "counts": [
+          478,
+          0,
+          0
+        ],
+        "hits": 61,
+        "hit_pct": 12.762,
+        "stake": 47800,
+        "profit": 14360,
+        "roi": 130.042,
+        "wo_max": 107.448,
+        "wo3": 89.498,
+        "matched_excess_yen": 0.0
+      },
+      "2": {
+        "n": 478,
+        "counts": [
+          0,
+          478,
+          0
+        ],
+        "hits": 93,
+        "hit_pct": 19.456,
+        "stake": 95600,
+        "profit": 2060,
+        "roi": 102.155,
+        "wo_max": 90.858,
+        "wo3": 80.973,
+        "matched_excess_yen": 0.0
+      },
+      "3": {
+        "n": 478,
+        "counts": [
+          0,
+          0,
+          478
+        ],
+        "hits": 111,
+        "hit_pct": 23.222,
+        "stake": 143400,
+        "profit": -9000,
+        "roi": 93.724,
+        "wo_max": 86.192,
+        "wo3": 77.483,
+        "matched_excess_yen": 0.0
+      },
+      "mass": {
+        "n": 478,
+        "counts": [
+          147,
+          167,
+          164
+        ],
+        "hits": 93,
+        "hit_pct": 19.456,
+        "stake": 97300,
+        "profit": -1010,
+        "roi": 98.962,
+        "wo_max": 87.862,
+        "wo3": 78.15,
+        "matched_excess_yen": -3589.5
+      },
+      "gap": {
+        "n": 478,
+        "counts": [
+          161,
+          150,
+          167
+        ],
+        "hits": 90,
+        "hit_pct": 18.828,
+        "stake": 96200,
+        "profit": -800,
+        "roi": 99.168,
+        "wo_max": 87.942,
+        "wo3": 78.077,
+        "matched_excess_yen": -3239.7
+      },
+      "extra_ev": {
+        "n": 478,
+        "counts": [
+          155,
+          155,
+          168
+        ],
+        "hits": 92,
+        "hit_pct": 19.247,
+        "stake": 96900,
+        "profit": 14190,
+        "roi": 114.644,
+        "wo_max": 103.498,
+        "wo3": 90.609,
+        "matched_excess_yen": 11839.4
+      },
+      "extra_prob": {
+        "n": 478,
+        "counts": [
+          152,
+          164,
+          162
+        ],
+        "hits": 92,
+        "hit_pct": 19.247,
+        "stake": 96600,
+        "profit": -2040,
+        "roi": 97.888,
+        "wo_max": 86.708,
+        "wo3": 76.925,
+        "matched_excess_yen": -4722.3
+      },
+      "breakeven": {
+        "n": 478,
+        "counts": [
+          287,
+          87,
+          104
+        ],
+        "hits": 75,
+        "hit_pct": 15.69,
+        "stake": 77300,
+        "profit": 17240,
+        "roi": 122.303,
+        "wo_max": 108.331,
+        "wo3": 92.173,
+        "matched_excess_yen": 10032.6
+      },
+      "joint": {
+        "n": 478,
+        "counts": [
+          152,
+          155,
+          171
+        ],
+        "hits": 93,
+        "hit_pct": 19.456,
+        "stake": 97500,
+        "profit": 9210,
+        "roi": 109.446,
+        "wo_max": 98.369,
+        "wo3": 87.436,
+        "matched_excess_yen": 6650.8
+      }
+    },
+    "by_date": {
+      "2026-12-12": {
+        "1": {
+          "n": 109,
+          "counts": [
+            109,
+            0,
+            0
+          ],
+          "hits": 20,
+          "hit_pct": 18.349,
+          "stake": 10900,
+          "profit": 15050,
+          "roi": 238.073,
+          "wo_max": 138.991,
+          "wo3": 110.367,
+          "matched_excess_yen": 0.0
+        },
+        "2": {
+          "n": 109,
+          "counts": [
+            0,
+            109,
+            0
+          ],
+          "hits": 28,
+          "hit_pct": 25.688,
+          "stake": 21800,
+          "profit": 16610,
+          "roi": 176.193,
+          "wo_max": 126.651,
+          "wo3": 103.165,
+          "matched_excess_yen": 0.0
+        },
+        "3": {
+          "n": 109,
+          "counts": [
+            0,
+            0,
+            109
+          ],
+          "hits": 33,
+          "hit_pct": 30.275,
+          "stake": 32700,
+          "profit": 18270,
+          "roi": 155.872,
+          "wo_max": 122.844,
+          "wo3": 100.673,
+          "matched_excess_yen": 0.0
+        },
+        "mass": {
+          "n": 109,
+          "counts": [
+            28,
+            43,
+            38
+          ],
+          "hits": 28,
+          "hit_pct": 25.688,
+          "stake": 22800,
+          "profit": 15610,
+          "roi": 168.465,
+          "wo_max": 121.096,
+          "wo3": 98.64,
+          "matched_excess_yen": -1178.0
+        },
+        "gap": {
+          "n": 109,
+          "counts": [
+            43,
+            29,
+            37
+          ],
+          "hits": 25,
+          "hit_pct": 22.936,
+          "stake": 21200,
+          "profit": 12480,
+          "roi": 158.868,
+          "wo_max": 107.925,
+          "wo3": 86.557,
+          "matched_excess_yen": -4078.1
+        },
+        "extra_ev": {
+          "n": 109,
+          "counts": [
+            38,
+            33,
+            38
+          ],
+          "hits": 30,
+          "hit_pct": 27.523,
+          "stake": 21800,
+          "profit": 24410,
+          "roi": 211.972,
+          "wo_max": 162.431,
+          "wo3": 129.174,
+          "matched_excess_yen": 7765.1
+        },
+        "extra_prob": {
+          "n": 109,
+          "counts": [
+            31,
+            42,
+            36
+          ],
+          "hits": 27,
+          "hit_pct": 24.771,
+          "stake": 22300,
+          "profit": 14460,
+          "roi": 164.843,
+          "wo_max": 116.413,
+          "wo3": 93.453,
+          "matched_excess_yen": -2254.6
+        },
+        "breakeven": {
+          "n": 109,
+          "counts": [
+            67,
+            22,
+            20
+          ],
+          "hits": 26,
+          "hit_pct": 23.853,
+          "stake": 17100,
+          "profit": 23530,
+          "roi": 237.602,
+          "wo_max": 174.444,
+          "wo3": 132.047,
+          "matched_excess_yen": 7574.3
+        },
+        "joint": {
+          "n": 109,
+          "counts": [
+            38,
+            29,
+            42
+          ],
+          "hits": 30,
+          "hit_pct": 27.523,
+          "stake": 22200,
+          "profit": 23210,
+          "roi": 204.55,
+          "wo_max": 155.901,
+          "wo3": 123.243,
+          "matched_excess_yen": 6504.2
+        }
+      },
+      "2026-12-13": {
+        "1": {
+          "n": 42,
+          "counts": [
+            42,
+            0,
+            0
+          ],
+          "hits": 3,
+          "hit_pct": 7.143,
+          "stake": 4200,
+          "profit": -1500,
+          "roi": 64.286,
+          "wo_max": 28.095,
+          "wo3": 0.0,
+          "matched_excess_yen": 0.0
+        },
+        "2": {
+          "n": 42,
+          "counts": [
+            0,
+            42,
+            0
+          ],
+          "hits": 7,
+          "hit_pct": 16.667,
+          "stake": 8400,
+          "profit": -2570,
+          "roi": 69.405,
+          "wo_max": 51.31,
+          "wo3": 25.714,
+          "matched_excess_yen": 0.0
+        },
+        "3": {
+          "n": 42,
+          "counts": [
+            0,
+            0,
+            42
+          ],
+          "hits": 11,
+          "hit_pct": 26.19,
+          "stake": 12600,
+          "profit": -1420,
+          "roi": 88.73,
+          "wo_max": 67.54,
+          "wo3": 44.603,
+          "matched_excess_yen": 0.0
+        },
+        "mass": {
+          "n": 42,
+          "counts": [
+            10,
+            15,
+            17
+          ],
+          "hits": 9,
+          "hit_pct": 21.429,
+          "stake": 9100,
+          "profit": -1500,
+          "roi": 83.516,
+          "wo_max": 66.813,
+          "wo3": 40.44,
+          "matched_excess_yen": 349.8
+        },
+        "gap": {
+          "n": 42,
+          "counts": [
+            9,
+            12,
+            21
+          ],
+          "hits": 8,
+          "hit_pct": 19.048,
+          "stake": 9600,
+          "profit": -1730,
+          "roi": 81.979,
+          "wo_max": 54.167,
+          "wo3": 30.208,
+          "matched_excess_yen": 35.7
+        },
+        "extra_ev": {
+          "n": 42,
+          "counts": [
+            8,
+            13,
+            21
+          ],
+          "hits": 7,
+          "hit_pct": 16.667,
+          "stake": 9700,
+          "profit": -4330,
+          "roi": 55.361,
+          "wo_max": 39.691,
+          "wo3": 22.268,
+          "matched_excess_yen": -2538.8
+        },
+        "extra_prob": {
+          "n": 42,
+          "counts": [
+            12,
+            13,
+            17
+          ],
+          "hits": 9,
+          "hit_pct": 21.429,
+          "stake": 8900,
+          "profit": -1300,
+          "roi": 85.393,
+          "wo_max": 68.315,
+          "wo3": 41.348,
+          "matched_excess_yen": 498.8
+        },
+        "breakeven": {
+          "n": 42,
+          "counts": [
+            19,
+            9,
+            14
+          ],
+          "hits": 4,
+          "hit_pct": 9.524,
+          "stake": 7900,
+          "profit": -4500,
+          "roi": 43.038,
+          "wo_max": 23.797,
+          "wo3": 5.063,
+          "matched_excess_yen": -2797.4
+        },
+        "joint": {
+          "n": 42,
+          "counts": [
+            5,
+            17,
+            20
+          ],
+          "hits": 7,
+          "hit_pct": 16.667,
+          "stake": 9900,
+          "profit": -4410,
+          "roi": 55.455,
+          "wo_max": 40.101,
+          "wo3": 21.818,
+          "matched_excess_yen": -2515.0
+        }
+      }
+    },
+    "incremental": {
+      "all": [
+        {
+          "hits": 61,
+          "profit": 14360,
+          "roi": 130.042
+        },
+        {
+          "hits": 32,
+          "profit": -12300,
+          "roi": 74.268
+        },
+        {
+          "hits": 18,
+          "profit": -11060,
+          "roi": 76.862
+        }
+      ],
+      "late": [
+        {
+          "hits": 23,
+          "profit": 13550,
+          "roi": 189.735
+        },
+        {
+          "hits": 12,
+          "profit": 490,
+          "roi": 103.245
+        },
+        {
+          "hits": 9,
+          "profit": 2810,
+          "roi": 118.609
+        }
+      ]
+    }
+  }
+}
