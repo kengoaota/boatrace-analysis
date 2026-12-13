@@ -2172,6 +2172,84 @@ def forecast_quality_selftest():
     assert x['under_9min_preclose']==1 and x['at_or_after_cutoff']==1
     assert x['not_saved_after_cutoff']==1 and x['saved_not_settled']==4
 
+FORWARD_POLICY='x20-forward-daily-v1'
+BANDS={'20_50':(20,50),'50_100':(50,100),'100_plus':(100,math.inf)}
+
+def forward_metrics(rows):
+    n=len(rows)
+    hits=[r['key'] for r in rows if r['hit']]
+    stake=sum(r['stake'] for r in rows)
+    paid=sum(r['paid'] for r in rows)
+    wins=sorted((r['paid']-r['refund'] for r in rows),reverse=True)
+    return dict(n=n,hits=len(hits),hit_races=hits,stake=stake,paid=paid,profit=paid-stake,
+        hit_pct=round(100*len(hits)/n,2) if n else None,
+        roi_pct=round(100*paid/stake,2) if stake else None,
+        stress_roi_pct={str(i):round(100*(paid-sum(wins[:i]))/stake,2) if stake else None for i in (1,3)})
+
+def forward_score(day,p,name,s,raw,rh,now):
+    key=p['key']
+    cut=stamp(p['cutoff'])
+    at=stamp(s['calculated_at'])
+    if (s['key']!=key or stamp(s['cutoff'])!=cut or str(cut.astimezone(JST).date())!=day
+        or s['retrospective'] is not False or s['virtual_only'] is not True or not at<cut or at>now):
+        raise ValueError('invalid forward identity or time')
+    if name=='normal':
+        if s['policy']!='axis-mixed-forward-v1' or s['method']!='variable_second_disagree':
+            raise ValueError('wrong normal policy')
+        tickets=s['tickets']
+        if len(tickets) not in (1,2):raise ValueError('normal count')
+    else:
+        if s['policy']!='high-payout-band-base-forward-v1' or not (
+            stamp(s['market']['publisher_at'])<=stamp(s['market']['odds_at'])<=at
+            and stamp(s['source_calculated_at'])<=at):raise ValueError('invalid market')
+        b=s['bands'][name]
+        lo,hi=BANDS[name]
+        if b['status']!='saved' or len(b['tickets'])!=2 or not all(lo<=t['odds']<hi for t in b['tickets']):
+            raise ValueError('band unavailable or invalid')
+        tickets=[t['combination'] for t in b['tickets']]
+    if len(set(tickets))!=len(tickets) or any(not re.fullmatch('[1-6]{3}',t) or len(set(t))!=3 for t in tickets):
+        raise ValueError('invalid tickets')
+    if not raw:raise ValueError('before cutoff' if now<cut else 'awaiting result')
+    if raw['status']!='confirmed':raise ValueError(raw['status'])
+    if (key!=f"{int(raw['venue']):02}-{int(raw['race']):02}" or not cut<=stamp(raw['fetched_at'])<=now):
+        raise ValueError('result identity or time')
+    actual,y,_=payout(raw)
+    refunds={v for tab in raw['tables'] if tab and tab[0] and norm(tab[0][0])=='返還'
+             for line in tab[1:] for cell in line for v in re.findall('[1-6]',norm(cell))}
+    win=''.join(map(str,actual))
+    if refunds.intersection(win):raise ValueError('refund conflict')
+    refund=100*sum(bool(refunds.intersection(t)) for t in tickets)
+    return dict(key=key,cutoff=p['cutoff'],calculated_at=s['calculated_at'],tickets=tickets,
+        official=540<=(cut-at).total_seconds()<660,actual=win,stake=100*len(tickets),
+        hit=win in tickets,refund=refund,paid=refund+(y if win in tickets else 0),result_sha256=rh)
+
+def forward_daily(folder,day,latest,inputs,now):
+    target=folder/'x20_forward_daily_v1.json'
+    old=json.loads(target.read_text()) if target.exists() else {}
+    report=dict(policy=FORWARD_POLICY,date=day,virtual_only=True,research_only=True,
+        retrospective=False,production_eligible=False,scheduled=len(latest['races']),methods={})
+    for name in ('normal',*BANDS):
+        cache={r['key']:r for r in old.get('methods',{}).get(name,{}).get('races',[]) if old.get('policy')==FORWARD_POLICY}
+        rows=[];pending=[]
+        for p in latest['races']:
+            s=p.get('production_variable2' if name=='normal' else 'research_high_forward')
+            if not s or p.get('status')!='saved':continue
+            key=p['key']
+            raw,rh=inputs.get(key,(None,None))
+            digest=hashlib.sha256(json.dumps([day,key,p['cutoff'],s,rh],sort_keys=True).encode()).hexdigest()
+            try:
+                if cache.get(key,{}).get('input_sha256')==digest:
+                    rows.append(cache[key])
+                else:
+                    rows.append(dict(forward_score(day,p,name,s,raw,rh,now),input_sha256=digest))
+            except (KeyError,ValueError,TypeError,OverflowError) as exc:
+                pending.append(dict(key=key,reason=str(exc)))
+        rows.sort(key=lambda r:(r['cutoff'],r['key']))
+        report['methods'][name]=dict(preclose=forward_metrics(rows),official=forward_metrics([r for r in rows if r['official']]),
+            pending=pending,races=rows,without_snapshot=len(latest['races'])-len(rows)-len(pending))
+    if report!=old:write(target,report)
+    return report
+
 def run(a):
     now=datetime.datetime.now(JST)
     # Backfill the available earlier immutable X20 days once. Daily
@@ -2211,13 +2289,14 @@ def run(a):
         rank_target=folder/'independent120_rank_source_v1.json'
         rank_previous=json.loads(rank_target.read_text()) if rank_target.exists() else {}
         rank_cache={r['key']:r for r in rank_previous.get('races',[]) if rank_previous.get('policy')==RANK_POLICY}
-        rank_rows={};rank_pending=[]
+        rank_rows={};rank_pending=[];forward_inputs={}
         for p in latest['races']:
             if p.get('status')!='saved':continue
             key=p['key'];cut=stamp(p['cutoff']);rev=cut.strftime('%H%M')
             try:
                 full,ph=get(a.forecasts,f'{day}/x20_predictions/{key}/{rev}/X20_60d_venue_frozen.json')
                 raw,rh=get(a.live,f'live/{day}/results/{key}.json')
+                forward_inputs[key]=(raw,rh)
                 if not full:raise ValueError('immutable prediction file missing')
                 if not raw:
                     schedule,_=get(a.live,f'live/{day}/schedule.json')
@@ -2296,7 +2375,9 @@ def run(a):
           metrics=metrics(settled),exclusion24=exclusion_metrics(settled),exclusion24_venue={v:exclusion_metrics([r for r in settled if r['key'].split('-')[0]==v]) for v in sorted({r['key'].split('-')[0] for r in settled})},verified_history=metrics([r for r in settled if r['history_status']=='verified_prior_day_reference']),
           coverage_limited=metrics([r for r in settled if r['history_status']!='verified_prior_day_reference']),
           pending=pending,races=sorted(rows.values(),key=lambda r:r['cutoff']))
-        if not historical_only and out!=previous:write(target,out)
+        if not historical_only:
+            forward_daily(folder,day,latest,forward_inputs,now)
+            if out!=previous:write(target,out)
         replay_list=sorted(replay_rows.values(),key=lambda r:r['key'])
         replay_report=dict(date=day,policy=REPLAY_VERSION,research_only=True,virtual_only=True,
             retrospective=True,production_eligible=False,odds_used=False,scheduled=len(latest['races']),
@@ -2344,7 +2425,29 @@ def run(a):
     rank_summary(a.out)
     payout_exposure_report(a.out,a.live,a.forecasts)
     dual_eval_report(a.out)
+def forward_selftest():
+    day='2026-12-13'
+    cut=stamp(day+'T12:00:00+09:00')
+    p=dict(key='01-01',cutoff=cut.isoformat())
+    s=dict(p,calculated_at=(cut-datetime.timedelta(seconds=540)).isoformat(),retrospective=False,
+        virtual_only=True,policy='axis-mixed-forward-v1',method='variable_second_disagree',tickets=['123','126'])
+    raw=dict(venue=1,race=1,fetched_at=cut.isoformat(),status='confirmed',
+        tables=[[['勝式'],['3連単','123','520'],['3連複','123','200']],[['返還'],['6']]])
+    row=forward_score(day,p,'normal',s,raw,'test',cut)
+    assert row['official'] and row['paid']==620 and forward_metrics([row])['profit']==420
+    assert forward_metrics([])['roi_pct'] is None
+    for bad in (dict(s,retrospective=True),dict(s,calculated_at=cut.isoformat()),dict(s,tickets=['123','123'])):
+        try:forward_score(day,p,'normal',bad,raw,'test',cut)
+        except ValueError:continue
+        raise AssertionError('invalid forward accepted')
+    high=dict(s,policy='high-payout-band-base-forward-v1',source_calculated_at=s['calculated_at'],
+        market=dict(publisher_at=s['calculated_at'],odds_at=s['calculated_at']),
+        bands={'50_100':dict(status='saved',tickets=[dict(combination='126',odds=50),dict(combination='456',odds=99)])})
+    r=forward_score(day,p,'50_100',high,raw,'test',cut)
+    assert not r['hit'] and r['refund']==200 and r['paid']==200
+
 def selftest():
+    forward_selftest()
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
     p['probabilities']=[1.0]+[0.0]*119
