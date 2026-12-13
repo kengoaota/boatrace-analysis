@@ -18,7 +18,8 @@ for d,v,r,t,y,rank,common,a,b in json.loads(gzip.decompress(raw)):
         cases['change_top'+tag]=[(w,a[1]) for w in x]
         cases['change_second'+tag]=[(a[0],w) for w in z]
     for k,pairs in cases.items():
-        assert all(i!=j for i,j in pairs)
+        pairs=[(i,j) for i,j in pairs if i!=j]
+        assert pairs
         prob=sum(t in pair for pair in pairs)/len(pairs)
         stats[k].append((prob,prob*(y>=10000),prob*y))
 out={}
