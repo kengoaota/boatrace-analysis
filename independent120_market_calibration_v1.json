@@ -1345,8 +1345,230 @@
     "inverse odds normalized as a proxy, not true market probabilities",
     "actual-outcome quote bands are post-outcome diagnostics, not pre-race selection rules",
     "logloss and Brier are probability scores, not evidence of profitable wagering",
+    "paired day-block bootstrap intervals are approximate pointwise intervals, not adjusted for multiple models; no interval before seven days",
+    "outcome-band diagnostics are conditional on the realized outcome and cannot establish prospective market superiority",
     "no ticket selection, no new ROI calculation, no production changes"
   ],
+  "paired_day_evidence": {
+    "all_available": {
+      "days": 2,
+      "interpretation": "negative paired difference favors model for this probability score only",
+      "metrics": {
+        "base": {
+          "order_brier": {
+            "day_block_ci95": null,
+            "days_better": 1,
+            "delta": -0.001426438530444796,
+            "interval_below_zero": false
+          },
+          "order_logloss": {
+            "day_block_ci95": null,
+            "days_better": 2,
+            "delta": -0.029571615108575464,
+            "interval_below_zero": false
+          },
+          "set_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": 0.012054578909109633,
+            "interval_below_zero": false
+          }
+        },
+        "exhibition": {
+          "order_brier": {
+            "day_block_ci95": null,
+            "days_better": 1,
+            "delta": -0.0017373961755365653,
+            "interval_below_zero": false
+          },
+          "order_logloss": {
+            "day_block_ci95": null,
+            "days_better": 2,
+            "delta": -0.03210369648607319,
+            "interval_below_zero": false
+          },
+          "set_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": 0.008748814522935258,
+            "interval_below_zero": false
+          }
+        },
+        "racer": {
+          "order_brier": {
+            "day_block_ci95": null,
+            "days_better": 1,
+            "delta": -0.0012597115876638477,
+            "interval_below_zero": false
+          },
+          "order_logloss": {
+            "day_block_ci95": null,
+            "days_better": 2,
+            "delta": -0.029472746322131375,
+            "interval_below_zero": false
+          },
+          "set_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": 0.01119328523903062,
+            "interval_below_zero": false
+          }
+        },
+        "triple": {
+          "order_brier": {
+            "day_block_ci95": null,
+            "days_better": 1,
+            "delta": -0.0016866813133445675,
+            "interval_below_zero": false
+          },
+          "order_logloss": {
+            "day_block_ci95": null,
+            "days_better": 2,
+            "delta": -0.03454701077295584,
+            "interval_below_zero": false
+          },
+          "set_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": 0.007079183244729235,
+            "interval_below_zero": false
+          }
+        },
+        "triple_both": {
+          "order_brier": {
+            "day_block_ci95": null,
+            "days_better": 1,
+            "delta": -0.0017698583249531592,
+            "interval_below_zero": false
+          },
+          "order_logloss": {
+            "day_block_ci95": null,
+            "days_better": 2,
+            "delta": -0.036704416809626376,
+            "interval_below_zero": false
+          },
+          "set_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": 0.003013267670707449,
+            "interval_below_zero": false
+          }
+        }
+      },
+      "minimum_days_for_interval": 7,
+      "n": 267,
+      "review_floor_met": false
+    },
+    "holdout": {
+      "days": 0,
+      "interpretation": "negative paired difference favors model for this probability score only",
+      "metrics": {
+        "base": {
+          "order_brier": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          },
+          "order_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          },
+          "set_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          }
+        },
+        "exhibition": {
+          "order_brier": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          },
+          "order_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          },
+          "set_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          }
+        },
+        "racer": {
+          "order_brier": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          },
+          "order_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          },
+          "set_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          }
+        },
+        "triple": {
+          "order_brier": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          },
+          "order_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          },
+          "set_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          }
+        },
+        "triple_both": {
+          "order_brier": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          },
+          "order_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          },
+          "set_logloss": {
+            "day_block_ci95": null,
+            "days_better": 0,
+            "delta": null,
+            "interval_below_zero": false
+          }
+        }
+      },
+      "minimum_days_for_interval": 7,
+      "n": 0,
+      "review_floor_met": false
+    }
+  },
   "policy": "independent120-market-calibration-v1",
   "production_eligible": false,
   "research_only": true
