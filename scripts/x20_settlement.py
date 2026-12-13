@@ -1178,6 +1178,131 @@ def rank_selftest():
     assert all(len(set(v['tickets']))*100==v['stake'] for v in scored['results'].values())
     assert rank_distribution(row,stats,'entry')==q
 
+
+# Retrospective high-payout exposure study; never publishes live selections.
+PAYOUT_STUDY_POLICY='independent120-payout-exposure-v1'
+PAYOUT_STUDY_MODES=('baseline','band20','band50','band100','mixed20_50','mixed50_100')
+
+def payout_market(ref,day,key,cut,forecast_at):
+    from urllib.parse import urlsplit,parse_qs
+    decision=cut-datetime.timedelta(minutes=9)
+    if forecast_at>decision:return None
+    rev=cut.strftime('%H%M')
+    candidates=[]
+    for slot in (10,15,20):
+        obj,h=get(ref,f'live/{day}/timed/{key}/{rev}-{slot:02}.json')
+        try:
+            page=obj['pages']['odds3t']
+            if page['status']!='saved' or page['matrix_complete'] is not True:continue
+            if stamp(obj['deadline'])!=cut or stamp(page['deadline'])!=cut:continue
+            url=urlsplit(page['source']);query=parse_qs(url.query)
+            if url.hostname!='www.boatrace.jp' or not url.path.endswith('/odds3t'):continue
+            if query.get('hd')!=[day.replace('-','')] or query.get('jcd')!=[key[:2]] or query.get('rno')!=[str(int(key[3:]))]:continue
+            fetched=stamp(page['fetched_at']);published=stamp(page['publisher_at'])
+            if not published<=fetched<=decision or published.astimezone(JST).date()!=cut.date():continue
+            quotes=[float(page['odds']['-'.join(map(str,t))]) for t in REPLAY_ORD]
+            if not all(math.isfinite(v) and v>0 for v in quotes):continue
+            candidates.append((fetched,published,slot,quotes,h))
+        except (KeyError,ValueError,TypeError,AttributeError,IndexError):continue
+    if not candidates:return None
+    f,p,slot,quotes,h=max(candidates,key=lambda x:x[:2])
+    return dict(quotes=quotes,odds_at=f.isoformat(),published_at=p.isoformat(),slot=slot,source_sha256=h)
+
+def payout_exposure_choices(q,odds):
+    # Equal two-point budget. Probability ranks within fixed market bands.
+    # This measures exposure trade-offs, not a guarantee or an EV estimator.
+    ranked=sorted(range(120),key=lambda i:(-q[i],i))
+    bands={20:[i for i in ranked if 20<=odds[i]<50],50:[i for i in ranked if 50<=odds[i]<100],
+           100:[i for i in ranked if odds[i]>=100]}
+    def fill(ids):
+        ids=list(dict.fromkeys(ids))
+        return (ids+[i for i in ranked if i not in ids])[:2]
+    result={'baseline':ranked[:2]}
+    for band in (20,50,100):result[f'band{band}']=fill(bands[band][:2])
+    result['mixed20_50']=fill(bands[20][:1]+bands[50][:1])
+    result['mixed50_100']=fill(bands[50][:1]+bands[100][:1])
+    return result
+
+def payout_exposure_report(out,live,forecasts):
+    reports=[]
+    for path in sorted(out.glob('20??-??-??/independent120_rank_source_v1.json')):
+        d=json.loads(path.read_text())
+        if d.get('policy')==RANK_POLICY and d.get('date')==path.parent.name:reports.append(d)
+    if len(reports)<4:return
+    rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
+    days=[d['date'] for d in reports]
+    tests=[];coverage=[]
+    for day in days[3:]:
+        current=[r for r in rows if r['day']==day]
+        midnight=stamp(day+'T00:00:00+09:00')
+        earlier=[r for r in rows if r['day']<day and stamp(r['result_at'])<midnight]
+        stats=rank_fit(earlier)
+        latest,_=get(forecasts,f'{day}/x20_latest.json')
+        meta={r['key']:r for r in (latest or {}).get('races',[]) if r.get('status')=='saved'}
+        target=out/day/'independent120_market_cache_v1.json'
+        previous=json.loads(target.read_text()) if target.exists() else {}
+        cache=previous.get('races',{}) if previous.get('policy')==PAYOUT_STUDY_POLICY else {}
+        next_cache=dict(cache);matched=0
+        for row in current:
+            key=row['key'];p=meta.get(key);market=None
+            if p:
+                cut=stamp(p['cutoff']);at=stamp(p['calculated_at'])
+                old=cache.get(key,{})
+                if old.get('prediction_sha256')==row['prediction_sha256'] and old.get('cutoff')==p['cutoff'] and old.get('forecast_at')==p['calculated_at']:
+                    market=old.get('market')
+                else:
+                    market=payout_market(live,day,key,cut,at)
+                    next_cache[key]=dict(prediction_sha256=row['prediction_sha256'],cutoff=p['cutoff'],forecast_at=p['calculated_at'],market=market)
+            matched+=bool(market)
+            q=rank_distribution(row,stats,'racer')
+            idx=REPLAY_ORD.index(tuple(map(int,row['actual'])));ref=set(row['refunded'])
+            baseline=sorted(range(120),key=lambda i:(-q[i],i))[:2]
+            choices=payout_exposure_choices(q,market['quotes']) if market else {m:baseline for m in PAYOUT_STUDY_MODES}
+            results={}
+            for mode,ids in choices.items():
+                hit=idx in ids;win=row['payout'] if hit else 0
+                refund=100*sum(bool(ref.intersection(REPLAY_ORD[i])) for i in ids)
+                quotes=[market['quotes'][i] for i in ids] if market else []
+                results[mode]=dict(hit=int(hit),stake=200,paid=win+refund,win=win,refund=refund,
+                    predicted_mass=sum(q[i] for i in ids),market_odds=quotes,
+                    tickets=[''.join(map(str,REPLAY_ORD[i])) for i in ids])
+            tests.append(dict(day=day,key=key,matched=bool(market),refund_race=bool(ref),results=results))
+        cache_report=dict(policy=PAYOUT_STUDY_POLICY,races=next_cache)
+        if cache_report!=previous:write(target,cache_report)
+        coverage.append(dict(date=day,n=len(current),market_matched=matched,market_missing=len(current)-matched,training_n=len(earlier)))
+    if not tests:return
+    def summarize(xs):
+        m=independent_metrics(xs)
+        for mode,v in m.items():
+            rs=[r['results'][mode] for r in xs]
+            quotes=[o for r in rs for o in r['market_odds']]
+            v.update(realized_20x_hits=sum(r['win']>=2000 for r in rs),
+                realized_50x_hits=sum(r['win']>=5000 for r in rs),
+                realized_100x_hits=sum(r['win']>=10000 for r in rs),
+                market_odds_ge50_tickets=sum(o>=50 for o in quotes),
+                market_odds_ge100_tickets=sum(o>=100 for o in quotes),
+                quoted_tickets=len(quotes))
+        return m
+    result=dict(policy=PAYOUT_STUDY_POLICY,research_only=True,retrospective=True,virtual_only=True,production_eligible=False,
+        test_n=len(tests),coverage=coverage,metrics=summarize(tests),matched_metrics=summarize([r for r in tests if r['matched']]),
+        daily={day:summarize([r for r in tests if r['day']==day]) for day in days[3:]},
+        limitations=['two equal virtual points for every evaluated race; missing market or empty band falls back to probability ranking',
+            'source must be published and fetched at least nine minutes before cutoff; no final odds used for selection',
+            'payout buckets are observed settlement outcomes, not future probabilities',
+            'same frozen X20 racer-corrected distribution; exploratory retrospective only; no live use'])
+    target=out/'independent120_payout_exposure_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if result!=previous:write(target,result)
+
+def payout_exposure_selftest():
+    q=[1/120]*120;odds=[10.]*120
+    odds[1]=25;odds[2]=35;odds[3]=55;odds[4]=70;odds[5]=110;odds[6]=150
+    c=payout_exposure_choices(q,odds)
+    assert c['baseline']==[0,1] and c['band100']==[5,6]
+    assert c['mixed20_50']==[1,3] and c['mixed50_100']==[3,5]
+    assert all(len(v)==len(set(v))==2 for v in c.values())
+    assert payout_exposure_choices(q,[10.]*120)['band100']==[0,1]
+
 def run(a):
     now=datetime.datetime.now(JST)
     # Backfill the available earlier immutable X20 days once. Daily
@@ -1343,6 +1468,7 @@ def run(a):
     cover_summary(a.out)
     independent_summary(a.out)
     rank_summary(a.out)
+    payout_exposure_report(a.out,a.live,a.forecasts)
 def selftest():
     p={'status':'saved','model':'X20_60d_venue_frozen','virtual_only':True,'calculated_at':'2026-12-01T09:00:00+09:00','cutoff':'2026-12-01T09:10:00+09:00','trifecta':'1-2-3','trio':'1-2-3','exclusion':{'outside_top3':{'lane':6},'positions':[{'lane':6},{'lane':2},{'lane':1}]}}
     raw={'status':'confirmed','fetched_at':'2026-12-01T09:20:00+09:00','tables':[[['勝式','組番','払戻金'],['3連単','1 - 2 - 3','¥800'],['3連複','1 = 2 = 3','¥390']]]}
@@ -1369,6 +1495,7 @@ def selftest():
     independent_selftest()
     rank_selftest()
     compact_selftest()
+    payout_exposure_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
