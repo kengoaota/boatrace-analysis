@@ -1,0 +1,72 @@
+name: Paired quote windows and 1-6 count trial
+on:
+  push:
+    branches: [research-annual-gap-replay-20261209]
+    paths: ['scripts/axis_fallback_counts.py','.github/workflows/axis-fallback-counts.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: axis-fallback-counts
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          ref: 3e9c3975f18e775f3c7d3a0642ff26274eb4604e
+          path: saved-live
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ccbff9ab8a03c1d8d985e601eef59b81837560c2
+          path: saved-official
+          persist-credentials: false
+      - name: Reuse frozen historical research inputs
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin research-axis-fallback-counts-results >/dev/null; then exit 1; fi
+          python -m pip install numpy==2.2.6
+          git fetch --depth=1 origin 82577d647119da5908daa9a1ad6e5e4ee84c8f88
+          git show FETCH_HEAD:49062633103.json > forward.json
+          python -m py_compile scripts/axis_fallback_counts.py
+          out="$RUNNER_TEMP/axis-replay"
+          python scripts/axis_fallback_counts.py --pred saved-live --live saved-official --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$out" && sha256sum report.json comparison.csv > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: axis-fallback-counts
+          path: ${{ runner.temp }}/axis-replay/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Save isolated research generation
+        run: |
+          set -euo pipefail
+          branch=research-axis-fallback-counts-results
+          target="$RUNNER_TEMP/axis-results"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git worktree add --detach "$target" FETCH_HEAD
+          else
+            git worktree add --detach "$target" HEAD
+            git -C "$target" switch --orphan "$branch"
+          fi
+          gen="$target/generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$gen"
+          cp "$RUNNER_TEMP/axis-replay/"* "$gen/"
+          printf '%s\n' "generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$target/latest.txt"
+          git -C "$target" add .
+          git -C "$target" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save joint axis improvement research $GITHUB_RUN_ID"
+          git -C "$target" push origin HEAD:refs/heads/$branch
+          git -C "$target" fetch --depth=1 origin "$branch"
+          git -C "$target" show "FETCH_HEAD:generations/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/report.json" | cmp - "$gen/report.json"
