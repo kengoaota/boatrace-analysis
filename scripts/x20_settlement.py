@@ -2107,6 +2107,71 @@ def dual_eval_report(out):
     previous=json.loads(target.read_text()) if target.exists() else {}
     if result!=previous:write(target,result)
 
+
+# Quality-only audit: preserves every scheduled record and separates timing
+# coverage from retrospective model scores. No production selection changes.
+def forecast_quality_day(day,latest,settled,rank_rows,now):
+    from collections import Counter
+    counts=Counter()
+    by_venue={}
+    status=Counter()
+    seen=set()
+    for p in latest.get('races',[]):
+        key=p.get('key','')
+        v=key[:2] if isinstance(key,str) and len(key)>=2 else 'unknown'
+        c=by_venue.setdefault(v,Counter())
+        def add(k):
+            counts[k]+=1;c[k]+=1
+        add('scheduled_records')
+        if key in seen:add('duplicate_records')
+        seen.add(key)
+        state=str(p.get('status','unknown'))
+        status[state]+=1
+        try:cut=stamp(p['cutoff'])
+        except (KeyError,ValueError,TypeError,AttributeError):
+            cut=None
+        if state!='saved':
+            add('not_saved')
+            add('not_saved_cutoff_unknown' if cut is None else 'not_saved_upcoming' if now<cut else 'not_saved_after_cutoff')
+            continue
+        add('saved')
+        try:
+            at=stamp(p['calculated_at'])
+            if cut is None or cut.astimezone(JST).date().isoformat()!=day:raise ValueError('invalid cutoff')
+            lead=(cut-at).total_seconds()
+            add('at_least_10min' if lead>=600 else '9_to_10min' if lead>=540 else 'under_9min_preclose' if lead>0 else 'at_or_after_cutoff')
+        except (KeyError,ValueError,TypeError,AttributeError):
+            add('invalid_saved_timestamp')
+        actual=settled.get(key)
+        if actual and actual.get('status')=='cancelled':add('cancelled')
+        elif actual and actual.get('status')=='settled':
+            add('settled')
+            if actual.get('calculated_at')!=p.get('calculated_at') or actual.get('cutoff')!=p.get('cutoff'):
+                add('settled_metadata_mismatch')
+        else:add('saved_not_settled')
+        if key in rank_rows:add('rank_research_available')
+    keys=('scheduled_records','duplicate_records','saved','not_saved','not_saved_upcoming',
+        'not_saved_after_cutoff','not_saved_cutoff_unknown','at_least_10min','9_to_10min',
+        'under_9min_preclose','at_or_after_cutoff','invalid_saved_timestamp','settled','cancelled',
+        'saved_not_settled','settled_metadata_mismatch','rank_research_available')
+    normalize=lambda c:{k:c[k] for k in keys}
+    return dict(policy='forecast-quality-v1',date=day,research_only=True,production_eligible=False,
+        totals=normalize(counts),venues={v:normalize(c) for v,c in sorted(by_venue.items())},
+        metadata_status_counts=dict(sorted(status.items())),
+        limitations=['counts describe saved metadata records; no assertion of commit publication time',
+            'unsaved after cutoff includes cancellation or collection issues; cause not inferred',
+            'missing and late records retained; retrospective evaluation unchanged'])
+
+def forecast_quality_selftest():
+    day='2026-12-13';cut=day+'T12:00:00+09:00'
+    rows=[dict(key=f'01-{i:02}',status='saved',cutoff=cut,calculated_at=day+'T'+t+'+09:00')
+        for i,t in enumerate(('11:50:00','11:50:30','11:56:00','12:00:00'),1)]
+    rows.append(dict(key='01-05',status='pending',cutoff=cut))
+    x=forecast_quality_day(day,{'races':rows},{},{},stamp(day+'T12:01:00+09:00'))['totals']
+    assert x['saved']==4 and x['at_least_10min']==1 and x['9_to_10min']==1
+    assert x['under_9min_preclose']==1 and x['at_or_after_cutoff']==1
+    assert x['not_saved_after_cutoff']==1 and x['saved_not_settled']==4
+
 def run(a):
     now=datetime.datetime.now(JST)
     # Backfill the available earlier immutable X20 days once. Daily
@@ -2262,6 +2327,11 @@ def run(a):
             production_eligible=False,scheduled=len(latest['races']),saved=out['saved'],pending=pending+rank_pending,
             races=sorted(rank_rows.values(),key=lambda r:r['key']))
         if rank_report!=rank_previous:write(rank_target,rank_report)
+        if not historical_only:
+            quality_target=folder/'forecast_quality_v1.json'
+            quality=forecast_quality_day(day,latest,rows,rank_rows,now)
+            quality_previous=json.loads(quality_target.read_text()) if quality_target.exists() else {}
+            if quality!=quality_previous:write(quality_target,quality)
         print(json.dumps({'date':day,'axis_candidate_replay_n':len(replay_list),
             'axis_candidate_replay_policy':REPLAY_VERSION},ensure_ascii=False))
         if not historical_only:print(json.dumps({'date':day,'saved':out['saved'],'pending':len(pending),'metrics':out['metrics']},ensure_ascii=False))
@@ -2309,6 +2379,7 @@ def selftest():
     stability_selftest()
     flexible_coverage_selftest()
     market_calibration_selftest()
+    forecast_quality_selftest()
     print('X20 settlement and axis candidate replay tests passed')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--forecasts');p.add_argument('--live');p.add_argument('--out',type=Path);a=p.parse_args()
