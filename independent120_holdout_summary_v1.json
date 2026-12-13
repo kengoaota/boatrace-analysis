@@ -2,12 +2,56 @@
   "coverage": [],
   "exploration_end": "2026-12-13",
   "holdout_start": "2026-12-14",
+  "large": {
+    "all_races": {
+      "comparisons": {},
+      "daily": {},
+      "days": [],
+      "metrics": {},
+      "n": 0,
+      "sample_floor_met": false
+    },
+    "missing": 0,
+    "objective": "hit_pct",
+    "qualified": {
+      "comparisons": {},
+      "daily": {},
+      "days": [],
+      "metrics": {},
+      "n": 0,
+      "sample_floor_met": false
+    },
+    "reference": "base"
+  },
   "limitations": [
     "fixed candidates, no use of exploratory dates in holdout totals",
     "prior-day expanding training remains unchanged; no same-day labels",
     "sample floor is necessary for review, not sufficient evidence for adoption",
-    "paired hit test is descriptive; races may be dependent; no production or live forecast changes"
+    "paired hit test is descriptive; races may be dependent; no production or live forecast changes",
+    "variable-point ROI uses actual virtual stake; payout-band accuracy compared only on common qualified races",
+    "large and longshot comparisons are fixed before holdout starts; no automatic adoption"
   ],
+  "longshot": {
+    "all_races": {
+      "comparisons": {},
+      "daily": {},
+      "days": [],
+      "metrics": {},
+      "n": 0,
+      "sample_floor_met": false
+    },
+    "missing": 0,
+    "objective": "hit_pct",
+    "qualified": {
+      "comparisons": {},
+      "daily": {},
+      "days": [],
+      "metrics": {},
+      "n": 0,
+      "sample_floor_met": false
+    },
+    "reference": "base"
+  },
   "mid": {
     "all_races": {
       "comparisons": {},
@@ -48,5 +92,15 @@
   "policy": "independent120-holdout-20261214-v1",
   "production_eligible": false,
   "research_only": true,
+  "variable": {
+    "comparisons": {},
+    "daily": {},
+    "days": [],
+    "metrics": {},
+    "n": 0,
+    "objective": "roi",
+    "reference": "racer_fixed2",
+    "sample_floor_met": false
+  },
   "virtual_only": true
 }
