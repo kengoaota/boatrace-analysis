@@ -1836,6 +1836,29 @@ def market_calibration_row(row,distribution,conditional,market):
             actual_rank=rank)
     return dict(day=row['day'],key=row['key'],actual_band=band,scores=scores)
 
+def paired_market_day_evidence(rows):
+    import random
+    days=sorted({r['day'] for r in rows})
+    by_day={d:[r for r in rows if r['day']==d] for d in days}
+    rng=random.Random(20261214)
+    draws=[[rng.randrange(len(days)) for _ in days] for _ in range(1000)] if len(days)>=7 else []
+    counts=[len(by_day[d]) for d in days]
+    result={}
+    for mode in MARKET_CALIBRATION_MODES:
+        if mode=='market_proxy':continue
+        metrics={}
+        for score in ('order_logloss','set_logloss','order_brier'):
+            deltas=[sum(r['scores'][mode][score]-r['scores']['market_proxy'][score] for r in by_day[d]) for d in days]
+            samples=sorted(sum(deltas[i] for i in draw)/sum(counts[i] for i in draw) for draw in draws)
+            ci=[samples[24],samples[974]] if samples else None
+            metrics[score]=dict(delta=sum(deltas)/len(rows) if rows else None,
+                day_block_ci95=ci,days_better=sum(x<0 for x in deltas),
+                interval_below_zero=bool(ci and ci[1]<0))
+        result[mode]=metrics
+    return dict(n=len(rows),days=len(days),minimum_days_for_interval=7,
+        review_floor_met=len(days)>=STABILITY_MIN_DAYS and len(rows)>=STABILITY_MIN_RACES,
+        metrics=result,interpretation='negative paired difference favors model for this probability score only')
+
 def market_calibration_report(out,rows,coverage):
     def summarize(rs):
         if not rs:return dict(n=0)
@@ -1854,10 +1877,14 @@ def market_calibration_report(out,rows,coverage):
             venue={v:summarize([r for r in rs if r['key'][:2]==v]) for v in sorted({r['key'][:2] for r in rs})})
     result=dict(policy=MARKET_CALIBRATION_POLICY,research_only=True,production_eligible=False,
         coverage=coverage,all_available=cohort(rows),holdout=cohort([r for r in rows if r['day']>=HOLDOUT_START]),
+        paired_day_evidence=dict(all_available=paired_market_day_evidence(rows),
+            holdout=paired_market_day_evidence([r for r in rows if r['day']>=HOLDOUT_START])),
         limitations=['complete verified preclose quotes only; missing odds remain included in separate coverage audit',
             'inverse odds normalized as a proxy, not true market probabilities',
             'actual-outcome quote bands are post-outcome diagnostics, not pre-race selection rules',
             'logloss and Brier are probability scores, not evidence of profitable wagering',
+            'paired day-block bootstrap intervals are approximate pointwise intervals, not adjusted for multiple models; no interval before seven days',
+            'outcome-band diagnostics are conditional on the realized outcome and cannot establish prospective market superiority',
             'no ticket selection, no new ROI calculation, no production changes'])
     target=out/'independent120_market_calibration_v1.json'
     previous=json.loads(target.read_text()) if target.exists() else {}
@@ -1871,6 +1898,11 @@ def market_calibration_selftest():
     assert abs(x['scores']['market_proxy']['order_logloss']-math.log(120))<1e-9
     assert market_calibration_row(row,d,c,{'quotes':[None]+[10.]*119}) is None
     assert market_calibration_row(dict(row,refunded=[6]),d,c,{'quotes':[10.]*120}) is None
+    assert paired_market_day_evidence([])['n']==0
+    assert paired_market_day_evidence([x])['metrics']['base']['order_logloss']['day_block_ci95'] is None
+    repeat=[dict(x,day=f'2026-12-{i:02}') for i in range(1,8)]
+    ci=paired_market_day_evidence(repeat)['metrics']['base']['order_logloss']['day_block_ci95']
+    assert ci is not None and max(abs(v) for v in ci)<1e-9
 
 def payout_exposure_report(out,live,forecasts):
     reports=[]
