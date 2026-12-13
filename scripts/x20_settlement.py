@@ -1587,7 +1587,9 @@ HOLDOUT_START='2026-12-14'
 HOLDOUT_MIN_DAYS=7
 HOLDOUT_MIN_N=1000
 
-def holdout_summary(out,conditional,set_rows,coverage):
+def holdout_summary(out,conditional,set_rows,coverage,compact_rows):
+    compact_index={(r['day'],r['key']):r for r in compact_rows}
+    if len(compact_index)!=len(compact_rows):raise ValueError('duplicate compact holdout race')
     def merge(band,mode_map):
         secondary={(r['day'],r['key']):r for r in set_rows[band] if r['day']>=HOLDOUT_START}
         merged=[]
@@ -1597,7 +1599,8 @@ def holdout_summary(out,conditional,set_rows,coverage):
             if other is None or r['matched']!=other['matched']:raise ValueError('holdout alignment mismatch')
             results={}
             for label,(source,mode) in mode_map.items():
-                results[label]=(r if source=='conditional' else other)['results'][mode]
+                source_row=r if source=='conditional' else other if source=='set' else compact_index[(r['day'],r['key'])]
+                results[label]=source_row['results'][mode]
             merged.append(dict(day=r['day'],key=r['key'],cutoff=r['cutoff'],matched=r['matched'],
                 refund_race=r['refund_race'],results=results))
         return merged
@@ -1620,18 +1623,31 @@ def holdout_summary(out,conditional,set_rows,coverage):
             daily={d:independent_metrics([r for r in rows if r['day']==d]) for d in days},
             sample_floor_met=len(days)>=HOLDOUT_MIN_DAYS and len(rows)>=HOLDOUT_MIN_N)
     normal=merge('normal',{'base':('conditional','base'),'racer':('conditional','racer'),'triple':('conditional','triple')})
+    variable=merge('normal',{'racer_fixed2':('conditional','racer'),'triple_fixed2':('conditional','triple'),
+        'racer_ratio65':('compact','racer_ratio65'),'racer_consensus':('compact','racer_consensus')})
     mid=merge('20_50',{'base':('conditional','base'),'exhibition':('set','exhibition'),'triple_both':('conditional','triple_both')})
     high=[r for r in mid if r['matched']]
+    large=merge('50_100',{'base':('conditional','base'),'racer':('conditional','racer'),'both':('conditional','both')})
+    longshot=merge('100_plus',{'base':('conditional','base'),'racer':('conditional','racer'),
+        'second':('conditional','second'),'both':('conditional','both')})
+    def band_report(rows,reference):
+        matched=[r for r in rows if r['matched']]
+        return dict(objective='hit_pct',reference=reference,qualified=summarize(matched,reference),
+            all_races=summarize(rows,reference),missing=len(rows)-len(matched))
     result=dict(policy=HOLDOUT_POLICY,research_only=True,virtual_only=True,production_eligible=False,
         holdout_start=HOLDOUT_START,exploration_end='2026-12-13',minimum_sample=dict(days=HOLDOUT_MIN_DAYS,races=HOLDOUT_MIN_N),
         normal=dict(objective='roi',reference='racer',challenger='triple',**summarize(normal,'racer')),
         mid=dict(objective='hit_pct',reference='exhibition',challenger='triple_both',
             qualified=summarize(high,'exhibition'),all_races=summarize(mid,'exhibition'),missing=len(mid)-len(high)),
+        variable=dict(objective='roi',reference='racer_fixed2',**summarize(variable,'racer_fixed2')),
+        large=band_report(large,'base'),longshot=band_report(longshot,'base'),
         coverage=[c for c in coverage if c['date']>=HOLDOUT_START],
         limitations=['fixed candidates, no use of exploratory dates in holdout totals',
             'prior-day expanding training remains unchanged; no same-day labels',
             'sample floor is necessary for review, not sufficient evidence for adoption',
-            'paired hit test is descriptive; races may be dependent; no production or live forecast changes'])
+            'paired hit test is descriptive; races may be dependent; no production or live forecast changes',
+            'variable-point ROI uses actual virtual stake; payout-band accuracy compared only on common qualified races',
+            'large and longshot comparisons are fixed before holdout starts; no automatic adoption'])
     target=out/'independent120_holdout_summary_v1.json'
     previous=json.loads(target.read_text()) if target.exists() else {}
     if result!=previous:write(target,result)
@@ -1644,7 +1660,7 @@ def payout_exposure_report(out,live,forecasts):
     if len(reports)<4:return
     rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
     days=[d['date'] for d in reports]
-    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS};set_tests={name:[] for name in ('normal',*PAYOUT_RANK_BANDS)};cond_tests={name:[] for name in set_tests}
+    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS};set_tests={name:[] for name in ('normal',*PAYOUT_RANK_BANDS)};cond_tests={name:[] for name in set_tests};holdout_compact=[]
     for day in days[3:]:
         current=[r for r in rows if r['day']==day]
         midnight=stamp(day+'T00:00:00+09:00')
@@ -1674,6 +1690,8 @@ def payout_exposure_report(out,live,forecasts):
             conditional=cond_distributions(row,cond_stats,distribution)
             set_tests['normal'].append(set_research_evaluate(row,distribution,market,cutoff))
             cond_tests['normal'].append(cond_evaluate(row,conditional,market,cutoff))
+            if day>=HOLDOUT_START:
+                holdout_compact.append(dict(compact_evaluate(row,stats),day=day))
             for band_name,band in PAYOUT_RANK_BANDS.items():
                 set_tests[band_name].append(set_research_evaluate(row,distribution,market,cutoff,band))
                 cond_tests[band_name].append(cond_evaluate(row,conditional,market,cutoff,band))
@@ -1737,7 +1755,7 @@ def payout_exposure_report(out,live,forecasts):
             'triple_both uses set-corrected input; related frozen X20 variants, fixed shrinkage',
             'two equal virtual points, same-band matched comparisons, missing odds use common unrestricted baseline',
             'no production or live forecast changes'])
-    holdout_summary(out,cond_tests,set_tests,coverage)
+    holdout_summary(out,cond_tests,set_tests,coverage,holdout_compact)
 
 def payout_exposure_selftest():
     q=[1/120]*120;odds=[10.]*120
