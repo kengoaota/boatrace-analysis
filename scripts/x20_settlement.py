@@ -1229,8 +1229,11 @@ def payout_exposure_choices(q,odds):
 PAYOUT_RANK_POLICY='independent120-payout-rank-v1'
 PAYOUT_RANK_MODES=('base','racer','exhibition','blend_re','blend_bre','rank_agreement')
 
-def payout_rank_choices(distributions,odds):
-    pool=[i for i in range(120) if odds[i]>=100]
+PAYOUT_RANK_BANDS={'20_50':(20,50),'50_100':(50,100),'100_plus':(100,None)}
+
+def payout_rank_choices(distributions,odds,band=(100,None)):
+    lo,hi=band
+    pool=[i for i in range(120) if odds[i]>=lo and (hi is None or odds[i]<hi)]
     if len(pool)<2:return None
     rankings={m:sorted(pool,key=lambda i:(-q[i],i)) for m,q in distributions.items()}
     ranks={m:{i:j for j,i in enumerate(v)} for m,v in rankings.items()}
@@ -1240,10 +1243,10 @@ def payout_rank_choices(distributions,odds):
     choices['rank_agreement']=consensus[:2]
     return choices
 
-def payout_rank_evaluate(row,stats,market,cutoff):
+def payout_rank_evaluate(row,stats,market,cutoff,band=(100,None)):
     distributions=compact_distributions(row,stats)
     baseline=sorted(range(120),key=lambda i:(-distributions['racer'][i],i))[:2]
-    choices=payout_rank_choices(distributions,market['quotes']) if market else None
+    choices=payout_rank_choices(distributions,market['quotes'],band) if market else None
     qualified=choices is not None
     if not qualified:choices={m:baseline for m in PAYOUT_RANK_MODES}
     ref=set(row['refunded']);idx=REPLAY_ORD.index(tuple(map(int,row['actual'])))
@@ -1256,7 +1259,7 @@ def payout_rank_evaluate(row,stats,market,cutoff):
             predicted_mass=sum(q[i] for i in ids),tickets=[''.join(map(str,REPLAY_ORD[i])) for i in ids])
     return dict(key=row['key'],day=row['day'],cutoff=cutoff,matched=qualified,refund_race=bool(ref),results=results)
 
-def payout_rank_summary(out,rows,coverage):
+def payout_rank_summary(out,rows,coverage,band=(100,None),filename='independent120_payout_rank_summary_v1.json'):
     if not rows:return
     def summarize(xs):
         metrics=independent_metrics(xs)
@@ -1285,15 +1288,17 @@ def payout_rank_summary(out,rows,coverage):
             max_streak=max(max_streak,streak)
         risk[mode]=dict(max_cutoff_group_drawdown_yen=drawdown,max_consecutive_no_hit_cutoff_groups=max_streak)
     result=dict(policy=PAYOUT_RANK_POLICY,research_only=True,retrospective=True,virtual_only=True,production_eligible=False,
+        market_band=dict(min_inclusive=band[0],max_exclusive=band[1]),
         test_n=len(rows),qualified_n=len(matched),coverage=coverage,metrics=summarize(rows),matched_metrics=summarize(matched),
         matched_risk=risk,daily_matched={d:summarize([r for r in matched if r['day']==d]) for d in days},
         limitations=['same frozen X20 source; agreement is among related probability variants, not ordinary independent models',
-            'fixed 100x band; all races retained via two-point probability fallback when insufficient valid quotes',
+            'fixed pre-cutoff odds band; all races retained via two-point probability fallback when insufficient valid quotes',
             'short retrospective window; no live picks, no tuning against payout, no claim of stable profit',
             'risk uses equal virtual stakes and cutoff-group chronology; matched subset only'])
-    target=out/'independent120_payout_rank_summary_v1.json'
+    target=out/filename
     previous=json.loads(target.read_text()) if target.exists() else {}
     if result!=previous:write(target,result)
+    return result
 
 def payout_rank_selftest():
     q=[1/120]*120;dist={m:q for m in ('base','racer','exhibition','blend_re','blend_bre')}
@@ -1301,6 +1306,10 @@ def payout_rank_selftest():
     assert all(x==[3,7] for x in payout_rank_choices(dist,odds).values())
     odds[7]=10
     assert payout_rank_choices(dist,odds) is None
+    odds[0]=20;odds[1]=49.9;odds[2]=50;odds[4]=99.9;odds[5]=100
+    assert all(x==[0,1] for x in payout_rank_choices(dist,odds,(20,50)).values())
+    assert all(x==[2,4] for x in payout_rank_choices(dist,odds,(50,100)).values())
+    assert all(x==[3,5] for x in payout_rank_choices(dist,odds,(100,None)).values())
     row=dict(day='2026-12-12',key='01-01',q=q,actual='123',payout=1000,refunded=[],boats={})
     a=payout_rank_evaluate(row,{},None,'2026-12-12T10:00:00+09:00')
     assert not a['matched'] and all(x['stake']==200 for x in a['results'].values())
@@ -1313,7 +1322,7 @@ def payout_exposure_report(out,live,forecasts):
     if len(reports)<4:return
     rows=[dict(r,day=d['date']) for d in reports for r in d['races']]
     days=[d['date'] for d in reports]
-    tests=[];coverage=[];rank_tests=[]
+    tests=[];coverage=[];rank_tests={name:[] for name in PAYOUT_RANK_BANDS}
     for day in days[3:]:
         current=[r for r in rows if r['day']==day]
         midnight=stamp(day+'T00:00:00+09:00')
@@ -1336,7 +1345,8 @@ def payout_exposure_report(out,live,forecasts):
                     market=payout_market(live,day,key,cut,at)
                     next_cache[key]=dict(prediction_sha256=row['prediction_sha256'],cutoff=p['cutoff'],forecast_at=p['calculated_at'],market=market)
             matched+=bool(market)
-            rank_tests.append(payout_rank_evaluate(row,stats,market,p['cutoff'] if p else day))
+            for band_name,band in PAYOUT_RANK_BANDS.items():
+                rank_tests[band_name].append(payout_rank_evaluate(row,stats,market,p['cutoff'] if p else day,band))
             q=rank_distribution(row,stats,'racer')
             idx=REPLAY_ORD.index(tuple(map(int,row['actual'])));ref=set(row['refunded'])
             baseline=sorted(range(120),key=lambda i:(-q[i],i))[:2]
@@ -1376,7 +1386,17 @@ def payout_exposure_report(out,live,forecasts):
     target=out/'independent120_payout_exposure_summary_v1.json'
     previous=json.loads(target.read_text()) if target.exists() else {}
     if result!=previous:write(target,result)
-    payout_rank_summary(out,rank_tests,coverage)
+    band_results={}
+    for band_name,band in PAYOUT_RANK_BANDS.items():
+        rows=rank_tests[band_name]
+        band_coverage=[dict(c,qualified_n=sum(r['matched'] and r['day']==c['date'] for r in rows)) for c in coverage]
+        filename='independent120_payout_rank_summary_v1.json' if band_name=='100_plus' else f'independent120_payout_rank_{band_name}_v1.json'
+        band_results[band_name]=payout_rank_summary(out,rows,band_coverage,band,filename)
+    band_report=dict(policy='independent120-payout-bands-v1',research_only=True,retrospective=True,virtual_only=True,
+        production_eligible=False,comparison='within each band on identical qualified races',bands=band_results)
+    target=out/'independent120_payout_bands_summary_v1.json'
+    previous=json.loads(target.read_text()) if target.exists() else {}
+    if band_report!=previous:write(target,band_report)
 
 def payout_exposure_selftest():
     q=[1/120]*120;odds=[10.]*120
@@ -1396,6 +1416,7 @@ def dual_eval_report(out):
         return json.loads(path.read_text()) if path.exists() else {}
     normal=load('independent120_compact_summary_v1.json')
     high=load('independent120_payout_rank_summary_v1.json')
+    bands=load('independent120_payout_bands_summary_v1.json')
     if not normal or not high:return
     if normal.get('policy')!=COMPACT_POLICY or high.get('policy')!=PAYOUT_RANK_POLICY:return
     def record(name,m):
@@ -1412,7 +1433,17 @@ def dual_eval_report(out):
     hm.sort(key=lambda v:(-v['hit_pct'],-v['roi'],-v['profit'],v['mode']))
     def leaders(xs,keys):
         return [v['mode'] for v in xs if all(v[k]==xs[0][k] for k in keys)]
+    band_leaderboards={}
+    for name,report in bands.get('bands',{}).items():
+        if not report:continue
+        items=[record(k,v) for k,v in report.get('matched_metrics',{}).items()]
+        if not items:continue
+        if len({v['n'] for v in items})!=1:raise ValueError('unequal within-band coverage')
+        items.sort(key=lambda v:(-v['hit_pct'],-v['roi'],-v['profit'],v['mode']))
+        band_leaderboards[name]=dict(market_band=report['market_band'],n=items[0]['n'],leaderboard=items,
+            tied_leaders=leaders(items,('hit_pct','roi','profit')),risk=report.get('matched_risk'),coverage=report.get('coverage'))
     result=dict(policy=DUAL_EVAL_POLICY,research_only=True,retrospective=True,virtual_only=True,production_eligible=False,
+        high_by_band=band_leaderboards,
         normal=dict(objective=['roi','profit','hit_pct'],n=nm[0]['n'],leaderboard=nm,
             tied_leaders=leaders(nm,('roi','profit','hit_pct')),coverage=normal.get('coverage'),daily=normal.get('daily')),
         high=dict(objective=['hit_pct','roi','profit'],band='pre-cutoff >=100x',n=hm[0]['n'],
@@ -1420,7 +1451,7 @@ def dual_eval_report(out):
             daily_matched=high.get('daily_matched'),risk=high.get('matched_risk')),
         limitations=['descriptive comparison only; no winner selection for production',
             'normal and high have different eligible samples; high excludes market-missing rows from its within-band leaderboard',
-            'other odds bands have only exposure comparison, not six-model accuracy comparisons',
+            'compare accuracy within the same odds band; band coverage may differ',
             'all results are retrospective, short-history and use related model variants'])
     target=out/'independent120_dual_objective_summary_v1.json'
     previous=json.loads(target.read_text()) if target.exists() else {}
