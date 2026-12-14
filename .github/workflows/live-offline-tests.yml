@@ -58,6 +58,20 @@ jobs:
           if delta_ready same same '' 0; then exit 1; fi
           if delta_ready failed old failed "$((SECONDS+90))"; then exit 1; fi
           delta_ready failed old failed 0
-          for test in test_early_odds_policy test_exacta_reference test_exacta_collection test_fast_collection test_deadline_first test_stable_transport test_exhibition14_dual test_live_coverage test_prediction_output test_economy test_odds_free_trifecta test_flexible_market; do
-            python "scripts/$test.py"
-          done
+          # Run the exact live preflight list before a deployment is requested.
+          # Keep this workflow offline: only parse literal test script paths, never execute YAML shell code.
+          python - <<'PY'
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+          workflow = Path(".github/workflows/collect-live.yml").read_text()
+          section = workflow.split("- name: Verify economy monitor guard", 1)[1].split("- name:", 1)[0]
+          tests = re.findall(r'^\s*"\$RUNNER_TEMP/boat-venv/bin/python" (scripts/test_[a-z0-9_]+\.py)\s*
+, section, re.M)
+          assert len(tests) >= 17 and len(tests) == len(set(tests)), tests
+          assert {"scripts/test_exacta_reference.py", "scripts/test_early_odds_policy.py", "scripts/test_stable_transport.py"} <= set(tests)
+          for test in tests + [p for p in ["scripts/test_odds_free_trifecta.py"] if p not in tests]:
+              print("Offline preflight:", test, flush=True)
+              subprocess.run([sys.executable, test], check=True)
+          PY
