@@ -1,0 +1,84 @@
+name: Timed audit reporting regression
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/timed-audit-reporting-regression-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            model/runtime.py
+            timed-collection-record-audit-v1/summary.json
+            timed-audit-reporting-regression-v1
+      - uses: actions/checkout@v4
+        with:
+          ref: d5302f95e89232caf3107bc6c1fe765b13d42227
+          path: source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            live/2026-12-14/timed
+            live/2026-12-14/results
+            live/2026-12-14/collection_policy.json
+      - name: Test isolated reporting function on frozen data
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import ast,json,math,hashlib
+          from pathlib import Path
+          from datetime import datetime,timedelta,timezone
+          from itertools import permutations
+          from types import SimpleNamespace
+          root=Path('source/live/2026-12-14')
+          raw=Path('model/runtime.py').read_bytes()
+          tree=ast.parse(raw)
+          func=next(x for x in tree.body if isinstance(x,ast.FunctionDef) and x.name=='audit')
+          def read(p,default):
+              return json.loads(p.read_bytes()) if p.exists() else default
+          env=dict(datetime=datetime,timedelta=timedelta,JST=timezone(timedelta(hours=9)),np=SimpleNamespace(isfinite=math.isfinite),read=read,permutations=permutations)
+          exec(compile(ast.Module(body=[func],type_ignores=[]),'reporting-only','exec'),env)
+          races={}
+          for p in sorted((root/'results').glob('*.json')):
+              f=list((root/'timed'/p.stem).glob('*-10.json'))
+              assert len(f)==1
+              races[p.stem]={'deadline_jst':f[0].name[:2]+':'+f[0].name[2:4]}
+          report=env['audit'](root,races,{})
+          prior=read(Path('timed-collection-record-audit-v1/summary.json'),{})
+          assert len(races)==168
+          assert set(report['slots'])=={'20','15','10','8'}
+          checked={}
+          for slot in ('8','10','15'):
+              a=report['coverage'][slot]['exacta_record']
+              p=prior['counts'][slot]
+              assert a['complete_positive']==p['complete_positive'],(slot,a,p)
+              assert a['complete_before_deadline']==p['complete_before_deadline']
+              assert a['incomplete_with_record']==p['incomplete_with_record']
+              assert a['no_saved_record']==p['no_page_or_attempt_record']
+              assert a['attempt_or_page_record']+a['no_saved_record']==168
+              assert a['complete_in_window']<=a['complete_before_deadline']
+              checked[slot]=a
+          out=Path('timed-audit-reporting-regression-v1/summary.json')
+          out.parent.mkdir(exist_ok=True)
+          result={'status':'passed','race_count':168,'slots':sorted(report['slots']),'exacta_record':checked,'runtime_sha256':hashlib.sha256(raw).hexdigest(),'source_commit':'d5302f95e89232caf3107bc6c1fe765b13d42227','scope':'reporting function only; no collection or prediction executed','note':'Cutoff field inferred from saved filename for regression fixture; 55-second in-window count differs from any pre-deadline capture.'}
+          data=json.dumps(result,indent=2)+'\n'
+          if out.exists():
+              assert out.read_text()==data
+          else:out.write_text(data)
+          print(data)
+          PY
+          git add --sparse -- timed-audit-reporting-regression-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save timed audit reporting regression [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
