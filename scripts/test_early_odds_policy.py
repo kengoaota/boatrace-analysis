@@ -19,6 +19,10 @@ workflow=(root/'.github/workflows/collect-live.yml').read_text()
 watch=(root/'.github/workflows/live-watchdog.yml').read_text()
 assert "cron: '0 18 * * *'" in workflow and "cron: '0 21 * * *'" in workflow
 assert "MODE=early" in workflow and "MODE=morning" in workflow
-assert "cancel-in-progress: false" in workflow
+# Only the explicitly requested main-branch deployment can cancel a running collector.
+# A normal push, schedule or manual run still waits in the same concurrency group.
+assert "group: boatrace-live" in workflow
+expected = "cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[restart-live]') && contains(github.event.head_commit.message, '[run-live]') }}"
+assert [line.strip() for line in workflow.splitlines() if line.strip().startswith("cancel-in-progress:")] == [expected]
 assert "3<=now.hour<6" in watch
 print('PASS: 03:00 start, 06:00 retained, hourly missing-only retry and immutable successful odds')

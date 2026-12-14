@@ -58,6 +58,6 @@ jobs:
           if delta_ready same same '' 0; then exit 1; fi
           if delta_ready failed old failed "$((SECONDS+90))"; then exit 1; fi
           delta_ready failed old failed 0
-          for test in test_exacta_reference test_exacta_collection test_fast_collection test_deadline_first test_stable_transport test_exhibition14_dual test_live_coverage test_prediction_output test_economy test_odds_free_trifecta test_flexible_market; do
+          for test in test_early_odds_policy test_exacta_reference test_exacta_collection test_fast_collection test_deadline_first test_stable_transport test_exhibition14_dual test_live_coverage test_prediction_output test_economy test_odds_free_trifecta test_flexible_market; do
             python "scripts/$test.py"
           done
