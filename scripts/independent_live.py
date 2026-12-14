@@ -126,7 +126,8 @@ def run(a):
     sch=read(root/'schedule.json',{}).get('races',{});latest=[]
     def linear_predict(x,w):
         i,j,k=ORD.T;z=np.exp(np.clip(np.asarray(w)@x.T,-30,30));q=z[0,i]/z[0].sum();q*=z[1,j]/(z[1].sum()-z[1,i]);q*=z[2,k]/(z[2].sum()-z[2,i]-z[2,j]);return q
-    for key,r in sch.items():
+    prior={x['key']:x for x in read(dest/'latest.json',{}).get('races',[]) if 'key' in x}
+    for key,r in sorted(sch.items(),key=lambda item:(item[1].get('deadline_jst') or '99:99',item[0])):
         try:cut=datetime.fromisoformat(f"{today}T{r['deadline_jst']}:00+09:00");v,n=map(int,key.split('-'))
         except (KeyError,TypeError,ValueError):continue
         rev=cut.strftime('%H%M');now=datetime.now(JST);saved={};reason='waiting for predeadline observations'
@@ -165,6 +166,11 @@ def run(a):
                         row=dict(key=key,model=name,policy=POLICY,status='saved',virtual_only=True,odds_used=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex,history_through=str(today-timedelta(days=1)) if history_dependent and not incomplete else state_manifest.get('history_through') if history_dependent else None,history_status='coverage_limited_reference' if incomplete else 'verified_prior_day' if history_dependent else 'not_required',history_coverage=coverage if history_dependent else {},source_sha=a.source_sha,**summarize(p))
                         put(dest/'predictions'/key/rev/(name+'.json'),row,immutable=True);saved[name]=row
             else:reason='entry unavailable'
+        if reason=='waiting for predeadline observations' and now>=cut:
+            prev=prior.get(key,{})
+            if prev.get('cutoff')==cut.isoformat():
+                old=prev.get('methods',{}).get('G_independent_positions',{}).get('reason')
+                if old and old!='waiting for predeadline observations':reason=old
         latest.append(dict(key=key,cutoff=cut.isoformat(),methods={n:({k:v for k,v in saved[n].items() if k!='probabilities'} if n in saved else dict(status='pending' if now<cut else 'unavailable',reason=reason)) for n in NAMES}))
     put(dest/'latest.json',dict(date=str(today),policy=POLICY,virtual_only=True,history_coverage=coverage,feature_state_ready=state_ready,history_error=history_error,chain_status=chain.get('status'),course_coverage=chain.get('coverage'),races=sorted(latest,key=lambda x:(x['cutoff'],x['key']))))
     print(json.dumps(dict(date=str(today),feature_state_ready=state_ready,history_error=history_error,coverage=coverage,saved={n:sum(r['methods'][n]['status']=='saved' for r in latest) for n in NAMES}),ensure_ascii=False))

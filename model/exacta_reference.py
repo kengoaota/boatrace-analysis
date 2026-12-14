@@ -68,21 +68,21 @@ def model_pair_rank(probabilities, order):
     return [{"combination":k,"model_probability":pairs[k],"odds":None} for k in sorted(pairs,key=lambda k:(-pairs[k],k))[:5]]
 def tick(root,clock=lambda:datetime.now(JST)):
     entries=[]
-    for key,r in read(root/"schedule.json",{}).get("races",{}).items():
+    for key,r in sorted(read(root/"schedule.json",{}).get("races",{}).items(),key=lambda item:(item[1].get("deadline_jst") or "99:99",item[0])):
         try:cut=stamp(f"{root.name}T{r['deadline_jst']}:00+09:00")
         except (KeyError,ValueError,TypeError):continue
         rev=cut.strftime("%H%M");path=root/"exacta_reference"/key/f"{rev}.json"
         p=read(path,{})
         now=clock()
-        if r.get("status")=="scheduled" and 540<=(cut-now).total_seconds()<=660 and (not p or not all(m in p.get("methods",{}) for m in METHODS[:2])):
+        if r.get("status")=="scheduled" and 540<=(cut-now).total_seconds()<=660 and (not p or not all(m in p.get("methods",{}) for m in METHODS)):
             fresh=build(read(root/"timed"/key/f"{rev}-10.json",{}),key,cut,clock())
-            # Separately labelled earlier complete books, only when the corresponding
-            # 10-minute method is absent. Never backdate or overwrite a forecast.
+            # Record 15-minute inputs independently even if 10-minute inputs exist.
+            # Both are frozen in the official decision window; never backdate or overwrite.
             if 540<=(cut-clock()).total_seconds()<=660:
                 fallback=build(read(root/"timed"/key/f"{rev}-15.json",{}),key,cut,clock(),slot=15)
                 if fallback:
                     existing=set(p.get("methods",{}))|set((fresh or {}).get("methods",{}))
-                    missing={m:v for m,v in fallback["methods"].items() if m.removesuffix("_15m") not in existing and m not in existing}
+                    missing={m:v for m,v in fallback["methods"].items() if m not in existing}
                     if missing:
                         if fresh:fresh=dict(fresh,methods={**fresh["methods"],**missing})
                         else:fresh=dict(fallback,methods=missing)

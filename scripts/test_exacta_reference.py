@@ -72,6 +72,30 @@ with TemporaryDirectory() as d:
     write_json(root/"results"/"23-01.json",raw)
     score(root)
     assert read(root/"exacta_backtest_day.json",{})["metrics"]["exacta_market_15m_top1"]["hits"]==1
+# When both books are ready on the first pass, all four methods are recorded.
+with TemporaryDirectory() as d:
+    root=Path(d)/"2026-12-14";root.mkdir()
+    write_json(root/"schedule.json",{"races":{"23-01":{"deadline_jst":"12:00","status":"scheduled"}}})
+    write_json(root/"timed"/"23-01"/"1200-10.json",record)
+    write_json(root/"timed"/"23-01"/"1200-15.json",early)
+    tick(root,lambda:now)
+    first=read(root/"exacta_latest.json",{})
+    assert set(first["races"][0]["methods"])==set(METHODS)
+    tick(root,lambda:now+timedelta(seconds=20))
+    assert read(root/"exacta_latest.json",{})==first
+    assert first["races"][0]["methods"]["exacta_market_15m"]["source_slot"]==15
+# A late-arriving 15-minute book may add only the missing methods inside the window.
+with TemporaryDirectory() as d:
+    root=Path(d)/"2026-12-14";root.mkdir()
+    write_json(root/"schedule.json",{"races":{"23-01":{"deadline_jst":"12:00","status":"scheduled"}}})
+    write_json(root/"timed"/"23-01"/"1200-10.json",record)
+    tick(root,lambda:now)
+    first=read(root/"exacta_latest.json",{})["races"][0]["methods"]
+    write_json(root/"timed"/"23-01"/"1200-15.json",early)
+    tick(root,lambda:now+timedelta(seconds=20))
+    final=read(root/"exacta_latest.json",{})["races"][0]["methods"]
+    assert set(final)==set(METHODS)
+    assert all(final[k]==v for k,v in first.items())
 order=list(itertools.permutations(range(6),3))
 probs=[.25 if row[:2]==(2,0) else 0. for row in order]
 assert model_pair_rank(probs,order)[0]=={"combination":"3-1","model_probability":1.,"odds":None}
