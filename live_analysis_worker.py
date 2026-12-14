@@ -10,6 +10,7 @@ from model.score_day import write_day
 from race_notify import Notifier
 from model.trifecta import QuantRef, tick as trifecta_tick, score_to_file as score_trifecta
 from model.flexible_market import score as score_flexible
+from model.exacta_reference import tick as exacta_tick, score as exacta_score
 
 from model.exhibition14_dual import StateRef, tick as dual_tick, score as dual_score
 
@@ -47,6 +48,7 @@ def run_core(root,stop,external_dual=False,external_score=False):
     quant=QuantRef(enabled=True)
     dual=None if external_dual else StateRef();dual_at=0
     notifier=Notifier(root)
+    exacta_at=exacta_score_at=0
     while True:
         tick=monotonic(); now=datetime.now(JST)
         races=read(root/'schedule.json',{}).get('races',{})
@@ -74,6 +76,15 @@ def run_core(root,stop,external_dual=False,external_score=False):
                 if datetime.now(JST)<d:
                     publish_day(root,only_key=key);signatures[key]=(cutoff,sig)
                     notifier.consider(key,races[key])
+            # Independent exacta shadow recording; never modifies existing forecast or notification policy.
+            if tick>=exacta_at or stop.exists():
+                try:
+                    exacta_tick(root)
+                    if tick>=exacta_score_at or stop.exists():
+                        exacta_score(root);exacta_score_at=monotonic()+45
+                except Exception as exc:
+                    print('exacta shadow unavailable:',type(exc).__name__,str(exc),flush=True)
+                exacta_at=monotonic()+5
             if changed or tick>=summary_at:
                 # Commit deadline-sensitive references before the full-day summary.
                 try:
