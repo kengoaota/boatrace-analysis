@@ -1,0 +1,28 @@
+name: Exacta reference retrospective replay
+on:
+  push:
+    branches: [research-nirentan-annual-20261213]
+    paths: ['.github/workflows/exacta-reference-replay.yml']
+permissions:
+  contents: read
+concurrency:
+  group: exacta-reference-replay-20261214
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch saved data only
+        run: git fetch --no-tags --depth=1 origin +refs/heads/odds-history-import:refs/remotes/origin/odds-history-import +refs/heads/boatrace-data:refs/remotes/origin/boatrace-data +refs/heads/research-archive:refs/remotes/origin/research-archive +refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
+      - run: |
+          python -m py_compile exacta_reference_replay.py
+          python -u exacta_reference_replay.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exacta-reference-replay
+          path: exacta_reference_replay.json
+          retention-days: 30
