@@ -1,0 +1,84 @@
+name: Frozen probability calibration audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/abc-probability-calibration-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            abc-2026/trace.jsonl.gz
+            abc-probability-calibration-v1
+      - name: Evaluate frozen probability reliability without fitting
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import gzip,json,hashlib,math
+          from pathlib import Path
+          from collections import defaultdict,Counter
+          src=Path('abc-2026/trace.jsonl.gz')
+          sha=hashlib.sha256(src.read_bytes()).hexdigest()
+          out=Path('abc-probability-calibration-v1/summary.json')
+          if out.exists():
+              assert json.loads(out.read_text())['source_sha256']==sha
+              print('Unchanged source; retained');raise SystemExit(0)
+          stats=defaultdict(Counter)
+          invalid=Counter()
+          seen=set()
+          def add(group,event,p,y,phase):
+              if type(p) not in (float,int) or not math.isfinite(p) or not -1e-9<=p<=1+1e-9:
+                  invalid[group+'/'+event]+=1;return
+              p=min(1.,max(0.,p))
+              band=min(9,int(p*10))
+              for k in (group+'/'+event+'/total',group+'/'+event+'/bin/'+str(band),group+'/'+event+'/phase/'+phase):
+                  stats[k].update(n=1,prob=p,observed=int(y),sqerr=(p-int(y))**2)
+          for line in gzip.open(src,'rt'):
+              group,day,key,p,b,bp,bi,e,ep,ei,picks,win,pay=json.loads(line)
+              if group not in ('market','historical','live'):continue
+              assert (group,day,key) not in seen
+              seen.add((group,day,key))
+              assert len(win)==len(set(win))==3
+              phase='jan_aug' if day[:7]<'2026-09' else 'sep_dec_previously_explored'
+              actual=set(win)
+              add(group,'both_axis_in_top3',bp,set(b)<=actual,phase)
+              add(group,'both_excluded_outside_top3',ep,not(set(e)&actual),phase)
+              for lane in b:
+                  add(group,'individual_axis_in_top3',bi.get(lane),lane in actual,phase)
+              for lane in e:
+                  add(group,'individual_excluded_outside_top3',ei.get(lane),lane not in actual,phase)
+          result={}
+          for k,c in sorted(stats.items()):
+              n=c['n']
+              result[k]={'n':n,'mean_probability_pct':round(c['prob']/n*100,2),
+                         'observed_pct':round(c['observed']/n*100,2),
+                         'observed_count':c['observed'],'gap_pp':round((c['observed']-c['prob'])/n*100,2),
+                         'brier':round(c['sqerr']/n,6)}
+          for group in ('market','historical','live'):
+              for event in ('both_axis_in_top3','both_excluded_outside_top3','individual_axis_in_top3','individual_excluded_outside_top3'):
+                  prefix=group+'/'+event
+                  total=stats.get(prefix+'/total')
+                  if total:
+                      ece=sum(abs(c['observed']-c['prob']) for k,c in stats.items() if k.startswith(prefix+'/bin/'))/total['n']
+                      result[prefix+'/total']['ece_pp']=round(ece*100,2)
+          assert result['market/both_axis_in_top3/total']['n']==49134
+          out.parent.mkdir(exist_ok=True)
+          report={'source_sha256':sha,'rows':len(seen),'invalid':dict(invalid),'metrics':result,'note':'Descriptive reliability audit of stored scores, not fitted calibration or new predictions. Market group uses untimed reference prices; historical group mixes stored diagnostic masses with market marginal scores; live group is small and not proof of prospective publication. Bins fixed at 10 percentage points; repeated individual observations are correlated.'}
+          with out.open('x') as f:json.dump(report,f,indent=2)
+          print(json.dumps({k:v for k,v in result.items() if k.endswith('/total')}))
+          PY
+          git add --sparse -- abc-probability-calibration-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save frozen probability reliability audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
