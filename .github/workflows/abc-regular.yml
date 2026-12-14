@@ -1,0 +1,45 @@
+name: ABC regular
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['scripts/abc_regular.py','.github/workflows/abc-regular.yml']
+permissions:
+  contents: write
+concurrency: abc-research-2026
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            abc-2026
+            scripts/abc_regular.py
+            reference-books
+      - uses: actions/checkout@v4
+        with:
+          ref: 3ba1ae51f9ccc6a98ef8a160e37e588fd3068393
+          path: x20
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: 2026-12-14/x20_latest.json
+      - uses: actions/checkout@v4
+        with:
+          ref: 2e3c418502d5192d9a2bb2f1cb94b66f484ccc2c
+          path: live-data
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            live/2026-12-14/exacta_latest.json
+            live/2026-12-14/results
+      - name: Compare fixed thresholds and verify baseline
+        run: |
+          set -euo pipefail
+          python3 scripts/abc_regular.py
+          git add --sparse -- abc-regular
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Compare ordinary payouts, third-place depth and per-race limits'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
