@@ -1,0 +1,90 @@
+name: Missing annual days archive recovery
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/annual-gap-archive-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            annual-gap-archive-v1
+            reference-books/supplement-2026/manifest.json
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            live/2026-12-01/closing
+            live/2026-12-01/results
+            live/2026-12-14/closing
+            live/2026-12-14/results
+      - name: Recover saved complete matrices with explicit provenance
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,hashlib,math,subprocess
+          from pathlib import Path
+          from itertools import permutations
+          from collections import Counter
+          from urllib.parse import urlparse,parse_qs
+          from datetime import datetime
+          root=Path('source/live')
+          out=Path('annual-gap-archive-v1')
+          sha=subprocess.check_output(['git','-C','source','rev-parse','HEAD'],text=True).strip()
+          manifest=json.loads(Path('reference-books/supplement-2026/manifest.json').read_text())
+          days=['2026-12-01','2026-12-14']
+          assert all(day not in manifest for day in days)
+          out.mkdir(exist_ok=True)
+          def save(path,obj):
+              data=json.dumps(obj,ensure_ascii=False,sort_keys=True,indent=2)+'\n'
+              if path.exists() and path.read_text()!=data:raise RuntimeError('Immutable report conflict '+str(path))
+              if not path.exists():path.write_text(data)
+          def getbook(path,day,key,n):
+              if not path.exists():return None
+              raw=path.read_bytes();doc=json.loads(raw)
+              qdoc=doc.get('exacta',{}) if n==2 else doc
+              q=qdoc.get('odds',{})
+              expect={'-'.join(t) for t in permutations('123456',n)}
+              if not qdoc.get('matrix_complete') or set(q)!=expect or not all(type(v) in (int,float) and math.isfinite(v) and v>0 for v in q.values()):return None
+              u=urlparse(doc.get('source',''));args=parse_qs(u.query)
+              v,r=key.split('-')
+              if u.hostname!='www.boatrace.jp' or args.get('hd')!=[day.replace('-','')] or args.get('jcd')!=[v] or args.get('rno')!=[str(int(r))]:return None
+              return {'odds':q,'archive_path':str(path.relative_to(root)),'source_sha256':hashlib.sha256(raw).hexdigest(),'fetched_at':doc.get('fetched_at'),'publisher_at':doc.get('publisher_at'),'source_url':doc.get('source')}
+          total=Counter();daily={}
+          for day in days:
+              records={};c=Counter()
+              for p in sorted((root/day/'results').glob('*.json')):
+                  key=p.stem;c['result_files']+=1
+                  folder=root/day/'closing'/key
+                  c['closing_dirs']+=int(folder.is_dir())
+                  a=getbook(folder/'odds2tf.json',day,key,2)
+                  b=getbook(folder/'odds3t.json',day,key,3)
+                  c['exacta_complete']+=int(a is not None)
+                  c['trifecta_complete']+=int(b is not None)
+                  c['both_complete']+=int(a is not None and b is not None)
+                  if a is not None or b is not None:
+                      records[key]={'exacta':a,'trifecta':b}
+              c['any_complete']=len(records)
+              save(out/(day+'.json'),{'date':day,'source_commit':sha,'quality':'closing_archive_reference','pre_cutoff_verified':False,'official_final_verified':False,'research_only':True,'races':records})
+              daily[day]=dict(c);total.update(c)
+          save(out/'summary.json',{'source_commit':sha,'daily':daily,'total':dict(total),'note':'Separate supplemental archive, does not change annual base or existing analyses. Only complete, identity-checked tables copied. Closing archive not independently verified as final; no timing or forecasting inference.'})
+          print(json.dumps({'daily':daily,'total':dict(total)}))
+          PY
+          git add --sparse -- annual-gap-archive-v1
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Preserve missing-date closing archive reference [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
