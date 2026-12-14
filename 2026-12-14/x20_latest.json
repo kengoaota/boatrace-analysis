@@ -146,11 +146,11 @@
   "axis8_coverage": {
     "prior_day_result_n": 1891,
     "saved": 92,
-    "saved_x20_without_axis": 3
+    "saved_x20_without_axis": 4
   },
   "coverage": {
-    "pending": 69,
-    "saved": 95,
+    "pending": 68,
+    "saved": 96,
     "unavailable": 4
   },
   "date": "2026-12-14",
@@ -21245,10 +21245,202 @@
       "virtual_only": true
     },
     {
+      "adaptive_skip": "pause",
+      "calculated_at": "2026-12-14T14:05:06.999930+09:00",
       "cutoff": "2026-12-14T14:18:00+09:00",
+      "entry_fetched_at": "2026-12-14T03:20:05+09:00",
+      "exclusion": {
+        "outside_top3": {
+          "lane": 6,
+          "probability": 0.8496204699696784
+        },
+        "positions": [
+          {
+            "lane": 6,
+            "probability": 0.9923688358769339
+          },
+          {
+            "lane": 6,
+            "probability": 0.9659976693608661
+          },
+          {
+            "lane": 1,
+            "probability": 0.9229501966919952
+          }
+        ]
+      },
+      "exclusion24": {
+        "combinations": [
+          "123",
+          "125",
+          "135",
+          "235"
+        ],
+        "excluded": [
+          {
+            "lane": 6,
+            "probability": 0.8496204699696784
+          },
+          {
+            "lane": 4,
+            "probability": 0.5700124584865691
+          }
+        ],
+        "fixed_pairs": [
+          {
+            "lanes": [
+              1,
+              2
+            ],
+            "probability": 0.4451316615958996
+          },
+          {
+            "lanes": [
+              1,
+              3
+            ],
+            "probability": 0.4092024418066634
+          },
+          {
+            "lanes": [
+              1,
+              5
+            ],
+            "probability": 0.36836353675765454
+          },
+          {
+            "lanes": [
+              2,
+              3
+            ],
+            "probability": 0.24321734506250273
+          },
+          {
+            "lanes": [
+              2,
+              5
+            ],
+            "probability": 0.21760211098445367
+          },
+          {
+            "lanes": [
+              3,
+              5
+            ],
+            "probability": 0.19155034494183903
+          }
+        ],
+        "joint_probability": 0.4554345126927652,
+        "remaining": [
+          1,
+          2,
+          3,
+          5
+        ]
+      },
+      "exhibition_fetched_at": "2026-12-14T14:04:17+09:00",
+      "exhibition_st_missing": 0,
+      "g_calculated_at": "2026-12-14T14:05:03.724375+09:00",
+      "g_file_sha256": "ebf1c234935354b107f928f60c7f03da8fb52eaf3d7f3cd768abfb8240c9288f",
+      "g_history_status": "coverage_limited_reference",
+      "g_source_sha": "82640b6b64afde587248b86b169be539767f8f88",
+      "history_base": "2026-12-05",
+      "history_coverage": {
+        "2026-12-06": {
+          "cancelled": 1,
+          "missing": 5,
+          "nonstandard": 11,
+          "normal": 139,
+          "scheduled": 156,
+          "unknown_schedule": false
+        },
+        "2026-12-07": {
+          "cancelled": 0,
+          "missing": 0,
+          "nonstandard": 10,
+          "normal": 122,
+          "scheduled": 132,
+          "unknown_schedule": false
+        },
+        "2026-12-08": {
+          "cancelled": 0,
+          "missing": 4,
+          "nonstandard": 4,
+          "normal": 124,
+          "scheduled": 132,
+          "unknown_schedule": false
+        },
+        "2026-12-09": {
+          "cancelled": 0,
+          "missing": 1,
+          "nonstandard": 12,
+          "normal": 107,
+          "scheduled": 120,
+          "unknown_schedule": false
+        },
+        "2026-12-10": {
+          "cancelled": 0,
+          "missing": 0,
+          "nonstandard": 7,
+          "normal": 137,
+          "scheduled": 144,
+          "unknown_schedule": false
+        },
+        "2026-12-11": {
+          "cancelled": 0,
+          "missing": 8,
+          "nonstandard": 12,
+          "normal": 136,
+          "scheduled": 156,
+          "unknown_schedule": false
+        },
+        "2026-12-12": {
+          "cancelled": 0,
+          "missing": 0,
+          "nonstandard": 22,
+          "normal": 146,
+          "scheduled": 168,
+          "unknown_schedule": false
+        },
+        "2026-12-13": {
+          "cancelled": 0,
+          "missing": 13,
+          "nonstandard": 14,
+          "normal": 177,
+          "scheduled": 204,
+          "unknown_schedule": false
+        }
+      },
+      "history_status": "coverage_limited_reference",
       "key": "09-09",
-      "reason": "ValueError: G not saved",
-      "status": "pending"
+      "model": "X20_60d_venue_frozen",
+      "odds_used": false,
+      "optimized_i": {
+        "calculated_at": "2026-12-14T14:05:07.000325+09:00",
+        "history_through": "2026-12-13",
+        "lanes": [
+          1,
+          2
+        ],
+        "odds_used": false,
+        "policy": "x20-venue-first-v1",
+        "ticket": "123",
+        "virtual_only": true
+      },
+      "policy": "X20-fixed-snapshot-research-v1",
+      "production_axis8_status": "prior-day results or valid pre-cutoff odds unavailable",
+      "production_eligible": false,
+      "production_third2_status": "pending",
+      "research_high_forward_status": "pending_or_market_missing",
+      "research_mixed_forward_status": "pending",
+      "source_sha": "82640b6b64afde587248b86b169be539767f8f88",
+      "state_sha256": "fd92913bc61616326ad398bfa2158f5a27283fdfde771be5acd1bc9bbb3fd449",
+      "status": "saved",
+      "trifecta": "1-2-3",
+      "trifecta_probability": 0.06473314494042778,
+      "trio": "1-2-3",
+      "trio_probability": 0.15904970137805252,
+      "virtual_only": true
     },
     {
       "cutoff": "2026-12-14T14:54:00+09:00",
@@ -43117,9 +43309,259 @@
         "venue_history_n": 77
       },
       "production_eligible": false,
-      "production_third2_status": "pending",
-      "research_high_forward_status": "pending_or_market_missing",
-      "research_mixed_forward_status": "pending",
+      "production_tail": {
+        "calculated_at": "2026-12-14T14:05:07.090969+09:00",
+        "cutoff": "2026-12-14T14:16:00+09:00",
+        "entry_fetched_at": "2026-12-14T03:20:01+09:00",
+        "key": "22-08",
+        "market": null,
+        "model_sha256": "efe8a429d4b93bdee07eb948e3b4004abf65c5622cdf44bdb202358b4fbb9b25",
+        "odds": {},
+        "policy": "tail-split-v1",
+        "reason": "four_score",
+        "retrospective": false,
+        "status": "skip",
+        "tickets": [],
+        "virtual_only": true
+      },
+      "production_third2": {
+        "baseline_tickets": [
+          "126",
+          "124"
+        ],
+        "calculated_at": "2026-12-14T14:05:07.055073+09:00",
+        "cutoff": "2026-12-14T14:16:00+09:00",
+        "excluded": [
+          3,
+          5
+        ],
+        "key": "22-08",
+        "lanes": [
+          1,
+          2
+        ],
+        "odds_used": false,
+        "policy": "third-boat-correction-v1.5.1",
+        "production_eligible": false,
+        "source_calculated_at": "2026-12-14T13:59:59.193161+09:00",
+        "source_sha256": "b455eb38afce4f321b1246a8de6e0e2bdeeb159655722ed6863d8deae7fbd6db",
+        "tickets": [
+          "126",
+          "124"
+        ],
+        "training_blob": "0b512cf0b2619cff607cd74836284c71fa4320eb",
+        "training_n": 222,
+        "training_through": "2026-12-10",
+        "virtual_only": true
+      },
+      "production_variable2": {
+        "calculated_at": "2026-12-14T14:05:07.056169+09:00",
+        "cutoff": "2026-12-14T14:16:00+09:00",
+        "display_enabled": true,
+        "fixed1": [
+          "126"
+        ],
+        "fixed2": [
+          "126",
+          "124"
+        ],
+        "free2": [
+          "126",
+          "124"
+        ],
+        "key": "22-08",
+        "method": "variable_second_disagree",
+        "mixed2": [
+          "126",
+          "124"
+        ],
+        "odds_used": false,
+        "points": 1,
+        "policy": "axis-mixed-forward-v1",
+        "production_eligible": false,
+        "retrospective": false,
+        "snapshot_sha256": "3297285535abecf0e09bda81848d3e602da39595a634bde1ba20f8c10c7c2a0a",
+        "source_sha256": "b455eb38afce4f321b1246a8de6e0e2bdeeb159655722ed6863d8deae7fbd6db",
+        "tickets": [
+          "126"
+        ],
+        "virtual_only": true
+      },
+      "research_exacta_x20": {
+        "calculated_at": "2026-12-14T14:05:07.057406+09:00",
+        "cutoff": "2026-12-14T14:16:00+09:00",
+        "key": "22-08",
+        "odds_used": false,
+        "policy": "exacta-x20-marginal-v1",
+        "production_eligible": false,
+        "ranked": [
+          {
+            "combination": "1-2",
+            "model_probability": 0.28219573935792663,
+            "odds": null
+          },
+          {
+            "combination": "1-4",
+            "model_probability": 0.1510300820476367,
+            "odds": null
+          },
+          {
+            "combination": "1-6",
+            "model_probability": 0.08921088215924164,
+            "odds": null
+          },
+          {
+            "combination": "1-3",
+            "model_probability": 0.0785515340723772,
+            "odds": null
+          },
+          {
+            "combination": "1-5",
+            "model_probability": 0.06506669196693488,
+            "odds": null
+          }
+        ],
+        "retrospective": false,
+        "source_calculated_at": "2026-12-14T13:59:59.193161+09:00",
+        "source_sha256": "b455eb38afce4f321b1246a8de6e0e2bdeeb159655722ed6863d8deae7fbd6db",
+        "virtual_only": true
+      },
+      "research_high_forward": {
+        "bands": {
+          "100_plus": {
+            "candidate_count": 82,
+            "points": 2,
+            "status": "saved",
+            "tickets": [
+              {
+                "combination": "421",
+                "model_probability": 0.01270072392014406,
+                "odds": 100.1
+              },
+              {
+                "combination": "426",
+                "model_probability": 0.011284397510092085,
+                "odds": 114.6
+              }
+            ]
+          },
+          "20_50": {
+            "candidate_count": 13,
+            "points": 2,
+            "status": "saved",
+            "tickets": [
+              {
+                "combination": "142",
+                "model_probability": 0.05839135121995977,
+                "odds": 32.7
+              },
+              {
+                "combination": "146",
+                "model_probability": 0.04544475756998814,
+                "odds": 29.0
+              }
+            ]
+          },
+          "50_100": {
+            "candidate_count": 21,
+            "points": 2,
+            "status": "saved",
+            "tickets": [
+              {
+                "combination": "143",
+                "model_probability": 0.02231847848283497,
+                "odds": 66.9
+              },
+              {
+                "combination": "136",
+                "model_probability": 0.021107641469761525,
+                "odds": 57.3
+              }
+            ]
+          }
+        },
+        "calculated_at": "2026-12-14T14:05:07.058746+09:00",
+        "cutoff": "2026-12-14T14:16:00+09:00",
+        "key": "22-08",
+        "market": {
+          "market_sha256": "5bb783063476baabb7e10e16d5ca887dfbcde041057ecef018ac3617ce4eca40",
+          "odds_at": "2026-12-14T14:01:56+09:00",
+          "odds_slot": 15,
+          "publisher_at": "2026-12-14T14:01:00+09:00"
+        },
+        "policy": "high-payout-band-base-forward-v1",
+        "position_shadow": {
+          "bands": {
+            "100_plus": {
+              "points": 2,
+              "status": "saved",
+              "tickets": [
+                {
+                  "combination": "426",
+                  "odds": 114.6
+                },
+                {
+                  "combination": "421",
+                  "odds": 100.1
+                }
+              ]
+            },
+            "50_100": {
+              "points": 2,
+              "status": "saved",
+              "tickets": [
+                {
+                  "combination": "136",
+                  "odds": 57.3
+                },
+                {
+                  "combination": "216",
+                  "odds": 52.7
+                }
+              ]
+            }
+          },
+          "policy": "position-shadow-v1"
+        },
+        "production_eligible": false,
+        "research_only": true,
+        "retrospective": false,
+        "source_calculated_at": "2026-12-14T13:59:59.193161+09:00",
+        "source_sha256": "b455eb38afce4f321b1246a8de6e0e2bdeeb159655722ed6863d8deae7fbd6db",
+        "virtual_only": true
+      },
+      "research_mixed_forward": {
+        "calculated_at": "2026-12-14T14:05:07.056169+09:00",
+        "cutoff": "2026-12-14T14:16:00+09:00",
+        "key": "22-08",
+        "methods": {
+          "fixed1": [
+            "126"
+          ],
+          "fixed2": [
+            "126",
+            "124"
+          ],
+          "free2": [
+            "126",
+            "124"
+          ],
+          "mixed2": [
+            "126",
+            "124"
+          ],
+          "variable_second_disagree": [
+            "126"
+          ]
+        },
+        "odds_used": false,
+        "policy": "axis-mixed-forward-v1",
+        "production_eligible": false,
+        "retrospective": false,
+        "source_calculated_at": "2026-12-14T13:59:59.193161+09:00",
+        "source_sha256": "b455eb38afce4f321b1246a8de6e0e2bdeeb159655722ed6863d8deae7fbd6db",
+        "virtual_only": true
+      },
       "source_sha": "1a93bec0a9b93aa82a585f247f8240bf186e33f7",
       "state_sha256": "fd92913bc61616326ad398bfa2158f5a27283fdfde771be5acd1bc9bbb3fd449",
       "status": "saved",
