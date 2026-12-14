@@ -1,0 +1,126 @@
+name: Full quote matrix provenance crosscheck
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/full-quote-matrix-crosscheck-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            reference-books/2026/2026-12-02.json
+            reference-books/supplement-2026/2026-12-02.json
+            reference-books/2026/2026-12-03.json
+            reference-books/supplement-2026/2026-12-03.json
+            reference-books/2026/2026-12-04.json
+            reference-books/supplement-2026/2026-12-04.json
+            reference-books/2026/2026-12-05.json
+            reference-books/supplement-2026/2026-12-05.json
+            reference-books/2026/2026-12-06.json
+            reference-books/supplement-2026/2026-12-06.json
+            reference-books/2026/2026-12-07.json
+            reference-books/supplement-2026/2026-12-07.json
+            reference-books/2026/2026-12-08.json
+            reference-books/supplement-2026/2026-12-08.json
+            reference-books/2026/2026-12-09.json
+            reference-books/supplement-2026/2026-12-09.json
+            reference-books/2026/2026-12-10.json
+            reference-books/supplement-2026/2026-12-10.json
+            reference-books/2026/2026-12-11.json
+            reference-books/supplement-2026/2026-12-11.json
+            reference-books/2026/2026-12-12.json
+            reference-books/supplement-2026/2026-12-12.json
+            reference-books/2026/2026-12-13.json
+            reference-books/supplement-2026/2026-12-13.json
+            full-quote-matrix-crosscheck-v1
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            live/2026-12-02/closing
+            live/2026-12-03/closing
+            live/2026-12-04/closing
+            live/2026-12-05/closing
+            live/2026-12-06/closing
+            live/2026-12-07/closing
+            live/2026-12-08/closing
+            live/2026-12-09/closing
+            live/2026-12-10/closing
+            live/2026-12-11/closing
+            live/2026-12-12/closing
+            live/2026-12-13/closing
+      - name: Compare complete stored quote tables without forecasts
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, math, hashlib, subprocess
+          from pathlib import Path
+          from collections import Counter, defaultdict
+          from itertools import permutations
+          from decimal import Decimal
+          root=Path('reference-books')
+          out=Path('full-quote-matrix-crosscheck-v1/summary.json')
+          days=[f'2026-12-{d:02}' for d in range(2,14)]
+          sha=subprocess.check_output(['git','-C','source','rev-parse','HEAD'],text=True).strip()
+          files=sorted(p for d in days for f in ('2026','supplement-2026') if (p:=root/f/(d+'.json')).exists())
+          h=hashlib.sha256()
+          h.update(sha.encode())
+          for p in files:
+              h.update(str(p).encode());h.update(hashlib.sha256(p.read_bytes()).digest())
+          fingerprint=h.hexdigest()
+          if out.exists():
+              if json.loads(out.read_text())['input_sha256']==fingerprint:
+                  print('Unchanged inputs; retained');raise SystemExit(0)
+              raise RuntimeError('Existing report retained; changed source needs new version')
+          def read(p):return json.loads(p.read_text()) if p.exists() else {}
+          def clean(q,n):
+              expected={'-'.join(x) for x in permutations('123456',n)}
+              if not isinstance(q,dict) or set(q)!=expected:return None
+              if not all(type(v) in (int,float) and math.isfinite(v) and v>0 for v in q.values()):return None
+              return {k:Decimal(str(v)) for k,v in q.items()}
+          stats=defaultdict(Counter)
+          for day in days:
+              books={}
+              for source in ('2026','supplement-2026'):
+                  for key,v in read(root/source/(day+'.json')).get('races',{}).items():
+                      books[key]=(source,v)
+              for key,(origin,book) in books.items():
+                  folder=Path('source/live')/day/'closing'/key
+                  for n,name,page in ((2,'exacta','odds2tf'),(3,'trifecta','odds3t')):
+                      post=read(folder/(page+'.json'))
+                      obj=post.get('exacta',{}) if n==2 else post
+                      a=clean(book.get(name),n);b=clean(obj.get('odds'),n)
+                      c=Counter(reference_races=1,reference_incomplete=int(a is None),closing_incomplete=int(b is None))
+                      if a is not None and b is not None:
+                          c['paired_complete']=1
+                          c['closing_publisher_unknown']=int(not post.get('publisher_at'))
+                          c['quotes_compared']=len(a)
+                          equal=sum(a[k]==b[k] for k in a)
+                          c['quotes_equal']=equal
+                          c['whole_table_equal']=int(equal==len(a))
+                          c['whole_table_different']=int(equal!=len(a))
+                      for bucket in (name,'source/'+origin+'/'+name,'day/'+day+'/'+name):
+                          stats[bucket].update(c)
+          report={'input_sha256':fingerprint,'closing_source_commit':sha,'date_range':[days[0],days[-1]],'note':'Stored public reference and closing-directory complete matrices only. Full equality with closing archive is evidence of cross-source agreement, not verification of official final timestamp. Missing counts may overlap. No wagers or forecasts evaluated.','counts':{k:dict(v) for k,v in sorted(stats.items())}}
+          out.parent.mkdir(exist_ok=True)
+          with out.open('x') as f:json.dump(report,f,indent=2)
+          print(json.dumps(report))
+          PY
+          git add --sparse -- full-quote-matrix-crosscheck-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save complete quote matrix cross-source audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
