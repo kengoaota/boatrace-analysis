@@ -47,7 +47,8 @@ permissions:
 
 concurrency:
   group: boatrace-live
-  cancel-in-progress: false
+  # Only an explicitly authorized deployment interrupts the old collector.
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[restart-live]') && contains(github.event.head_commit.message, '[run-live]') }}
 
 jobs:
   collect:
