@@ -1,0 +1,123 @@
+name: Odds snapshot data quality audit 2026-12-14
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/odds-snapshot-audit-20261214.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            odds-snapshot-audit-20261214
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            live/2026-12-14/closing
+            live/2026-12-14/timed
+      - name: Compare recorded quote matrices without using race results
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from datetime import datetime
+          from collections import Counter, defaultdict
+          from statistics import median, mean
+          from itertools import permutations
+          import json, math, subprocess
+          root=Path('source/live/2026-12-14')
+          out=Path('odds-snapshot-audit-20261214/summary.json')
+          sha=subprocess.check_output(['git','-C','source','rev-parse','HEAD'],text=True).strip()
+          if out.exists():
+              if json.loads(out.read_text())['source_commit']==sha:
+                  print('Same source; skipped')
+                  raise SystemExit(0)
+              raise RuntimeError('Existing different source; retain prior audit')
+          def dt(s):
+              return datetime.fromisoformat(s) if s else None
+          def load(p):
+              return json.loads(p.read_text()) if p.exists() else {}
+          def quotes(obj,n):
+              if n==2: obj=obj.get('exacta',{})
+              q=obj.get('odds',{})
+              expected={'-'.join(x) for x in permutations('123456',n)}
+              if not obj.get('matrix_complete') or set(q)!=expected or not all(isinstance(x,(float,int)) and math.isfinite(x) and x>0 for x in q.values()):
+                  return None
+              return q
+          def ranks(q):
+              result={}
+              seq=sorted(q,key=q.get)
+              i=0
+              while i<len(seq):
+                  j=i+1
+                  while j<len(seq) and q[seq[j]]==q[seq[i]]: j+=1
+                  for k in seq[i:j]: result[k]=(i+j+1)/2
+                  i=j
+              return result
+          def summarize(seq):
+              if not seq: return None
+              v=sorted(seq)
+              return {'mean':round(mean(v),4),'median':round(median(v),4),'p90':round(v[math.ceil(.9*len(v))-1],4)}
+          stats=defaultdict(Counter); measures=defaultdict(lambda:defaultdict(list))
+          folders=sorted((root/'timed').iterdir())
+          for folder in folders:
+              if not folder.is_dir(): continue
+              for slot in (10,15):
+                  snapshots=sorted(folder.glob(f'*-{slot:02}.json'))
+                  for n,page in [(2,'odds2tf'),(3,'odds3t')]:
+                      key=f'{slot}min/{n}'
+                      c=stats[key]; m=measures[key]
+                      c['race_dirs']+=1
+                      if len(snapshots)!=1:
+                          c['missing_or_ambiguous_snapshot']+=1
+                          continue
+                      data=load(snapshots[0]); deadline=dt(data.get('deadline'))
+                      pre=data.get('pages',{}).get(page,{})
+                      post=load(root/'closing'/folder.name/(page+'.json'))
+                      a,b=quotes(pre,n),quotes(post,n)
+                      if a is None: c['pre_incomplete']+=1
+                      if b is None: c['closing_incomplete']+=1
+                      if a is None or b is None: continue
+                      fetched=dt(pre.get('fetched_at')); after=dt(post.get('fetched_at'))
+                      if not deadline or not fetched or not after or not fetched<deadline<after:
+                          c['invalid_capture_order']+=1
+                          continue
+                      pub=dt(pre.get('publisher_at'))
+                      if pub and pub>=deadline:
+                          c['invalid_publisher_order']+=1
+                          continue
+                      c['paired_complete']+=1
+                      c['pre_publisher_unknown']+=int(pub is None)
+                      c['closing_publisher_unknown']+=int(not post.get('publisher_at'))
+                      m['capture_minutes_before'].append((deadline-fetched).total_seconds()/60)
+                      r,s=ranks(a),ranks(b)
+                      ar=mean(r.values()); br=mean(s.values())
+                      cov=sum((r[k]-ar)*(s[k]-br) for k in a)
+                      den=math.sqrt(sum((v-ar)**2 for v in r.values())*sum((v-br)**2 for v in s.values()))
+                      if den: m['rank_correlation'].append(cov/den)
+                      m['mean_absolute_rank_shift'].append(mean(abs(r[k]-s[k]) for k in a))
+                      m['median_absolute_quote_change_pct'].append(median(abs(b[k]/a[k]-1)*100 for k in a))
+                      m['fraction_quotes_changed_pct'].append(100*mean(a[k]!=b[k] for k in a))
+          report={'source_commit':sha,'date':'2026-12-14','note':'Comparison of stored complete quote matrices, not a forecast or wager simulation. Closing directory and post-deadline fetch are not independent proof of official final publication. Missing data are excluded without imputation. Counts of incomplete pre/post may overlap. Percent changes use pre quote as denominator. Summaries weight races equally.', 'groups':{k:{'counts':dict(v),'metrics':{x:summarize(y) for x,y in measures[k].items()}} for k,v in sorted(stats.items())}}
+          out.parent.mkdir(exist_ok=True)
+          with out.open('x') as f: json.dump(report,f,ensure_ascii=False,indent=2)
+          print(json.dumps(report,ensure_ascii=False))
+          PY
+          git add --sparse -- odds-snapshot-audit-20261214/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save paired odds snapshot quality audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
