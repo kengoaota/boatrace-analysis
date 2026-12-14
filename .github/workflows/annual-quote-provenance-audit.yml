@@ -1,0 +1,82 @@
+name: Annual quote provenance audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/annual-quote-provenance-audit.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            abc-2026/trace.jsonl.gz
+            reference-books
+            annual-quote-provenance-audit
+      - name: Audit quote provenance and payout consistency
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,gzip,hashlib
+          from collections import Counter,defaultdict
+          from pathlib import Path
+          from decimal import Decimal
+          root=Path('reference-books')
+          trace=Path('abc-2026/trace.jsonl.gz')
+          out=Path('annual-quote-provenance-audit/summary.json')
+          paths=[trace]+sorted(p for folder in ('2026','supplement-2026') for p in (root/folder).glob('2026-*.json'))
+          h=hashlib.sha256()
+          for p in paths:
+              h.update(str(p).encode()); h.update(hashlib.sha256(p.read_bytes()).digest())
+          sha=h.hexdigest()
+          if out.exists():
+              if json.loads(out.read_text())['input_sha256']==sha:
+                  print('Unchanged input'); raise SystemExit(0)
+              raise RuntimeError('Retain prior report; changed inputs require new version')
+          stats=defaultdict(Counter)
+          last=None
+          seen=set()
+          with gzip.open(trace,'rt') as f:
+              for line in f:
+                  group,day,key,*rest=json.loads(line)
+                  if group!='market': continue
+                  win,pay=rest[-2:]
+                  if (day,key) in seen: raise ValueError('duplicate')
+                  seen.add((day,key))
+                  if day!=last:
+                      books={}
+                      for folder in ('2026','supplement-2026'):
+                          p=root/folder/(day+'.json')
+                          if p.exists():
+                              for k,v in json.loads(p.read_text())['races'].items():
+                                  books[k]=(folder,v)
+                      last=day
+                  folder,book=books.get(key,('missing',{}))
+                  quote=book.get('trifecta',{}).get('-'.join(win))
+                  for bucket in ('all','source/'+folder,'month/'+day[:7]):
+                      c=stats[bucket];c['n']+=1
+                      if quote is None:
+                          c['missing_quote']+=1;continue
+                      diff=abs(Decimal(str(quote))*100-Decimal(pay))
+                      c['compared']+=1
+                      c['exact_match']+=int(diff==0)
+                      c['within_10_yen']+=int(diff<=10)
+                      c['difference_over_10_yen']+=int(diff>10)
+          report={'input_sha256':sha,'scope':'existing settled market reference rows only','note':'Winning quote times 100 versus recorded payout is a retrospective consistency check, not proof of final publication or timestamp. No predictions, strategy selection or profit calculations. Source groups follow existing whole-race replacement order.','counts':{k:dict(v) for k,v in sorted(stats.items())}}
+          out.parent.mkdir(exist_ok=True)
+          with out.open('x') as f: json.dump(report,f,indent=2)
+          print(json.dumps(report))
+          PY
+          git add --sparse -- annual-quote-provenance-audit/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save annual quote provenance audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
