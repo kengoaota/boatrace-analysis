@@ -1,0 +1,101 @@
+name: Closing exacta payout consistency audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/closing-exacta-consistency-20261214.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: closing-exacta-consistency-20261214
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            live/2026-12-14/closing
+            live/2026-12-14/results
+      - name: Check saved closing quote tables against settled records
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,re,subprocess,hashlib,math
+          from pathlib import Path
+          from decimal import Decimal
+          from collections import Counter,defaultdict
+          from itertools import permutations
+          root=Path('source/live/2026-12-14')
+          out=Path('closing-exacta-consistency-20261214/summary.json')
+          files=sorted(list((root/'closing').glob('*/odds2tf.json'))+list((root/'results').glob('*.json')))
+          h=hashlib.sha256()
+          for p in files:
+              h.update(str(p.relative_to(root)).encode());h.update(hashlib.sha256(p.read_bytes()).digest())
+          sha=h.hexdigest()
+          if out.exists():
+              if json.loads(out.read_text())['input_sha256']==sha:
+                  print('Unchanged inputs; retained');raise SystemExit(0)
+              raise RuntimeError('Changed input requires a new report version')
+          def read(p):return json.loads(p.read_text()) if p.exists() else {}
+          expected={'-'.join(x) for x in permutations('123456',2)}
+          stats=defaultdict(Counter)
+          for p in sorted((root/'results').glob('*.json')):
+              result=read(p)
+              post=read(root/'closing'/p.stem/'odds2tf.json')
+              obj=post.get('exacta',{})
+              quotes=obj.get('odds',{})
+              c=Counter(result_files=1)
+              if result.get('status')!='confirmed':
+                  c['unconfirmed']=1
+              elif not obj.get('matrix_complete') or set(quotes)!=expected or not all(type(v) in (int,float) and math.isfinite(v) and v>0 for v in quotes.values()):
+                  c['closing_incomplete']=1
+              else:
+                  tables=result.get('tables',[])
+                  if len(tables)<4:
+                      c['unverified_result_format']=1
+                  elif any(any(str(x).strip() for x in row) for row in tables[3][1:]):
+                      c['refund_excluded']=1
+                  else:
+                      rows=[]; active=False
+                      for row in tables[2]:
+                          if not row: continue
+                          if row[0]: active=row[0]=='2連単'
+                          if active and len(row)>=3 and row[1].strip():
+                              rows.append(row)
+                      if len(rows)!=1:
+                          c['nonunique_payout']=1
+                      else:
+                          r=rows[0]
+                          digits=re.findall('[1-6]',r[1]); money=re.sub(r'[^0-9]','',r[2])
+                          k='-'.join(digits)
+                          if k not in expected or not money:
+                              c['invalid_payout']=1
+                          else:
+                              diff=abs(Decimal(str(quotes[k]))*100-Decimal(money))
+                              c['compared']=1
+                              c['exact_match']=int(diff==0)
+                              c['within_10_yen']=int(diff<=10)
+                              c['difference_over_10_yen']=int(diff>10)
+                              c['closing_publisher_unknown']=int(not post.get('publisher_at'))
+              for bucket in ('all','venue/'+p.stem[:2]):stats[bucket].update(c)
+          report={'input_sha256':sha,'source_commit':subprocess.check_output(['git','-C','source','rev-parse','HEAD'],text=True).strip(),'note':'Only complete archived closing exacta matrices and unique confirmed payouts without refunds. Agreement does not establish official publication time or all-quote final status. No forecasting or betting simulation.','counts':{k:dict(v) for k,v in sorted(stats.items())}}
+          out.parent.mkdir(exist_ok=True)
+          with out.open('x') as f:json.dump(report,f,indent=2)
+          print(json.dumps(report))
+          PY
+          git add --sparse -- closing-exacta-consistency-20261214/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save closing exacta consistency audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
