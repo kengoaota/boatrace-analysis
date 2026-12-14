@@ -1,0 +1,42 @@
+name: Import untimed reference books 2026
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/reference-books-2026.yml', 'scripts/reference_books_2026.py']
+permissions:
+  contents: write
+concurrency:
+  group: annual-reference-books-2026
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/reference_books_2026.py
+            reference-books
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lamrongol/BoatraceOdds
+          ref: dbf1f09a8d4c35071387a2ac9262473bf3ae5045
+          path: upstream
+          persist-credentials: false
+          sparse-checkout: |
+            docs/v3/2026
+            LICENSE
+          sparse-checkout-cone-mode: false
+      - name: Validate both markets and publish isolated snapshots
+        run: |
+          set -euo pipefail
+          test "$(git -C upstream rev-parse HEAD)" = "dbf1f09a8d4c35071387a2ac9262473bf3ae5045"
+          python3 scripts/reference_books_2026.py upstream dbf1f09a8d4c35071387a2ac9262473bf3ae5045 reference-books/2026
+          git add --sparse -- reference-books/2026
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Archive validated daily untimed exacta and trifecta JSON with checksums'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
