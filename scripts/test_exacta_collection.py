@@ -32,7 +32,17 @@ assert exacta_observation(html(True))['status']=='partial'
 for n in (20,15,10,8):
     assert f.optional_page(n,'odds2tf') and 'odds2tf' in f.SLOTS[n]
     assert 'odds2tf' in s.SLOTS[n]
-assert f.group('odds2tf')=='two_boat' and f.LIMITS['two_boat']==1
+assert f.group('odds2tf')=='two_boat' and f.LIMITS['two_boat']==2
+for slot in (10,15):
+    assert f.exacta_retry_needed(slot,'odds2tf',{'exacta':{'status':'partial'}})
+    assert not f.exacta_retry_needed(slot,'odds2tf',{'exacta':{'status':'saved'}})
+assert not f.exacta_retry_needed(8,'odds2tf',{})
+def due(slot,page):
+    return (slot!=8,deadline-timedelta(minutes=slot),f.optional_page(slot,page),
+            ('slot','01-01',deadline,slot,page),{},page,deadline)
+assert f.timed_priority(due(10,'odds2tf')) < f.timed_priority(due(8,'odds3t'))
+assert f.timed_priority(due(15,'odds2tf')) < f.timed_priority(due(20,'odds3t'))
+assert f.timed_priority(due(10,'odds3t')) < f.timed_priority(due(10,'odds2tf'))
 with patch('scheduled_live.request',return_value=(html(),received,'https://example.invalid/odds2tf')) as req,patch('scheduled_live.odds_metadata',return_value=(False,'11:50')):
     row=s.fetch_page(day,1,1,'odds2tf',deadline,received)
     assert req.call_count==1

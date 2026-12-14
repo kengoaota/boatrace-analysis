@@ -26,7 +26,7 @@ def phase(schedule,now):
         # All legacy/new model time windows: 20, 15, 12, 10, 8, cutoff, final sweep.
         # Include only transition events rather than reloading history each minute.
         out.append([key,cut.isoformat(),sum(now>=cut+timedelta(minutes=m)
-                   for m in (-20,-15,-12,-10,-8,0,15))])
+                   for m in (-20,-15,-12,-11,-10,-9,-8,0,15))])
     return [str(now.date()),now.hour>=8,out]
 def signature(repo,now,state,mode):
     # Include every prior live date: a late historical repair is a real change.
@@ -67,6 +67,8 @@ def test():
     assert phase(s,t)==phase(s,t+timedelta(minutes=4))
     assert phase(s,t)!=phase(s,t+timedelta(minutes=5))
     assert phase(s,t+timedelta(minutes=12))!=phase(s,t+timedelta(minutes=13))
+    assert phase(s,t+timedelta(minutes=13))!=phase(s,t+timedelta(minutes=14))
+    assert phase(s,t+timedelta(minutes=15))!=phase(s,t+timedelta(minutes=16))
     assert phase(s,t+timedelta(minutes=24))!=phase(s,t+timedelta(minutes=25))
     with tempfile.TemporaryDirectory() as tmp:
         p=Path(tmp)

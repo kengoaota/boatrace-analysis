@@ -407,7 +407,19 @@ def run(a):
         report=adaptive_one.review(root,dest,rows,prior,indexes,datetime.now(JST),a.source_sha,put)
     except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
         print(f"::warning::Adaptive review unavailable: {exc}")
-    for key,r in sorted(rows.items()):
+    # Score-time sidecars have a narrow 11–9 minute window.
+    # Visit imminent scheduled races before historical sidecars.
+    priority_now=datetime.now(JST)
+    def decision_priority(item):
+        key,r=item
+        try:
+            cut=timestamp(f"{today}T{r['deadline_jst']}:00+09:00")
+            left=(cut-priority_now).total_seconds()
+            rank=0 if r.get('status')=='scheduled' and 540<=left<=780 else 1 if r.get('status')=='scheduled' and left>0 else 2
+            return (rank,cut,key)
+        except (KeyError,ValueError,TypeError):
+            return (3,priority_now,key)
+    for key,r in sorted(rows.items(),key=decision_priority):
         try:cut=timestamp(f"{today}T{r['deadline_jst']}:00+09:00");v,n=map(int,key.split('-'))
         except (ValueError,TypeError,KeyError):continue
         rev=cut.strftime('%H%M');path=dest/'x20_predictions'/key/rev/'X20_60d_venue_frozen.json'
@@ -439,10 +451,10 @@ def run(a):
                         summary.pop("production_axis8_status",None)
                 except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
                     summary["production_axis8_status"]=f"{type(exc).__name__}: {exc}"
-            third2_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
-            mixed_forward_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
-            x20_exacta_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
             high_forward_snapshot(summary,old,ORDER,path,dest,root,key,rev,cut,r.get("status")=="scheduled")
+            x20_exacta_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
+            mixed_forward_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
+            third2_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
             latest.append(summary);continue
         if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
             try:
@@ -484,10 +496,10 @@ def run(a):
                 else:row["production_axis8_status"]="prior-day results or valid pre-cutoff odds unavailable"
                 put(path,row,immutable=True)
                 summary={k:x for k,x in row.items() if k!="probabilities"}
-                third2_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
-                mixed_forward_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
-                x20_exacta_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
                 high_forward_snapshot(summary,row,ORDER,path,dest,root,key,rev,cut,r.get("status")=="scheduled")
+                x20_exacta_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
+                mixed_forward_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
+                third2_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
                 latest.append(summary);continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
         if now>=cut:
@@ -499,6 +511,7 @@ def run(a):
     from collections import Counter
     for item in sorted(latest,key=lambda x:x['cutoff']):
         tail_snapshot(item,dest,root,rows[item['key']].get('status')=='scheduled')
+    latest.sort(key=lambda x:x['key'])
     counts=Counter(r['status'] for r in latest)
     missing=Counter(r.get('reason','unknown') for r in latest if r['status']=='unavailable')
     put(dest/'x20_latest.json',dict(date=str(today),adaptive_review=report,research_only=True,production_eligible=False,history_coverage=cov,coverage=dict(counts),axis8_coverage={'saved':sum(bool(x.get('production_axis8')) for x in latest),'saved_x20_without_axis':sum(x.get('status')=='saved' and not x.get('production_axis8') for x in latest),'prior_day_result_n':sum(axis_counts[0].values())},unavailable_reasons=dict(missing),races=latest))

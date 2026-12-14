@@ -18,7 +18,7 @@ SLOTS={20:('odds3f','odds3t','racelist','beforeinfo','odds2tf'),
 OPTIONAL={'odds2tf'}
 def optional_page(slot,page):
     return page in OPTIONAL or (slot==10 and page=='beforeinfo')
-LIMITS={'odds3f':4,'odds3t':4,'two_boat':1,'preview':2,'exhibition':2,'entry':2,'result':1,'closing':1,'schedule':1,'timetable':2,'archive':1}
+LIMITS={'odds3f':4,'odds3t':4,'two_boat':2,'preview':2,'exhibition':2,'entry':2,'result':1,'closing':1,'schedule':1,'timetable':2,'archive':1}
 def group(page):
     return page if page in ('odds3f','odds3t') else 'two_boat' if page=='odds2tf' else 'entry' if page=='racelist' else 'preview'
 
@@ -53,7 +53,16 @@ def eligible(page,planned,deadline):
     except (KeyError,ValueError,TypeError): return False
 
 def exacta_retry_needed(slot,page,row):
-    return slot==10 and page=='odds2tf' and row.get('exacta',{}).get('status') in ('partial','unavailable','missing')
+    return slot in (10,15) and page=='odds2tf' and row.get('exacta',{}).get('status','missing') in ('partial','unavailable','missing')
+
+def timed_priority(item):
+    # Preserve the host admission cap. Official 10/15-minute ordered
+    # books must not wait behind every optional 8/20-minute page.
+    _,planned,optional,ident,_,page,_=item
+    slot=ident[3]
+    if slot in (10,15) and page in ('odds3t','odds2tf','odds3f'):
+        return (0,planned,('odds3t','odds2tf','odds3f').index(page))
+    return (1,page=='odds2tf',page!='beforeinfo',*item[:3])
 
 def choose_exacta_observation(old,new,planned,deadline):
     # Nested ordered market has independent timestamps; preserve legacy unordered observation.
@@ -171,7 +180,7 @@ def run(root,minutes,venue=None,recover_days=0):
                     previous=pages.get(page,{})
                     if not eligible(previous,planned,deadline):
                         pages[page]=choose_timed_quote(previous,value,planned,deadline,WINDOW) if page.startswith('odds') else value
-                    if page=='odds2tf' and slot==10:
+                    if page=='odds2tf' and slot in (10,15):
                         nested=choose_exacta_observation(previous.get('exacta',{}),value.get('exacta',{}),planned,deadline)
                         if nested and pages.get(page,{}).get('exacta')!=nested:
                             pages[page]=dict(pages.get(page,{}),exacta=nested)
@@ -278,7 +287,7 @@ def run(root,minutes,venue=None,recover_days=0):
                         if optional_page(slot,page) and attempts[ident] and not exacta_retry:continue
                         if page=='beforeinfo' and ('exhibition',key,deadline) in tasks:continue
                         due.append((slot!=8,planned,optional_page(slot,page),ident,row,page,deadline))
-            for _,planned,_,ident,row,page,deadline in sorted(due,key=lambda x:(x[5]=='odds2tf',x[5]!='beforeinfo',*x[:3])):
+            for _,planned,_,ident,row,page,deadline in sorted(due,key=timed_priority):
                 if submit(group(page),ident,fetch_guard,row,page,deadline,planned):attempts[ident]+=1
             # Timed requests first, then missing entry pages; odds reference reacquisition is last.
             for key,row,deadline in entries:
