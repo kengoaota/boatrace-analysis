@@ -1,0 +1,75 @@
+name: ABC historical and forward evidence
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['scripts/abc_reference.py', '.github/workflows/abc-evidence.yml']
+permissions:
+  contents: write
+concurrency: abc-research-2026
+jobs:
+  score:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/abc_reference.py
+            reference-books
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: turnmark/api
+          ref: 0857daf1ab311aa9053f43af69dabfd13a444286
+          path: results
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            docs/v1/2026
+      - uses: actions/checkout@v4
+        with:
+          repository: kengoaota/boatrace-analysis
+          ref: 835b61becf716028073982166cf5f9b74b7c93a6
+          path: axis
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            generations/48781862773-1/rows.json.gz
+      - uses: actions/checkout@v4
+        with:
+          repository: kengoaota/boatrace-analysis
+          ref: 2c6d7aad5dbd97534eb88646d697915b52f2bdfa
+          path: confidence
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            generations/48795905734-1/rows.json.gz
+      - uses: actions/checkout@v4
+        with:
+          repository: kengoaota/boatrace-analysis
+          ref: 2d7c4a5c798cc15fe0880f10dd8cc90a383597cc
+          path: x20
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            2026-12-14/x20_latest.json
+      - uses: actions/checkout@v4
+        with:
+          repository: kengoaota/boatrace-analysis
+          ref: 3aec05efa5b1dc2539ebab2bc5f44219c47e706d
+          path: live-data
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            live/2026-12-14/exacta_latest.json
+            live/2026-12-14/results
+      - name: Score and verify
+        run: |
+          set -euo pipefail
+          python3 scripts/abc_reference.py
+          gzip -t abc-2026/trace.jsonl.gz
+          git add --sparse -- abc-2026
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save ABC reference and separate pre-cutoff settlement'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
