@@ -1,0 +1,120 @@
+name: Annual incomplete quote reason audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/annual-incomplete-quote-audit-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            reference-books
+            annual-gap-archive-v1/summary.json
+            annual-gap-legacy-dec01-v1/summary.json
+            annual-incomplete-quote-audit-v1
+      - uses: actions/checkout@v4
+        with:
+          repository: turnmark/api
+          ref: 0857daf1ab311aa9053f43af69dabfd13a444286
+          path: results
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: docs/v1/2026
+      - name: Classify incomplete stored quote matrices
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,hashlib,math
+          from pathlib import Path
+          from collections import Counter,defaultdict
+          from itertools import permutations
+          root=Path('reference-books')
+          manifest=(root/'supplement-2026/manifest.json').read_bytes()
+          out=Path('annual-incomplete-quote-audit-v1/summary.json')
+          pin='0857daf1ab311aa9053f43af69dabfd13a444286'
+          gaps=[Path('annual-gap-archive-v1/summary.json'),Path('annual-gap-legacy-dec01-v1/summary.json')]
+          fingerprint=hashlib.sha256(manifest+pin.encode()+b''.join(p.read_bytes() for p in gaps)).hexdigest()
+          if out.exists():
+              if json.loads(out.read_text())['input_sha256']==fingerprint:
+                  print('Unchanged inputs');raise SystemExit(0)
+              raise RuntimeError('Changed inputs require a new report version')
+          def valid(x):
+              return type(x) in (float,int) and math.isfinite(x) and x>=1
+          def flatten(obj,n):
+              result={}
+              for t in permutations('123456',n):
+                  x=obj
+                  for lane in t:
+                      x=x.get(lane) if isinstance(x,dict) else None
+                  if valid(x):result['-'.join(t)]=x
+              return result
+          stats=defaultdict(Counter);candidate_rows=[]
+          for day,info in sorted(json.loads(manifest).items()):
+              books={}
+              for folder,k in [('2026','base_sha256'),('supplement-2026','extra_sha256')]:
+                  if not info.get(k):continue
+                  raw=(root/folder/(day+'.json')).read_bytes()
+                  assert hashlib.sha256(raw).hexdigest()==info[k],day
+                  books.update({key:(folder,book) for key,book in json.loads(raw)['races'].items()})
+              p=Path('results/docs/v1/2026')/(day.replace('-','')+'.json')
+              stadiums=json.loads(p.read_bytes())['programs']['stadiums'] if p.exists() else {}
+              for key,(origin,book) in books.items():
+                  v,nr=map(int,key.split('-'))
+                  rr=stadiums.get(str(v),{}).get('races',{}).get(str(nr),{})
+                  res=rr.get('result') or {}
+                  res_ok=(res.get('date'),res.get('stadium_number'),res.get('race_number'))==(day,v,nr)
+                  refunds={str(x) for x in res.get('refunds',[])} if res_ok and isinstance(res.get('refunds'),list) else set()
+                  odds=rr.get('odds') or {}
+                  odds_ok=(odds.get('date'),odds.get('stadium_number'),odds.get('race_number'))==(day,v,nr)
+                  for size,name in [(2,'exacta'),(3,'trifecta')]:
+                      expected={'-'.join(t) for t in permutations('123456',size)}
+                      q={k:x for k,x in book.get(name,{}).items() if k in expected and valid(x)}
+                      missing=expected-set(q)
+                      c=Counter(reference_races=1)
+                      if not missing:c['complete']=1
+                      else:
+                          c['incomplete']=1
+                          c['missing_quotes']=len(missing)
+                          c['empty_table' if not q else 'partial_table']=1
+                          if not res_ok:c['result_identity_unavailable']=1
+                          elif refunds:
+                              c['refund_reported']=1
+                              affected={k for k in expected if refunds.intersection(k.split('-'))}
+                              if missing<=affected:c['all_missing_involve_refunded_lane']=1
+                              else:c['missing_not_fully_explained_by_refunds']=1
+                              if missing==affected:c['exact_refund_pattern']=1
+                          else:c['no_refund_reported']=1
+                          if odds_ok and set(flatten(odds.get(name),size))==expected:
+                              c['alternate_source_complete']=1
+                              candidate_rows.append({'date':day,'race':key,'market':name,'original_source':origin,'missing_quote_count':len(missing),'alternate_source_commit':pin})
+                      for b in (name,'month/'+day[:7]+'/'+name,'source/'+origin+'/'+name,'venue/'+key[:2]+'/'+name):stats[b].update(c)
+          assert stats['exacta']['reference_races']==stats['trifecta']['reference_races']==53770
+          assert stats['exacta']['complete']==52184 and stats['trifecta']['complete']==52640
+          dec14=json.loads(gaps[0].read_text())['daily']['2026-12-14']
+          dec01=json.loads(gaps[1].read_text())
+          coverage={}
+          for name,sz in [('exacta','2'),('trifecta','3')]:
+              c=stats[name]
+              complete=c['complete']+dec14[name+'_complete']+dec01['counts'][sz].get('complete',0)
+              coverage[name]={'known_races':c['reference_races']+312,'with_any_market_archive':c['reference_races']+dec14['any_complete']+dec01['any_complete'],'complete':complete,'incomplete_including_no_archive':c['reference_races']+312-complete}
+          report={'input_sha256':fingerprint,'results_source_commit':pin,'coverage':coverage,'counts':{k:dict(v) for k,v in sorted(stats.items())},'candidate_count':len(candidate_rows),'note':'Missing pattern and refund association are descriptive, not a proof of cause. Alternate complete tables are candidates for separate validation, not substituted or written as odds. Two recovered dates counted separately in coverage only. No prediction or wagering simulation.'}
+          out.parent.mkdir(exist_ok=True)
+          with out.open('x') as f:json.dump(report,f,indent=2)
+          with (out.parent/'candidate-index.json').open('x') as f:json.dump(candidate_rows,f,indent=2)
+          print(json.dumps({'coverage':coverage,'exacta':stats['exacta'],'trifecta':stats['trifecta'],'candidates':len(candidate_rows)}))
+          PY
+          git add --sparse -- annual-incomplete-quote-audit-v1
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save incomplete quote reason audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
