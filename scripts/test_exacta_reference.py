@@ -1,0 +1,41 @@
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from datetime import datetime,timedelta
+from tempfile import TemporaryDirectory
+from copy import deepcopy
+from model.exacta_reference import *
+cut=stamp("2026-12-14T12:00:00+09:00")
+now=cut-timedelta(minutes=10)
+def book(keys):
+    return dict(status="saved",deadline=cut.isoformat(),fetched_at=now.isoformat(),publisher_at=now.isoformat(),odds={k:10. for k in sorted(keys)})
+q=book(PAIRS);q["closing"]=False;q["odds"]["2-1"]=2.
+t=book(TRIPLES)
+for k in t["odds"]:
+    if k.startswith("3-1-"):t["odds"][k]=2.
+record=dict(slot=10,deadline=cut.isoformat(),pages={"odds2tf":{"exacta":q},"odds3t":t})
+p=build(record,"23-01",cut,now)
+assert p["methods"]["exacta_market"]["ranked"][0]["combination"]=="2-1"
+assert p["methods"]["trifecta_market_marginal"]["ranked"][0]["combination"]=="3-1"
+assert build(record,"23-01",cut,cut) is None
+bad=deepcopy(record);bad["pages"]["odds2tf"]["exacta"]["closing"]=True
+assert build(bad,"23-01",cut,now) is None
+bad=deepcopy(record);bad["pages"]["odds2tf"]["exacta"]["odds"].pop("1-2")
+assert build(bad,"23-01",cut,now) is None
+raw={"status":"confirmed","fetched_at":(cut+timedelta(minutes=10)).isoformat(),"tables":[[["勝式","組番","払戻金","人気"],["2連単","2 - 1","¥1,230","1"]]]}
+assert settle("2-1",raw)==(1230,1,0)
+assert settle("1-2",raw)==(0,0,0)
+assert settle("1-2",{"status":"cancelled"})==(100,0,1)
+with TemporaryDirectory() as d:
+    root=Path(d)/"2026-12-14";root.mkdir()
+    write_json(root/"schedule.json",{"races":{"23-01":{"deadline_jst":"12:00","status":"scheduled"}}})
+    write_json(root/"timed"/"23-01"/"1200-10.json",record)
+    tick(root,lambda:now)
+    old=read(root/"exacta_latest.json",{})
+    tick(root,lambda:now+timedelta(seconds=20))
+    assert read(root/"exacta_latest.json",{})==old
+    write_json(root/"results"/"23-01.json",raw)
+    score(root)
+    s=read(root/"exacta_backtest_day.json",{})["metrics"]["exacta_market_top1"]
+    assert (s["settled"],s["hits"],s["stake"],s["revenue"],s["roi"])==(1,1,100,1230,1230.)
+print("exacta forward freeze, complete book, cutoff and payout tests passed")
