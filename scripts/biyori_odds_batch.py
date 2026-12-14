@@ -132,21 +132,35 @@ def parse_exacta(rows):
 
 def exacta_history(page,wait,check):
     # Do not navigate to other pages or treat quinella, final or tierce as exacta.
-    tabs=page.locator('button:visible,[role=tab]:visible,a:visible,li:visible,label:visible').filter(
-        has_text=re.compile(r'^\s*[2２二]連単(?:オッズ(?:履歴)?)?\s*$'))
+    pattern=re.compile(r'^\s*[2２二]連単(?:オッズ(?:履歴)?|履歴)?\s*$')
+    tabs=page.locator('button:visible,[role=tab]:visible,a:visible,li:visible,label:visible,[onclick]:visible').filter(has_text=pattern)
     try:
-        if tabs.count()!=1:return 'no_unique_tab',{}
-        tab=tabs.first
-        if not tab.evaluate("""el=>{const h=el.getAttribute('href')||'';
-            return !h || h.startsWith('#') || h.startsWith('javascript:');}"""):
-            return 'external_navigation_skipped',{}
-        tab.click(timeout=4000)
+        count=tabs.count()
+        if count:
+            # Collapse nested matches such as <li><a>2連単</a></li>.
+            leaves=tabs.evaluate_all("ts=>ts.map((t,i)=>ts.some(u=>t!==u&&t.contains(u))?-1:i).filter(i=>i>=0)")
+            if len(leaves)!=1:return 'multiple_exacta_controls',{}
+            tab=tabs.nth(leaves[0])
+            if not tab.evaluate("""el=>{const a=el.closest('a');const h=a&&a.getAttribute('href');
+                return !h || h.startsWith('#') || h.startsWith('javascript:');}"""):
+                return 'external_navigation_skipped',{}
+            tab.click(timeout=4000)
+        else:
+            options=page.locator('select:visible option').filter(has_text=pattern)
+            if options.count()>1:return 'multiple_exacta_options',{}
+            if not options.count():
+                labels=page.get_by_text(pattern).count()
+                return ('exacta_label_without_control' if labels else 'no_exacta_label'),{}
+            option=options.first
+            value=option.get_attribute('value')
+            if not value or not re.fullmatch(r'[a-zA-Z0-9_-]+',value):return 'unknown_exacta_option',{}
+            option.locator('xpath=ancestor::select[1]').select_option(value=value,timeout=4000)
         wait()
         tables=page.locator('table.odds_table:visible').evaluate_all("""ts=>ts.map(t=>Array.from(t.rows,r=>Array.from(r.cells,c=>({text:c.innerText.trim(),cls:c.className}))))""")
         check()
         books=[parse_exacta(t) for t in tables if len(t)==36]
         if len(books)==1 and books[0]:return 'verified_relative',books[0]
-        return 'no_complete_ordered_history',{}
+        return ('incomplete_directed_matrix' if books else 'no_ordered_history_table'),{}
     except BrowserTimeout:
         check()
         return 'tab_timeout',{}
