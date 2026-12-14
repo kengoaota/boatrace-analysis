@@ -55,6 +55,16 @@ def eligible(page,planned,deadline):
 def exacta_retry_needed(slot,page,row):
     return slot in (10,15) and page=='odds2tf' and row.get('exacta',{}).get('status','missing') in ('partial','unavailable','missing')
 
+def ordered_due(slot,page,row,planned,attempts):
+    if slot not in (10,15) or page!='odds2tf' or attempts>=3:return False
+    q=row.get('exacta') or {}
+    if exacta_retry_needed(slot,page,row):return True
+    try:
+        pub=datetime.fromisoformat(q['publisher_at'])
+        return pub < planned-timedelta(minutes=1 if slot==10 else 2)
+    except (TypeError,KeyError,ValueError):
+        return True
+
 def timed_priority(item):
     # Preserve the host admission cap. Official 10/15-minute ordered
     # books must not wait behind every optional 8/20-minute page.
@@ -70,7 +80,9 @@ def choose_exacta_observation(old,new,planned,deadline):
         try:
             at,pub,cut=(datetime.fromisoformat(q[k]) for k in ('fetched_at','publisher_at','deadline'))
             if cut!=deadline or not planned<=at<=planned+WINDOW or not pub<=at<deadline or q.get('closing') is not False:return -1
-            return int(q.get('valid_quotes',0))
+            fresh = pub >= planned-timedelta(minutes=1 if deadline-planned==timedelta(minutes=10) else 2)
+            count=int(q.get('valid_quotes',0))
+            return count+int(fresh and count==30 and q.get('status')=='saved')
         except (TypeError,ValueError,KeyError):return -1
     return new if quality(new)>quality(old) else old
 
@@ -199,6 +211,9 @@ def run(root,minutes,venue=None,recover_days=0):
                 # result/recovery writes are in independent workers.
             except Exception as exc:
                 errors[str(ident)]=f'{type(exc).__name__}: {exc}'
+            if ident[0]=='slot' and ident[3] in (10,15) and ident[4]=='odds2tf':
+                retry_at[ident]=monotonic()+15
+                continue
             retry_at[ident]=monotonic()+ (8 if ident[0]=='exhibition' else 2 if ident[0]=='slot' else 60 if ident[0] in ('timetable','result','closing') else 30)
     def recovery():
         for offset in range(1,recover_days+1):
@@ -273,7 +288,7 @@ def run(root,minutes,venue=None,recover_days=0):
                     if now<planned:continue
                     pages,log,old=slot_data(key,deadline,slot)
                     if old=='missed':continue
-                    if all(eligible(pages.get(p,{}),planned,deadline) and not exacta_retry_needed(slot,p,pages.get(p,{})) for p in pages_needed):continue
+                    if all(eligible(pages.get(p,{}),planned,deadline) and not ordered_due(slot,p,pages.get(p,{}),planned,0) for p in pages_needed):continue
                     if now>planned+WINDOW:
                         # No fictional late observations; never overwrite an older completed slot.
                         if not pages and not (root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json').exists() and not any(i[:4]==('slot',key,deadline,slot) for i in tasks):
@@ -282,7 +297,7 @@ def run(root,minutes,venue=None,recover_days=0):
                         continue
                     for page in pages_needed:
                         ident=('slot',key,deadline,slot,page)
-                        exacta_retry=exacta_retry_needed(slot,page,pages.get(page,{})) and attempts[ident]==1
+                        exacta_retry=ordered_due(slot,page,pages.get(page,{}),planned,attempts[ident])
                         if (eligible(pages.get(page,{}),planned,deadline) and not exacta_retry) or attempts[ident]>=3 or tick<retry_at.get(ident,0):continue
                         if optional_page(slot,page) and attempts[ident] and not exacta_retry:continue
                         if page=='beforeinfo' and ('exhibition',key,deadline) in tasks:continue

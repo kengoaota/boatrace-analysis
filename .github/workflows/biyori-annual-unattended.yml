@@ -23,12 +23,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
-      BIYORI_BATCH_LIMIT: '480'
-      BIYORI_BUDGET_SECONDS: '9000'
+      BIYORI_BATCH_LIMIT: '36'
+      BIYORI_BUDGET_SECONDS: '660'
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 605ca83845169e43b4adaae2ff03a43b2bc7893e
+          ref: 60568322b8b64e155df96021ef6709e3963a1c69
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -79,6 +79,21 @@ jobs:
           print(message)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(message+'\n')
           PY
+      - name: Record start separately from last completed recovery
+        if: steps.gate.outputs.run == 'true'
+        working-directory: archive
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 - <<'PY'
+          import datetime,json,os
+          from pathlib import Path
+          Path('biyori-last-start.json').write_text(json.dumps(dict(run_id=os.environ['GITHUB_RUN_ID'],started_at=datetime.datetime.now(datetime.timezone.utc).isoformat()))+'\n')
+          PY
+          git add biyori-last-start.json
+          git commit -m 'Record scheduled archive start'
+          git push origin HEAD:refs/heads/biyori-odds-archive
       - name: Load and extend latest saved gap inventory
         if: steps.gate.outputs.run == 'true'
         id: inventory

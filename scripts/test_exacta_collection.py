@@ -68,3 +68,18 @@ with TemporaryDirectory() as d:
         s.save_closing_odds(root,day,'01-01',{'venue':1,'race':1})
         assert sum(x.args[3]=='odds2tf' for x in req.call_args_list)==1
 print('exacta collection regression passed')
+
+# A usable unordered quote must not suppress retries of the ordered book.
+planned=datetime.fromisoformat('2026-12-14T16:00:00+09:00')
+end=planned+timedelta(minutes=10)
+q=dict(publisher_at=(planned-timedelta(minutes=2)).isoformat(),status='saved',valid_quotes=30,
+       fetched_at=planned.isoformat(),deadline=end.isoformat(),closing=False)
+assert f.ordered_due(10,'odds2tf',{'exacta':q},planned,2)
+assert not f.ordered_due(10,'odds2tf',{'exacta':q},planned,3)
+assert not f.ordered_due(15,'odds2tf',{'exacta':q},planned,1)
+fresh=dict(q,publisher_at=planned.isoformat())
+assert f.choose_exacta_observation(q,fresh,planned,end)==fresh
+assert f.choose_exacta_observation(fresh,q,planned,end)==fresh
+assert not f.ordered_due(10,'odds2tf',{'exacta':fresh},planned,1)
+assert f.ordered_due(15,'odds2tf',{'exacta':{'status':'partial'}},planned,2)
+assert not f.ordered_due(8,'odds2tf',{},planned,1)
