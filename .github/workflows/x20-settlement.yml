@@ -34,7 +34,33 @@ jobs:
             git -C "$out" remote add origin "$(git remote get-url origin)"
             git -C "$out" config --local http.https://github.com/.extraheader "$(git config --local --get http.https://github.com/.extraheader)"
           fi
+          # Publish today's display settlement before unrelated historical research.
+          # Same concurrency group and input refs; no second workflow or forecast.
           python -m model.exacta_score --ref origin/boatrace-live --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          OUT="$out" PYTHONPATH="$PWD/scripts" python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import datetime, os
+          from pathlib import Path
+          import x20_settlement as x
+          now = datetime.datetime.now(x.JST)
+          day = now.date().isoformat()
+          latest, _ = x.get('origin/research-independent-live', f'{day}/x20_latest.json')
+          if latest and latest.get('date') == day:
+              inputs = {}
+              for p in latest['races']:
+                  key = p['key']
+                  if p.get('status') == 'saved' or (p.get('production_tail') or {}).get('status') == 'saved':
+                      inputs[key] = x.get('origin/boatrace-live', f'live/{day}/results/{key}.json')
+              report = x.forward_daily(Path(os.environ['OUT']) / day, day, latest, inputs, now)
+              print('Current-day forward settlement:', day, {k: v['official']['n'] for k, v in report['methods'].items()})
+          else:
+              print('Current-day X20 source unavailable; existing report retained')
+          PY
+          git -C "$out" add .
+          if ! git -C "$out" diff --cached --quiet; then
+            git -C "$out" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Publish current-day venue and forward settlement first"
+            git -C "$out" push origin HEAD:refs/heads/research-x20-results
+          fi
+          # Continue the existing research work after the current-day reports are visible.
           python scripts/x20_settlement.py --forecasts origin/research-independent-live --live origin/boatrace-live --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
           # One-time compatibility inventory of existing annual research artifacts.
           # This is independent of live scoring; do not repeatedly fetch the archives.
