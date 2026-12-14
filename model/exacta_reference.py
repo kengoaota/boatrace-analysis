@@ -10,7 +10,7 @@ def stamp(x):return datetime.fromisoformat(x)
 def valid_book(q,keys,cut,now):
     try:
         a=stamp(q["fetched_at"]);p=stamp(q["publisher_at"])
-        return (q["status"]=="saved" and q.get("closing") is False and stamp(q["deadline"])==cut
+        return (q["status"]=="saved" and q.get("closing",False) is False and stamp(q["deadline"])==cut
                 and 540<=(cut-a).total_seconds()<=660 and 540<=(cut-p).total_seconds()<=660
                 and p<=a<=now<cut and set(q["odds"])==keys
                 and all(type(v) in (int,float) and math.isfinite(v) and v>=1 for v in q["odds"].values()))
@@ -22,7 +22,7 @@ def build(record,key,cut,now):
     try:
         if record["slot"]!=10 or stamp(record["deadline"])!=cut or not 540<=(cut-now).total_seconds()<=660:return None
         q=record["pages"]["odds2tf"]["exacta"]
-        if not valid_book(q,PAIRS,cut,now):return None
+        if q.get("closing") is not False or not valid_book(q,PAIRS,cut,now):return None
     except (TypeError,KeyError,ValueError):return None
     methods={"exacta_market":weights(q["odds"])}
     t=record["pages"].get("odds3t",{})
