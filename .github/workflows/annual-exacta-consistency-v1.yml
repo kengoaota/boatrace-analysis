@@ -1,0 +1,120 @@
+name: Annual exacta quote consistency audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/annual-exacta-consistency-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            reference-books
+            annual-exacta-consistency-v1
+      - uses: actions/checkout@v4
+        with:
+          repository: turnmark/api
+          ref: 0857daf1ab311aa9053f43af69dabfd13a444286
+          path: results
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: docs/v1/2026
+      - name: Validate archived exacta tables and settled results
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, hashlib, math
+          from pathlib import Path
+          from collections import Counter,defaultdict
+          from itertools import permutations
+          from decimal import Decimal
+          root=Path('reference-books')
+          out=Path('annual-exacta-consistency-v1/summary.json')
+          manifest=(root/'supplement-2026/manifest.json').read_bytes()
+          pin='0857daf1ab311aa9053f43af69dabfd13a444286'
+          sha=hashlib.sha256(manifest+pin.encode()).hexdigest()
+          if out.exists():
+              if json.loads(out.read_text())['input_sha256']==sha:
+                  print('Unchanged source; retained');raise SystemExit(0)
+              raise RuntimeError('Changed inputs; preserve prior report')
+          expected={'-'.join(t) for t in permutations('123456',2)}
+          def clean(q):
+              if not isinstance(q,dict) or set(q)!=expected:return None
+              if not all(type(x) in (float,int) and math.isfinite(x) and x>0 for x in q.values()):return None
+              return {k:Decimal(str(x)) for k,x in q.items()}
+          def source_exacta(r,day,v,n):
+              o=r.get('odds')
+              if not isinstance(o,dict) or (o.get('date'),o.get('stadium_number'),o.get('race_number'))!=(day,v,n):return None
+              matrix=o.get('exacta')
+              if not isinstance(matrix,dict):return None
+              q={}
+              for a,b in permutations('123456',2):
+                  x=matrix.get(a)
+                  if isinstance(x,dict) and b in x:q[a+'-'+b]=x[b]
+              return clean(q)
+          def payout(r,day,v,n):
+              try:
+                  r=r['result']
+                  if (r['date'],r['stadium_number'],r['race_number'])!=(day,v,n):return None
+                  if r['refunds'] or len(r['payouts']['exacta'])!=1:return None
+                  p=r['payouts']['exacta'][0]
+                  if p.get('label') is not None:return None
+                  k,amount=p['combination'],p['amount']
+                  racers=r['racers'].values()
+                  if sorted(int(x['place_number']) for x in racers)!=list(range(1,7)):return None
+                  if sorted(int(x['entry_number']) for x in racers)!=list(range(1,7)):return None
+                  actual='-'.join(str(x['entry_number']) for x in sorted(racers,key=lambda x:int(x['place_number']))[:2])
+                  if actual==k and k in expected and type(amount)==int and amount>0:return k,amount
+              except (KeyError,TypeError,ValueError,AttributeError):return None
+              return None
+          stats=defaultdict(Counter)
+          for day,info in sorted(json.loads(manifest).items()):
+              books={}
+              for folder,k in [('2026','base_sha256'),('supplement-2026','extra_sha256')]:
+                  if not info.get(k):continue
+                  raw=(root/folder/(day+'.json')).read_bytes()
+                  assert hashlib.sha256(raw).hexdigest()==info[k],day
+                  books.update({key:(folder,book) for key,book in json.loads(raw)['races'].items()})
+              p=Path('results/docs/v1/2026')/(day.replace('-','')+'.json')
+              stadiums=json.loads(p.read_text())['programs']['stadiums'] if p.exists() else {}
+              for key,(origin,book) in books.items():
+                  v,n=map(int,key.split('-'))
+                  c=Counter(reference_races=1)
+                  a=clean(book.get('exacta'))
+                  if a is None:c['reference_incomplete']=1
+                  else:
+                      c['reference_complete']=1
+                      r=stadiums.get(str(v),{}).get('races',{}).get(str(n),{})
+                      po=payout(r,day,v,n)
+                      if not po:c['result_missing_or_nonstandard']=1
+                      else:
+                          k,amount=po
+                          diff=abs(a[k]*100-Decimal(amount))
+                          c.update(payout_compared=1,payout_equal=int(diff==0),payout_within_10_yen=int(diff<=10),payout_difference_over_10_yen=int(diff>10))
+                      b=source_exacta(r,day,v,n)
+                      if b is not None:
+                          equal=sum(a[k]==b[k] for k in expected)
+                          c.update(table_compared=1,quotes_compared=30,quotes_equal=equal,table_equal=int(equal==30))
+                  for bucket in ('all','source/'+origin,'month/'+day[:7],'venue/'+key[:2]):
+                      stats[bucket].update(c)
+          assert stats['all']['reference_races']==53770
+          assert stats['all']['reference_complete']==52184
+          report={'input_sha256':sha,'results_source_commit':pin,'note':'Retrospective data consistency only. Base and Turnmark are different distributors but may share the original provider. Supplement and Turnmark comparison is same-source and not independent. Six normal finishers, no refunds, unique positive exacta payout required. Neither agreement nor payout matching proves official publication time. No forecasts or wagering simulations.','counts':{k:dict(v) for k,v in sorted(stats.items())}}
+          out.parent.mkdir(exist_ok=True)
+          with out.open('x') as f:json.dump(report,f,indent=2)
+          print(json.dumps({k:v for k,v in report['counts'].items() if k=='all' or k.startswith('source/')}))
+          PY
+          git add --sparse -- annual-exacta-consistency-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save annual exacta consistency audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
