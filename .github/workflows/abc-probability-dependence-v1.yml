@@ -1,0 +1,91 @@
+name: Frozen probability dependence audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/abc-probability-dependence-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            abc-2026/trace.jsonl.gz
+            abc-probability-dependence-v1
+      - name: Audit aggregate dependence and probability coherence
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import gzip,json,hashlib,math
+          from pathlib import Path
+          from collections import defaultdict,Counter
+          src=Path('abc-2026/trace.jsonl.gz')
+          sha=hashlib.sha256(src.read_bytes()).hexdigest()
+          out=Path('abc-probability-dependence-v1/summary.json')
+          if out.exists():
+              assert json.loads(out.read_text())['source_sha256']==sha
+              print('Unchanged source; retained');raise SystemExit(0)
+          stats=defaultdict(Counter)
+          seen=set()
+          def valid(p):
+              return type(p) in (float,int) and math.isfinite(p) and -1e-9<=p<=1+1e-9
+          def add(group,event,lanes,individual,joint,actual,outside):
+              assert len(lanes)==2 and len(set(lanes))==2
+              p,q=(individual.get(l) for l in lanes)
+              c=stats[group+'/'+event]
+              c['rows']+=1
+              if not all(valid(x) for x in (p,q,joint)):
+                  c['invalid']+=1;return
+              p,q,joint=(max(0,min(1,x)) for x in (p,q,joint))
+              a,b=(int((l not in actual) if outside else (l in actual)) for l in lanes)
+              y=a*b
+              lo=max(0,p+q-1);hi=min(p,q)
+              c.update(n=1,observed_both=y,observed_one=int(a+b==1),observed_neither=int(a+b==0),
+                       marginal_sum=p+q,independence_sum=p*q,joint_sum=joint,
+                       below_frechet=int(joint<lo-1e-8),above_frechet=int(joint>hi+1e-8),
+                       violation_magnitude=max(lo-joint,joint-hi,0),
+                       squared_joint_error=(joint-y)**2,
+                       squared_independence_error=(p*q-y)**2)
+          for line in gzip.open(src,'rt'):
+              group,day,key,p,b,bp,bi,e,ep,ei,picks,win,pay=json.loads(line)
+              if group not in ('market','historical','live'):continue
+              assert (group,day,key) not in seen
+              seen.add((group,day,key))
+              actual=set(win)
+              assert len(actual)==3
+              add(group,'axis',b,bi,bp,actual,False)
+              add(group,'exclusion',e,ei,ep,actual,True)
+          result={}
+          for k,c in sorted(stats.items()):
+              n=c['n']
+              assert n==c['observed_both']+c['observed_one']+c['observed_neither']
+              result[k]={'rows':c['rows'],'valid':n,'invalid':c['invalid'],
+                         'both_count':c['observed_both'],'one_count':c['observed_one'],'neither_count':c['observed_neither'],
+                         'mean_marginal_pct':round(50*c['marginal_sum']/n,2),
+                         'mean_independence_product_pct':round(100*c['independence_sum']/n,2),
+                         'mean_saved_joint_pct':round(100*c['joint_sum']/n,2),
+                         'observed_joint_pct':round(100*c['observed_both']/n,2),
+                         'below_frechet':c['below_frechet'],'above_frechet':c['above_frechet'],
+                         'mean_bound_violation_pp':round(100*c['violation_magnitude']/n,4),
+                         'brier_saved_joint':round(c['squared_joint_error']/n,6),
+                         'brier_independence_reference':round(c['squared_independence_error']/n,6)}
+          assert result['market/axis']['rows']==49134
+          assert result['market/exclusion']['rows']==49134
+          out.parent.mkdir(exist_ok=True)
+          report={'source_sha256':sha,'rows':len(seen),'aggregate':result,'note':'Retrospective aggregate coherence audit only. Independence product is an algebraic reference, not a new model. Frechet bounds apply only to probabilities from a coherent joint distribution. Historical marginal and joint scores are mixed sources, so violations indicate incompatibility of those scores, not necessarily a defect in either original model. Untimed market data do not represent verified pre-deadline information. No fitting, selections, recommendations or wagering simulations.'}
+          with out.open('x') as f:json.dump(report,f,indent=2)
+          print(json.dumps(result))
+          PY
+          git add --sparse -- abc-probability-dependence-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save frozen aggregate probability dependence audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
