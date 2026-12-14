@@ -1,0 +1,92 @@
+name: Archived timed collection record audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/timed-collection-record-audit-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: timed-collection-record-audit-v1
+      - uses: actions/checkout@v4
+        with:
+          ref: d5302f95e89232caf3107bc6c1fe765b13d42227
+          path: source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            live/2026-12-14/timed
+            live/2026-12-14/results
+            live/2026-12-14/manifest_timed.json
+            live/2026-12-14/collection_policy.json
+      - name: Audit saved records and attempt evidence
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,math,hashlib
+          from pathlib import Path
+          from collections import Counter,defaultdict
+          from itertools import permutations
+          from datetime import datetime
+          root=Path('source/live/2026-12-14')
+          out=Path('timed-collection-record-audit-v1')
+          sha='d5302f95e89232caf3107bc6c1fe765b13d42227'
+          if (out/'summary.json').exists():
+              assert json.loads((out/'summary.json').read_text())['source_commit']==sha
+              print('Unchanged source; retained');raise SystemExit(0)
+          manifest=json.loads((root/'manifest_timed.json').read_text())
+          policy=json.loads((root/'collection_policy.json').read_text())
+          expected={'-'.join(x) for x in permutations('123456',2)}
+          stats=defaultdict(Counter);attempts=defaultdict(Counter)
+          for result in sorted((root/'results').glob('*.json')):
+              key=result.stem
+              for slot in (10,15,8):
+                  c=Counter(races=1)
+                  found=sorted((root/'timed'/key).glob(f'*-{slot:02}.json'))
+                  if len(found)!=1:
+                      c['snapshot_absent' if not found else 'snapshot_ambiguous']=1
+                  else:
+                      d=json.loads(found[0].read_text())
+                      c['snapshot_present']=1
+                      pages=d.get('pages') or {}
+                      page=pages.get('odds2tf') or {}
+                      rec=[a for a in d.get('attempts',[]) if isinstance(a,dict) and a.get('page')=='odds2tf']
+                      c['attempt_evidence']=int(bool(rec))
+                      c['page_evidence']=int(bool(page))
+                      c['required_in_snapshot']=int('odds2tf' in d.get('required_pages',[]))
+                      for a in rec:
+                          attempts[str(slot)][str(a.get('status','unknown'))]+=1
+                      e=page.get('exacta') or {}
+                      q=e.get('odds') or {}
+                      complete=set(q)==expected and all(type(v) in (float,int) and math.isfinite(v) and v>0 for v in q.values())
+                      if complete:
+                          c['complete_positive']=1
+                          try:
+                              fetched=datetime.fromisoformat(page['fetched_at'])
+                              deadline=datetime.fromisoformat(d['deadline'])
+                              c['complete_before_deadline']=int(fetched<deadline)
+                          except (ValueError,TypeError,KeyError):c['complete_timing_unknown']=1
+                      elif page or rec:c['incomplete_with_record']=1
+                      else:c['no_page_or_attempt_record']=1
+                  for b in (str(slot),str(slot)+'/venue/'+key[:2]):stats[b].update(c)
+          assert stats['10']['races']==168
+          report={'source_commit':sha,'date':'2026-12-14','counts':{k:dict(v) for k,v in sorted(stats.items())},'attempt_status_counts':{k:dict(v) for k,v in attempts.items()},'manifest_slots':sorted(manifest.get('slots',{})),'policy_required_pages':policy.get('required_pages',{}),'note':'Archival audit only. Absence of a saved attempt record is not proof no request was made. Complete positive matrices exclude explicit zero or missing cells. No collection, production or forecast changes.'}
+          out.mkdir(exist_ok=True)
+          with (out/'summary.json').open('x') as f:json.dump(report,f,indent=2)
+          print(json.dumps({k:dict(stats[k]) for k in ('10','15','8')}))
+          PY
+          git add --sparse -- timed-collection-record-audit-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save archived timed collection record audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
