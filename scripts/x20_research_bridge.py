@@ -356,6 +356,31 @@ def tail_snapshot(summary,dest,root,scheduled):
     except Exception as exc:
         summary['production_tail_status']=f'{type(exc).__name__}: {exc}'
 
+def x20_exacta_snapshot(summary,row,order,path,dest,key,rev,cut,scheduled):
+    from model.exacta_reference import model_pair_rank
+    if row.get("status")!="saved":return
+    side=dest/"exacta_x20_predictions"/key/rev/"exacta.json"
+    try:
+        at=datetime.now(JST);source_at=timestamp(row["calculated_at"])
+        if row.get("key")!=key or timestamp(row["cutoff"])!=cut or row.get("virtual_only") is not True or row.get("odds_used") is not False:
+            raise ValueError("X20 exacta source mismatch")
+        saved=read(side,{})
+        if not saved and scheduled and source_at<=at and 540<=(cut-at).total_seconds()<=660:
+            ranked=model_pair_rank(row["probabilities"],order)
+            at=datetime.now(JST)
+            if source_at<=at and 540<=(cut-at).total_seconds()<=660:
+                put(side,dict(policy="exacta-x20-marginal-v1",key=key,cutoff=cut.isoformat(),
+                    calculated_at=at.isoformat(),source_calculated_at=row["calculated_at"],source_sha256=sha(path),
+                    ranked=ranked,virtual_only=True,retrospective=False,production_eligible=False,odds_used=False),immutable=True)
+                saved=read(side,{})
+        if saved:
+            saved_at=timestamp(saved["calculated_at"])
+            if saved.get("policy")!="exacta-x20-marginal-v1" or saved.get("key")!=key or timestamp(saved["cutoff"])!=cut or saved.get("source_sha256")!=sha(path) or not source_at<=saved_at<cut or not 540<=(cut-saved_at).total_seconds()<=660 or saved.get("virtual_only") is not True or saved.get("retrospective") is not False:
+                raise ValueError("X20 exacta snapshot mismatch")
+            summary["research_exacta_x20"]=saved
+    except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
+        summary["research_exacta_x20_status"]=f"{type(exc).__name__}: {exc}"
+
 def run(a):
     sys.path.insert(0,str(a.adapter.resolve()/'analysis'))
     from x_frozen_feature_adapter import index_history,build,predict,ORDER
@@ -416,6 +441,7 @@ def run(a):
                     summary["production_axis8_status"]=f"{type(exc).__name__}: {exc}"
             third2_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
             mixed_forward_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
+            x20_exacta_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
             high_forward_snapshot(summary,old,ORDER,path,dest,root,key,rev,cut,r.get("status")=="scheduled")
             latest.append(summary);continue
         if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
@@ -460,6 +486,7 @@ def run(a):
                 summary={k:x for k,x in row.items() if k!="probabilities"}
                 third2_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
                 mixed_forward_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
+                x20_exacta_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
                 high_forward_snapshot(summary,row,ORDER,path,dest,root,key,rev,cut,r.get("status")=="scheduled")
                 latest.append(summary);continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'

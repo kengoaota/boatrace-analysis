@@ -51,4 +51,28 @@ with TemporaryDirectory() as d:
     score(root)
     s=read(root/"exacta_backtest_day.json",{})["metrics"]["exacta_market_top1"]
     assert (s["settled"],s["hits"],s["stake"],s["revenue"],s["roi"])==(1,1,100,1230,1230.)
+# Earlier complete observations are separately labelled, never masquerade as 10-minute inputs.
+early=deepcopy(record);early["slot"]=15
+for quote in (early["pages"]["odds2tf"]["exacta"],early["pages"]["odds3t"]):
+    quote["fetched_at"]=quote["publisher_at"]=(cut-timedelta(minutes=15)).isoformat()
+assert build(early,"23-01",cut,now) is None
+assert set(build(early,"23-01",cut,now,slot=15)["methods"])=={"exacta_market_15m","trifecta_market_marginal_15m"}
+with TemporaryDirectory() as d:
+    root=Path(d)/"2026-12-14";root.mkdir()
+    write_json(root/"schedule.json",{"races":{"23-01":{"deadline_jst":"12:00","status":"scheduled"}}})
+    write_json(root/"timed"/"23-01"/"1200-15.json",early)
+    tick(root,lambda:now)
+    first=read(root/"exacta_latest.json",{})["races"][0]["methods"]
+    assert set(first)=={"exacta_market_15m","trifecta_market_marginal_15m"}
+    write_json(root/"timed"/"23-01"/"1200-10.json",record)
+    tick(root,lambda:now+timedelta(seconds=20))
+    final=read(root/"exacta_latest.json",{})["races"][0]["methods"]
+    assert set(final)==set(METHODS)
+    assert all(final[k]==v for k,v in first.items())
+    write_json(root/"results"/"23-01.json",raw)
+    score(root)
+    assert read(root/"exacta_backtest_day.json",{})["metrics"]["exacta_market_15m_top1"]["hits"]==1
+order=list(itertools.permutations(range(6),3))
+probs=[.25 if row[:2]==(2,0) else 0. for row in order]
+assert model_pair_rank(probs,order)[0]=={"combination":"3-1","model_probability":1.,"odds":None}
 print("exacta forward freeze, complete book, cutoff and payout tests passed")

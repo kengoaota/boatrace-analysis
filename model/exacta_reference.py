@@ -5,38 +5,41 @@ from .runtime import read,write_json,JST
 POLICY="exacta-market-marginal-shadow-v1"
 PAIRS={"-".join(x) for x in itertools.permutations("123456",2)}
 TRIPLES={"-".join(x) for x in itertools.permutations("123456",3)}
-METHODS=("exacta_market","trifecta_market_marginal")
+METHODS=("exacta_market","trifecta_market_marginal","exacta_market_15m","trifecta_market_marginal_15m")
 def stamp(x):return datetime.fromisoformat(x)
-def valid_time(q,cut,now):
+def valid_time(q,cut,now,slot=10):
+    low,high=(540,660) if slot==10 else (840,960)
+    publisher_high=high if slot==10 else 1020
     try:
         a=stamp(q["fetched_at"]);p=stamp(q["publisher_at"])
         return (q.get("closing",False) is False and stamp(q["deadline"])==cut
-                and 540<=(cut-a).total_seconds()<=660 and 540<=(cut-p).total_seconds()<=660
+                and low<=(cut-a).total_seconds()<=high and low<=(cut-p).total_seconds()<=publisher_high
                 and p<=a<=now<cut)
     except (TypeError,KeyError,ValueError,AttributeError):return False
 def valid_quote(v):
     return type(v) in (int,float) and math.isfinite(v) and v>=1
-def valid_book(q,keys,cut,now):
-    return (valid_time(q,cut,now) and q.get("status")=="saved"
+def valid_book(q,keys,cut,now,slot=10):
+    return (valid_time(q,cut,now,slot) and q.get("status")=="saved"
             and isinstance(q.get("odds"),dict) and set(q["odds"])==keys
             and all(valid_quote(v) for v in q["odds"].values()))
 def weights(odds):
     inv={k:1/v for k,v in odds.items()};total=sum(inv.values())
     return {k:v/total for k,v in inv.items()}
-def build(record,key,cut,now):
+def build(record,key,cut,now,slot=10):
+    if slot not in (10,15):return None
     try:
-        if record["slot"]!=10 or stamp(record["deadline"])!=cut or not 540<=(cut-now).total_seconds()<=660:return None
+        if record["slot"]!=slot or stamp(record["deadline"])!=cut or not 540<=(cut-now).total_seconds()<=660:return None
         pages=record["pages"]
     except (TypeError,KeyError,ValueError):return None
     q=pages.get("odds2tf",{}).get("exacta",{})
     t=pages.get("odds3t",{})
     # Independently eligible references; never normalize an incomplete book.
-    quotes=q.get("odds",{}) if valid_time(q,cut,now) and q.get("closing") is False else {}
+    quotes=q.get("odds",{}) if valid_time(q,cut,now,slot) and q.get("closing") is False else {}
     if not isinstance(quotes,dict):quotes={}
     methods={}
-    if q.get("closing") is False and valid_book(q,PAIRS,cut,now):
+    if q.get("closing") is False and valid_book(q,PAIRS,cut,now,slot):
         methods["exacta_market"]=(weights(q["odds"]),q)
-    if valid_book(t,TRIPLES,cut,now):
+    if valid_book(t,TRIPLES,cut,now,slot):
         marginal={k:0. for k in PAIRS}
         for k,v in weights(t["odds"]).items():marginal[k[:3]]+=v
         methods["trifecta_market_marginal"]=(marginal,t)
@@ -44,7 +47,7 @@ def build(record,key,cut,now):
     result={}
     for name,(probs,source) in methods.items():
         rank=sorted(probs,key=lambda k:(-probs[k],k))
-        result[name]={"ranked":[{"combination":k,"market_probability":probs[k],
+        result[name if slot==10 else name+"_15m"]={"source_slot":slot,"ranked":[{"combination":k,"market_probability":probs[k],
                                 "odds":quotes[k] if valid_quote(quotes.get(k)) else None} for k in rank[:5]],
                       "calculated_at":now.isoformat(),"source_odds_at":source["fetched_at"],
                       "source_publisher_at":source["publisher_at"],
@@ -53,6 +56,16 @@ def build(record,key,cut,now):
     return dict(policy=POLICY,key=key,date=cut.date().isoformat(),cutoff=cut.isoformat(),calculated_at=now.isoformat(),slot=10,
                 virtual_only=True,retrospective=False,odds_at=q.get("fetched_at") if quotes else None,
                 publisher_at=q.get("publisher_at") if quotes else None,methods=result)
+def model_pair_rank(probabilities, order):
+    """Marginalize a validated 120-way model distribution, independent of odds."""
+    rows=list(order);probs=list(probabilities)
+    if len(rows)!=120 or len(probs)!=120:raise ValueError("invalid X20 size")
+    keys=["-".join(str(int(i)+1) for i in row) for row in rows]
+    if set(keys)!=TRIPLES or any(not math.isfinite(float(v)) or float(v)<0 for v in probs) or abs(sum(probs)-1)>1e-6:
+        raise ValueError("invalid X20 distribution")
+    pairs={k:0. for k in PAIRS}
+    for key,v in zip(keys,probs):pairs[key[:3]]+=float(v)
+    return [{"combination":k,"model_probability":pairs[k],"odds":None} for k in sorted(pairs,key=lambda k:(-pairs[k],k))[:5]]
 def tick(root,clock=lambda:datetime.now(JST)):
     entries=[]
     for key,r in read(root/"schedule.json",{}).get("races",{}).items():
@@ -61,8 +74,18 @@ def tick(root,clock=lambda:datetime.now(JST)):
         rev=cut.strftime("%H%M");path=root/"exacta_reference"/key/f"{rev}.json"
         p=read(path,{})
         now=clock()
-        if r.get("status")=="scheduled" and 540<=(cut-now).total_seconds()<=660 and (not p or not all(m in p.get("methods",{}) for m in METHODS)):
+        if r.get("status")=="scheduled" and 540<=(cut-now).total_seconds()<=660 and (not p or not all(m in p.get("methods",{}) for m in METHODS[:2])):
             fresh=build(read(root/"timed"/key/f"{rev}-10.json",{}),key,cut,clock())
+            # Separately labelled earlier complete books, only when the corresponding
+            # 10-minute method is absent. Never backdate or overwrite a forecast.
+            if 540<=(cut-clock()).total_seconds()<=660:
+                fallback=build(read(root/"timed"/key/f"{rev}-15.json",{}),key,cut,clock(),slot=15)
+                if fallback:
+                    existing=set(p.get("methods",{}))|set((fresh or {}).get("methods",{}))
+                    missing={m:v for m,v in fallback["methods"].items() if m.removesuffix("_15m") not in existing and m not in existing}
+                    if missing:
+                        if fresh:fresh=dict(fresh,methods={**fresh["methods"],**missing})
+                        else:fresh=dict(fallback,methods=missing)
             if fresh and 540<=(cut-clock()).total_seconds()<=660:
                 if not p:
                     p=fresh
