@@ -101,6 +101,19 @@ def record(root,day,key,deadline,slot,pages,attempts):
         payload['publisher_skew_seconds']=abs((a-b).total_seconds())
     write_json(root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json',payload)
 
+def write_slot_diagnostic(root, ident, diagnostic_id, event, detail=None):
+    """Best-effort separate evidence. Never modify a quote or slot snapshot."""
+    if ident[0]!='slot' or ident[4]!='odds2tf':
+        return
+    _,key,deadline,slot,page=ident
+    path=root/'slot_diagnostics'/key/f'{deadline:%H%M}-{slot:02}'/f'{diagnostic_id}-{event}.json'
+    try:
+        write_json(path,{'race':key,'slot':slot,'page':page,
+                         'deadline':stamp(deadline),'at':stamp(datetime.now(JST)),
+                         'diagnostic_id':diagnostic_id,'event':event,'detail':detail})
+    except Exception as exc:
+        print(f'slot diagnostic write failed: {type(exc).__name__}',flush=True)
+
 def run(root,minutes,venue=None,recover_days=0):
     day=datetime.now(JST).date()
     end=min(datetime.now(JST)+timedelta(minutes=minutes),datetime.combine(day+timedelta(days=1),time(0),JST))
@@ -110,6 +123,8 @@ def run(root,minutes,venue=None,recover_days=0):
     active=read(root/'schedule.json',{}).get('races',{})
     pools={k:ThreadPoolExecutor(max_workers=n) for k,n in LIMITS.items()}
     jobs={}; tasks=set(); attempts=defaultdict(int); retry_at={}; cache={}; errors={}
+    from uuid import uuid4
+    diagnostic_ids={}
     schedule_at=0; archive_at=0; status_at=0; last_work=monotonic()
     timetable_checked=set()
     reference_pending=os.environ.get('BOATRACE_REACQUIRE_ODDS')=='1' or 3<=datetime.now(JST).hour<23
@@ -128,7 +143,12 @@ def run(root,minutes,venue=None,recover_days=0):
             recovery_busy=past_future is not None and not past_future.done()
             if not admission_limit(g,ident,official,recovery_busy,result_due,schedule_due):return False
         if ident in tasks or sum(v[0]==g for v in jobs.values())>=LIMITS[g]:return False
-        jobs[pools[g].submit(fn,*args)]=(g,ident);tasks.add(ident);return True
+        jobs[pools[g].submit(fn,*args)]=(g,ident);tasks.add(ident)
+        if ident[0]=='slot' and ident[4]=='odds2tf':
+            diagnostic_id=uuid4().hex
+            diagnostic_ids[ident]=diagnostic_id
+            write_slot_diagnostic(root,ident,diagnostic_id,'submitted')
+        return True
     def result_backlog():
         posted=[(key,row) for key,row in active.items() if row.get('status')=='result_posted' and (not venue or row['venue']==venue)]
         missing=[(key,row) for key,row in posted if not (root/'results'/f'{key}.json').is_file()]
@@ -156,8 +176,14 @@ def run(root,minutes,venue=None,recover_days=0):
         for future,(g,ident) in list(jobs.items()):
             if not future.done():continue
             del jobs[future];tasks.discard(ident)
+            diagnostic_id=diagnostic_ids.pop(ident,None)
+            phase='future'
             try:
                 value=future.result()
+                phase='processing'
+                if diagnostic_id:
+                    write_slot_diagnostic(root,ident,diagnostic_id,'returned',
+                                          str(value.get('status','unknown')) if isinstance(value,dict) else 'unexpected_type')
                 errors.pop(str(ident),None)
                 if ident[0]=='schedule':active=value
                 elif ident[0]=='reference':
@@ -211,6 +237,10 @@ def run(root,minutes,venue=None,recover_days=0):
                 # result/recovery writes are in independent workers.
             except Exception as exc:
                 errors[str(ident)]=f'{type(exc).__name__}: {exc}'
+                if diagnostic_id:
+                    write_slot_diagnostic(root,ident,diagnostic_id,
+                                          'exception' if phase=='future' else 'processing_exception',
+                                          type(exc).__name__)
             if ident[0]=='slot' and ident[3] in (10,15) and ident[4]=='odds2tf':
                 retry_at[ident]=monotonic()+15
                 continue
