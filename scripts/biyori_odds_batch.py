@@ -87,6 +87,70 @@ class Pace:
     def cooldown(self,attempt):
         return max(self.interval,15.*2**attempt)
 
+
+
+def spread(source,state):
+    # Keep priority within a venue. Start each round with a different venue.
+    from collections import defaultdict
+    turn=defaultdict(int)
+    ordered=[]
+    for n,x in enumerate(sorted(source,key=lambda x:target_priority(x,state),reverse=True)):
+        venue=int(x['venue'])
+        ordered.append((defer_key(x) in state,turn[venue],n,x))
+        turn[venue]+=1
+    return [x for _,_,_,x in sorted(ordered)]
+
+def parse_exacta(rows):
+    """Only a full set of 30 directed pairs with explicit relative time labels."""
+    pairs=set(itertools.permutations(range(1,7),2))
+    first=None
+    labels=[]
+    out={}
+    for row in rows:
+        if not row:continue
+        boat=lane(row[0])
+        if not boat:continue
+        if any('分前' in c['text'] for c in row[1:]):
+            first=boat
+            labels=[]
+            for c in row[1:]:
+                m=re.fullmatch(r'(30|20|15|10|5)\s*分前',c['text'].strip())
+                labels.append(m[1] if m else None)
+            if len(set(labels)-{None})!=sum(s is not None for s in labels):return {}
+            continue
+        if not first or first==boat or len(row)!=len(labels)+1:continue
+        key=(first,boat)
+        for slot,c in zip(labels,row[1:]):
+            if not slot:continue
+            try:value=float(c['text'].replace(',',''))
+            except ValueError:continue
+            if not math.isfinite(value) or value<1:continue
+            book=out.setdefault(slot,{})
+            if key in book:return {}
+            book[key]=value
+    return {s:{f'{a}-{b}':v for (a,b),v in book.items()} for s,book in out.items() if set(book)==pairs}
+
+def exacta_history(page,wait,check):
+    # Do not navigate to other pages or treat quinella, final or tierce as exacta.
+    tabs=page.locator('button:visible,[role=tab]:visible,a:visible,li:visible,label:visible').filter(
+        has_text=re.compile(r'^\s*[2２二]連単(?:オッズ(?:履歴)?)?\s*$'))
+    try:
+        if tabs.count()!=1:return 'no_unique_tab',{}
+        tab=tabs.first
+        if not tab.evaluate("""el=>{const h=el.getAttribute('href')||'';
+            return !h || h.startsWith('#') || h.startsWith('javascript:');}"""):
+            return 'external_navigation_skipped',{}
+        tab.click(timeout=4000)
+        wait()
+        tables=page.locator('table.odds_table:visible').evaluate_all("""ts=>ts.map(t=>Array.from(t.rows,r=>Array.from(r.cells,c=>({text:c.innerText.trim(),cls:c.className}))))""")
+        check()
+        books=[parse_exacta(t) for t in tables if len(t)==36]
+        if len(books)==1 and books[0]:return 'verified_relative',books[0]
+        return 'no_complete_ordered_history',{}
+    except BrowserTimeout:
+        check()
+        return 'tab_timeout',{}
+
 def collect(page,target,rp,pace,events):
     d,v,r=target['date'],target['venue'],target['race']
     url=f'{BASE}/race_shusso.php?hiduke={d.replace("-","")}&place_no={v}&race_no={r}&slider=6'
@@ -145,6 +209,10 @@ def collect(page,target,rp,pace,events):
     if len(maps)!=1:raise ValueError('history table ambiguous or invalid; manual review')
     obs=maps[0]
     result={'date':d,'venue':v,'race':r,'status':'parsed','market':'tierce','source':BASE,'source_url':url,'retrieved_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'requested_missing':target['missing_exact'],'slots':{str(slot):{'count':len(values),'complete':set(values)==EXPECTED['tierce'],'quality':'source_relative_label'} for slot,values in obs.items()},'odds':{str(slot):{'-'.join(map(str,k)):v for k,v in values.items()} for slot,values in obs.items()}}
+    status,book=exacta_history(page,wait,check)
+    result['exacta_history']={'status':status,'market':'exacta','quality':'source_relative_label_only',
+        'odds':book,'retrieved_at':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    print(json.dumps({'exacta_history':status,'slots':list(book),'key':defer_key(target)}),flush=True)
     pace.success(max(0.,time.monotonic()-started-waited))
     return result
 
@@ -181,18 +249,23 @@ def main():
     latest=(datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date()-datetime.timedelta(days=1)).isoformat()
     trial=os.environ.get('BIYORI_OTHER_RACE_TRIAL')=='1'
     trial_venues=set()
-    for x in sorted(source,key=lambda x:target_priority(x,deferred_state),reverse=True):
+    candidates=[]
+    for x in source:
         if not ('2026-01-01'<=x['date']<=latest):continue
         if not any(y['slot'] in (10,20) and y['market']=='tierce' for y in x['missing_exact']):continue
         dest=root/x['date']/f"{int(x['venue']):02d}-{int(x['race']):02d}.json"
         if dest.exists() or dest in seen:continue
         if not may_select(x,deferred_state,time.time(),trial):
             skipped_deferred+=1;continue
+        seen.add(dest)
+        candidates.append(x)
+    for x in spread(candidates,deferred_state):
+        dest=root/x['date']/f"{int(x['venue']):02d}-{int(x['race']):02d}.json"
         if trial and int(x['venue']) in trial_venues:continue
         trial_venues.add(int(x['venue']))
-        seen.add(dest);targets.append((x,dest))
+        targets.append((x,dest))
         if len(targets)>=limit:break
-    print(json.dumps({'target_order':'never-deferred first; newest date then missing 10 minutes; trial uses distinct venues','latest_completed_date':latest,'targets_by_date':dict(__import__('collections').Counter(x['date'] for x,_ in targets)),'deferred_cooldown_skipped':skipped_deferred},ensure_ascii=False),flush=True)
+    print(json.dumps({'target_order':'never-deferred first; rotate venues then newest date then missing 10 minutes; trial uses distinct venues','latest_completed_date':latest,'targets_by_date':dict(__import__('collections').Counter(x['date'] for x,_ in targets)),'deferred_cooldown_skipped':skipped_deferred},ensure_ascii=False),flush=True)
     pending=[];report=[];deferred=[];unavailable=[]
     def flush():
         if not pending:return

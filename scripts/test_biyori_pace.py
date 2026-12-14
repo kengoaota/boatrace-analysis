@@ -34,4 +34,20 @@ class Policy(unittest.TestCase):
         self.assertTrue(eligible_after({'retry_after_epoch':100},100))
         self.assertTrue(eligible_after(None,99))
         self.assertEqual(defer_key({'date':'2026-12-02','venue':1,'race':2}),'2026-12-02/01-02')
+    def test_exacta(self):
+        from biyori_odds_batch import parse_exacta,spread
+        def cell(n):return dict(text=str(n),cls=f'course{n}')
+        rows=[]
+        for a in range(1,7):
+            rows.append([cell(a),cell('15分前'),cell('10分前'),cell('確定')])
+            for b in range(1,7):
+                if b!=a:rows.append([cell(b),cell(a*10+b),cell(b*10+a),cell(999)])
+        out=parse_exacta(rows)
+        self.assertEqual(set(out),{'10','15'})
+        self.assertEqual(out['10']['2-1'],12)
+        self.assertEqual(out['15']['2-1'],21)
+        self.assertFalse(parse_exacta(rows[:-1]))
+        self.assertFalse(parse_exacta(rows+[rows[-1]]))
+        src=[dict(date='2026-01-01',venue=v,race=r,missing_exact=[]) for v in (1,2,3) for r in (1,2)]
+        self.assertEqual(len({x['venue'] for x in spread(src,{})[:3]}),3)
 if __name__=='__main__':unittest.main()
