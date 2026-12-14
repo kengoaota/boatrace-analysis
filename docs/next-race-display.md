@@ -89,3 +89,8 @@ research-independent-live の YYYY-MM-DD/adaptive_trend_reviews/HHMM.json に判
 - 同じレースの3連単表示とは別に、boatrace-live の live/YYYY-MM-DD/exacta_latest.json を参照。policy=exacta-market-marginal-shadow-v1、virtual_only=true、retrospective=false、key・date・cutoffが一致する締切10分前（11〜9分前）の保存分のみ。表示時再計算禁止。既存の本番見送りを解除しない。
 - exacta_market は30通りの逆オッズ正規化、trifecta_market_marginal は120通りの逆オッズ正規化後に1・2着を周辺化した比較方式。確率は市場由来の未校正参考値。各方式 ranked の先頭1・3・5点を比較用に表示し、各保存オッズと方式を併記。未保存は未算出。推奨購入やモデル昇格ではない。
 - 当日の成績は exacta_backtest_day.json の metrics の同一方式・同一点数から照合R数、的中数・的中R、的中率、投資、払戻、回収率、純利益を表示。各100円仮想評価。3連単成績および遡及研究とは分離。
+
+### 2連単欠測時の独立保存
+- 2連単市場型は有効30通りの完全な同一時刻観測のみ。3連単連動型は有効120通りの独立した同一時刻観測で保存し、2連単オッズが欠測なら該当出目の odds は null（未取得）。不完全な市場を正規化せず、推測補完しない。
+- 方式ごとの初回締切前保存を固定。許容窓内に未保存方式だけ追加可能。締切後は追加禁止。計算・ソース時刻は methods の calculated_at / source_odds_at / source_publisher_at を参照。既存予測の変更禁止。
+- 10分前の2連単取得が不完全なら既存の収集枠・同時実行上限内で最大1回追加試行。追加試行の結果は順序付き市場の独立した時刻付き観測として保持。既存3連単方式・通知・実購入には連動させない。

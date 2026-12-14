@@ -52,6 +52,19 @@ def eligible(page,planned,deadline):
         return page.get('status')=='saved' and planned<=fetched<=planned+WINDOW and fetched<deadline
     except (KeyError,ValueError,TypeError): return False
 
+def exacta_retry_needed(slot,page,row):
+    return slot==10 and page=='odds2tf' and row.get('exacta',{}).get('status') in ('partial','unavailable','missing')
+
+def choose_exacta_observation(old,new,planned,deadline):
+    # Nested ordered market has independent timestamps; preserve legacy unordered observation.
+    def quality(q):
+        try:
+            at,pub,cut=(datetime.fromisoformat(q[k]) for k in ('fetched_at','publisher_at','deadline'))
+            if cut!=deadline or not planned<=at<=planned+WINDOW or not pub<=at<deadline or q.get('closing') is not False:return -1
+            return int(q.get('valid_quotes',0))
+        except (TypeError,ValueError,KeyError):return -1
+    return new if quality(new)>quality(old) else old
+
 def record(root,day,key,deadline,slot,pages,attempts):
     planned=deadline-timedelta(minutes=slot)
     required=[p for p in SLOTS[slot] if not optional_page(slot,p)]
@@ -155,8 +168,13 @@ def run(root,minutes,venue=None,recover_days=0):
                     _,key,deadline,slot,page=ident
                     pages,log,old=slot_data(key,deadline,slot)
                     planned=deadline-timedelta(minutes=slot)
-                    if not eligible(pages.get(page,{}),planned,deadline):
-                        pages[page]=choose_timed_quote(pages.get(page,{}),value,planned,deadline,WINDOW) if page.startswith('odds') else value
+                    previous=pages.get(page,{})
+                    if not eligible(previous,planned,deadline):
+                        pages[page]=choose_timed_quote(previous,value,planned,deadline,WINDOW) if page.startswith('odds') else value
+                    if page=='odds2tf' and slot==10:
+                        nested=choose_exacta_observation(previous.get('exacta',{}),value.get('exacta',{}),planned,deadline)
+                        if nested and pages.get(page,{}).get('exacta')!=nested:
+                            pages[page]=dict(pages.get(page,{}),exacta=nested)
                     log.append({k:v for k,v in value.items() if k not in ('odds','tables','preview','exacta')})
                     record(root,day,key,deadline,slot,pages,log)
                 elif ident[0]=='result':
@@ -246,7 +264,7 @@ def run(root,minutes,venue=None,recover_days=0):
                     if now<planned:continue
                     pages,log,old=slot_data(key,deadline,slot)
                     if old=='missed':continue
-                    if all(eligible(pages.get(p,{}),planned,deadline) for p in pages_needed):continue
+                    if all(eligible(pages.get(p,{}),planned,deadline) and not exacta_retry_needed(slot,p,pages.get(p,{})) for p in pages_needed):continue
                     if now>planned+WINDOW:
                         # No fictional late observations; never overwrite an older completed slot.
                         if not pages and not (root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json').exists() and not any(i[:4]==('slot',key,deadline,slot) for i in tasks):
@@ -255,8 +273,9 @@ def run(root,minutes,venue=None,recover_days=0):
                         continue
                     for page in pages_needed:
                         ident=('slot',key,deadline,slot,page)
-                        if eligible(pages.get(page,{}),planned,deadline) or attempts[ident]>=3 or tick<retry_at.get(ident,0):continue
-                        if optional_page(slot,page) and attempts[ident]:continue
+                        exacta_retry=exacta_retry_needed(slot,page,pages.get(page,{})) and attempts[ident]==1
+                        if (eligible(pages.get(page,{}),planned,deadline) and not exacta_retry) or attempts[ident]>=3 or tick<retry_at.get(ident,0):continue
+                        if optional_page(slot,page) and attempts[ident] and not exacta_retry:continue
                         if page=='beforeinfo' and ('exhibition',key,deadline) in tasks:continue
                         due.append((slot!=8,planned,optional_page(slot,page),ident,row,page,deadline))
             for _,planned,_,ident,row,page,deadline in sorted(due,key=lambda x:(x[5]=='odds2tf',x[5]!='beforeinfo',*x[:3])):

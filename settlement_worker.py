@@ -12,6 +12,7 @@ from model.score_day import write_day
 from model.trifecta import score_to_file as score_trifecta
 from model.flexible_market import score as score_flexible
 from model.exhibition14_dual import score as score_dual
+from model.exacta_reference import score as score_exacta
 from scripts.monitor_input_signature import local_settlement_signature
 
 def score_once(root,include_scores=True):
@@ -19,6 +20,9 @@ def score_once(root,include_scores=True):
     for name,fn in ([('baseline',write_day),('trifecta',score_trifecta),('flexible_market',score_flexible),('dual',score_dual)] if include_scores else []):
         try:fn(root)
         except Exception as e:errors[name]=f'{type(e).__name__}: {str(e)[:180]}'
+    # Exacta updates independently of the legacy settlement signature.
+    try:score_exacta(root)
+    except Exception as e:errors['exacta']=f'{type(e).__name__}: {str(e)[:180]}'
     races=read(root/'schedule.json',{}).get('races',{})
     try:
         issues=read(root/'collector_status.json',{}).get('issues',{})

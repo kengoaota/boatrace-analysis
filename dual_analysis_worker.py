@@ -5,6 +5,7 @@ from pathlib import Path
 from time import sleep,monotonic
 from model.exhibition14_dual import StateRef,tick,score
 from model.runtime import JST,read,write_json
+from model.exacta_reference import tick as exacta_tick, score as exacta_score
 
 def run(root,stop,external_score=False):
     ref=StateRef()
@@ -14,6 +15,13 @@ def run(root,stop,external_score=False):
     next_score=0
     while True:
         final=stop.exists()
+        # Deadline-sensitive exacta references before archive-dependent research.
+        try:
+            exacta_tick(root)
+            if not external_score and (monotonic()>=next_score or final):exacta_score(root)
+            write_json(root/'exacta_worker_status.json',dict(at=datetime.now(JST).isoformat(),status='finished' if final else 'running',virtual_only=True))
+        except Exception as e:
+            write_json(root/'exacta_worker_status.json',dict(at=datetime.now(JST).isoformat(),status='error',error=str(e)[:200],virtual_only=True))
         try:
             tick(root,ref)
             if monotonic()>=next_score or final:

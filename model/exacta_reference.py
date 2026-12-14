@@ -7,36 +7,52 @@ PAIRS={"-".join(x) for x in itertools.permutations("123456",2)}
 TRIPLES={"-".join(x) for x in itertools.permutations("123456",3)}
 METHODS=("exacta_market","trifecta_market_marginal")
 def stamp(x):return datetime.fromisoformat(x)
-def valid_book(q,keys,cut,now):
+def valid_time(q,cut,now):
     try:
         a=stamp(q["fetched_at"]);p=stamp(q["publisher_at"])
-        return (q["status"]=="saved" and q.get("closing",False) is False and stamp(q["deadline"])==cut
+        return (q.get("closing",False) is False and stamp(q["deadline"])==cut
                 and 540<=(cut-a).total_seconds()<=660 and 540<=(cut-p).total_seconds()<=660
-                and p<=a<=now<cut and set(q["odds"])==keys
-                and all(type(v) in (int,float) and math.isfinite(v) and v>=1 for v in q["odds"].values()))
-    except (TypeError,KeyError,ValueError):return False
+                and p<=a<=now<cut)
+    except (TypeError,KeyError,ValueError,AttributeError):return False
+def valid_quote(v):
+    return type(v) in (int,float) and math.isfinite(v) and v>=1
+def valid_book(q,keys,cut,now):
+    return (valid_time(q,cut,now) and q.get("status")=="saved"
+            and isinstance(q.get("odds"),dict) and set(q["odds"])==keys
+            and all(valid_quote(v) for v in q["odds"].values()))
 def weights(odds):
     inv={k:1/v for k,v in odds.items()};total=sum(inv.values())
     return {k:v/total for k,v in inv.items()}
 def build(record,key,cut,now):
     try:
         if record["slot"]!=10 or stamp(record["deadline"])!=cut or not 540<=(cut-now).total_seconds()<=660:return None
-        q=record["pages"]["odds2tf"]["exacta"]
-        if q.get("closing") is not False or not valid_book(q,PAIRS,cut,now):return None
+        pages=record["pages"]
     except (TypeError,KeyError,ValueError):return None
-    methods={"exacta_market":weights(q["odds"])}
-    t=record["pages"].get("odds3t",{})
+    q=pages.get("odds2tf",{}).get("exacta",{})
+    t=pages.get("odds3t",{})
+    # Independently eligible references; never normalize an incomplete book.
+    quotes=q.get("odds",{}) if valid_time(q,cut,now) and q.get("closing") is False else {}
+    if not isinstance(quotes,dict):quotes={}
+    methods={}
+    if q.get("closing") is False and valid_book(q,PAIRS,cut,now):
+        methods["exacta_market"]=(weights(q["odds"]),q)
     if valid_book(t,TRIPLES,cut,now):
         marginal={k:0. for k in PAIRS}
         for k,v in weights(t["odds"]).items():marginal[k[:3]]+=v
-        methods["trifecta_market_marginal"]=marginal
+        methods["trifecta_market_marginal"]=(marginal,t)
+    if not methods:return None
     result={}
-    for name,probs in methods.items():
+    for name,(probs,source) in methods.items():
         rank=sorted(probs,key=lambda k:(-probs[k],k))
-        result[name]={"ranked":[{"combination":k,"market_probability":probs[k],"odds":q["odds"][k]} for k in rank[:5]],
+        result[name]={"ranked":[{"combination":k,"market_probability":probs[k],
+                                "odds":quotes[k] if valid_quote(quotes.get(k)) else None} for k in rank[:5]],
+                      "calculated_at":now.isoformat(),"source_odds_at":source["fetched_at"],
+                      "source_publisher_at":source["publisher_at"],
+                      "exacta_odds_at":q.get("fetched_at") if quotes else None,
                       "probability_kind":"normalized_market_implied_not_calibrated"}
     return dict(policy=POLICY,key=key,date=cut.date().isoformat(),cutoff=cut.isoformat(),calculated_at=now.isoformat(),slot=10,
-                virtual_only=True,retrospective=False,odds_at=q["fetched_at"],publisher_at=q["publisher_at"],methods=result)
+                virtual_only=True,retrospective=False,odds_at=q.get("fetched_at") if quotes else None,
+                publisher_at=q.get("publisher_at") if quotes else None,methods=result)
 def tick(root,clock=lambda:datetime.now(JST)):
     entries=[]
     for key,r in read(root/"schedule.json",{}).get("races",{}).items():
@@ -45,10 +61,17 @@ def tick(root,clock=lambda:datetime.now(JST)):
         rev=cut.strftime("%H%M");path=root/"exacta_reference"/key/f"{rev}.json"
         p=read(path,{})
         now=clock()
-        if not p and r.get("status")=="scheduled" and 540<=(cut-now).total_seconds()<=660:
-            p=build(read(root/"timed"/key/f"{rev}-10.json",{}),key,cut,clock())
-            if p and clock()<cut:
-                write_json(path,p)
+        if r.get("status")=="scheduled" and 540<=(cut-now).total_seconds()<=660 and (not p or not all(m in p.get("methods",{}) for m in METHODS)):
+            fresh=build(read(root/"timed"/key/f"{rev}-10.json",{}),key,cut,clock())
+            if fresh and 540<=(cut-clock()).total_seconds()<=660:
+                if not p:
+                    p=fresh
+                    write_json(path,p)
+                elif p.get("policy")==POLICY and p.get("cutoff")==cut.isoformat():
+                    additions={m:v for m,v in fresh["methods"].items() if m not in p.get("methods",{})}
+                    if additions:
+                        p=dict(p,methods={**p["methods"],**additions})
+                        write_json(path,p)
         if p and p.get("policy")==POLICY and p.get("cutoff")==cut.isoformat():entries.append(p)
     target=root/"exacta_latest.json"
     data=dict(date=root.name,policy=POLICY,virtual_only=True,races=sorted(entries,key=lambda p:(p["cutoff"],p["key"])))
@@ -84,6 +107,10 @@ def score(root):
         except (KeyError,TypeError,ValueError):continue
         for m,data in p["methods"].items():
             if m not in METHODS:continue
+            try:
+                at=stamp(data.get("calculated_at",p["calculated_at"]))
+                if not 540<=(cut-at).total_seconds()<=660:continue
+            except (KeyError,TypeError,ValueError):continue
             ranked=data["ranked"]
             for n in (1,3,5):
                 picks=[q["combination"] for q in ranked[:n]]

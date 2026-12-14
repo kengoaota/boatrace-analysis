@@ -19,9 +19,17 @@ assert p["methods"]["exacta_market"]["ranked"][0]["combination"]=="2-1"
 assert p["methods"]["trifecta_market_marginal"]["ranked"][0]["combination"]=="3-1"
 assert build(record,"23-01",cut,cut) is None
 bad=deepcopy(record);bad["pages"]["odds2tf"]["exacta"]["closing"]=True
-assert build(bad,"23-01",cut,now) is None
-bad=deepcopy(record);bad["pages"]["odds2tf"]["exacta"]["odds"].pop("1-2")
-assert build(bad,"23-01",cut,now) is None
+assert set(build(bad,"23-01",cut,now)["methods"])=={"trifecta_market_marginal"}
+bad=deepcopy(record);bad["pages"]["odds2tf"]["exacta"]["odds"].pop("3-1")
+bad["pages"]["odds2tf"]["exacta"]["status"]="partial"
+partial=build(bad,"23-01",cut,now)
+assert set(partial["methods"])=={"trifecta_market_marginal"}
+assert partial["methods"]["trifecta_market_marginal"]["ranked"][0]["odds"] is None
+only3=deepcopy(record);only3["pages"].pop("odds2tf")
+assert set(build(only3,"23-01",cut,now)["methods"])=={"trifecta_market_marginal"}
+only2=deepcopy(record);only2["pages"].pop("odds3t")
+assert set(build(only2,"23-01",cut,now)["methods"])=={"exacta_market"}
+assert build({"slot":10,"deadline":cut.isoformat(),"pages":{}},"23-01",cut,now) is None
 raw={"status":"confirmed","fetched_at":(cut+timedelta(minutes=10)).isoformat(),"tables":[[["勝式","組番","払戻金","人気"],["2連単","2 - 1","¥1,230","1"]]]}
 assert settle("2-1",raw)==(1230,1,0)
 assert settle("1-2",raw)==(0,0,0)
@@ -29,10 +37,15 @@ assert settle("1-2",{"status":"cancelled"})==(100,0,1)
 with TemporaryDirectory() as d:
     root=Path(d)/"2026-12-14";root.mkdir()
     write_json(root/"schedule.json",{"races":{"23-01":{"deadline_jst":"12:00","status":"scheduled"}}})
-    write_json(root/"timed"/"23-01"/"1200-10.json",record)
+    write_json(root/"timed"/"23-01"/"1200-10.json",bad)
     tick(root,lambda:now)
-    old=read(root/"exacta_latest.json",{})
+    initial=read(root/"exacta_latest.json",{})["races"][0]["methods"]
+    write_json(root/"timed"/"23-01"/"1200-10.json",record)
     tick(root,lambda:now+timedelta(seconds=20))
+    old=read(root/"exacta_latest.json",{})
+    assert old["races"][0]["methods"]["trifecta_market_marginal"]==initial["trifecta_market_marginal"]
+    assert "exacta_market" in old["races"][0]["methods"]
+    tick(root,lambda:now+timedelta(seconds=30))
     assert read(root/"exacta_latest.json",{})==old
     write_json(root/"results"/"23-01.json",raw)
     score(root)

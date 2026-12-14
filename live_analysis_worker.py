@@ -77,10 +77,10 @@ def run_core(root,stop,external_dual=False,external_score=False):
                     publish_day(root,only_key=key);signatures[key]=(cutoff,sig)
                     notifier.consider(key,races[key])
             # Independent exacta shadow recording; never modifies existing forecast or notification policy.
-            if tick>=exacta_at or stop.exists():
+            if not external_dual and (tick>=exacta_at or stop.exists()):
                 try:
                     exacta_tick(root)
-                    if tick>=exacta_score_at or stop.exists():
+                    if not external_score and (tick>=exacta_score_at or stop.exists()):
                         exacta_score(root);exacta_score_at=monotonic()+45
                 except Exception as exc:
                     print('exacta shadow unavailable:',type(exc).__name__,str(exc),flush=True)
