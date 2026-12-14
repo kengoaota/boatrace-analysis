@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 60568322b8b64e155df96021ef6709e3963a1c69
+          ref: 0e94acab0ec4fc2bd07d02b79abe4f5cd3fa8b13
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -157,6 +157,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           python3 -m py_compile ../scripts/biyori_odds_batch.py
           python3 ../scripts/test_biyori_pace.py
+          python3 ../scripts/test_biyori_history_ui.py
           trial="${{ steps.gate.outputs.trial }}"
           before=0
           if [[ "$trial" == true ]]; then
