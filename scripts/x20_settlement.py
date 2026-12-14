@@ -2199,6 +2199,16 @@ def forward_score(day,p,name,s,raw,rh,now):
         if (s['policy']!='tail-split-v1' or s['model_sha256']!='efe8a429d4b93bdee07eb948e3b4004abf65c5622cdf44bdb202358b4fbb9b25'
             or s['status']!='saved' or not 540<=(cut-at).total_seconds()<660 or stamp(s['entry_fetched_at'])>at
             or len(tickets)!=2 or not all(tickets) or tickets[0][0]==tickets[1][0]):raise ValueError('invalid tail')
+    elif name=='axis8':
+        if s['policy']!='venue-2pp-zero-excluded-high-odds-v2' or len(s['tickets'])!=8:
+            raise ValueError('invalid axis8 policy or count')
+        tickets=s['tickets']
+    elif name.startswith('exacta_x20_top'):
+        count=int(name.removeprefix('exacta_x20_top'))
+        if (s['policy']!='exacta-x20-marginal-v1' or count not in (1,3,5)
+            or stamp(s['source_calculated_at'])>at or len(s['ranked'])<count):
+            raise ValueError('invalid exacta X20')
+        tickets=[t['combination'].replace('-','') for t in s['ranked'][:count]]
     elif name=='normal':
         if s['policy']!='axis-mixed-forward-v1' or s['method']!='variable_second_disagree':
             raise ValueError('wrong normal policy')
@@ -2213,7 +2223,8 @@ def forward_score(day,p,name,s,raw,rh,now):
         if b['status']!='saved' or len(b['tickets'])!=2 or not all(lo<=t['odds']<hi for t in b['tickets']):
             raise ValueError('band unavailable or invalid')
         tickets=[t['combination'] for t in b['tickets']]
-    if len(set(tickets))!=len(tickets) or any(not re.fullmatch('[1-6]{3}',t) or len(set(t))!=3 for t in tickets):
+    size=2 if name.startswith('exacta_x20_top') else 3
+    if len(set(tickets))!=len(tickets) or any(not re.fullmatch('[1-6]{'+str(size)+'}',t) or len(set(t))!=size for t in tickets):
         raise ValueError('invalid tickets')
     if not raw:raise ValueError('before cutoff' if now<cut else 'awaiting result')
     if raw['status']!='confirmed':raise ValueError(raw['status'])
@@ -2224,6 +2235,20 @@ def forward_score(day,p,name,s,raw,rh,now):
              for line in tab[1:] for cell in line for v in re.findall('[1-6]',norm(cell))}
     win=''.join(map(str,actual))
     if refunds.intersection(win):raise ValueError('refund conflict')
+    if size==2:
+        win=win[:2]
+        pairs=set()
+        for tab in raw.get('tables',[]):
+            if not tab or not tab[0] or norm(tab[0][0])!='勝式':continue
+            for row in tab[1:]:
+                if len(row)<3 or norm(row[0])!='2連単':continue
+                order=''.join(re.findall('[1-6]',norm(row[1])))
+                yen=re.sub(r'[^0-9]','',norm(row[2]))
+                if len(order)==2 and len(set(order))==2 and yen and int(yen)>0:
+                    pairs.add((order,int(yen)))
+        if len(pairs)!=1 or next(iter(pairs))[0]!=win:
+            raise ValueError('ambiguous or missing exacta payout')
+        y=next(iter(pairs))[1]
     refund=100*sum(bool(refunds.intersection(t)) for t in tickets)
     return dict(key=key,cutoff=p['cutoff'],calculated_at=s['calculated_at'],tickets=tickets,
         official=540<=(cut-at).total_seconds()<660,actual=win,stake=100*len(tickets),
@@ -2235,7 +2260,7 @@ def forward_daily(folder,day,latest,inputs,now,shadow=False):
     old=json.loads(target.read_text()) if target.exists() else {}
     report=dict(policy=policy,date=day,virtual_only=True,research_only=True,
         retrospective=False,production_eligible=False,scheduled=len(latest['races']),methods={})
-    for name in (('50_100','100_plus') if shadow else (('normal',*BANDS,'tail_split') if day>='2026-12-14' else ('normal',*BANDS))):
+    for name in (('50_100','100_plus') if shadow else (('normal',*BANDS,'tail_split','axis8','exacta_x20_top1','exacta_x20_top3','exacta_x20_top5') if day>='2026-12-14' else ('normal',*BANDS))):
         cache={r['key']:r for r in old.get('methods',{}).get(name,{}).get('races',[]) if old.get('policy')==policy}
         rows=[];pending=[]
         for p in latest['races']:
@@ -2243,6 +2268,13 @@ def forward_daily(folder,day,latest,inputs,now,shadow=False):
             if name=='tail_split':
                 s=p.get('production_tail')
                 if not s or s.get('status')!='saved':continue
+            elif name=='axis8':
+                ax=p.get('production_axis8')
+                if not ax or p.get('status')!='saved' or p.get('virtual_only') is not True:continue
+                s=dict(ax,key=p['key'],cutoff=p['cutoff'],retrospective=False,virtual_only=True)
+            elif name.startswith('exacta_x20_top'):
+                s=p.get('research_exacta_x20')
+                if not s or p.get('status')!='saved':continue
             elif not s or p.get('status')!='saved':continue
             if shadow:
                 study=s.get('position_shadow') or {}
@@ -2477,6 +2509,15 @@ def forward_selftest():
         bands={'50_100':dict(status='saved',tickets=[dict(combination='126',odds=50),dict(combination='456',odds=99)])})
     r=forward_score(day,p,'50_100',high,raw,'test',cut)
     assert not r['hit'] and r['refund']==200 and r['paid']==200
+    raw['tables'][0].append(['2連単','1 - 2','310'])
+    ex=dict(s,policy='exacta-x20-marginal-v1',source_calculated_at=s['calculated_at'],
+        ranked=[dict(combination=t) for t in ('1-2','1-6','2-1','2-3','3-1')])
+    r=forward_score(day,p,'exacta_x20_top5',ex,raw,'test',cut)
+    assert r['hit'] and r['stake']==500 and r['refund']==100 and r['paid']==410
+    ax=dict(s,policy='venue-2pp-zero-excluded-high-odds-v2',
+        tickets=['123','132','213','231','312','321','126','162'])
+    r=forward_score(day,p,'axis8',ax,raw,'test',cut)
+    assert r['hit'] and r['stake']==800 and r['refund']==200 and r['paid']==720
 
 def selftest():
     forward_selftest()
