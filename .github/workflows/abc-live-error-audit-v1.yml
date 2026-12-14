@@ -1,0 +1,34 @@
+name: ABC frozen five-method error audit v1
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/abc-live-error-audit-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/abc_error_audit_v1.py
+            scripts/abc_live_error_audit_v1.py
+            abc-regular/trace.jsonl.gz
+            abc-regular/summary.json
+            abc-live-error-audit-v1
+      - name: Audit saved forecasts without recalculating predictions
+        run: |
+          set -euo pipefail
+          python3 scripts/abc_live_error_audit_v1.py
+          git add --sparse -- abc-live-error-audit-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save frozen five-method descriptive audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
