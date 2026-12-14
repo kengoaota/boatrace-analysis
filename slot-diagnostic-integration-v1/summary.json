@@ -1,0 +1,46 @@
+{
+  "status": "passed",
+  "cases": {
+    "saved": {
+      "baseline_behavior_equal": true,
+      "request_count": 1,
+      "events": [
+        "returned",
+        "submitted"
+      ]
+    },
+    "partial": {
+      "baseline_behavior_equal": true,
+      "request_count": 1,
+      "events": [
+        "returned",
+        "submitted"
+      ]
+    },
+    "future_exception": {
+      "baseline_behavior_equal": true,
+      "request_count": 1,
+      "events": [
+        "exception",
+        "submitted"
+      ]
+    },
+    "processing_exception": {
+      "baseline_behavior_equal": true,
+      "request_count": 1,
+      "events": [
+        "processing_exception",
+        "returned",
+        "submitted"
+      ]
+    },
+    "diagnostic_write_failure": {
+      "baseline_behavior_equal": true,
+      "request_count": 1,
+      "events": []
+    }
+  },
+  "source_sha256": "a37eb97de0151e0a72daa55bdca4f8ec294e01706c0ecc1807ddf4e37f7428f2",
+  "baseline_commit": "71635d3e55d695812d89887f927c2209d5e6a57f",
+  "scope": "Actual submit and poll functions with synthetic futures and stubbed quote selection; no network, live collection, forecast or full scheduler test"
+}
