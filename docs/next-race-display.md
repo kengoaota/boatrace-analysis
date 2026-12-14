@@ -83,3 +83,9 @@ research-independent-live の YYYY-MM-DD/adaptive_trend_reviews/HHMM.json に判
 通常・中穴・大穴・万舟の横に「万舟厳選2点」を独立表示する。research-independent-live の当日 x20_latest.json の races[].production_tail を親のX20保存状態と独立に読む。日付・key・cutoff・policy=tail-split-v1・virtual_only=true・retrospective=false・保存時刻が締切540秒以上660秒未満前であることを確認。status=saved は tickets 2点と odds の保存倍率（欠測時は未取得）、skip は「厳選見送り」、記録なしは未保存。再予測禁止。既存の見送りや通知、実購入に連動させない。
 万舟発生レースで学習した独自方式で、100倍以上を保証しない。1～9月固定学習。4号艇の1着評価上位20%相当かつ攻め評価正、補正前後の2点集合一致、1着艇が異なる場合だけ採用。3点目なし。4～12月の四半期更新による遡及参考814R（26的中、回収率157.87%、上位3払戻除外77.44%）は本番実績に含めない。
 当日は research-x20-results の日別 x20_forward_daily_v1.json の methods.tail_split.official を使う。各100円仮想評価。的中R、的中数、件数、的中率、投資、払戻、回収率、純利益を既存万舟と分ける。0件時は未評価。元記録は tail_predictions/{key}/{HHMM}/two.json。
+
+
+## 2連単の独立研究表示（2026-12-14）
+- 同じレースの3連単表示とは別に、boatrace-live の live/YYYY-MM-DD/exacta_latest.json を参照。policy=exacta-market-marginal-shadow-v1、virtual_only=true、retrospective=false、key・date・cutoffが一致する締切10分前（11〜9分前）の保存分のみ。表示時再計算禁止。既存の本番見送りを解除しない。
+- exacta_market は30通りの逆オッズ正規化、trifecta_market_marginal は120通りの逆オッズ正規化後に1・2着を周辺化した比較方式。確率は市場由来の未校正参考値。各方式 ranked の先頭1・3・5点を比較用に表示し、各保存オッズと方式を併記。未保存は未算出。推奨購入やモデル昇格ではない。
+- 当日の成績は exacta_backtest_day.json の metrics の同一方式・同一点数から照合R数、的中数・的中R、的中率、投資、払戻、回収率、純利益を表示。各100円仮想評価。3連単成績および遡及研究とは分離。
