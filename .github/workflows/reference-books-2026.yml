@@ -1,4 +1,4 @@
-name: Import untimed reference books 2026
+name: Supplement untimed reference books 2026
 on:
   push:
     branches: [research-untimed-odds-2026]
@@ -21,20 +21,20 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/checkout@v4
         with:
-          repository: lamrongol/BoatraceOdds
-          ref: dbf1f09a8d4c35071387a2ac9262473bf3ae5045
+          repository: turnmark/api
+          ref: 0857daf1ab311aa9053f43af69dabfd13a444286
           path: upstream
           persist-credentials: false
           sparse-checkout: |
-            docs/v3/2026
+            docs/v1/2026
             LICENSE
           sparse-checkout-cone-mode: false
       - name: Validate both markets and publish isolated snapshots
         run: |
           set -euo pipefail
-          test "$(git -C upstream rev-parse HEAD)" = "dbf1f09a8d4c35071387a2ac9262473bf3ae5045"
-          python3 scripts/reference_books_2026.py upstream dbf1f09a8d4c35071387a2ac9262473bf3ae5045 reference-books/2026
-          git add --sparse -- reference-books/2026
+          test "$(git -C upstream rev-parse HEAD)" = "0857daf1ab311aa9053f43af69dabfd13a444286"
+          python3 scripts/reference_books_2026.py upstream 0857daf1ab311aa9053f43af69dabfd13a444286 reference-books/supplement-2026
+          git add --sparse -- reference-books/supplement-2026
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

@@ -74,41 +74,75 @@ def save(path, data, pretty=False):
     if digest(path.read_bytes())!=digest(raw):raise RuntimeError('verification failed')
     return digest(raw)
 
+def secondary(raw,day):
+    stadiums=json.loads(raw,object_pairs_hook=unique)['programs']['stadiums']
+    rows=[]
+    for v,venue in stadiums.items():
+        for n,r in venue['races'].items():
+            o=r.get('odds')
+            if not isinstance(o,dict):continue
+            if not all((obj.get('date'),obj.get('stadium_number'),obj.get('race_number'))==(day,int(v),int(n)) for obj in (r,o)):
+                continue
+            rows.append(dict(date=day,stadium_number=int(v),number=int(n),
+                        exacta_odds=o.get('exacta'),trifecta_odds=o.get('trifecta')))
+    return parse(json.dumps({'odds':rows}),day)[0]
+
 def main(src,sha,out):
-    start,end=dt.date(2026,1,1),dt.date(2026,12,14)
+    base=out.parent/'2026'
     out.mkdir(parents=True,exist_ok=True)
-    days,missing,errors={},[],{}
+    manifest=json.loads((base/'manifest.json').read_text())
     monthly=defaultdict(Counter)
     total=Counter()
-    for i in range((end-start).days+1):
-        day=(start+dt.timedelta(days=i)).isoformat()
-        rel='docs/v3/2026/'+day.replace('-','')+'.json'
+    index={}
+    errors={}
+    missing=[]
+    for i in range(348):
+        day=(dt.date(2026,1,1)+dt.timedelta(days=i)).isoformat()
+        races={}
+        if day in manifest:
+            orig=(base/(day+'.json')).read_bytes()
+            assert digest(orig)==manifest[day]['output_sha256']
+            races=json.loads(orig)['races']
+        rel='docs/v1/2026/'+day.replace('-','')+'.json'
         file=src/rel
-        if not file.is_file():
+        extra={}
+        info={}
+        counts=Counter()
+        if file.is_file():
+            raw=file.read_bytes()
+            try:
+                candidates=secondary(raw,day)
+            except (KeyError,ValueError,TypeError,AttributeError) as e:
+                errors[day]=str(e)[:90]
+                candidates={}
+            for key,item in candidates.items():
+                old=races.get(key)
+                if old and all(old['complete'].values()):continue
+                if old and not all(item['complete'].values()):continue
+                if not any(item[m] for m in MARKETS):continue
+                counts['replaced_incomplete' if old else 'added_races']+=1
+                extra[key]=item
+            if extra:
+                meta=dict(date=day,source_path=rel,source_sha256=digest(raw),source_commit=sha)
+                info['extra_sha256']=save(out/(day+'.json'),dict(**POLICY,**meta,races=extra))
+                races.update(extra)
+        if not races:
             missing.append(day)
-            monthly[day[:7]]['days_missing']+=1
-            total['days_missing']+=1
             continue
-        raw=file.read_bytes()
-        try:
-            races,counts=parse(raw,day)
-        except (ValueError,TypeError,KeyError) as exc:
-            errors[day]=str(exc)[:90]
-            continue
-        info=dict(date=day,source_path=rel,source_sha256=digest(raw),counts=counts)
-        check=save(out/(day+'.json'),dict(**POLICY,**info,source_commit=sha,races=races))
-        days[day]=dict(**info,output_sha256=check)
-        monthly[day[:7]].update(counts)
+        counts.update(days_present=1,races=len(races))
+        for item in races.values():
+            for m in MARKETS:counts[m+'_complete']+=int(item['complete'][m])
+            counts['both_complete']+=int(all(item['complete'].values()))
         total.update(counts)
-    if not total['exacta_complete'] or not total['trifecta_complete']:raise RuntimeError('no valid matrices')
-    summary=dict(**POLICY,source='lamrongol/BoatraceOdds',source_commit=sha,
-                 range=[str(start),str(end)],totals=total,monthly=monthly,missing_dates=missing,invalid_dates=errors)
-    save(out/'manifest.json',days,True)
+        monthly[day[:7]].update(counts)
+        index[day]=dict(counts=counts,base_sha256=manifest.get(day,{}).get('output_sha256'),**info)
+    assert total['added_races']>0 and len(index)+len(missing)==348
+    summary=dict(**POLICY,base='reference-books/2026',supplement='turnmark/api',source_commit=sha,
+                 merge='Load base races if present. Update by whole race key from supplement on matching dates. Never combine quotes.',
+                 range=['2026-01-01','2026-12-14'],totals=total,monthly=monthly,missing_dates=missing,invalid_secondary_dates=errors)
+    save(out/'manifest.json',index,True)
     save(out/'summary.json',summary,True)
     (out/'LICENSE.source').write_bytes((src/'LICENSE').read_bytes())
     print(json.dumps(dict(totals=total,missing=missing,errors=errors)))
-    assert len(days)+len(missing)+len(errors)==348
-    assert sum(i['counts']['races'] for i in days.values())==total['races']
 
-if __name__=='__main__':
-    main(Path(sys.argv[1]),sys.argv[2],Path(sys.argv[3]))
+if __name__=='__main__':main(Path(sys.argv[1]),sys.argv[2],Path(sys.argv[3]))
