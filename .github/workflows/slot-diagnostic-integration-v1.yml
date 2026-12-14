@@ -1,0 +1,123 @@
+name: Slot diagnostic integration regression
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/slot-diagnostic-integration-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            fast_live.py
+            slot-diagnostic-integration-v1
+      - uses: actions/checkout@v4
+        with:
+          ref: 71635d3e55d695812d89887f927c2209d5e6a57f
+          path: baseline
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: fast_live.py
+      - name: Compare actual submit and poll hooks with offline futures
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import ast,json,hashlib,tempfile
+          from pathlib import Path
+          from datetime import datetime,timedelta,timezone
+          from types import SimpleNamespace
+          from concurrent.futures import Future
+          from collections import defaultdict
+          from uuid import uuid4
+          import copy
+          jst=timezone(timedelta(hours=9))
+          deadline=datetime(2026,12,14,12,30,tzinfo=jst)
+          class Pool:
+              def __init__(self):self.calls=0
+              def submit(self,fn,*args):
+                  self.calls+=1
+                  f=Future()
+                  try:f.set_result(fn(*args))
+                  except Exception as e:f.set_exception(e)
+                  return f
+          def write_json(p,o):
+              p.parent.mkdir(parents=True,exist_ok=True)
+              p.write_text(json.dumps(o,sort_keys=True))
+          def read(p,default):return json.loads(p.read_text()) if p.exists() else default
+          def harness(path,root,case):
+              raw=Path(path).read_bytes()
+              tree=ast.parse(raw)
+              run=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='run')
+              nodes=[n for n in run.body if isinstance(n,ast.FunctionDef) and n.name in ('submit','slot_data','poll')]
+              defs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('record','optional_page','eligible','write_slot_diagnostic')]
+              assert len(nodes)==3
+              pre=ast.parse("active={}; jobs={}; tasks=set(); diagnostic_ids={}; cache={}; errors={}; retry_at={}; attempts=defaultdict(int); http_first=False; past_future=None; result_due=False; schedule_due=False; timetable_checked=set()").body
+              post=ast.parse("return submit,poll,jobs,tasks,errors,retry_at,diagnostic_ids").body
+              factory=ast.parse("def factory(): pass").body[0]
+              factory.body=pre+nodes+post
+              pool=Pool()
+              def choose(previous,value,*args):
+                  if case=='processing_exception':raise ValueError('synthetic parser failure')
+                  return copy.deepcopy(value)
+              def eligible(p,planned,deadline):
+                  return p.get('status')=='saved'
+              # Synthetic quote payloads are empty; test persistence and control flow only.
+              env=dict(root=root,day=deadline.date(),pools={'two_boat':pool},LIMITS={'two_boat':2},
+                       datetime=datetime,timedelta=timedelta,JST=jst,stamp=lambda t:t.isoformat(),
+                       write_json=write_json,read=read,defaultdict=defaultdict,uuid4=uuid4,
+                       monotonic=lambda:100,WINDOW=timedelta(seconds=55),
+                       SLOTS={10:('odds3f','odds3t','beforeinfo','odds2tf')},OPTIONAL={'odds2tf'},
+                       choose_timed_quote=choose,choose_exacta_observation=lambda old,new,*args:new or old)
+              exec(compile(ast.fix_missing_locations(ast.Module(body=defs+[factory],type_ignores=[])),'offline-hooks','exec'),env)
+              env['eligible']=eligible
+              if case=='diagnostic_write_failure':
+                  def fail_diagnostic(p,o):
+                      if 'slot_diagnostics' in p.parts:raise OSError('synthetic disk failure')
+                      write_json(p,o)
+                  env['write_json']=fail_diagnostic
+              submit,poll,jobs,tasks,errors,retry_at,ids=env['factory']()
+              ident=('slot','02-01',deadline,10,'odds2tf')
+              original=root/'timed/02-01/1230-10.json'
+              write_json(original,{'status':'partial','pages':{},'attempts':[]})
+              def request():
+                  if case=='future_exception':raise TimeoutError('synthetic timeout')
+                  return {'page':'odds2tf','status':'partial' if case=='partial' else 'saved','fetched_at':'2026-12-14T12:20:20+09:00','exacta':{'status':'missing'}}
+              assert submit('two_boat',ident,request)
+              assert not submit('two_boat',ident,request)
+              poll()
+              assert not jobs and not tasks and not ids
+              assert pool.calls==1
+              files=[json.loads(p.read_text()) for p in (root/'slot_diagnostics').rglob('*.json')]
+              return {'snapshot':read(original,{}),'errors':list(errors.values()),'retry':list(retry_at.values()),'calls':pool.calls},files
+          cases={'saved':{'submitted','returned'},'partial':{'submitted','returned'},'future_exception':{'submitted','exception'},'processing_exception':{'submitted','returned','processing_exception'},'diagnostic_write_failure':set()}
+          checks={}
+          with tempfile.TemporaryDirectory() as tmp:
+              for name,expected in cases.items():
+                  a,old_events=harness('baseline/fast_live.py',Path(tmp)/name/'old',name)
+                  b,events=harness('fast_live.py',Path(tmp)/name/'new',name)
+                  assert a==b,(name,a,b)
+                  assert not old_events
+                  assert {e['event'] for e in events}==expected,(name,events)
+                  if events:assert len({e['diagnostic_id'] for e in events})==1
+                  checks[name]={'baseline_behavior_equal':True,'request_count':b['calls'],'events':sorted(expected)}
+          out=Path('slot-diagnostic-integration-v1/summary.json')
+          out.parent.mkdir(exist_ok=True)
+          data=json.dumps({'status':'passed','cases':checks,'source_sha256':hashlib.sha256(Path('fast_live.py').read_bytes()).hexdigest(),'baseline_commit':'71635d3e55d695812d89887f927c2209d5e6a57f','scope':'Actual submit and poll functions with synthetic futures and stubbed quote selection; no network, live collection, forecast or full scheduler test'},indent=2)+'\n'
+          if out.exists():assert out.read_text()==data
+          else:out.write_text(data)
+          print(data)
+          PY
+          git add --sparse -- slot-diagnostic-integration-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save offline diagnostic integration regression [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
