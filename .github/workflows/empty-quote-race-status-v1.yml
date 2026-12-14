@@ -1,0 +1,229 @@
+name: Empty quote race status audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/empty-quote-race-status-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            reference-books/2026/manifest.json
+            reference-books/supplement-2026/manifest.json
+            annual-incomplete-quote-audit-v1/summary.json
+            empty-quote-race-status-v1
+            reference-books/2026/2026-01-02.json
+            reference-books/supplement-2026/2026-01-02.json
+            reference-books/2026/2026-01-08.json
+            reference-books/supplement-2026/2026-01-08.json
+            reference-books/2026/2026-01-10.json
+            reference-books/supplement-2026/2026-01-10.json
+            reference-books/2026/2026-01-11.json
+            reference-books/supplement-2026/2026-01-11.json
+            reference-books/2026/2026-01-13.json
+            reference-books/supplement-2026/2026-01-13.json
+            reference-books/2026/2026-01-20.json
+            reference-books/supplement-2026/2026-01-20.json
+            reference-books/2026/2026-01-21.json
+            reference-books/supplement-2026/2026-01-21.json
+            reference-books/2026/2026-01-22.json
+            reference-books/supplement-2026/2026-01-22.json
+            reference-books/2026/2026-02-08.json
+            reference-books/supplement-2026/2026-02-08.json
+            reference-books/2026/2026-02-23.json
+            reference-books/supplement-2026/2026-02-23.json
+            reference-books/2026/2026-02-28.json
+            reference-books/supplement-2026/2026-02-28.json
+            reference-books/2026/2026-03-02.json
+            reference-books/supplement-2026/2026-03-02.json
+            reference-books/2026/2026-03-04.json
+            reference-books/supplement-2026/2026-03-04.json
+            reference-books/2026/2026-03-07.json
+            reference-books/supplement-2026/2026-03-07.json
+            reference-books/2026/2026-03-08.json
+            reference-books/supplement-2026/2026-03-08.json
+            reference-books/2026/2026-03-10.json
+            reference-books/supplement-2026/2026-03-10.json
+            reference-books/2026/2026-03-30.json
+            reference-books/supplement-2026/2026-03-30.json
+            reference-books/2026/2026-03-31.json
+            reference-books/supplement-2026/2026-03-31.json
+            reference-books/2026/2026-04-02.json
+            reference-books/supplement-2026/2026-04-02.json
+            reference-books/2026/2026-04-04.json
+            reference-books/supplement-2026/2026-04-04.json
+            reference-books/2026/2026-04-09.json
+            reference-books/supplement-2026/2026-04-09.json
+            reference-books/2026/2026-04-16.json
+            reference-books/supplement-2026/2026-04-16.json
+            reference-books/2026/2026-04-28.json
+            reference-books/supplement-2026/2026-04-28.json
+            reference-books/2026/2026-05-01.json
+            reference-books/supplement-2026/2026-05-01.json
+            reference-books/2026/2026-05-03.json
+            reference-books/supplement-2026/2026-05-03.json
+            reference-books/2026/2026-05-04.json
+            reference-books/supplement-2026/2026-05-04.json
+            reference-books/2026/2026-05-11.json
+            reference-books/supplement-2026/2026-05-11.json
+            reference-books/2026/2026-05-15.json
+            reference-books/supplement-2026/2026-05-15.json
+            reference-books/2026/2026-05-16.json
+            reference-books/supplement-2026/2026-05-16.json
+            reference-books/2026/2026-05-17.json
+            reference-books/supplement-2026/2026-05-17.json
+            reference-books/2026/2026-05-18.json
+            reference-books/supplement-2026/2026-05-18.json
+            reference-books/2026/2026-05-29.json
+            reference-books/supplement-2026/2026-05-29.json
+            reference-books/2026/2026-06-02.json
+            reference-books/supplement-2026/2026-06-02.json
+            reference-books/2026/2026-06-03.json
+            reference-books/supplement-2026/2026-06-03.json
+            reference-books/2026/2026-06-16.json
+            reference-books/supplement-2026/2026-06-16.json
+            reference-books/2026/2026-06-27.json
+            reference-books/supplement-2026/2026-06-27.json
+            reference-books/2026/2026-07-17.json
+            reference-books/supplement-2026/2026-07-17.json
+            reference-books/2026/2026-07-28.json
+            reference-books/supplement-2026/2026-07-28.json
+            reference-books/2026/2026-07-29.json
+            reference-books/supplement-2026/2026-07-29.json
+            reference-books/2026/2026-07-30.json
+            reference-books/supplement-2026/2026-07-30.json
+            reference-books/2026/2026-07-31.json
+            reference-books/supplement-2026/2026-07-31.json
+            reference-books/2026/2026-08-01.json
+            reference-books/supplement-2026/2026-08-01.json
+            reference-books/2026/2026-08-11.json
+            reference-books/supplement-2026/2026-08-11.json
+            reference-books/2026/2026-09-09.json
+            reference-books/supplement-2026/2026-09-09.json
+            reference-books/2026/2026-09-21.json
+            reference-books/supplement-2026/2026-09-21.json
+            reference-books/2026/2026-09-22.json
+            reference-books/supplement-2026/2026-09-22.json
+      - uses: actions/checkout@v4
+        with:
+          repository: turnmark/api
+          ref: 0857daf1ab311aa9053f43af69dabfd13a444286
+          path: results
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            docs/v1/2026/20260102.json
+            docs/v1/2026/20260108.json
+            docs/v1/2026/20260110.json
+            docs/v1/2026/20260111.json
+            docs/v1/2026/20260113.json
+            docs/v1/2026/20260120.json
+            docs/v1/2026/20260121.json
+            docs/v1/2026/20260122.json
+            docs/v1/2026/20260208.json
+            docs/v1/2026/20260223.json
+            docs/v1/2026/20260228.json
+            docs/v1/2026/20260302.json
+            docs/v1/2026/20260304.json
+            docs/v1/2026/20260307.json
+            docs/v1/2026/20260308.json
+            docs/v1/2026/20260310.json
+            docs/v1/2026/20260330.json
+            docs/v1/2026/20260331.json
+            docs/v1/2026/20260402.json
+            docs/v1/2026/20260404.json
+            docs/v1/2026/20260409.json
+            docs/v1/2026/20260416.json
+            docs/v1/2026/20260428.json
+            docs/v1/2026/20260501.json
+            docs/v1/2026/20260503.json
+            docs/v1/2026/20260504.json
+            docs/v1/2026/20260511.json
+            docs/v1/2026/20260515.json
+            docs/v1/2026/20260516.json
+            docs/v1/2026/20260517.json
+            docs/v1/2026/20260518.json
+            docs/v1/2026/20260529.json
+            docs/v1/2026/20260602.json
+            docs/v1/2026/20260603.json
+            docs/v1/2026/20260616.json
+            docs/v1/2026/20260627.json
+            docs/v1/2026/20260717.json
+            docs/v1/2026/20260728.json
+            docs/v1/2026/20260729.json
+            docs/v1/2026/20260730.json
+            docs/v1/2026/20260731.json
+            docs/v1/2026/20260801.json
+            docs/v1/2026/20260811.json
+            docs/v1/2026/20260909.json
+            docs/v1/2026/20260921.json
+            docs/v1/2026/20260922.json
+      - name: Classify only empty archived quote tables
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          from collections import Counter,defaultdict
+          root=Path('reference-books')
+          base=(root/'2026/manifest.json').read_bytes()
+          merged=(root/'supplement-2026/manifest.json').read_bytes()
+          prior=Path('annual-incomplete-quote-audit-v1/summary.json').read_bytes()
+          pin='0857daf1ab311aa9053f43af69dabfd13a444286'
+          fp=hashlib.sha256(base+merged+prior+pin.encode()).hexdigest()
+          out=Path('empty-quote-race-status-v1')
+          if (out/'summary.json').exists():
+              assert json.loads((out/'summary.json').read_text())['input_sha256']==fp
+              print('Same input; retained');raise SystemExit(0)
+          manifest=json.loads(merged)
+          days=[d for d,x in json.loads(base).items() if x['counts'].get('trifecta_empty',0)>0]
+          assert len(days)==46
+          stats=defaultdict(Counter);rows=[]
+          kinds={'exacta','trifecta','quinella','trio','quinella_place','win','place'}
+          for day in sorted(days):
+              books={}
+              for folder,key in [('2026','base_sha256'),('supplement-2026','extra_sha256')]:
+                  if not manifest[day].get(key):continue
+                  raw=(root/folder/(day+'.json')).read_bytes()
+                  assert hashlib.sha256(raw).hexdigest()==manifest[day][key]
+                  books.update(json.loads(raw)['races'])
+              file=Path('results/docs/v1/2026')/(day.replace('-','')+'.json')
+              stadiums=json.loads(file.read_bytes())['programs']['stadiums'] if file.exists() else {}
+              for key,book in books.items():
+                  if book.get('exacta') or book.get('trifecta'):continue
+                  v,n=map(int,key.split('-'))
+                  race=stadiums.get(str(v),{}).get('races',{}).get(str(n),{})
+                  res=race.get('result')
+                  if not isinstance(res,dict):status='result_missing'
+                  elif (res.get('date'),res.get('stadium_number'),res.get('race_number'))!=(day,v,n):status='result_identity_invalid'
+                  else:
+                      payouts=res.get('payouts')
+                      if not isinstance(payouts,dict):status='payout_schema_unavailable'
+                      elif kinds.issubset(payouts) and all(isinstance(payouts[k],list) and not payouts[k] for k in kinds):status='all_payouts_empty_cancelled_or_not_held_per_schema'
+                      elif any(isinstance(a,list) and any(isinstance(x,dict) and x.get('combination') and type(x.get('amount')) is int and x['amount']>0 and x.get('label') is None for x in a) for a in payouts.values()):status='settled_payout_present_quote_gap'
+                      elif any(isinstance(a,list) and any(isinstance(x,dict) and x.get('label') for x in a) for a in payouts.values()):status='special_or_void_payout'
+                      else:status='ambiguous_payout_status'
+                  for bucket in ('all','day/'+day,'venue/'+key[:2]):stats[bucket].update(n=1,**{status:1})
+                  rows.append({'date':day,'race':key,'classification':status})
+          assert len(rows)==stats['all']['n']==585==json.loads(prior)['counts']['trifecta']['empty_table']
+          report={'input_sha256':fp,'results_source_commit':pin,'counts':{k:dict(v) for k,v in sorted(stats.items())},'note':'All seven payout arrays empty is cancellation or non-holding according to source schema, not independent official verification. Missing or ambiguous results remain unknown. Only empty archived tables classified; no odds imputation or forecast.'}
+          out.mkdir(exist_ok=True)
+          with (out/'summary.json').open('x') as f:json.dump(report,f,indent=2)
+          with (out/'race-status-index.json').open('x') as f:json.dump(rows,f,indent=2)
+          print(json.dumps(stats['all']))
+          PY
+          git add --sparse -- empty-quote-race-status-v1
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save empty quote race status audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
