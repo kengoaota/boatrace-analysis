@@ -1,0 +1,77 @@
+name: Slot diagnostic isolated regression
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/slot-diagnostic-regression-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            fast_live.py
+            slot-diagnostic-regression-v1
+      - name: Test isolated diagnostic writer without network
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import ast,json,hashlib,tempfile
+          from datetime import datetime,timezone,timedelta
+          from pathlib import Path
+          raw=Path('fast_live.py').read_bytes()
+          tree=ast.parse(raw)
+          node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='write_slot_diagnostic')
+          jst=timezone(timedelta(hours=9))
+          def write_json(path,obj):
+              path.parent.mkdir(parents=True,exist_ok=True)
+              path.write_text(json.dumps(obj))
+          env={'datetime':datetime,'JST':jst,'stamp':lambda t:t.isoformat(),'write_json':write_json}
+          exec(compile(ast.Module(body=[node],type_ignores=[]),'isolated-diagnostic','exec'),env)
+          fn=env['write_slot_diagnostic']
+          with tempfile.TemporaryDirectory() as tmp:
+              root=Path(tmp)
+              deadline=datetime(2026,12,14,12,30,tzinfo=jst)
+              ident=('slot','02-01',deadline,10,'odds2tf')
+              original=root/'timed/02-01/1230-10.json'
+              original.parent.mkdir(parents=True)
+              original.write_text('original unchanged')
+              cases=[('one','submitted',None),('one','returned','saved'),('two','submitted',None),('two','exception','TimeoutError'),('three','submitted',None),('three','returned','partial'),('three','processing_exception','ValueError')]
+              for i,event,detail in cases:
+                  fn(root,ident,i,event,detail)
+              for i,event,detail in cases:
+                  data=json.loads((root/'slot_diagnostics/02-01/1230-10'/f'{i}-{event}.json').read_text())
+                  assert (data['diagnostic_id'],data['event'],data['detail'],data['slot'])==(i,event,detail,10)
+              fn(root,('slot','02-01',deadline,10,'odds3t'),'ignored','submitted')
+              fn(root,('result','02-01'),'ignored','submitted')
+              assert len(list((root/'slot_diagnostics').rglob('*.json')))==len(cases)
+              assert original.read_text()=='original unchanged'
+              def fail(*args):raise OSError('simulated disk failure')
+              env['write_json']=fail
+              fn(root,ident,'fail','submitted')
+          run=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='run')
+          hooks={}
+          for name in ('submit','poll'):
+              child=next(n for n in run.body if isinstance(n,ast.FunctionDef) and n.name==name)
+              hooks[name]=sum(isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=='write_slot_diagnostic' for n in ast.walk(child))
+          assert hooks=={'submit':1,'poll':2}
+          out=Path('slot-diagnostic-regression-v1/summary.json')
+          out.parent.mkdir(exist_ok=True)
+          data=json.dumps({'status':'passed','writer_cases':len(cases),'ignored_non_target_cases':2,'simulated_write_failure':'nonfatal','existing_snapshot_unchanged':True,'hook_counts':hooks,'source_sha256':hashlib.sha256(raw).hexdigest(),'scope':'isolated writer test and static hook verification; no live requests, integrated collector test or prediction'},indent=2)+'\n'
+          if out.exists():assert out.read_text()==data
+          else:out.write_text(data)
+          print(data)
+          PY
+          git add --sparse -- slot-diagnostic-regression-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save isolated slot diagnostic regression [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
