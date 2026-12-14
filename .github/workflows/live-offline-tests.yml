@@ -67,8 +67,7 @@ jobs:
           from pathlib import Path
           workflow = Path(".github/workflows/collect-live.yml").read_text()
           section = workflow.split("- name: Verify economy monitor guard", 1)[1].split("- name:", 1)[0]
-          tests = re.findall(r'^\s*"\$RUNNER_TEMP/boat-venv/bin/python" (scripts/test_[a-z0-9_]+\.py)\s*
-, section, re.M)
+          tests = [m.group(1) for line in section.splitlines() if (m := re.fullmatch(r'\s*"\$RUNNER_TEMP/boat-venv/bin/python" (scripts/test_[a-z0-9_]+\.py)\s*', line))]
           assert len(tests) >= 17 and len(tests) == len(set(tests)), tests
           assert {"scripts/test_exacta_reference.py", "scripts/test_early_odds_policy.py", "scripts/test_stable_transport.py"} <= set(tests)
           for test in tests + [p for p in ["scripts/test_odds_free_trifecta.py"] if p not in tests]:
