@@ -1,0 +1,45 @@
+name: ABC sensitivity
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['scripts/abc_sensitivity.py','.github/workflows/abc-sensitivity.yml']
+permissions:
+  contents: write
+concurrency: abc-research-2026
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            abc-2026
+            scripts/abc_sensitivity.py
+            reference-books
+      - uses: actions/checkout@v4
+        with:
+          ref: 9ec70321b99c4e10dc258159fa4c145cedc8b0db
+          path: x20
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: 2026-12-14/x20_latest.json
+      - uses: actions/checkout@v4
+        with:
+          ref: 68b1f8fb9156ecc39848cf5fd121fe0412cce262
+          path: live-data
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            live/2026-12-14/exacta_latest.json
+            live/2026-12-14/results
+      - name: Compare fixed thresholds and verify baseline
+        run: |
+          set -euo pipefail
+          python3 scripts/abc_sensitivity.py
+          git add --sparse -- abc-sensitivity
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Store threshold grid, payout diagnostics and saved forward comparisons'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
