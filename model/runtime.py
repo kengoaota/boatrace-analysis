@@ -494,13 +494,40 @@ def audit(root, races, issues):
         slots=(20,15,10,8)
         required={20:('racelist','beforeinfo','odds3f','odds3t'),15:('odds3f','odds3t'),
                   10:('odds3f','odds3t'),8:('odds3f','odds3t','beforeinfo')}
-    optional={20:(),15:(),10:('beforeinfo',) if policy.get('version') in ('exhibition-first-v3','deadline-first-v1') else (),8:('odds2tf',)}
+    # Read the persisted policy rather than silently dropping new slot versions.
+    policy_slots=policy.get('slots')
+    policy_required=policy.get('required_pages')
+    if isinstance(policy_slots,dict) and isinstance(policy_required,dict) and policy_slots:
+        try:
+            declared={int(n):tuple(p) for n,p in policy_slots.items()
+                      if isinstance(p,list) and all(isinstance(x,str) for x in p)}
+            req={int(n):tuple(p) for n,p in policy_required.items()
+                 if isinstance(p,list) and all(isinstance(x,str) for x in p)}
+            if (len(declared)==len(policy_slots) and set(declared)==set(req)
+                    and all(0<n<=60 and req[n] and set(req[n])<=set(declared[n]) for n in declared)):
+                slots=tuple(sorted(declared,reverse=True))
+                required=req
+                optional={n:tuple(p for p in declared[n] if p not in required[n]) for n in slots}
+            else:
+                raise ValueError('invalid persisted policy')
+        except (TypeError,ValueError):
+            optional={n:('odds2tf',) if n==8 else ('beforeinfo',) if n==10 else () for n in slots}
+    else:
+        optional={n:('odds2tf',) if n==8 else ('beforeinfo',) if n==10 else () for n in slots}
     expected_odds={'odds3f':20,'odds3t':120,'odds2tf':15}
     totals={str(n):{} for n in slots}
     coverage={str(n):{'expected':len(races),'on_time':0,'odds_complete':0,
                        'unknown_cutoff':0,'elapsed_without_complete':0,
                        'by_page':{p:{'expected':len(races),'on_time':0,'elapsed_missing':0,'unknown_cutoff':0}
                                   for p in (*required[n], *optional[n])}} for n in slots}
+    # Independent exacta diagnostics: the top-level odds2tf matrix is quinella.
+    exacta_expected={'-'.join(map(str,t)) for t in permutations(range(1,7),2)}
+    for n in slots:
+        if 'odds2tf' in (*required[n],*optional[n]):
+            coverage[str(n)]['exacta_record']={k:0 for k in (
+                'attempt_or_page_record','no_saved_record','complete_positive',
+                'complete_before_deadline','complete_in_window','incomplete_with_record',
+                'unknown_cutoff','pending')}
     missing=[]
     for key,row in races.items():
         cutoff=row.get('deadline_jst')
@@ -515,12 +542,37 @@ def audit(root, races, issues):
             if deadline is None:
                 status='deadline_unknown'
                 c['unknown_cutoff']+=1
+                if 'exacta_record' in c: c['exacta_record']['unknown_cutoff']+=1
                 for stat in c['by_page'].values(): stat['unknown_cutoff']+=1
             else:
                 planned=deadline-timedelta(minutes=n)
                 path=root/'timed'/key/f'{deadline:%H%M}-{n:02}.json'
                 record=read(path,{})
                 pages=record.get('pages',{})
+                if 'exacta_record' in c:
+                    a=c['exacta_record']
+                    page=pages.get('odds2tf') or {}
+                    logged=any(isinstance(x,dict) and x.get('page')=='odds2tf'
+                               for x in record.get('attempts',[]))
+                    if page or logged:
+                        a['attempt_or_page_record']+=1
+                        q=(page.get('exacta') or {}).get('odds') or {}
+                        ok=(isinstance(q,dict) and set(q)==exacta_expected
+                            and all(type(v) in (int,float) and np.isfinite(v) and v>0 for v in q.values()))
+                        if ok:
+                            a['complete_positive']+=1
+                            try:
+                                t=datetime.fromisoformat(page['fetched_at'])
+                                a['complete_before_deadline']+=int(t<deadline)
+                                a['complete_in_window']+=int(planned<=t<=planned+timedelta(seconds=55) and t<deadline)
+                            except (KeyError,TypeError,ValueError):
+                                pass
+                        else:
+                            a['incomplete_with_record']+=1
+                    elif now<=planned+timedelta(seconds=55):
+                        a['pending']+=1
+                    else:
+                        a['no_saved_record']+=1
                 def on_time(page):
                     p=pages.get(page,{})
                     try:
