@@ -94,7 +94,7 @@ def run(root,minutes,venue=None,recover_days=0):
     end=min(datetime.now(JST)+timedelta(minutes=minutes),datetime.combine(day+timedelta(days=1),time(0),JST))
     root.mkdir(parents=True,exist_ok=True)
     policy=root/'collection_policy.json'
-    if read(policy,{}).get('version')!='exhibition-first-v3':write_json(policy,{'version':'exhibition-first-v3','slots':SLOTS,'required_pages':{n:[p for p in pages if not optional_page(n,p)] for n,pages in SLOTS.items()},'flexible_preview_window_minutes':20,'started_at':stamp(datetime.now(JST))})
+    if read(policy,{}).get('version')!='exhibition-first-v4-exacta-priority':write_json(policy,{'version':'exhibition-first-v4-exacta-priority','slots':SLOTS,'required_pages':{n:[p for p in pages if not optional_page(n,p)] for n,pages in SLOTS.items()},'flexible_preview_window_minutes':20,'started_at':stamp(datetime.now(JST))})
     active=read(root/'schedule.json',{}).get('races',{})
     pools={k:ThreadPoolExecutor(max_workers=n) for k,n in LIMITS.items()}
     jobs={}; tasks=set(); attempts=defaultdict(int); retry_at={}; cache={}; errors={}
@@ -331,7 +331,7 @@ def run(root,minutes,venue=None,recover_days=0):
                         if p in stats:stats[p][status]+=1
                     for p in stats:stats[p]['not_attempted']=max(0,len(active)-sum(stats[p].values()))
                     write_json(root/'current_odds_reference'/'status.json',{'at':stamp(now),'scope':'actual_capture_time_reference_only','total_races':len(active),'by_page':stats,'active_requests':sum(i[0]=='reference' for i in tasks)})
-                write_json(root/'collector_status.json',{'policy':'exhibition-first-v3','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
+                write_json(root/'collector_status.json',{'policy':'exhibition-first-v4-exacta-priority','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
                 status_at=tick+15
             if any(row.get('status')=='scheduled' and (not row.get('deadline_jst') or clock_at(day,row['deadline_jst'])>=now-timedelta(minutes=15)) for row in active.values()) or results:
                 last_work=tick
