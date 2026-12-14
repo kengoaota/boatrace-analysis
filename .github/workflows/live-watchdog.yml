@@ -191,6 +191,32 @@ jobs:
         with:
           sparse-checkout: scripts/research_monitor_window.py
           sparse-checkout-cone-mode: false
+      - name: Recover stale venue settlement
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          day="$(TZ=Asia/Tokyo date +%F)"
+          hour="$(TZ=Asia/Tokyo date +%H)"
+          if (( 10#$hour < 8 || 10#$hour >= 23 )); then exit 0; fi
+          runs="$(gh run list --workflow x20-settlement.yml --limit 30 --json status,conclusion,createdAt)"
+          if jq -e 'any(.[]; .status!="completed")' <<<"$runs" >/dev/null; then echo 'Settlement active or queued'; exit 0; fi
+          if jq -e '.[0].conclusion=="failure"' <<<"$runs" >/dev/null; then echo 'Latest settlement failed; inspect before retry'; exit 0; fi
+          last="$(jq -r '[.[]|select(.conclusion=="success")][0].createdAt // empty' <<<"$runs")"
+          if [ -n "$last" ]; then
+            age=$(( $(date +%s) - $(date -d "$last" +%s) ))
+            if (( age < 900 )); then echo 'Settlement recently started'; exit 0; fi
+          else
+            last="$(TZ=Asia/Tokyo date -d "$day 00:00" --iso-8601=seconds)"
+          fi
+          changes="$(gh api --method GET "repos/$GH_REPO/commits" -f sha=boatrace-live -f path="live/$day/results" -f since="$last" -f per_page=1 --jq length)"
+          if [ "$changes" = 0 ]; then echo 'No new stored results since last settlement start'; exit 0; fi
+          active="$(gh run list --workflow x20-settlement.yml --limit 30 --json status --jq '[.[]|select(.status!="completed")]|length')"
+          if [ "$active" = 0 ]; then
+            gh workflow run x20-settlement.yml --ref main
+            echo "Dispatched existing settlement for new saved results after stale interval" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Restart only inactive research recorders during race window
         env:
           GH_TOKEN: ${{ github.token }}
