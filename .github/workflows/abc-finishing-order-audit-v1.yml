@@ -1,0 +1,95 @@
+name: Frozen finishing-order error audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/abc-finishing-order-audit-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            abc-2026/trace.jsonl.gz
+            abc-2026/summary.json
+            abc-finishing-order-audit-v1
+      - name: Classify frozen order errors without fitting
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import gzip,json,hashlib
+          from pathlib import Path
+          from collections import defaultdict,Counter
+          src=Path('abc-2026/trace.jsonl.gz')
+          base=Path('abc-2026/summary.json')
+          sha=hashlib.sha256(src.read_bytes()).hexdigest()
+          fingerprint=hashlib.sha256((sha+hashlib.sha256(base.read_bytes()).hexdigest()).encode()).hexdigest()
+          out=Path('abc-finishing-order-audit-v1/summary.json')
+          if out.exists():
+              assert json.loads(out.read_text())['input_sha256']==fingerprint
+              print('Unchanged inputs; retained');raise SystemExit(0)
+          orig=json.loads(base.read_text())['summary']
+          stats=defaultdict(Counter)
+          seen=set()
+          kinds=('exact','same_three_wrong_order','first_two_only','reverse_first_two_only','other_mismatch','empty')
+          for line in gzip.open(src,'rt'):
+              group,day,key,p,b,bp,bi,e,ep,ei,picks,win,pay=json.loads(line)
+              if group not in ('market','historical','live'):continue
+              assert (group,day,key) not in seen
+              seen.add((group,day,key))
+              assert len(win)==len(set(win))==3
+              for name,ts in picks.items():
+                  if name not in ('A','B','C','saved8'):continue
+                  assert all(len(t)==len(set(t))==3 for t in ts)
+                  assert len(ts)==len(set(ts))
+                  match=win in ts
+                  same_set=any(set(t)==set(win) for t in ts)
+                  pair=any(t[:2]==win[:2] for t in ts)
+                  reverse=any(t[:2]==win[:2][::-1] for t in ts)
+                  third=any(t[2]==win[2] for t in ts)
+                  if match:kind='exact'
+                  elif same_set:kind='same_three_wrong_order'
+                  elif pair:kind='first_two_only'
+                  elif reverse:kind='reverse_first_two_only'
+                  elif ts:kind='other_mismatch'
+                  else:kind='empty'
+                  for part in ('total',day[:7]):
+                      c=stats[group+'/'+name+'/'+part]
+                      c.update(n=1,same_three=int(same_set),first_two_present=int(pair),
+                               reversed_first_two_present=int(reverse),third_present=int(third),
+                               reverse_only=int(reverse and not pair),both_directions=int(pair and reverse))
+                      c[kind]+=1
+          result={}
+          for k,c in sorted(stats.items()):
+              n=c['n']
+              assert sum(c[x] for x in kinds)==n
+              if k.endswith('/total'):
+                  old=orig[k.removesuffix('/total')]
+                  assert n==old['n'] and c['exact']==old['hits'] and n-c['empty']==old['bet']
+              result[k]={'n':n,'exclusive_counts':{x:c[x] for x in kinds},
+                         'exclusive_pct':{x:round(c[x]/n*100,2) for x in kinds},
+                         'same_three_total':c['same_three'],'first_two_present':c['first_two_present'],
+                         'reverse_only':c['reverse_only'],'both_directions':c['both_directions'],
+                         'third_present':c['third_present'],
+                         'same_three_wrong_order_pct_of_misses':round(100*c['same_three_wrong_order']/(n-c['exact']),2) if n>c['exact'] else None}
+          assert result['market/A/total']['n']==49134
+          out.parent.mkdir(exist_ok=True)
+          report={'input_sha256':fingerprint,'source_sha256':sha,'rows':len(seen),
+                  'classification_priority':list(kinds),'metrics':result,
+                  'note':'Historical descriptive error classification of frozen selections, no new predictions or candidate changes. Categories are mutually exclusive in listed priority. Presence measures may overlap and are not independent probabilities. Market reference is untimed; historical is a hybrid retrospective comparison; live sample includes development rows. Monthly rows are descriptive only.'}
+          with out.open('x') as f:json.dump(report,f,indent=2)
+          print(json.dumps({k:v for k,v in result.items() if k.endswith('/total')}))
+          PY
+          git add --sparse -- abc-finishing-order-audit-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save frozen finishing-order error audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
