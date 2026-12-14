@@ -1,0 +1,109 @@
+name: Legacy December 1 quote archive recovery
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/annual-gap-legacy-dec01-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: annual-gap-legacy-dec01-v1
+      - uses: actions/checkout@v4
+        with:
+          ref: d5302f95e89232caf3107bc6c1fe765b13d42227
+          path: source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            live/2026-12-01/closing
+            live/2026-12-01/results
+      - name: Validate legacy format without changing source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,hashlib,math,re
+          from pathlib import Path
+          from itertools import permutations
+          from collections import Counter
+          from decimal import Decimal
+          from urllib.parse import urlparse,parse_qs
+          from datetime import datetime
+          day='2026-12-01'
+          root=Path('source/live')/day
+          out=Path('annual-gap-legacy-dec01-v1')
+          sha='d5302f95e89232caf3107bc6c1fe765b13d42227'
+          out.mkdir(exist_ok=True)
+          def save(path,obj):
+              data=json.dumps(obj,ensure_ascii=False,sort_keys=True,indent=2)+'\n'
+              if path.exists() and path.read_text()!=data:raise RuntimeError('Immutable output conflict')
+              if not path.exists():path.write_text(data)
+          def read(p):
+              return json.loads(p.read_bytes())
+          def identity(doc,key,page):
+              u=urlparse(doc.get('source',''));a=parse_qs(u.query);v,n=key.split('-')
+              return u.hostname=='www.boatrace.jp' and u.path.endswith('/'+page) and a.get('hd')==['20261201'] and a.get('jcd')==[v] and a.get('rno')==[str(int(n))]
+          records={};stats={}
+          for n,page,kind in [(2,'odds2tf','2連単'),(3,'odds3t','3連単')]:
+              c=Counter();stats[str(n)]=c
+              expected={'-'.join(t) for t in permutations('123456',n)}
+              for p in sorted((root/'results').glob('*.json')):
+                  c['result_files']+=1
+                  key=p.stem;f=root/'closing'/key/(page+'.json')
+                  if not f.exists():c['missing_file']+=1;continue
+                  raw=f.read_bytes();d=json.loads(raw);r=read(p)
+                  if not identity(d,key,page) or not identity(r,key,'raceresult'):
+                      c['identity_invalid']+=1;continue
+                  if d.get('status')!='saved' or r.get('status')!='confirmed':
+                      c['status_invalid']+=1;continue
+                  try:
+                      if datetime.fromisoformat(d['fetched_at'])<=datetime.fromisoformat(r['fetched_at']):
+                          c['capture_order_unverified']+=1;continue
+                  except (KeyError,TypeError,ValueError):
+                      c['capture_order_unverified']+=1;continue
+                  obj=d.get('exacta',{}) if n==2 else d
+                  q=obj.get('odds',{})
+                  if not isinstance(q,dict) or set(q)!=expected or not all(type(x) in (float,int) and math.isfinite(x) and x>0 for x in q.values()):
+                      c['incomplete_quotes']+=1;continue
+                  if obj.get('matrix_complete') is False:
+                      c['explicit_incomplete_flag']+=1;continue
+                  c['complete']+=1
+                  c['legacy_flag_absent']+=int('matrix_complete' not in obj)
+                  rec={'odds':q,'source_sha256':hashlib.sha256(raw).hexdigest(),'source_url':d['source'],'fetched_at':d['fetched_at'],'publisher_at':d.get('publisher_at'),'archive_path':str(f.relative_to(root)),'complete_verified_from_keys':True}
+                  records.setdefault(key,{})[str(n)]=rec
+                  tables=r.get('tables',[])
+                  if len(tables)<4 or any(any(str(x).strip() for x in row) for row in tables[3][1:]):
+                      c['payout_not_comparable']+=1;continue
+                  rows=[];active=False
+                  for row in tables[2]:
+                      if not row:continue
+                      if row[0]:active=row[0]==kind
+                      if active and len(row)>=3 and row[1].strip():rows.append(row)
+                  if len(rows)!=1:c['payout_not_comparable']+=1;continue
+                  row=rows[0];k='-'.join(re.findall('[1-6]',row[1]));amount=re.sub('[^0-9]','',row[2])
+                  if k not in q or not amount:c['payout_not_comparable']+=1;continue
+                  c['payout_compared']+=1
+                  equal=Decimal(str(q[k]))*100==Decimal(amount)
+                  c['payout_equal']+=int(equal)
+                  c['payout_different']+=int(not equal)
+                  rec['winning_quote_matches_payout']=equal
+          meta={'date':day,'source_commit':sha,'quality':'legacy_closing_reference','pre_cutoff_verified':False,'official_final_verified':False,'research_only':True}
+          save(out/(day+'.json'),dict(meta,races=records))
+          report=dict(meta,counts=stats,any_complete=len(records),both_complete=sum('2' in v and '3' in v for v in records.values()),note='Legacy missing matrix flag is accepted only after exact key and numeric validation. Quote fetch must be later than confirmed result fetch. Original archive and prior reports remain unchanged. Payout consistency does not establish official publication time.')
+          save(out/'summary.json',report)
+          print(json.dumps(report))
+          PY
+          git add --sparse -- annual-gap-legacy-dec01-v1
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Preserve validated legacy closing quotes [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
