@@ -1,0 +1,58 @@
+{
+  "date": "2026-12-15",
+  "scope": "archival data quality only",
+  "annual_zero_audit": "partial-exacta-root-cause-v1/summary.json",
+  "annual_counts": {
+    "races": 451,
+    "source_zero_cells": 680
+  },
+  "official_spot_checks": [
+    {
+      "date": "2026-12-13",
+      "race": "17-02",
+      "stored_missing_count": 2,
+      "official_zero_count": 2,
+      "keys_match": true,
+      "url": "https://www.boatrace.jp/owpc/pc/race/odds2tf?hd=20261213&jcd=17&rno=2"
+    },
+    {
+      "date": "2026-12-13",
+      "race": "17-03",
+      "stored_missing_count": 1,
+      "official_zero_count": 1,
+      "keys_match": true,
+      "url": "https://www.boatrace.jp/owpc/pc/race/odds2tf?hd=20261213&jcd=17&rno=3"
+    },
+    {
+      "date": "2026-12-13",
+      "race": "17-05",
+      "stored_missing_count": 2,
+      "official_zero_count": 2,
+      "keys_match": true,
+      "url": "https://www.boatrace.jp/owpc/pc/race/odds2tf?hd=20261213&jcd=17&rno=5"
+    },
+    {
+      "date": "2026-01-05",
+      "race": "13-06",
+      "stored_missing_count": 1,
+      "official_zero_count": 1,
+      "keys_match": true,
+      "url": "https://www.boatrace.jp/owpc/pc/race/odds2tf?hd=20260105&jcd=13&rno=6"
+    },
+    {
+      "date": "2026-01-05",
+      "race": "19-01",
+      "excluded": "retrieved page shows pre-deadline update 14:09, not closing",
+      "url": "https://www.boatrace.jp/owpc/pc/race/odds2tf?hd=20260105&jcd=19&rno=1"
+    }
+  ],
+  "interpretation": {
+    "zero": "explicit source zero; not valid positive numeric odds; store separately from absent/null",
+    "no_votes": "plausible, not independently verified for all cases",
+    "confirmed_official_samples": 4,
+    "confirmed_official_zero_cells": 6,
+    "annual_complete_positive_unchanged": true,
+    "pre_cutoff_verified": false
+  },
+  "policy": "Preserve raw source; classify zero separately for archival quality reporting only. Do not impute zeros, treat as valid odds, reconstruct past pre-deadline observations, or change production."
+}
