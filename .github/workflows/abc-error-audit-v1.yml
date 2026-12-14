@@ -1,0 +1,36 @@
+name: ABC frozen error audit v1
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/abc-error-audit-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            abc-2026/trace.jsonl.gz
+            abc-regular/summary.json
+            scripts/abc_error_audit_v1.py
+            abc-error-audit-v1
+      - name: Audit frozen forecast errors and verify totals
+        run: |
+          set -euo pipefail
+          python3 scripts/abc_error_audit_v1.py
+          git add --sparse -- abc-error-audit-v1/summary.json
+          if git diff --cached --quiet; then
+            echo 'No change; not committing'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save frozen forecast error audit v1 [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
