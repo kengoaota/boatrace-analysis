@@ -113,7 +113,7 @@ research-independent-live の YYYY-MM-DD/adaptive_trend_reviews/HHMM.json に判
 ### 成績・欠測の扱い
 - すべて当日・同会場・同方式・同点数・同時間区分の確定済み照合分に統一。全国集計、他会場、過去の遡及検証、別点数、別方式で代用禁止。的中数と的中R一覧を一致させる。的中率=100×的中R数/照合R数、回収率=100×確認済み払戻（返還込み）/投資。各点100円の仮想評価。回収率100%以上に★、的中率には★を付けない。0/NでN>0なら0%・的中Rなし、N=0は未評価、未集計・取得エラーは区別する。
 - 3単および2単X20の成績：research-x20-results:YYYY-MM-DD/x20_forward_daily_v1.json の methods.normal / 20_50 / 50_100 / 100_plus / tail_split / axis8 / exacta_x20_top5 の races から official=true かつ key の会場コード一致分を集計する。hit、stake、paid、keyを利用。2単1・3点の明示依頼時のみ exacta_x20_top1/top3。preclose集計は正式窓外を含むため混ぜない。
-- 市場・変換4方式は boatrace-live:live/YYYY-MM-DD/exacta_backtest_day.json の同方式 top5 の会場別集計が利用可能なら使用。現状の全国のみの集計値を会場別値として表示しない。会場別の照合行が取得できない場合は率を「未集計」とし、全国 hit_races から同会場の確認済み的中Rのみ示せる場合は分母未確認と明記する。会場別成績の自動生成が未実装なら別途対応が必要。
+- 市場・変換4方式は boatrace-live:live/YYYY-MM-DD/exacta_backtest_day.json の同方式 top5 の会場別集計が利用可能なら使用。会場別成績の優先参照先は research-x20-results:YYYY-MM-DD/exacta_venue_daily_v1.json の by_venue[会場コード][方式_top5]。既存 exacta_backtest_day.json の by_venue が利用できれば同一方式・同一日の比較に使用可。全国のみの集計値を会場別値として表示しない。会場別の照合行が取得できない場合は率を「未集計」とし、全国 hit_races から同会場の確認済み的中Rのみ示せる場合は分母未確認と明記する。会場別成績の自動生成が未実装なら別途対応が必要。
 - 予測なし＝未取得/未算出（記録に応じ区別）、意図的スキップ＝見送り、decision window missed＝生成時間超過、pending_or_market_missing＝待機/市場未取得。未評価や未取得を0%としない。保存済み予測を事後補完・上書きしない。成績ファイルの不足は読み取り先と集計状況を確認し、表示で捏造しない。
 
 ### 運用・引き継ぎ

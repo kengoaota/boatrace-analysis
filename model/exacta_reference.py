@@ -99,51 +99,11 @@ def tick(root,clock=lambda:datetime.now(JST)):
     target=root/"exacta_latest.json"
     data=dict(date=root.name,policy=POLICY,virtual_only=True,races=sorted(entries,key=lambda p:(p["cutoff"],p["key"])))
     if read(target,{})!=data:write_json(target,data)
-def settle(combo,raw):
-    if raw.get("status")=="cancelled":return (100,0,1)
-    if raw.get("status")!="confirmed":return None
-    refunds=set();winners={}
-    for table in raw.get("tables",[]):
-        if not table:continue
-        if [unicodedata.normalize("NFKC",str(x)).strip() for x in table[0]]==["返還"]:
-            refunds.update(re.findall("[1-6]"," ".join(str(c) for row in table[1:] for c in row)));continue
-        market=""
-        for row in table:
-            cells=[unicodedata.normalize("NFKC",str(x)).strip() for x in row]
-            if not cells:continue
-            if re.fullmatch(r"[2-3]連[単複]|拡連複|単勝|複勝",cells[0]):market=cells.pop(0)
-            elif not cells[0]:cells.pop(0)
-            if market!="2連単" or len(cells)<2:continue
-            nums=re.findall("[1-6]",cells[0]);amount=re.sub("[^0-9]","",cells[1])
-            if len(nums)==len(set(nums))==2 and amount and int(amount)>0:winners["-".join(nums)]=int(amount)
-    if set(combo.split("-"))&refunds:return (100,0,1)
-    if not winners:return None
-    return (winners[combo],1,0) if combo in winners else (0,0,0)
+from .exacta_score import settle,score_data
+
 def score(root):
-    totals={f"{m}_top{n}":dict(settled=0,stake=0,revenue=0,hits=0,refunds=0,hit_races=[]) for m in METHODS for n in (1,3,5)}
-    schedule=read(root/"schedule.json",{}).get("races",{})
-    for p in read(root/"exacta_latest.json",{}).get("races",[]):
-        try:
-            key=p["key"];cut=stamp(f"{root.name}T{schedule[key]['deadline_jst']}:00+09:00")
-            raw=read(root/"results"/f"{key}.json",{})
-            if p["policy"]!=POLICY or stamp(p["cutoff"])!=cut or p["retrospective"] or not p["virtual_only"] or not 540<=(cut-stamp(p["calculated_at"])).total_seconds()<=660 or stamp(raw["fetched_at"])<cut:continue
-        except (KeyError,TypeError,ValueError):continue
-        for m,data in p["methods"].items():
-            if m not in METHODS:continue
-            try:
-                at=stamp(data.get("calculated_at",p["calculated_at"]))
-                if not 540<=(cut-at).total_seconds()<=660:continue
-            except (KeyError,TypeError,ValueError):continue
-            ranked=data["ranked"]
-            for n in (1,3,5):
-                picks=[q["combination"] for q in ranked[:n]]
-                if len(set(picks))!=n or not set(picks)<=PAIRS:continue
-                outcomes=[settle(k,raw) for k in picks]
-                if any(x is None for x in outcomes):continue
-                a=totals[f"{m}_top{n}"];hit=int(any(x[1] for x in outcomes))
-                a["settled"]+=1;a["stake"]+=100*n;a["revenue"]+=sum(x[0] for x in outcomes);a["hits"]+=hit;a["refunds"]+=sum(x[2] for x in outcomes)
-                if hit:a["hit_races"].append(key)
-    for a in totals.values():
-        a.update(hit_rate=100*a["hits"]/a["settled"] if a["settled"] else None,roi=100*a["revenue"]/a["stake"] if a["stake"] else None,profit=a["revenue"]-a["stake"] if a["stake"] else None)
-    target=root/"exacta_backtest_day.json";data=dict(date=root.name,policy=POLICY,virtual_only=True,stake_per_point=100,metrics=totals)
+    data=score_data(root.name,read(root/"schedule.json",{}).get("races",{}),
+                    read(root/"exacta_latest.json",{}).get("races",[]),
+                    lambda key:read(root/"results"/f"{key}.json",{}))
+    target=root/"exacta_backtest_day.json"
     if read(target,{})!=data:write_json(target,data)
