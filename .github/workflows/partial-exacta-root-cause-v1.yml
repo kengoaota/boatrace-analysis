@@ -1,0 +1,114 @@
+name: Partial exacta archive root cause audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/partial-exacta-root-cause-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            reference-books
+            annual-incomplete-quote-audit-v1/summary.json
+            partial-exacta-root-cause-v1
+      - uses: actions/checkout@v4
+        with:
+          repository: turnmark/api
+          ref: 0857daf1ab311aa9053f43af69dabfd13a444286
+          path: results
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: docs/v1/2026
+      - name: Inspect missing original quote cells only
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,hashlib,math
+          from pathlib import Path
+          from collections import Counter,defaultdict
+          from itertools import permutations
+          root=Path('reference-books')
+          manifest=(root/'supplement-2026/manifest.json').read_bytes()
+          prior=Path('annual-incomplete-quote-audit-v1/summary.json').read_bytes()
+          pin='0857daf1ab311aa9053f43af69dabfd13a444286'
+          fp=hashlib.sha256(manifest+prior+pin.encode()).hexdigest()
+          out=Path('partial-exacta-root-cause-v1')
+          if (out/'summary.json').exists():
+              assert json.loads((out/'summary.json').read_text())['input_sha256']==fp
+              print('Same input; retained');raise SystemExit(0)
+          expected={'-'.join(t) for t in permutations('123456',2)}
+          def valid(x):return type(x) in (float,int) and math.isfinite(x) and x>=1
+          def read_cell(matrix,key):
+              x=matrix
+              for lane in key.split('-'):
+                  if not isinstance(x,dict):return 'parent_null_or_nonobject',None
+                  if lane not in x:return 'key_absent',None
+                  x=x[lane]
+              if x is None:return 'explicit_null',None
+              if valid(x):return 'valid_numeric',x
+              if type(x) in (float,int):
+                  return ('zero_numeric' if x==0 else 'invalid_numeric'),x
+              return 'nonnumeric',None
+          stats=defaultdict(Counter);rows=[];patterns=Counter();cells=Counter()
+          for day,info in sorted(json.loads(manifest).items()):
+              candidates={}
+              for folder,field in [('2026','base_sha256'),('supplement-2026','extra_sha256')]:
+                  if not info.get(field):continue
+                  raw=(root/folder/(day+'.json')).read_bytes()
+                  assert hashlib.sha256(raw).hexdigest()==info[field]
+                  for key,b in json.loads(raw)['races'].items():
+                      q={k:x for k,x in b.get('exacta',{}).items() if k in expected and valid(x)}
+                      if 0<len(q)<30:candidates[key]=(folder,q)
+                      else:candidates.pop(key,None)
+              if not candidates:continue
+              p=Path('results/docs/v1/2026')/(day.replace('-','')+'.json')
+              stadiums=json.loads(p.read_bytes())['programs']['stadiums'] if p.exists() else {}
+              for key,(origin,q) in candidates.items():
+                  v,n=map(int,key.split('-'))
+                  r=stadiums.get(str(v),{}).get('races',{}).get(str(n),{})
+                  res=r.get('result') or {}
+                  if (res.get('date'),res.get('stadium_number'),res.get('race_number'))!=(day,v,n) or res.get('refunds')!=[]:continue
+                  odds=r.get('odds') or {}
+                  source_ok=(odds.get('date'),odds.get('stadium_number'),odds.get('race_number'))==(day,v,n)
+                  missing=sorted(expected-set(q))
+                  c=Counter(races=1,missing_cells=len(missing))
+                  celltypes=Counter()
+                  for k in missing:
+                      t,x=read_cell(odds.get('exacta'),k) if source_ok else ('source_identity_unavailable',None)
+                      celltypes[t]+=1;cells[t]+=1
+                  if celltypes.get('valid_numeric'):c['some_missing_cells_valid_in_source']=1
+                  if celltypes.get('valid_numeric',0)==len(missing):c['all_missing_cells_valid_in_source']=1
+                  if celltypes.get('explicit_null',0)==len(missing):c['all_missing_cells_explicit_null']=1
+                  if celltypes.get('zero_numeric',0)==len(missing):c['all_missing_cells_zero']=1
+                  if source_ok:
+                      present=[read_cell(odds.get('exacta'),k) for k in q]
+                      c['present_cells_match_source']=int(all(t=='valid_numeric' and x==y for (t,x),y in zip(present,q.values())))
+                  pouts=(res.get('payouts') or {}).get('exacta') or []
+                  if len(pouts)==1 and isinstance(pouts[0],dict) and pouts[0].get('combination') in expected:
+                      c['unique_payout_combination']=1
+                      c['payout_combination_missing']=int(pouts[0]['combination'] in missing)
+                  patterns[str(len(missing))]+=1
+                  for b in ('all','month/'+day[:7],'source/'+origin,'venue/'+key[:2]):stats[b].update(c)
+                  rows.append({'date':day,'race':key,'source':origin,'missing_count':len(missing),'source_cell_types':dict(celltypes)})
+          assert len(rows)==451==stats['all']['races']
+          report={'input_sha256':fp,'source_commit':pin,'counts':{k:dict(v) for k,v in sorted(stats.items())},'missing_cells_by_source_type':dict(cells),'races_by_missing_count':dict(patterns),'note':'No refunds and nonempty incomplete exacta tables only. Null or missing cells do not prove zero sales, and a payout match does not prove all quotes final. No reconstruction, forecasts or wagering simulations.'}
+          out.mkdir(exist_ok=True)
+          with (out/'summary.json').open('x') as f:json.dump(report,f,indent=2)
+          with (out/'race-index.json').open('x') as f:json.dump(rows,f,indent=2)
+          print(json.dumps({'all':stats['all'],'cells':cells,'patterns':patterns}))
+          PY
+          git add --sparse -- partial-exacta-root-cause-v1
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save partial exacta archive root cause audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
