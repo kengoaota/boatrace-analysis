@@ -55,8 +55,21 @@ def eligible(page,planned,deadline):
 def exacta_retry_needed(slot,page,row):
     return slot in (10,15) and page=='odds2tf' and row.get('exacta',{}).get('status','missing') in ('partial','unavailable','missing')
 
+def attempt_limit(slot,page):
+    return 5 if slot in (10,15) and page in ('odds2tf','odds3t') else 3
+
+def fresh_trifecta(row,planned,deadline):
+    try:
+        at,pub,cut=(datetime.fromisoformat(row[k]) for k in ('fetched_at','publisher_at','deadline'))
+        lower=planned-timedelta(minutes=1 if deadline-planned==timedelta(minutes=10) else 2)
+        return (row.get('status')=='saved' and cut==deadline and
+                planned<=at<=planned+WINDOW and lower<=pub<=at<deadline)
+    except (TypeError,ValueError,KeyError):return False
+
 def ordered_due(slot,page,row,planned,attempts):
-    if slot not in (10,15) or page!='odds2tf' or attempts>=3:return False
+    if slot not in (10,15) or page not in ('odds2tf','odds3t') or attempts>=attempt_limit(slot,page):return False
+    if page=='odds3t':
+        return not fresh_trifecta(row,planned,planned+timedelta(minutes=slot))
     q=row.get('exacta') or {}
     if exacta_retry_needed(slot,page,row):return True
     try:
@@ -218,6 +231,8 @@ def run(root,minutes,venue=None,recover_days=0):
                     previous=pages.get(page,{})
                     if not eligible(previous,planned,deadline):
                         pages[page]=choose_timed_quote(previous,value,planned,deadline,WINDOW) if page.startswith('odds') else value
+                    if page=='odds3t' and slot in (10,15) and not fresh_trifecta(previous,planned,deadline) and fresh_trifecta(value,planned,deadline):
+                        pages[page]=value
                     if page=='odds2tf' and slot in (10,15):
                         nested=choose_exacta_observation(previous.get('exacta',{}),value.get('exacta',{}),planned,deadline)
                         if nested and pages.get(page,{}).get('exacta')!=nested:
@@ -241,8 +256,8 @@ def run(root,minutes,venue=None,recover_days=0):
                     write_slot_diagnostic(root,ident,diagnostic_id,
                                           'exception' if phase=='future' else 'processing_exception',
                                           type(exc).__name__)
-            if ident[0]=='slot' and ident[3] in (10,15) and ident[4]=='odds2tf':
-                retry_at[ident]=monotonic()+15
+            if ident[0]=='slot' and ident[3] in (10,15) and ident[4] in ('odds2tf','odds3t'):
+                retry_at[ident]=monotonic()+5
                 continue
             retry_at[ident]=monotonic()+ (8 if ident[0]=='exhibition' else 2 if ident[0]=='slot' else 60 if ident[0] in ('timetable','result','closing') else 30)
     def recovery():
@@ -328,7 +343,7 @@ def run(root,minutes,venue=None,recover_days=0):
                     for page in pages_needed:
                         ident=('slot',key,deadline,slot,page)
                         exacta_retry=ordered_due(slot,page,pages.get(page,{}),planned,attempts[ident])
-                        if (eligible(pages.get(page,{}),planned,deadline) and not exacta_retry) or attempts[ident]>=3 or tick<retry_at.get(ident,0):continue
+                        if (eligible(pages.get(page,{}),planned,deadline) and not exacta_retry) or attempts[ident]>=attempt_limit(slot,page) or tick<retry_at.get(ident,0):continue
                         if optional_page(slot,page) and attempts[ident] and not exacta_retry:continue
                         if page=='beforeinfo' and ('exhibition',key,deadline) in tasks:continue
                         due.append((slot!=8,planned,optional_page(slot,page),ident,row,page,deadline))

@@ -49,7 +49,7 @@ jobs:
           marker="$out/$day/forward_input_v1.json"
           exacta_latest_sha="$(git rev-parse "origin/boatrace-live:live/$day/exacta_latest.json" 2>/dev/null || true)"
           schedule_sha="$(git rev-parse "origin/boatrace-live:live/$day/schedule.json" 2>/dev/null || true)"
-          signature="$(printf '%s|%s|%s|%s|%s|venue-display-v1' "$results_sha" "$forecasts_sha" "$exacta_sha" "$exacta_latest_sha" "$schedule_sha")"
+          signature="$(printf '%s|%s|%s|%s|%s|venue-display-v2' "$results_sha" "$forecasts_sha" "$exacta_sha" "$exacta_latest_sha" "$schedule_sha")"
           if [[ "$LIVE_ONLY" == 1 && -f "$marker" && -f "$out/$day/x20_forward_daily_v1.json" && -f "$out/$day/exacta_venue_daily_v1.json" && -f "$out/$day/venue_display_daily_v1.json" ]] &&
              python -c 'import json,sys; assert json.load(open(sys.argv[1]))["signature"] == sys.argv[2]' "$marker" "$signature"; then
             echo "Current-day inputs unchanged; skip duplicate settlement"

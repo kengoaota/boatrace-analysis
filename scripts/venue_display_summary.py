@@ -55,6 +55,12 @@ def coverage(m, saved, confirmed, skipped=()):
              confirmed_unassessed_n=len(confirmed)-m["n"]-len(skipped),
              confirmed_without_saved_n=len(confirmed-saved-skipped),
              skip_n=len(skipped))
+    # All confirmed races share one denominator, even when a method was not saved.
+    # Do not call missing forecasts wrong predictions; retain conditional hit_pct separately.
+    total = len(confirmed)
+    m.update(all_race_n=total, all_race_hit_pct=round(100*m["hits"]/total, 1) if total else None,
+             confirmed_save_pct=round(100*len(saved & confirmed)/total, 1) if total else None,
+             evaluation_pct=round(100*m["n"]/total, 1) if total else None)
     if m["confirmed_unassessed_n"] < 0:
         m["confirmed_unassessed_n"] = None
     return m
@@ -75,7 +81,7 @@ def build(day, schedule, latest, exacta, forward, exacta_report, inputs, now):
     for key, r in schedule["races"].items():
         if KEY.fullmatch(key) and r.get("deadline_jst"):
             cuts[key] = x.stamp(f"{day}T{r['deadline_jst']}:00+09:00")
-    out = dict(policy="venue-display-daily-v1", date=day, virtual_only=True,
+    out = dict(policy="venue-display-daily-v2", date=day, virtual_only=True,
                scope="same_day_same_venue_saved_forecasts_only", by_venue={})
     for venue in sorted({k[:2] for k in cuts}):
         keys = sorted(k for k in cuts if k.startswith(venue+"-"))
@@ -241,6 +247,15 @@ def selftest():
     assert v["methods"]["normal"]["roi_pct"] == 400
     assert a["02"]["exclusion"]["first"]["hit_pct"] is None
     assert a["02"]["methods"]["normal"]["confirmed_without_saved_n"] == 1
+    assert v["methods"]["normal"]["all_race_n"] == 2
+    assert v["methods"]["normal"]["all_race_hit_pct"] == 50
+    assert a["02"]["methods"]["normal"]["all_race_hit_pct"] == 0
+    assert a["02"]["methods"]["normal"]["hit_pct"] is None
+    partial = coverage(metric(5, ["01-01", "01-02", "01-03"]),
+                       [f"01-{i:02}" for i in range(1,6)],
+                       [f"01-{i:02}" for i in range(1,11)])
+    assert partial["all_race_n"] == 10 and partial["all_race_hit_pct"] == 30
+    assert partial["hit_pct"] == 60 and partial["confirmed_save_pct"] == 50
     print("Venue display summary: PASS")
 
 

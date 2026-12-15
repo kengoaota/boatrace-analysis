@@ -75,7 +75,8 @@ end=planned+timedelta(minutes=10)
 q=dict(publisher_at=(planned-timedelta(minutes=2)).isoformat(),status='saved',valid_quotes=30,
        fetched_at=planned.isoformat(),deadline=end.isoformat(),closing=False)
 assert f.ordered_due(10,'odds2tf',{'exacta':q},planned,2)
-assert not f.ordered_due(10,'odds2tf',{'exacta':q},planned,3)
+assert f.ordered_due(10,'odds2tf',{'exacta':q},planned,3)
+assert not f.ordered_due(10,'odds2tf',{'exacta':q},planned,5)
 assert not f.ordered_due(15,'odds2tf',{'exacta':q},planned,1)
 fresh=dict(q,publisher_at=planned.isoformat())
 assert f.choose_exacta_observation(q,fresh,planned,end)==fresh
@@ -83,3 +84,11 @@ assert f.choose_exacta_observation(fresh,q,planned,end)==fresh
 assert not f.ordered_due(10,'odds2tf',{'exacta':fresh},planned,1)
 assert f.ordered_due(15,'odds2tf',{'exacta':{'status':'partial'}},planned,2)
 assert not f.ordered_due(8,'odds2tf',{},planned,1)
+
+# Strictly in-window stale 3T retries, no relaxation of publisher time or host cap.
+assert f.ordered_due(10,'odds3t',q,planned,3)
+assert not f.ordered_due(10,'odds3t',q,planned,5)
+assert f.fresh_trifecta(fresh,planned,end)
+assert not f.ordered_due(10,'odds3t',fresh,planned,1)
+assert not f.fresh_trifecta(dict(fresh,fetched_at=end.isoformat()),planned,end)
+assert f.attempt_limit(8,'odds2tf')==3
