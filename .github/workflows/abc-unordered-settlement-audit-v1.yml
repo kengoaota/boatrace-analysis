@@ -1,0 +1,144 @@
+name: Frozen unordered settlement and win archive audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/abc-unordered-settlement-audit-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            abc-2026/trace.jsonl.gz
+            abc-order-equivalence-audit-v1/summary.json
+            abc-unordered-settlement-audit-v1
+      - uses: actions/checkout@v4
+        with:
+          repository: turnmark/api
+          ref: 0857daf1ab311aa9053f43af69dabfd13a444286
+          path: results
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: docs/v1/2026
+      - name: Reconcile archived unordered outcomes and payouts
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import gzip,json,hashlib,math
+          from pathlib import Path
+          from collections import defaultdict,Counter
+          src=Path('abc-2026/trace.jsonl.gz')
+          prior=Path('abc-order-equivalence-audit-v1/summary.json')
+          pin='0857daf1ab311aa9053f43af69dabfd13a444286'
+          digest=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+          fingerprint=hashlib.sha256((digest(src)+digest(prior)+pin).encode()).hexdigest()
+          out=Path('abc-unordered-settlement-audit-v1/summary.json')
+          if out.exists():
+              assert json.loads(out.read_bytes())['input_sha256']==fingerprint
+              print('Unchanged inputs; retained');raise SystemExit(0)
+          previous={r['group']:r for r in json.loads(prior.read_bytes())['rows']}
+          stats=defaultdict(Counter)
+          coverage=defaultdict(Counter)
+          seen=set()
+          cached_day=None
+          stadiums={}
+          def unordered(t):
+              return ''.join(sorted(t))
+          def payout(r,kind,expected):
+              try:
+                  p=r['payouts'][kind]
+                  if not isinstance(p,list) or len(p)!=1:return None
+                  p=p[0]
+                  k=str(p['combination']).replace('-','')
+                  if kind in ('quinella','trio'):k=unordered(k)
+                  a=p['amount']
+                  if p.get('label') is not None or k!=expected or type(a)!=int or a<=0:return None
+                  return a
+              except (KeyError,TypeError,AttributeError,IndexError):return None
+          for line in gzip.open(src,'rt'):
+              g,day,key,p,b,bp,bi,e,ep,ei,picks,win,pay=json.loads(line)
+              if g not in ('market','historical'):continue
+              assert (g,day,key) not in seen
+              seen.add((g,day,key))
+              if cached_day!=day:
+                  f=Path('results/docs/v1/2026')/(day.replace('-','')+'.json')
+                  stadiums=json.loads(f.read_bytes())['programs']['stadiums'] if f.exists() else {}
+                  cached_day=day
+              v,n=map(int,key.split('-'))
+              race=stadiums.get(str(v),{}).get('races',{}).get(str(n),{})
+              r=race.get('result',{})
+              assert (r.get('date'),r.get('stadium_number'),r.get('race_number'))==(day,v,n)
+              assert not r['refunds']
+              rr=list(r['racers'].values())
+              assert sorted(int(x['place_number']) for x in rr)==list(range(1,7))
+              assert ''.join(str(x['entry_number']) for x in sorted(rr,key=lambda x:int(x['place_number']))[:3])==win
+              assert payout(r,'trifecta',win)==pay
+              amounts={'quinella':payout(r,'quinella',unordered(win[:2])),
+                       'trio':payout(r,'trio',unordered(win)),
+                       'exacta':payout(r,'exacta',win[:2])}
+              c=coverage[g]
+              c['n']+=1
+              for k,val in amounts.items():c[k+'_verified']+=int(val is not None)
+              c['win_payout_verified']+=int(payout(r,'win',win[0]) is not None)
+              odds=race.get('odds') or {}
+              w=odds.get('win')
+              c['win_odds_field_present']+=int(w is not None)
+              c['win_odds_six_positive_numeric']+=int(isinstance(w,dict) and set(w)==set('123456') and all(type(x) in (int,float) and math.isfinite(x) and x>0 for x in w.values()))
+              for method,ts in picks.items():
+                  if method not in ('A','B','C','saved8'):continue
+                  assert len(ts)==len(set(ts))
+                  assert all(len(t)==len(set(t))==3 and set(t)<=set('123456') for t in ts)
+                  for kind,transform,truth,ordered_kind,ordered_transform,ordered_truth in (
+                      ('quinella',lambda t:unordered(t[:2]),unordered(win[:2]),'exacta',lambda t:t[:2],win[:2]),
+                      ('trio',unordered,unordered(win),'trifecta',lambda t:t,win)):
+                      distinct={transform(t) for t in ts}
+                      ordered={ordered_transform(t) for t in ts}
+                      hit=truth in distinct
+                      ordered_hit=ordered_truth in ordered
+                      amount=amounts[kind]
+                      ordered_amount=pay if ordered_kind=='trifecta' else amounts[ordered_kind]
+                      for bucket in ('total',day[:7]):
+                          c=stats[g+'/'+method+'/'+kind+'/'+bucket]
+                          c.update(n=1,unordered_match=int(hit),ordered_match=int(ordered_hit))
+                          if amount is None or ordered_amount is None:
+                              c['missing_payout']+=1;continue
+                          c.update(comparable=1,bet=int(bool(distinct)),hits=int(hit),stake=100*len(distinct),paid=amount*hit,
+                                   ordered_bet=int(bool(ordered)),ordered_hits=int(ordered_hit),ordered_stake=100*len(ordered),ordered_paid=ordered_amount*ordered_hit,
+                                   duplicate_points_removed=len(ordered)-len(distinct))
+          assert coverage['market']['n']==49134 and coverage['historical']['n']==13197
+          result={}
+          for k,c in sorted(stats.items()):
+              if k.endswith('/total'):
+                  g,m,kind,_=k.split('/')
+                  o=previous[g+'/'+m]
+                  assert c['n']==o['n']
+                  assert c['unordered_match']==o['unordered_first_two' if kind=='quinella' else 'unordered_three']['count']
+                  assert c['ordered_match']==o['ordered_first_two' if kind=='quinella' else 'ordered_three']['count']
+              assert c['comparable']+c['missing_payout']==c['n']
+              assert c['ordered_stake']-c['stake']==100*c['duplicate_points_removed']
+              d=dict(c)
+              pct=lambda a,b:round(100*a/b,2) if b else None
+              d.update(roi=pct(c['paid'],c['stake']),profit=c['paid']-c['stake'],hit_pct=pct(c['hits'],c['bet']),
+                       ordered_roi=pct(c['ordered_paid'],c['ordered_stake']),ordered_profit=c['ordered_paid']-c['ordered_stake'],
+                       ordered_hit_pct=pct(c['ordered_hits'],c['ordered_bet']))
+              result[k]=d
+          report={'input_sha256':fingerprint,'source_commit':pin,'source_trace_sha256':digest(src),'coverage':{k:dict(v) for k,v in coverage.items()},'metrics':result,
+                  'note':'Retrospective reconciliation of already frozen candidate sets only. Equal 100 yen accounting per unique combination, no new fitting or selection. Quinella is unordered first two of existing trifecta sets, not standalone five-method exacta forecasts. Ordered and unordered accounting use same payout-verified records; unmatched payout excluded from both. Market and historical overlap and use untimed reference data, so not prospective results. Win field audit measures schema coverage, not forecast accuracy. No real purchases or production changes.'}
+          out.parent.mkdir(exist_ok=True)
+          with out.open('x') as f:json.dump(report,f,indent=2)
+          print(json.dumps({'coverage':report['coverage'],'totals':{k:v for k,v in result.items() if k.endswith('/total')}}))
+          PY
+          git add --sparse -- abc-unordered-settlement-audit-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save unordered frozen settlement and win coverage audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
