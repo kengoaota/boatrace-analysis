@@ -6,7 +6,7 @@ import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from scripts.research_shadow import records,entry,parse_results,put,read,summarize
 from scripts import adaptive_one
-from scripts.axis_eight import history_counts, high_odds_axis, select
+from scripts.axis_eight import history_counts, select
 from model.preview_policy import select_preview
 from model.runtime import JST
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -63,20 +63,21 @@ def optimized_i(row, counts, key, cut):
     first = select(row["exclusion24"], key[:2], counts)
     at = datetime.now(JST)
     if first and timestamp(row["calculated_at"]) <= at < cut:
-        return dict(policy="x20-venue-first-v1", ticket=first["tickets"][0],
+        return dict(policy="x20-venue-first-v1", ticket=first["ticket"],
                     lanes=first["lanes"], calculated_at=at.isoformat(),
                     history_through=str(cut.date()-timedelta(days=1)), odds_used=False,
                     virtual_only=True)
 
 
-def axis_record(row,order,counts,key,today,cut,root):
+def fixed_axis_record(row,order,counts,key,today,cut):
     # A saved X20 distribution is reused; never recompute X20 or edit its snapshot.
     if row.get("status")!="saved" or timestamp(row["cutoff"])!=cut:return None
     if not timestamp(row["calculated_at"])<=datetime.now(JST)<cut:return None
     q=np.asarray(row["probabilities"],float)
     summary=exclusion_summary(q,order)
-    axis=high_odds_axis(summary,key,counts,records(root,key,cut.strftime("%H%M")),cut,datetime.now(JST))
+    axis=select(summary,key[:2],counts)
     if not axis:return None
+    axis.pop("ticket")
     absent=q@(~(order[:,:,None]==np.arange(6)).any(1)).astype(float)
     at=datetime.now(JST)
     if not at<cut:return None
@@ -430,27 +431,17 @@ def run(a):
             if old.get('status')=='saved' and 'exclusion24' not in summary:
                 try:summary['exclusion24']=exclusion_summary(old['probabilities'],ORDER)
                 except (KeyError,ValueError,TypeError) as exc:summary['exclusion24_error']=str(exc)
-            # Repair only the missing derived axis before cutoff, in a separate
-            # immutable record bound to the original X20 SHA. Never backdate.
-            if old.get("status")=="saved" and not summary.get("production_axis8"):
-                side=dest/"axis8_predictions"/key/rev/"axis8.json"
-                try:
-                    recorded=read(side,{})
-                    if not recorded and r.get("status")=="scheduled" and now<cut:
-                        axis=axis_record(old,ORDER,axis_counts,key,today,cut,root)
-                        if axis and datetime.now(JST)<cut:
-                            put(side,{"key":key,"cutoff":cut.isoformat(),"source_sha256":sha(path),
-                                "axis":axis,"virtual_only":True,"production_eligible":False},immutable=True)
-                            recorded=read(side,{})
-                    if recorded:
-                        axis=recorded["axis"]
-                        if recorded["key"]!=key or recorded["source_sha256"]!=sha(path) or timestamp(recorded["cutoff"])!=cut or not timestamp(old["calculated_at"])<=timestamp(axis["calculated_at"])<cut:
-                            raise ValueError("axis sidecar provenance mismatch")
-                        if len(axis["tickets"])!=8 or len(set(axis["tickets"]))!=8:raise ValueError("axis ticket count")
-                        summary["production_axis8"]=axis
-                        summary.pop("production_axis8_status",None)
-                except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
-                    summary["production_axis8_status"]=f"{type(exc).__name__}: {exc}"
+            # Existing immutable eight-ticket forecasts remain historical only.
+            # Preserve their prior index metadata without collecting any new basket.
+            previous=prior.get(key,{})
+            if previous.get("cutoff")==old.get("cutoff") and previous.get("calculated_at")==old.get("calculated_at"):
+                for field in ("production_axis8","production_fixed_axis"):
+                    if field in previous and field not in summary:
+                        summary[field]=previous[field]
+            if old.get("status")=="saved" and not summary.get("production_fixed_axis") and not summary.get("production_axis8") and r.get("status")=="scheduled" and now<cut:
+                axis=fixed_axis_record(old,ORDER,axis_counts,key,today,cut)
+                if axis:
+                    summary["production_fixed_axis"]=axis
             high_forward_snapshot(summary,old,ORDER,path,dest,root,key,rev,cut,r.get("status")=="scheduled")
             x20_exacta_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
             mixed_forward_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
@@ -490,10 +481,9 @@ def run(a):
                 first=optimized_i(row,axis_counts,key,cut)
                 if first:row["optimized_i"]=first
                 if report:adaptive_one.freeze(row,report,indexes,a.source_sha)
-                axis=axis_record(row,ORDER,axis_counts,key,today,cut,root)
-                if datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before axis save")
-                if axis:row["production_axis8"]=axis
-                else:row["production_axis8_status"]="prior-day results or valid pre-cutoff odds unavailable"
+                axis=fixed_axis_record(row,ORDER,axis_counts,key,today,cut)
+                if datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before fixed axis save")
+                if axis:row["production_fixed_axis"]=axis
                 put(path,row,immutable=True)
                 summary={k:x for k,x in row.items() if k!="probabilities"}
                 high_forward_snapshot(summary,row,ORDER,path,dest,root,key,rev,cut,r.get("status")=="scheduled")
@@ -514,8 +504,8 @@ def run(a):
     latest.sort(key=lambda x:x['key'])
     counts=Counter(r['status'] for r in latest)
     missing=Counter(r.get('reason','unknown') for r in latest if r['status']=='unavailable')
-    put(dest/'x20_latest.json',dict(date=str(today),adaptive_review=report,research_only=True,production_eligible=False,history_coverage=cov,coverage=dict(counts),axis8_coverage={'saved':sum(bool(x.get('production_axis8')) for x in latest),'saved_x20_without_axis':sum(x.get('status')=='saved' and not x.get('production_axis8') for x in latest),'prior_day_result_n':sum(axis_counts[0].values())},unavailable_reasons=dict(missing),races=latest))
-    print(json.dumps({'date':str(today),'saved':sum(x['status']=='saved' for x in latest),'scheduled':len(rows),'axis8_saved':sum(bool(x.get('production_axis8')) for x in latest),'prior_day_result_n':sum(axis_counts[0].values()),'history_coverage':cov},ensure_ascii=False))
+    put(dest/'x20_latest.json',dict(date=str(today),adaptive_review=report,research_only=True,production_eligible=False,history_coverage=cov,coverage=dict(counts),fixed_axis_coverage={'saved':sum(bool(x.get('production_fixed_axis') or x.get('production_axis8')) for x in latest),'prior_day_result_n':sum(axis_counts[0].values())},unavailable_reasons=dict(missing),races=latest))
+    print(json.dumps({'date':str(today),'saved':sum(x['status']=='saved' for x in latest),'scheduled':len(rows),'fixed_axis_saved':sum(bool(x.get('production_fixed_axis') or x.get('production_axis8')) for x in latest),'prior_day_result_n':sum(axis_counts[0].values()),'history_coverage':cov},ensure_ascii=False))
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     for k in ('adapter','state','history','live','out'):p.add_argument('--'+k,type=Path,required=True)

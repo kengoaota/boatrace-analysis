@@ -7,7 +7,7 @@ class DisplayTest(unittest.TestCase):
         x=self.sample();a=render(x);self.assertEqual(a,render(x))
         for names in (METHODS[:7],SECTIONS[:6],SECTIONS[6:]):
             pos=[a.index("| "+n+" |") for n in names];self.assertEqual(pos,sorted(pos))
-        self.assertIn("厳選8点 | 未取得",a)
+        self.assertNotIn("厳選8点 |",a)
     def test_late_rejected(self):
         x=self.sample();x["races"][0]["methods"]["従来型"]={"calculated_at":"2020-01-01T11:40:00+09:00"}
         with self.assertRaises(ValueError):render(x)
