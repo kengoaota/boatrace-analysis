@@ -1,0 +1,62 @@
+name: Annual exacta dataset export once
+on:
+  push:
+    branches: [research-exacta-export-once-20261216]
+    paths: ['.github/workflows/export-once.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: annual-exacta-export-once-20261216
+  cancel-in-progress: false
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check overnight window and production non-interference
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWN_RUN: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          hour=$(TZ=Asia/Tokyo date +%H)
+          minute=$(TZ=Asia/Tokyo date +%M)
+          if ! (( 10#$hour >= 22 || 10#$hour < 5 || (10#$hour == 5 && 10#$minute < 30) )); then
+            echo 'Outside approved window'; exit 1
+          fi
+          active=$(gh api "repos/$GH_REPO/actions/runs?branch=main&status=in_progress&per_page=100" --jq '.total_count')
+          test "$active" = "0" || { echo 'Production run active'; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyarrow==19.0.1
+      - uses: actions/checkout@v4
+        with:
+          ref: 25c0db851903387cb20e1c147c144313bf089d0d
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 6c3c473b10ce44ae634c7ec33b1474c7c3dfba10
+          path: primary
+          persist-credentials: false
+          sparse-checkout: raw
+      - uses: actions/checkout@v4
+        with:
+          ref: fa0d89f7d3a8938b016013ac47758167c2659ceb
+          path: supplement
+          persist-credentials: false
+          sparse-checkout: raw
+      - name: Export frozen cohort only
+        run: python export_annual.py --source source --primary primary/raw --supplement supplement/raw --out annual-exacta-2026
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annual-exacta-2026-v11-cohort
+          path: annual-exacta-2026/
+          if-no-files-found: error
+          retention-days: 90
