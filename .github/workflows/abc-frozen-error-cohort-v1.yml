@@ -1,0 +1,99 @@
+name: Frozen error and cost cohort audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/abc-frozen-error-cohort-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            abc-2026/trace.jsonl.gz
+            reference-books
+            abc-frozen-cost-audit-v1/summary.json
+            abc-frozen-error-cohort-v1
+      - name: Reconcile descriptive error cohorts
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,gzip,hashlib,math,itertools
+          from pathlib import Path
+          from collections import defaultdict,Counter
+          src=Path('abc-2026/trace.jsonl.gz')
+          manifest=Path('reference-books/supplement-2026/manifest.json')
+          previous=Path('abc-frozen-cost-audit-v1/summary.json')
+          digest=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+          fingerprint=hashlib.sha256(''.join(map(digest,[src,manifest,previous])).encode()).hexdigest()
+          out=Path('abc-frozen-error-cohort-v1/summary.json')
+          if out.exists():
+              assert json.loads(out.read_text())['input_sha256']==fingerprint
+              print('Unchanged inputs; retained');raise SystemExit(0)
+          days=json.loads(manifest.read_bytes())
+          old=json.loads(previous.read_bytes())['metrics']
+          expected={'-'.join(t) for t in itertools.permutations('123456',3)}
+          cached=None
+          books={}
+          stats=defaultdict(Counter)
+          seen=set()
+          for line in gzip.open(src,'rt'):
+              group,day,key,p,b,bp,bi,e,ep,ei,picks,win,pay=json.loads(line)
+              if group not in ('market','historical'):continue
+              assert (group,day,key) not in seen
+              seen.add((group,day,key))
+              if cached!=day:
+                  books={}
+                  info=days[day]
+                  for folder,k in [('2026','base_sha256'),('supplement-2026','extra_sha256')]:
+                      if not info.get(k):continue
+                      f=Path('reference-books')/folder/(day+'.json')
+                      assert digest(f)==info[k]
+                      books.update(json.loads(f.read_bytes())['races'])
+                  cached=day
+              q=books[key]['trifecta']
+              assert set(q)==expected and all(type(v) in (int,float) and math.isfinite(v) and v>0 for v in q.values())
+              q={k.replace('-',''):v for k,v in q.items()}
+              axis_ok=set(b)<=set(win)
+              exclusion_ok=not(set(e)&set(win))
+              for method in ('A','B','C'):
+                  ts=picks[method]
+                  cohort='empty' if not ts else 'omitted' if min(q[t] for t in ts)<len(ts) else 'retained'
+                  for bucket in ('all',cohort):
+                      c=stats[group+'/'+method+'/'+bucket]
+                      c.update(n=1,hit=int(win in ts),axis_failure=int(not axis_ok),exclusion_failure=int(not exclusion_ok),
+                               both_failure=int(not axis_ok and not exclusion_ok),neither_failure=int(axis_ok and exclusion_ok),
+                               same_three_wrong=int(win not in ts and any(set(t)==set(win) for t in ts)))
+          for group in ('market','historical'):
+              for method in ('A','B','C'):
+                  key=group+'/'+method+'/'
+                  o=old[key+'total']
+                  for k in ('retained','omitted','empty'):
+                      assert stats[key+k]['n']==o[k]
+                  for k in ('retained','omitted'):
+                      assert stats[key+k]['hit']==o[k+'_hits']
+                  for field in ('n','hit','axis_failure','exclusion_failure','both_failure','neither_failure','same_three_wrong'):
+                      assert stats[key+'all'][field]==sum(stats[key+k][field] for k in ('retained','omitted','empty'))
+          result={}
+          for k,c in sorted(stats.items()):
+              n=c['n']
+              result[k]={'counts':dict(c),'rates_pct':{f:round(100*c[f]/n,2) if n else None for f in ('hit','axis_failure','exclusion_failure','both_failure','neither_failure','same_three_wrong')}}
+          report={'input_sha256':fingerprint,'source_trace_sha256':digest(src),'rows':len(seen),'metrics':result,
+                  'note':'Descriptive cross-tabulation of frozen selections and already evaluated cost cohorts. No new parameter, scoring, selection, or forecast. Untimed reference odds, market and historical overlap, outcomes are retrospective. Axis failure means either stored axis absent from actual top three, exclusion failure means at least one stored excluded lane present in actual top three. Cohort associations do not establish causality.'}
+          out.parent.mkdir(exist_ok=True)
+          with out.open('x') as f:json.dump(report,f,indent=2)
+          print(json.dumps(report))
+          PY
+          git add --sparse -- abc-frozen-error-cohort-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save frozen error cohort cross-tabulation [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
