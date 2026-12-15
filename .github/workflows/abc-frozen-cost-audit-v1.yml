@@ -1,0 +1,151 @@
+name: Frozen annual odds and cost comparison
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/abc-frozen-cost-audit-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            abc-2026
+            reference-books
+            abc-frozen-cost-audit-v1
+      - uses: actions/checkout@v4
+        with:
+          ref: d5302f95e89232caf3107bc6c1fe765b13d42227
+          path: live-data
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: live/2026-12-14/timed
+      - uses: actions/checkout@v4
+        with:
+          ref: 2d7c4a5c798cc15fe0880f10dd8cc90a383597cc
+          path: x20
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: 2026-12-14/x20_latest.json
+      - name: Compare frozen accounting with single fixed cost criterion
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,gzip,hashlib,math,itertools
+          from pathlib import Path
+          from collections import Counter,defaultdict
+          from datetime import datetime
+          src=Path('abc-2026/trace.jsonl.gz')
+          manifest=Path('reference-books/supplement-2026/manifest.json')
+          base=Path('abc-2026/summary.json')
+          pins=['d5302f95e89232caf3107bc6c1fe765b13d42227','2d7c4a5c798cc15fe0880f10dd8cc90a383597cc']
+          digest=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+          fingerprint=hashlib.sha256((''.join(map(digest,[src,manifest,base]))+''.join(pins)).encode()).hexdigest()
+          out=Path('abc-frozen-cost-audit-v1/summary.json')
+          if out.exists():
+              assert json.loads(out.read_text())['input_sha256']==fingerprint
+              print('Unchanged inputs; retained');raise SystemExit(0)
+          def read(p):return json.loads(p.read_bytes())
+          days=read(manifest)
+          expected={'-'.join(t) for t in itertools.permutations('123456',3)}
+          def clean(q):
+              if not isinstance(q,dict) or set(q)!=expected:return None
+              if not all(type(v) in (int,float) and math.isfinite(v) and v>0 for v in q.values()):return None
+              return {k.replace('-',''):v for k,v in q.items()}
+          books={}
+          cached_day=None
+          xs={r['key']:r for r in read(Path('x20/2026-12-14/x20_latest.json'))['races']}
+          stats=defaultdict(Counter)
+          coverage=Counter()
+          def timed(key):
+              z=xs.get(key,{})
+              if not z.get('cutoff'):return None
+              cut=datetime.fromisoformat(z['cutoff'])
+              p=Path('live-data/live/2026-12-14/timed')/key/(cut.strftime('%H%M')+'-10.json')
+              if not p.exists():return None
+              s=read(p)
+              q=s.get('pages',{}).get('odds3t',{})
+              try:
+                  at=datetime.fromisoformat(q['fetched_at'])
+                  if s['slot']!=10 or datetime.fromisoformat(s['deadline'])!=cut or not at<cut or abs((cut-at).total_seconds()-600)>55:return None
+              except (KeyError,TypeError,ValueError):return None
+              return clean(q.get('odds'))
+          seen=set()
+          for line in gzip.open(src,'rt'):
+              g,day,key,p,b,bp,bi,e,ep,ei,picks,win,pay=json.loads(line)
+              if g not in ('market','historical','live'):continue
+              assert (g,day,key) not in seen
+              seen.add((g,day,key))
+              if g=='live':q=timed(key)
+              else:
+                  if cached_day!=day:
+                      books={}
+                      info=days[day]
+                      for folder,k in [('2026','base_sha256'),('supplement-2026','extra_sha256')]:
+                          if not info.get(k):continue
+                          f=Path('reference-books')/folder/(day+'.json')
+                          assert digest(f)==info[k]
+                          books.update(read(f)['races'])
+                      cached_day=day
+                  q=clean(books.get(key,{}).get('trifecta'))
+              coverage[g+'_rows']+=1
+              coverage[g+'_quotes_available']+=int(q is not None)
+              for name in ('A','B','C'):
+                  ts=picks[name]
+                  hit=win in ts
+                  stake=len(ts)*100
+                  paid=pay*hit
+                  for bucket in ('total',day[:7]):
+                      c=stats[g+'/'+name+'/'+bucket]
+                      c.update(n=1,original_bet=int(bool(ts)),original_hits=int(hit),original_stake=stake,original_paid=paid)
+                      if q is None:
+                          c['missing_quote_races']+=1
+                          continue
+                      assert all(t in q for t in ts)
+                      c.update(comparable=1,base_bet=int(bool(ts)),base_hits=int(hit),base_stake=stake,base_paid=paid)
+                      if not ts:
+                          c['empty']+=1
+                          continue
+                      rev=any(set(t)&set(e) for t in ts)
+                      c.update(reinstated_races=int(rev),reinstated_hit=int(hit and bool(set(win)&set(e))))
+                      if min(q[t] for t in ts)<len(ts):
+                          c.update(omitted=1,omitted_hits=int(hit),omitted_stake=stake,omitted_paid=paid)
+                      else:
+                          c.update(retained=1,retained_hits=int(hit),retained_stake=stake,retained_paid=paid)
+          original=read(base)['summary']
+          report={}
+          def pct(x,y):return round(100*x/y,2) if y else None
+          for k,c in sorted(stats.items()):
+              if k.endswith('/total'):
+                  o=original[k.removesuffix('/total')]
+                  for a,b in [('n','n'),('original_bet','bet'),('original_hits','hits'),('original_stake','stake'),('original_paid','paid')]:
+                      assert c[a]==o[b],(k,a,c[a],o[b])
+              assert c['comparable']==c['retained']+c['omitted']+c['empty']
+              for x in ('stake','paid','hits'):
+                  assert c['base_'+x]==c['retained_'+x]+c['omitted_'+x]
+              r={x:c[x] for x in ('n','comparable','missing_quote_races','empty','base_bet','base_hits','base_stake','base_paid','omitted','omitted_hits','omitted_stake','omitted_paid','retained','retained_hits','retained_stake','retained_paid','reinstated_races','reinstated_hit')}
+              for name in ('base','retained'):
+                  r[name+'_profit']=c[name+'_paid']-c[name+'_stake']
+                  r[name+'_roi']=pct(c[name+'_paid'],c[name+'_stake'])
+                  r[name+'_hit_pct']=pct(c[name+'_hits'],c['base_bet' if name=='base' else 'retained'])
+              report[k]=r
+          assert coverage['market_rows']==49134 and coverage['historical_rows']==13197 and coverage['live_rows']==12
+          result={'input_sha256':fingerprint,'source_trace_sha256':digest(src),'live_source_commits':pins,'coverage':dict(coverage),'metrics':report,
+                  'note':'Accounting of previously frozen selections only, single predeclared cost comparison; no parameter tuning. Market and historical use untimed reference odds, not verified pre-cutoff quotes, and cannot establish a prospective return. Historical overlaps market. Live uses available archived 10-minute quotes within 55 seconds and correct deadline, includes development data. Missing quotes are excluded from both sides of the matched comparison, not counted as losses or omissions. No real purchases or production changes.'}
+          out.parent.mkdir(exist_ok=True)
+          with out.open('x') as f:json.dump(result,f,indent=2)
+          print(json.dumps({'coverage':dict(coverage),'totals':{k:v for k,v in report.items() if k.endswith('/total')}}))
+          PY
+          git add --sparse -- abc-frozen-cost-audit-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save frozen annual cost accounting comparison [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
