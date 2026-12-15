@@ -1,0 +1,114 @@
+name: Annual first-place outcome distribution audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/annual-first-place-audit-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            abc-2026/trace.jsonl.gz
+            annual-first-place-audit-v1
+      - uses: actions/checkout@v4
+        with:
+          repository: turnmark/api
+          ref: 0857daf1ab311aa9053f43af69dabfd13a444286
+          path: results
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: docs/v1/2026
+      - name: Count archived first-place outcomes and coverage
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,gzip,hashlib,math
+          from pathlib import Path
+          from datetime import date
+          from collections import Counter,defaultdict
+          src=Path('abc-2026/trace.jsonl.gz')
+          pin='0857daf1ab311aa9053f43af69dabfd13a444286'
+          sha=hashlib.sha256(src.read_bytes()).hexdigest()
+          fingerprint=hashlib.sha256((sha+pin).encode()).hexdigest()
+          out=Path('annual-first-place-audit-v1/summary.json')
+          if out.exists():
+              assert json.loads(out.read_text())['input_sha256']==fingerprint
+              print('Unchanged inputs; retained');raise SystemExit(0)
+          market={}
+          for line in gzip.open(src,'rt'):
+              g,day,key,*rest=json.loads(line)
+              if g=='market':
+                  assert (day,key) not in market
+                  market[day,key]=rest[-2]
+          assert len(market)==49134
+          coverage=Counter()
+          stats=defaultdict(Counter)
+          seen=set()
+          for f in sorted(Path('results/docs/v1/2026').glob('*.json')):
+              if len(f.stem)!=8 or not f.stem.isdigit():continue
+              day=date(int(f.stem[:4]),int(f.stem[4:6]),int(f.stem[6:])).isoformat()
+              if not '2026-01-01'<=day<='2026-12-14':continue
+              coverage['dates']+=1
+              stadiums=json.loads(f.read_bytes())['programs']['stadiums']
+              for venue,stadium in stadiums.items():
+                  for number,race in stadium.get('races',{}).items():
+                      v,n=int(venue),int(number)
+                      key=f'{v:02}-{n:02}'
+                      assert (day,key) not in seen
+                      seen.add((day,key))
+                      coverage['race_records']+=1
+                      try:
+                          r=race['result']
+                          if (r['date'],r['stadium_number'],r['race_number'])!=(day,v,n):raise ValueError('identity')
+                          if r['refunds']:raise ValueError('refund')
+                          rr=list(r['racers'].values())
+                          if sorted(int(x['place_number']) for x in rr)!=list(range(1,7)):raise ValueError('place')
+                          if sorted(int(x['entry_number']) for x in rr)!=list(range(1,7)):raise ValueError('entry')
+                          actual=''.join(str(x['entry_number']) for x in sorted(rr,key=lambda x:int(x['place_number']))[:3])
+                          payouts=r['payouts']['trifecta']
+                          if len(payouts)!=1:raise ValueError('payout')
+                          po=payouts[0]
+                          if po['combination'].replace('-','')!=actual or type(po['amount'])!=int or po['amount']<=0:raise ValueError('mismatch')
+                      except (KeyError,TypeError,ValueError,AttributeError,IndexError):
+                          coverage['missing_or_nonstandard']+=1
+                          continue
+                      coverage['verified_normal']+=1
+                      groups=['archive']
+                      if (day,key) in market:
+                          assert market[day,key]==actual
+                          groups.append('market_matched')
+                          coverage['market_matched']+=1
+                      else:groups.append('archive_outside_market')
+                      for g in groups:
+                          for k in ('total','month/'+day[:7],f'venue/{v:02}'):
+                              stats[g+'/'+k].update(n=1)
+                              stats[g+'/'+k][actual[0]]+=1
+          assert coverage['verified_normal']+coverage['missing_or_nonstandard']==coverage['race_records']
+          assert coverage['market_matched']==49134
+          def summarize(c):
+              n=c['n']
+              assert sum(c[str(i)] for i in range(1,7))==n
+              return {'n':n,'first_place_counts':{str(i):c[str(i)] for i in range(1,7)},
+                      'first_place_pct':{str(i):round(100*c[str(i)]/n,2) for i in range(1,7)}}
+          report={'input_sha256':fingerprint,'source_commit':pin,'source_trace_sha256':sha,'coverage':dict(coverage),
+                  'metrics':{k:summarize(c) for k,c in sorted(stats.items())},
+                  'note':'Descriptive observed first-place entry-number distribution, not a prediction model. Entry numbers are not verified actual entry courses. Archive only includes source records with six normal finishers, no refunds and matching trifecta outcome; missing/nonstandard records reported. Market-matched cohort is a subset, not independent. No new forecast, fitting, selection, or wagering simulation.'}
+          out.parent.mkdir(exist_ok=True)
+          with out.open('x') as f:json.dump(report,f,indent=2)
+          print(json.dumps({'coverage':dict(coverage),'totals':{k:v for k,v in report['metrics'].items() if k.endswith('/total')}}))
+          PY
+          git add --sparse -- annual-first-place-audit-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save annual first-place outcome distribution audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
