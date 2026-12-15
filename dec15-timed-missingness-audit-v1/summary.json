@@ -1,0 +1,105 @@
+{
+  "source_blob": "7ce9ad5a42ef5a861335e57a7b5540905fba173e",
+  "pins": [
+    "56a5ee4f27e07099a4a119db1c14fd663aa4ed31",
+    "f6d1f1c1d2e6351e6c6ffea05b8687c6c8e96b28"
+  ],
+  "groups": {
+    "valid_3t": {
+      "axis": {
+        "n": 55,
+        "success": 36,
+        "bounds": 0,
+        "sum_p": 27.031097117188988,
+        "sum_brier": 13.351414233368342
+      },
+      "exclusion": {
+        "n": 55,
+        "success": 36,
+        "bounds": 0,
+        "sum_p": 29.938289202125354,
+        "sum_brier": 11.74895322248063
+      },
+      "order": {
+        "n": 55,
+        "exact": 14,
+        "other": 15,
+        "same_three_wrong": 16,
+        "reverse_only": 7,
+        "first_two_only": 3
+      }
+    },
+    "valid_both": {
+      "axis": {
+        "n": 34,
+        "success": 19,
+        "bounds": 0,
+        "sum_p": 16.381175610305643,
+        "sum_brier": 8.107144833734644
+      },
+      "exclusion": {
+        "n": 34,
+        "success": 19,
+        "bounds": 0,
+        "sum_p": 17.65367835426252,
+        "sum_brier": 7.493372753940422
+      },
+      "order": {
+        "n": 34,
+        "exact": 6,
+        "other": 12,
+        "same_three_wrong": 8,
+        "reverse_only": 5,
+        "first_two_only": 3
+      }
+    },
+    "valid_3t_without_valid_2t": {
+      "axis": {
+        "n": 21,
+        "success": 17,
+        "bounds": 0,
+        "sum_p": 10.649921506883345,
+        "sum_brier": 5.244269399633698
+      },
+      "exclusion": {
+        "n": 21,
+        "success": 17,
+        "bounds": 0,
+        "sum_p": 12.284610847862833,
+        "sum_brier": 4.255580468540208
+      },
+      "order": {
+        "n": 21,
+        "exact": 8,
+        "other": 3,
+        "same_three_wrong": 8,
+        "reverse_only": 2,
+        "first_two_only": 0
+      }
+    }
+  },
+  "rates": {
+    "valid_3t": {
+      "n": 55,
+      "axis_pct": 65.45454545454545,
+      "exclusion_pct": 65.45454545454545,
+      "exact_pct": 25.454545454545453,
+      "same_three_wrong_pct": 29.09090909090909
+    },
+    "valid_both": {
+      "n": 34,
+      "axis_pct": 55.88235294117647,
+      "exclusion_pct": 55.88235294117647,
+      "exact_pct": 17.647058823529413,
+      "same_three_wrong_pct": 23.529411764705884
+    },
+    "valid_3t_without_valid_2t": {
+      "n": 21,
+      "axis_pct": 80.95238095238095,
+      "exclusion_pct": 80.95238095238095,
+      "exact_pct": 38.095238095238095,
+      "same_three_wrong_pct": 38.095238095238095
+    }
+  },
+  "note": "Derived missingness comparison only, using prior aggregates. Different availability cohorts are not randomized; no causal interpretation, new selection, fitting, or production change."
+}
