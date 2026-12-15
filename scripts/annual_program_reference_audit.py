@@ -1,5 +1,5 @@
 """Annual fixed program-field reference audit. No fitting or live predictions."""
-import argparse, collections, hashlib, json, math, sys
+import argparse, collections, hashlib, json, math, sys, re, unicodedata
 from datetime import date,timedelta
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -20,6 +20,21 @@ def checked_file(folder,kind,day,manifest):
     if not ls or ls[0].strip()!=f"START{kind}" or ls[-1].strip()!=f"FINAL{kind}":
         raise ValueError("archive boundary mismatch")
     return s
+
+def supplemental_file(folder,kind,day):
+    p=folder/f"{kind}{day:%y%m%d}.lzh"
+    digest=hashlib.sha256(p.read_bytes()).hexdigest()
+    s=text(p)
+    ls=s.splitlines()
+    if not ls or ls[0].strip()!=f"START{kind}" or ls[-1].strip()!=f"FINAL{kind}":
+        raise ValueError("archive boundary mismatch")
+    # Verify document's own dates; do not trust filename alone.
+    z=unicodedata.normalize("NFKC",s)
+    dates=set()
+    for y,m,d in re.findall(r"(?<!\d)(20\d{2})\s*(?:年|/|\.|-)\s*(\d{1,2})\s*(?:月|/|\.|-)\s*(\d{1,2})(?!\d)",z):
+        dates.add(date(int(y),int(m),int(d)))
+    if dates!={day}:raise ValueError("supplemental internal date not verified")
+    return s,digest
 
 def tie_score(p,win):
     """Expected fractional top-five capture under unbiased boundary ties."""
@@ -48,30 +63,43 @@ def summarize(c):
         expected_roi_pct=round(100*c["expected_paid"]/(500*n),3),
         expected_roi_without_largest=round(100*(c["expected_paid"]-c["largest_expected_paid"])/(500*n),3))
 
-def run(root,start,end):
+def run(root,start,end,supplement=None):
     coverage=collections.defaultdict(collections.Counter)
     scores=collections.defaultdict(lambda:collections.defaultdict(collections.Counter))
-    missing=[];bad={};d=start
+    missing=[];bad={};d=start;provenance={}
     while d<=end:
         day=d;d+=timedelta(days=1);folder=root/str(day)
         month=f"month/{day:%Y-%m}"
         scopes=("all",month)
         for s in scopes:coverage[s]["calendar_days"]+=1
+        source="primary"
+        if not folder.exists() and supplement and (supplement/str(day)).exists():
+            folder=supplement/str(day)
+            source="supplement"
         if not folder.exists():
             missing.append(str(day))
             for s in scopes:coverage[s]["missing_archive_days"]+=1
             continue
         try:
             manifest=load(folder/"manifest.json")
-            b=program(checked_file(folder,"B",day,manifest))
-            k=results(checked_file(folder,"K",day,manifest))
+            if source=="primary" or manifest:
+                b=program(checked_file(folder,"B",day,manifest))
+                k=results(checked_file(folder,"K",day,manifest))
+                if set(v for v,r in b)!=set(manifest["files"]["B"]["venues"]):raise ValueError("program venue mismatch")
+                if set(v for v,r in k)!=set(manifest["files"]["K"]["venues"]):raise ValueError("result venue mismatch")
+                provenance[str(day)]={"source":source,"verification":"manifest_sha_and_venue"}
+            else:
+                btext,bsha=supplemental_file(folder,"B",day)
+                ktext,ksha=supplemental_file(folder,"K",day)
+                b=program(btext);k=results(ktext)
+                if not set(v for v,r in k)<=set(v for v,r in b):raise ValueError("supplemental result venue mismatch")
+                provenance[str(day)]={"source":source,"verification":"internal_date_boundary_and_race_identity","B_sha256":bsha,"K_sha256":ksha}
             if not b or not k:raise ValueError("empty archive parse")
-            if set(v for v,r in b)!=set(manifest["files"]["B"]["venues"]):raise ValueError("program venue mismatch")
-            if set(v for v,r in k)!=set(manifest["files"]["K"]["venues"]):raise ValueError("result venue mismatch")
         except (OSError,KeyError,TypeError,ValueError) as e:
             bad[str(day)]=str(e)
             for s in scopes:coverage[s]["invalid_archive_days"]+=1
             continue
+        scopes+=(f"source/{source}",)
         for s in scopes:coverage[s]["verified_archive_days"]+=1
         for (v,r),boats in b.items():
             local=scopes+(f"venue/{v:02}",)
@@ -95,15 +123,16 @@ def run(root,start,end):
                 for model,p in fixed_models(data).items():accum(scores[s][model],p,win,yen)
         for v,r in set(k)-set(b):
             for s in scopes+(f"venue/{v:02}",):coverage[s]["result_without_program"]+=1
-    return dict(policy="annual-fixed-program-reference-v1",retrospective=True,production_eligible=False,
+    return dict(policy="annual-fixed-program-reference-v2",retrospective=True,production_eligible=False,
         period=[str(start),str(end)],coverage={s:dict(c) for s,c in coverage.items()},
         metrics={s:{m:summarize(c) for m,c in q.items()} for s,q in scores.items()},
-        missing_archive_dates=missing,invalid_archive_dates=bad,
+        missing_archive_dates=missing,invalid_archive_dates=bad,archive_provenance=provenance,
         limitations=["Official archived program fields only, actual first publication timestamp not verified.",
             "No odds, same-day results, or fitted parameters used as prediction inputs.",
             "Full six-boat normal settlement required; missing dates and exceptional races not imputed.",
             "Uniform and other probability ties use expected fractional top-five capture, not lane-order tie-breaking; virtual amounts are expectations.",
-            "Calendar-day coverage not equivalent to all scheduled race coverage on missing archive dates."])
+            "Calendar-day coverage not equivalent to all scheduled race coverage on missing archive dates.",
+            "Supplemental archive with no manifest uses internal dates and archive boundaries plus identity/settlement checks; SHA recorded at audit, not an independent official checksum. Sources are reported separately."])
 
 def selftest():
     p={k:1/30 for k in PAIRS}
@@ -118,9 +147,12 @@ if __name__=="__main__":
     p.add_argument("--start",type=date.fromisoformat,required=True)
     p.add_argument("--end",type=date.fromisoformat,required=True)
     p.add_argument("--source-sha",required=True)
+    p.add_argument("--supplement",type=Path)
+    p.add_argument("--supplement-sha")
     p.add_argument("--out",type=Path,required=True)
     a=p.parse_args();selftest()
-    report=run(a.root,a.start,a.end);report["source_commit"]=a.source_sha
+    report=run(a.root,a.start,a.end,a.supplement);report["source_commit"]=a.source_sha
+    report["supplement_commit"]=a.supplement_sha
     a.out.parent.mkdir(parents=True,exist_ok=True)
     a.out.write_text(json.dumps(report,ensure_ascii=False,indent=2,sort_keys=True)+"\n")
     print(json.dumps({"coverage":report["coverage"].get("all",{}),"metrics":report["metrics"].get("all",{}),"invalid_dates":len(report["invalid_archive_dates"])},ensure_ascii=False))
