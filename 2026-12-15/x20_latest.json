@@ -141,8 +141,8 @@
   },
   "axis8_coverage": {
     "prior_day_result_n": 2055,
-    "saved": 91,
-    "saved_x20_without_axis": 2
+    "saved": 92,
+    "saved_x20_without_axis": 1
   },
   "coverage": {
     "pending": 62,
@@ -39532,7 +39532,7 @@
     {
       "cutoff": "2026-12-15T14:29:00+09:00",
       "key": "18-12",
-      "reason": "waiting for saved G and matching observations",
+      "reason": "ValueError: G not saved",
       "status": "pending"
     },
     {
@@ -49769,7 +49769,90 @@
         "virtual_only": true
       },
       "policy": "X20-fixed-snapshot-research-v1",
-      "production_axis8_status": "prior-day results or valid pre-cutoff odds unavailable",
+      "production_axis8": {
+        "calculated_at": "2026-12-15T14:09:06.538919+09:00",
+        "history_n": 2055,
+        "history_through": "2026-12-14",
+        "individual_top3": {
+          "1": 0.886017811791014,
+          "2": 0.612240206520859
+        },
+        "lanes": [
+          1,
+          2
+        ],
+        "odds_at": "2026-12-15T14:08:20+09:00",
+        "odds_slot": 15,
+        "odds_used": true,
+        "policy": "venue-2pp-zero-excluded-high-odds-v2",
+        "probability": 0.5162219751925575,
+        "publisher_at": "2026-12-15T14:07:00+09:00",
+        "ticket_odds": {
+          "123": 6.7,
+          "124": 8.2,
+          "132": 11.4,
+          "142": 14.2,
+          "213": 27.2,
+          "214": 29.6,
+          "231": 61.0,
+          "241": 83.1,
+          "312": 37.6,
+          "321": 78.6,
+          "412": 63.8,
+          "421": 116.4
+        },
+        "tickets": [
+          "421",
+          "241",
+          "321",
+          "412",
+          "231",
+          "312",
+          "214",
+          "213"
+        ],
+        "tickets12": [
+          "421",
+          "241",
+          "321",
+          "412",
+          "231",
+          "312",
+          "214",
+          "213",
+          "142",
+          "132",
+          "124",
+          "123"
+        ],
+        "tickets24": [
+          "123",
+          "124",
+          "125",
+          "126",
+          "132",
+          "142",
+          "152",
+          "162",
+          "213",
+          "214",
+          "215",
+          "216",
+          "231",
+          "241",
+          "251",
+          "261",
+          "312",
+          "321",
+          "412",
+          "421",
+          "512",
+          "521",
+          "612",
+          "621"
+        ],
+        "venue_history_n": 106
+      },
       "production_eligible": false,
       "production_third2_status": "pending",
       "research_high_forward_status": "pending_or_market_missing",
