@@ -1,0 +1,88 @@
+{
+  "input_sha256": "df87534aea7a5677e94ee873b229b74c7dc85c1ebe4f3ef38fbad1e236fd0e58",
+  "pins": [
+    "56a5ee4f27e07099a4a119db1c14fd663aa4ed31",
+    "f6d1f1c1d2e6351e6c6ffea05b8687c6c8e96b28"
+  ],
+  "split_cutoff": "2026-12-15T11:17:00+09:00",
+  "coverage": {
+    "through_1117": {
+      "scheduled": 32,
+      "confirmed_normal": 32,
+      "quote3_valid": 29,
+      "quote2_valid": 0,
+      "both_quotes_valid": 0,
+      "stored_axis_exclusion_before_cutoff": 29,
+      "five_saved_methods": 6,
+      "five_and_both_quotes": 0
+    },
+    "after_1117": {
+      "scheduled": 124,
+      "confirmed_normal": 26,
+      "quote3_valid": 26,
+      "quote2_valid": 0,
+      "both_quotes_valid": 0,
+      "stored_axis_exclusion_before_cutoff": 26,
+      "five_saved_methods": 12,
+      "five_and_both_quotes": 0
+    }
+  },
+  "metrics": {
+    "after_1117/valid_3t/axis": {
+      "n": 26,
+      "success": 17,
+      "bounds": 0,
+      "sum_p": 12.521882484748323,
+      "sum_brier": 6.673265714550461,
+      "mean_predicted_pct": 48.16,
+      "observed_pct": 65.38,
+      "brier": 0.256664
+    },
+    "after_1117/valid_3t/exclusion": {
+      "n": 26,
+      "success": 14,
+      "bounds": 0,
+      "sum_p": 13.520227807355976,
+      "sum_brier": 5.626161840721918,
+      "mean_predicted_pct": 52.0,
+      "observed_pct": 53.85,
+      "brier": 0.216391
+    },
+    "after_1117/valid_3t/order": {
+      "n": 26,
+      "reverse_only": 4,
+      "same_three_wrong": 5,
+      "first_two_only": 3,
+      "other": 8,
+      "exact": 6
+    },
+    "through_1117/valid_3t/axis": {
+      "n": 29,
+      "success": 19,
+      "bounds": 0,
+      "sum_p": 14.509214632440665,
+      "sum_brier": 6.678148518817881,
+      "mean_predicted_pct": 50.03,
+      "observed_pct": 65.52,
+      "brier": 0.230281
+    },
+    "through_1117/valid_3t/exclusion": {
+      "n": 29,
+      "success": 22,
+      "bounds": 0,
+      "sum_p": 16.418061394769378,
+      "sum_brier": 6.122791381758712,
+      "mean_predicted_pct": 56.61,
+      "observed_pct": 75.86,
+      "brier": 0.211131
+    },
+    "through_1117/valid_3t/order": {
+      "n": 29,
+      "exact": 8,
+      "other": 7,
+      "same_three_wrong": 11,
+      "reverse_only": 3
+    }
+  },
+  "note": "Retrospective descriptive audit of stored records, no new forecasts, parameter changes or wagering simulation. Later cutoff cohort was not part of the earlier 11:17 comparison, but not claimed to be independently blinded. Valid 10-minute quotes require matching deadline, 55-second tolerance and all positive entries. Pre-cutoff timestamps alone do not prove immutable publication. Small or missing cohorts cannot support conclusions."
+}
