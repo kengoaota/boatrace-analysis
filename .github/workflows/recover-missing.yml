@@ -1,0 +1,53 @@
+name: Recover missing official B-K archives December 6-8
+on:
+  push:
+    branches: [research-bk-missing-20261206-08]
+    paths: ['.github/workflows/recover-missing.yml']
+permissions:
+  contents: read
+concurrency:
+  group: research-bk-missing-20261206-08
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install archive reader
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+      - name: Retrieve and validate only three missing dates
+        run: |
+          python3 - <<'PY'
+          from datetime import date
+          from pathlib import Path
+          import json
+          from collect import collect
+          root=Path('recovered/raw')
+          root.mkdir(parents=True,exist_ok=True)
+          report=[]
+          for d in (6,7,8):
+              day=date(2026,12,d)
+              try:
+                  outcome=collect(root,day)
+                  report.append({'date':str(day),'status':'verified','detail':outcome})
+              except Exception as exc:
+                  report.append({'date':str(day),'status':'failed','detail':str(exc)})
+                  if 'HTTP 403' in str(exc) or 'HTTP 429' in str(exc):
+                      break
+          Path('recovered/report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+          print(json.dumps(report,ensure_ascii=False,indent=2))
+          if len(report)!=3 or any(r['status']!='verified' for r in report):
+              raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-bk-20261206-08
+          path: recovered/
+          if-no-files-found: warn
+          retention-days: 90
