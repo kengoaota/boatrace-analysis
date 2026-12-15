@@ -101,8 +101,8 @@
   },
   "axis8_coverage": {
     "prior_day_result_n": 2055,
-    "saved": 49,
-    "saved_x20_without_axis": 2
+    "saved": 50,
+    "saved_x20_without_axis": 1
   },
   "coverage": {
     "pending": 104,
@@ -10931,7 +10931,7 @@
     {
       "cutoff": "2026-12-15T12:21:00+09:00",
       "key": "11-05",
-      "reason": "waiting for saved G and matching observations",
+      "reason": "ValueError: G not saved",
       "status": "pending"
     },
     {
@@ -23158,7 +23158,90 @@
         "virtual_only": true
       },
       "policy": "X20-fixed-snapshot-research-v1",
-      "production_axis8_status": "prior-day results or valid pre-cutoff odds unavailable",
+      "production_axis8": {
+        "calculated_at": "2026-12-15T12:01:14.922022+09:00",
+        "history_n": 2055,
+        "history_through": "2026-12-14",
+        "individual_top3": {
+          "1": 0.6559863797491883,
+          "2": 0.6543366556499794
+        },
+        "lanes": [
+          1,
+          2
+        ],
+        "odds_at": "2026-12-15T12:00:27+09:00",
+        "odds_slot": 15,
+        "odds_used": true,
+        "policy": "venue-2pp-zero-excluded-high-odds-v2",
+        "probability": 0.37511912519802876,
+        "publisher_at": "2026-12-15T11:59:00+09:00",
+        "ticket_odds": {
+          "123": 25.2,
+          "124": 51.1,
+          "132": 41.6,
+          "142": 99.2,
+          "213": 20.2,
+          "214": 34.0,
+          "231": 24.2,
+          "241": 49.2,
+          "312": 45.1,
+          "321": 48.3,
+          "412": 105.5,
+          "421": 101.8
+        },
+        "tickets": [
+          "412",
+          "421",
+          "142",
+          "124",
+          "241",
+          "321",
+          "312",
+          "132"
+        ],
+        "tickets12": [
+          "412",
+          "421",
+          "142",
+          "124",
+          "241",
+          "321",
+          "312",
+          "132",
+          "214",
+          "123",
+          "231",
+          "213"
+        ],
+        "tickets24": [
+          "123",
+          "124",
+          "125",
+          "126",
+          "132",
+          "142",
+          "152",
+          "162",
+          "213",
+          "214",
+          "215",
+          "216",
+          "231",
+          "241",
+          "251",
+          "261",
+          "312",
+          "321",
+          "412",
+          "421",
+          "512",
+          "521",
+          "612",
+          "621"
+        ],
+        "venue_history_n": 89
+      },
       "production_eligible": false,
       "production_third2_status": "pending",
       "research_high_forward_status": "pending_or_market_missing",
