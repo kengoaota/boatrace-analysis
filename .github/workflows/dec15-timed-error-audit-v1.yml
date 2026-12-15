@@ -1,0 +1,151 @@
+name: December 15 held-period timestamp and error audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/dec15-timed-error-audit-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: dec15-timed-error-audit-v1
+      - uses: actions/checkout@v4
+        with:
+          ref: 56a5ee4f27e07099a4a119db1c14fd663aa4ed31
+          path: live-data
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            live/2026-12-15/timed
+            live/2026-12-15/results
+            live/2026-12-15/exacta_latest.json
+            live/2026-12-15/manifest_timed.json
+      - uses: actions/checkout@v4
+        with:
+          ref: f6d1f1c1d2e6351e6c6ffea05b8687c6c8e96b28
+          path: forecast
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: 2026-12-15/x20_latest.json
+      - name: Audit recorded forecasts without new selection or fitting
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,hashlib,itertools,math
+          from pathlib import Path
+          from datetime import datetime
+          from collections import Counter,defaultdict
+          day='2026-12-15'
+          live=Path('live-data/live')/day
+          xf=Path('forecast')/day/'x20_latest.json'
+          pins=['56a5ee4f27e07099a4a119db1c14fd663aa4ed31','f6d1f1c1d2e6351e6c6ffea05b8687c6c8e96b28']
+          fingerprint=hashlib.sha256(''.join(pins).encode()).hexdigest()
+          out=Path('dec15-timed-error-audit-v1/summary.json')
+          if out.exists():
+              assert json.loads(out.read_text())['input_sha256']==fingerprint
+              print('Unchanged pinned inputs; retained');raise SystemExit(0)
+          read=lambda p:json.loads(p.read_bytes())
+          parse=datetime.fromisoformat
+          split=parse(day+'T11:17:00+09:00')
+          expected={n:{'-'.join(t) for t in itertools.permutations('123456',n)} for n in (2,3)}
+          def quote(s,page,n,cut):
+              p=s.get('pages',{}).get(page,{})
+              try:
+                  at=parse(p['fetched_at'])
+                  q=p['odds']
+                  if s['slot']!=10 or parse(s['deadline'])!=cut or not at<cut or abs((cut-at).total_seconds()-600)>55:return False
+                  return isinstance(q,dict) and set(q)==expected[n] and all(type(v) in (int,float) and math.isfinite(v) and v>0 for v in q.values())
+              except (KeyError,ValueError,TypeError):return False
+          def result(f):
+              try:
+                  r=read(f)
+                  if r['status']!='confirmed' or any(any(t) for t in r['tables'][3][1:]):return None
+                  row=r['tables'][2][1]
+                  w=''.join(i for i in row[1] if i in '123456')
+                  if row[0]=='3連単' and len(w)==len(set(w))==3:return w
+              except (FileNotFoundError,KeyError,IndexError,TypeError,ValueError):pass
+              return None
+          def prob(c,p,individual,y):
+              if not isinstance(p,(float,int)) or not math.isfinite(p) or not 0<=p<=1 or len(individual)!=2 or not all(isinstance(v,(int,float)) and math.isfinite(v) and 0<=v<=1 for v in individual):
+                  c['invalid']+=1;return
+              c.update(n=1,success=int(y),bounds=int(p<max(0,sum(individual)-1)-1e-8 or p>min(individual)+1e-8))
+              c['sum_p']+=p
+              c['sum_brier']+=(p-int(y))**2
+          xs=read(xf)['races']
+          exact={r['key']:r for r in read(live/'exacta_latest.json')['races']}
+          assert len(xs)==len({r['key'] for r in xs})==156
+          counts=defaultdict(Counter)
+          metrics=defaultdict(Counter)
+          for z in xs:
+              key=z['key']
+              try:cut=parse(z['cutoff'])
+              except (KeyError,ValueError,TypeError):continue
+              segment='after_1117' if cut>split else 'through_1117'
+              c=counts[segment]
+              c['scheduled']+=1
+              w=result(live/'results'/(key+'.json'))
+              if not w:continue
+              c['confirmed_normal']+=1
+              s=live/'timed'/key/(cut.strftime('%H%M')+'-10.json')
+              if not s.exists():
+                  c['no_matching_slot']+=1;continue
+              snap=read(s)
+              q3=quote(snap,'odds3t',3,cut)
+              q2=quote(snap,'odds2tf',2,cut)
+              c.update(quote3_valid=int(q3),quote2_valid=int(q2),both_quotes_valid=int(q2 and q3))
+              if not q3:continue
+              b=z.get('production_axis8')
+              e=z.get('exclusion24')
+              if z.get('status')!='saved' or not b or not e:continue
+              try:
+                  if not all(parse(y['calculated_at'])<cut for y in (z,b)):continue
+              except (KeyError,ValueError,TypeError):continue
+              c['stored_axis_exclusion_before_cutoff']+=1
+              a=exact.get(key,{})
+              methods=list(a.get('methods',{}).values())+[z.get('research_exacta_x20')]
+              try:
+                  complete=a.get('cutoff')==z['cutoff'] and len(methods)==5 and all(y and not y.get('retrospective') and len(y.get('ranked',[]))>=5 and parse(y['calculated_at'])<cut for y in methods)
+              except (KeyError,ValueError,TypeError):complete=False
+              c['five_saved_methods']+=int(complete)
+              c['five_and_both_quotes']+=int(complete and q2)
+              bi=list(map(str,b['lanes']))
+              ei=[str(y['lane']) for y in e['excluded']]
+              assert len(set(bi))==len(set(ei))==2
+              for cohort in (['valid_3t','valid_both'] if q2 else ['valid_3t']):
+                  prefix=segment+'/'+cohort+'/'
+                  prob(metrics[prefix+'axis'],b['probability'],[b['individual_top3'].get(l) for l in bi],set(bi)<=set(w))
+                  prob(metrics[prefix+'exclusion'],e['joint_probability'],[y['probability'] for y in e['excluded']],not(set(ei)&set(w)))
+                  ts=b['tickets']
+                  assert all(len(t)==3 and len(set(t))==3 and set(t)<=set('123456') for t in ts)
+                  k='exact' if w in ts else 'same_three_wrong' if any(set(t)==set(w) for t in ts) else 'first_two_only' if any(t[:2]==w[:2] for t in ts) else 'reverse_only' if any(t[:2]==w[:2][::-1] for t in ts) else 'other'
+                  metrics[prefix+'order'].update(n=1)
+                  metrics[prefix+'order'][k]+=1
+          data={}
+          for k,c in sorted(metrics.items()):
+              v=dict(c)
+              n=c['n']
+              if k.endswith('/order'):
+                  assert n==sum(c[t] for t in ('exact','same_three_wrong','first_two_only','reverse_only','other'))
+              elif n:
+                  v.update(mean_predicted_pct=round(100*c['sum_p']/n,2),observed_pct=round(100*c['success']/n,2),brier=round(c['sum_brier']/n,6))
+              data[k]=v
+          report={'input_sha256':fingerprint,'pins':pins,'split_cutoff':split.isoformat(),'coverage':{k:dict(v) for k,v in counts.items()},'metrics':data,
+                  'note':'Retrospective descriptive audit of stored records, no new forecasts, parameter changes or wagering simulation. Later cutoff cohort was not part of the earlier 11:17 comparison, but not claimed to be independently blinded. Valid 10-minute quotes require matching deadline, 55-second tolerance and all positive entries. Pre-cutoff timestamps alone do not prove immutable publication. Small or missing cohorts cannot support conclusions.'}
+          out.parent.mkdir(exist_ok=True)
+          with out.open('x') as f:json.dump(report,f,indent=2)
+          print(json.dumps(report))
+          PY
+          git add --sparse -- dec15-timed-error-audit-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save timestamped December 15 descriptive error audit [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
