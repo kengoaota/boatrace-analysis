@@ -107,6 +107,28 @@ def observations(root,key,cut):
                 obs[f"{label}_{slot}"]=q
     return obs
 
+def entry_audit(root,days):
+    result={}
+    for day in days:
+        j=load(root/day/"latest.json")
+        if not j:
+            result[day]={"status":"no_saved_daily_index"}
+            continue
+        rows=j.get("races",[])
+        saved=[x for x in rows if x.get("status")=="saved"]
+        morning=[x for x in saved if x.get("phase")=="morning_observed"]
+        result[day]={"status":"available","scheduled_in_index":len(rows),
+                     "history_verified":j.get("history_verified"),
+                     "history_through":j.get("history_through"),
+                     "saved":len(saved),"morning_observed":len(morning),
+                     "unavailable_reasons":dict(collections.Counter(x.get("reason","unknown") for x in rows if x.get("status")!="saved"))}
+    return result
+
+def lead_bucket(minutes):
+    if minutes >= 240:return "240plus"
+    if minutes >= 120:return "120to240"
+    return "60to120"
+
 def study(root,days):
     labels=["early_observed_60plus"]+[f"{m}_{s}" for m in ("converted","direct") for s in SLOTS]
     comparisons=[("early_observed_60plus",f"converted_{s}") for s in SLOTS]
@@ -115,6 +137,7 @@ def study(root,days):
     groups=collections.defaultdict(lambda:collections.defaultdict(list))
     coverage=collections.defaultdict(collections.Counter)
     moves=collections.defaultdict(list)
+    early_diagnostics=collections.defaultdict(list)
     for day in days:
         base=root/day
         schedule=load(base/"schedule.json")
@@ -132,6 +155,15 @@ def study(root,days):
             win,yen=result
             for scope in scopes:coverage[scope]["valid_settlement"]+=1
             obs=observations(base,key,cut)
+            if "early_observed_60plus" in obs:
+                at,pub,pr=obs["early_observed_60plus"]
+                minutes=(cut-at).total_seconds()/60
+                bucket=lead_bucket(minutes)
+                scopes += (f"early_lead/{bucket}",)
+                coverage[scopes[-1]]["scheduled"]+=1
+                coverage[scopes[-1]]["valid_settlement"]+=1
+                for label in ("all",bucket):
+                    early_diagnostics[label].append({"lead":minutes,"lag":(at-pub).total_seconds()/60})
             for label in labels:
                 if label not in obs:continue
                 for scope in scopes:
@@ -165,9 +197,10 @@ def study(root,days):
                      largest_payout=max((r["paid"] for r in rows),default=0),
                      roi_without_largest=round(100*(z["virtual_paid"]-max((r["paid"] for r in rows),default=0))/z["virtual_stake"],2) if z["virtual_stake"] else None)
             metrics[scope][m]=z
-    return dict(policy="odds-trajectory-research-v2",virtual_only=True,production_eligible=False,
+    return dict(policy="odds-trajectory-research-v3",virtual_only=True,production_eligible=False,
                 days=days,coverage={k:dict(v) for k,v in coverage.items()},
                 metrics=metrics,
+                early_timing={k:dict(n=len(v),median_lead_min=round(statistics.median(x["lead"] for x in v),2),median_publisher_lag_min=round(statistics.median(x["lag"] for x in v),2)) for k,v in early_diagnostics.items()},
                 movement={k:dict(n=len(v),mean_winner_rank_gain=round(statistics.mean(x["winner_rank_gain"] for x in v),4),
                                  mean_winner_probability_change_pct=round(100*statistics.mean(x["winner_probability_change"] for x in v),4),
                                  top5_overlap_pct=round(20*statistics.mean(x["overlap"] for x in v),2))
@@ -194,6 +227,7 @@ def selftest():
     assert outcome(r,"15-10",cut)==("1-2",1500)
     assert outcome(r,"15-11",cut) is None
     assert summarize([evaluate(q[2],"1-2",1500)])["roi_pct"]==300
+    assert [lead_bucket(x) for x in (60,119.9,120,239.9,240)]==["60to120","60to120","120to240","120to240","240plus"]
     print("odds trajectory selftest PASS")
 
 if __name__=="__main__":
@@ -202,12 +236,17 @@ if __name__=="__main__":
     p.add_argument("--out",type=Path)
     p.add_argument("--days",nargs="+")
     p.add_argument("--source-sha")
+    p.add_argument("--entry-root",type=Path)
+    p.add_argument("--entry-sha")
     p.add_argument("--self-test",action="store_true")
     a=p.parse_args()
     selftest()
     if not a.self_test:
         report=study(a.root,a.days)
         report["source_commit"]=a.source_sha
+        if a.entry_root:
+            report["entry_only_source_commit"]=a.entry_sha
+            report["entry_only_coverage_audit"]=entry_audit(a.entry_root,a.days)
         a.out.parent.mkdir(parents=True,exist_ok=True)
         a.out.write_text(json.dumps(report,ensure_ascii=False,indent=2,sort_keys=True)+"\n")
         print(json.dumps(dict(coverage=report["coverage"].get("all",{}),
