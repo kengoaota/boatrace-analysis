@@ -44,6 +44,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # dispatch the existing settlement workflow when new results are published
 
 concurrency:
   group: boatrace-live
@@ -127,6 +128,7 @@ jobs:
           SCHEDULE: ${{ github.event.schedule }}
           OPENBLAS_NUM_THREADS: '1'
           BOATRACE_TRANSPORT: http_first
+          GH_TOKEN: ${{ github.token }}
           BOATRACE_PUSH_URL: ${{ secrets.BOATRACE_PUSH_URL }}
           BOATRACE_PUSH_TOKEN: ${{ secrets.BOATRACE_PUSH_TOKEN }}
           # Ordinary browser is preferred while direct HTTP access is unreliable; shared cooldown remains binding.
@@ -193,6 +195,34 @@ jobs:
           settlement=$!
           bash scripts/publish-live-independent.sh "$data_dir" "$stop_publish" &
           publisher=$!
+          # Refresh the existing display settlement only when published result/score inputs change.
+          # The existing scheduled settlement remains a fallback. Do not interrupt a running job.
+          (
+            last_refresh=""
+            while kill -0 "$publisher" 2>/dev/null; do
+              result_sha="$(git -C "$data_dir" rev-parse --verify "origin/boatrace-live:live/$jst_day/results" 2>/dev/null || true)"
+              exacta_sha="$(git -C "$data_dir" rev-parse --verify "origin/boatrace-live:live/$jst_day/exacta_backtest_day.json" 2>/dev/null || true)"
+              input_signature="$result_sha|$exacta_sha"
+              if [[ -n "$result_sha" && -n "$exacta_sha" && "$input_signature" != "$last_refresh" ]]; then
+                published="$(gh api "repos/$GITHUB_REPOSITORY/contents/$jst_day/forward_input_v1.json?ref=research-x20-results" --jq .content 2>/dev/null | base64 -d | "$python" -c 'import json,sys; d=json.load(sys.stdin); print(d["results_sha"]+"|"+d["exacta_sha"])' 2>/dev/null || true)"
+                if [[ "$published" == "$input_signature" ]]; then
+                  last_refresh="$input_signature"
+                else
+                  active="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/x20-settlement.yml/runs?per_page=20" --jq '[.workflow_runs[] | select(.status != "completed")] | length' 2>/dev/null || true)"
+                  if [[ "$active" == 0 ]]; then
+                    if gh workflow run x20-settlement.yml --repo "$GITHUB_REPOSITORY" --ref main -f live_only=true; then
+                      last_refresh="$input_signature"
+                      echo "Dispatched current-day settlement for newly published results"
+                    else
+                      echo "::warning::Current-day settlement dispatch failed; scheduled fallback retained"
+                    fi
+                  fi
+                fi
+              fi
+              sleep 300
+            done
+          ) &
+          refresh=$!
           (
             set -euo pipefail
             # Separate object database: a linked worktree shares shallow.lock with the publisher.
@@ -222,7 +252,7 @@ jobs:
             exec "$python" live_analysis_worker.py "$data_dir/live/$jst_day" "$stop_collect" --external-dual --external-score
           ) &
           analyst=$!
-          trap 'kill "$collector" "$analyst" "$publisher" "$dual_worker" "$settlement" 2>/dev/null || true' EXIT
+          trap 'kill "$collector" "$analyst" "$publisher" "$dual_worker" "$settlement" "$refresh" 2>/dev/null || true' EXIT
           collector_rc=0; analyst_rc=0; publisher_rc=0; dual_rc=0; settlement_rc=0
           wait "$collector" || collector_rc=$?
           touch "$stop_collect"
@@ -232,6 +262,8 @@ jobs:
           wait "$settlement" || settlement_rc=$?
           touch "$stop_publish"
           wait "$publisher" || publisher_rc=$?
+          kill "$refresh" 2>/dev/null || true
+          wait "$refresh" 2>/dev/null || true
           echo "collector=$collector_rc analysis=$analyst_rc exhibition_recorder=$dual_rc settlement=$settlement_rc publisher=$publisher_rc" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$collector_rc" = 0 && test "$analyst_rc" = 0 && test "$dual_rc" = 0 && test "$publisher_rc" = 0 && test "$settlement_rc" = 0
 
