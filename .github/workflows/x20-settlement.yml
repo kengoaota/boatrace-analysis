@@ -2,7 +2,7 @@ name: X20 research settlement
 on:
   push:
     branches: [main]
-    paths: ['scripts/x20_settlement.py','model/exacta_score.py','.github/workflows/x20-settlement.yml']
+    paths: ['scripts/x20_settlement.py','scripts/venue_display_summary.py','model/exacta_score.py','.github/workflows/x20-settlement.yml']
   schedule:
     - cron: '7,17,27,37,47,57 0-14,23 * * *'
   workflow_dispatch:
@@ -29,6 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           python scripts/x20_settlement.py --self-test
+          python scripts/venue_display_summary.py
           python -m model.exacta_score --self-test
           git fetch --depth=1 origin research-independent-live:refs/remotes/origin/research-independent-live boatrace-live:refs/remotes/origin/boatrace-live
           out="$RUNNER_TEMP/x20-results"
@@ -46,8 +47,10 @@ jobs:
           forecasts_sha="$(git rev-parse "origin/research-independent-live:$day/x20_latest.json" 2>/dev/null || true)"
           exacta_sha="$(git rev-parse "origin/boatrace-live:live/$day/exacta_backtest_day.json" 2>/dev/null || true)"
           marker="$out/$day/forward_input_v1.json"
-          signature="$(printf '%s|%s|%s' "$results_sha" "$forecasts_sha" "$exacta_sha")"
-          if [[ "$LIVE_ONLY" == 1 && -f "$marker" && -f "$out/$day/x20_forward_daily_v1.json" && -f "$out/$day/exacta_venue_daily_v1.json" ]] &&
+          exacta_latest_sha="$(git rev-parse "origin/boatrace-live:live/$day/exacta_latest.json" 2>/dev/null || true)"
+          schedule_sha="$(git rev-parse "origin/boatrace-live:live/$day/schedule.json" 2>/dev/null || true)"
+          signature="$(printf '%s|%s|%s|%s|%s|venue-display-v1' "$results_sha" "$forecasts_sha" "$exacta_sha" "$exacta_latest_sha" "$schedule_sha")"
+          if [[ "$LIVE_ONLY" == 1 && -f "$marker" && -f "$out/$day/x20_forward_daily_v1.json" && -f "$out/$day/exacta_venue_daily_v1.json" && -f "$out/$day/venue_display_daily_v1.json" ]] &&
              python -c 'import json,sys; assert json.load(open(sys.argv[1]))["signature"] == sys.argv[2]' "$marker" "$signature"; then
             echo "Current-day inputs unchanged; skip duplicate settlement"
             exit 0
@@ -55,7 +58,7 @@ jobs:
           # Publish today's display settlement before unrelated historical research.
           # Same concurrency group and input refs; no second workflow or forecast.
           python -m model.exacta_score --ref origin/boatrace-live --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
-          OUT="$out" PYTHONPATH="$PWD/scripts" python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          OUT="$out" DISPLAY_SIGNATURE="$signature" PYTHONPATH="$PWD/scripts" python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import datetime, os
           from pathlib import Path
           import x20_settlement as x
@@ -70,10 +73,12 @@ jobs:
                       inputs[key] = x.get('origin/boatrace-live', f'live/{day}/results/{key}.json')
               report = x.forward_daily(Path(os.environ['OUT']) / day, day, latest, inputs, now)
               print('Current-day forward settlement:', day, {k: v['official']['n'] for k, v in report['methods'].items()})
+              import venue_display_summary as display
+              display.publish(Path(os.environ['OUT']) / day, day, latest, inputs, report, now, os.environ['DISPLAY_SIGNATURE'])
           else:
               print('Current-day X20 source unavailable; existing report retained')
           PY
-          if [[ -n "$results_sha" && -n "$forecasts_sha" && -n "$exacta_sha" && -f "$out/$day/x20_forward_daily_v1.json" && -f "$out/$day/exacta_venue_daily_v1.json" ]]; then
+          if [[ -n "$results_sha" && -n "$forecasts_sha" && -n "$exacta_sha" && -f "$out/$day/x20_forward_daily_v1.json" && -f "$out/$day/exacta_venue_daily_v1.json" && -f "$out/$day/venue_display_daily_v1.json" ]]; then
             python -c 'import json,sys; from pathlib import Path; Path(sys.argv[1]).write_text(json.dumps(dict(signature=sys.argv[2],results_sha=sys.argv[3],forecasts_sha=sys.argv[4],exacta_sha=sys.argv[5]),sort_keys=True)+"\n")' "$marker" "$signature" "$results_sha" "$forecasts_sha" "$exacta_sha"
           fi
           git -C "$out" add .
