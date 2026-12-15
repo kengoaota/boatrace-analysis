@@ -1,0 +1,141 @@
+name: Annual racer identity coverage audit
+on:
+  push:
+    branches: [research-untimed-odds-2026]
+    paths: ['.github/workflows/annual-racer-identity-audit-v1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: abc-research-2026
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            abc-2026/trace.jsonl.gz
+            annual-racer-identity-audit-v1
+      - uses: actions/checkout@v4
+        with:
+          repository: turnmark/api
+          ref: 0857daf1ab311aa9053f43af69dabfd13a444286
+          path: results
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: docs/v1/2026
+      - name: Audit archive identity and repeated co-appearance coverage
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,gzip,hashlib
+          from pathlib import Path
+          from collections import Counter,defaultdict
+          from itertools import combinations
+          src=Path('abc-2026/trace.jsonl.gz')
+          pin='0857daf1ab311aa9053f43af69dabfd13a444286'
+          sha=hashlib.sha256(src.read_bytes()).hexdigest()
+          fingerprint=hashlib.sha256((sha+pin).encode()).hexdigest()
+          out=Path('annual-racer-identity-audit-v1/summary.json')
+          if out.exists():
+              assert json.loads(out.read_text())['input_sha256']==fingerprint
+              print('Unchanged inputs; retained');raise SystemExit(0)
+          byday=defaultdict(dict)
+          for line in gzip.open(src,'rt'):
+              row=json.loads(line)
+              if row[0]=='market':
+                  assert row[2] not in byday[row[1]]
+                  byday[row[1]][row[2]]=row[-2]
+          assert sum(map(len,byday.values()))==49134
+          schemas=defaultdict(Counter)
+          counts=Counter()
+          monthly=defaultdict(Counter)
+          ids=Counter()
+          pairs=Counter()
+          fields=('registration_number','racer_registration_number','racer_number','player_number','racer_id','player_id','registered_number','registration_id')
+          def ident(row):
+              values=[]
+              for field in fields:
+                  if field not in row or row[field] is None:continue
+                  x=row[field]
+                  if type(x) not in (int,str) or not str(x).isdigit() or not 1000<=int(x)<=9999:return None
+                  values.append(int(x))
+              return values[0] if values and len(set(values))==1 else None
+          def racers(obj):
+              x=obj.get('racers',{}) if isinstance(obj,dict) else {}
+              return list(x.values()) if isinstance(x,dict) else x if isinstance(x,list) else []
+          def lanes(rows):
+              if len(rows)!=6:return None
+              try:
+                  z={int(x['entry_number']):x for x in rows}
+                  return z if set(z)==set(range(1,7)) else None
+              except (TypeError,ValueError,KeyError):return None
+          for day,expected in sorted(byday.items()):
+              f=Path('results/docs/v1/2026')/(day.replace('-','')+'.json')
+              stadiums=json.loads(f.read_text())['programs']['stadiums'] if f.exists() else {}
+              for key,win in expected.items():
+                  c=Counter(races=1)
+                  v,n=map(int,key.split('-'))
+                  race=stadiums.get(str(v),{}).get('races',{}).get(str(n),{})
+                  schemas['race'].update(race.keys())
+                  result=race.get('result') or {}
+                  rr=racers(result)
+                  rl=lanes(rr)
+                  for row in rr:
+                      if isinstance(row,dict):schemas['result_racer'].update(row.keys())
+                  if rl:
+                      c['result_six_lanes']=1
+                  program_options=[]
+                  for name,obj in race.items():
+                      if name in ('result','odds') or not isinstance(obj,dict):continue
+                      rows=racers(obj)
+                      for row in rows:
+                          if isinstance(row,dict):schemas[name+'_racer'].update(row.keys())
+                      pl=lanes(rows)
+                      if pl and all(ident(x) is not None for x in pl.values()):
+                          program_options.append({l:ident(x) for l,x in pl.items()})
+                  result_map={l:ident(x) for l,x in rl.items()} if rl else {}
+                  if len(result_map)==6 and all(x is not None for x in result_map.values()):
+                      c['result_ids_complete']=1
+                  if program_options:c['program_like_ids_complete']=1
+                  if len(result_map)==6 and all(x is not None for x in result_map.values()):
+                      if any(p!=result_map for p in program_options):
+                          c['cross_record_id_conflict']=1
+                      else:
+                          if program_options:c['cross_record_id_agreement']=1
+                          if len(set(result_map.values()))==6:
+                              try:
+                                  order=sorted(rl,key=lambda l:int(rl[l]['place_number']))
+                                  ok=sorted(int(rl[l]['place_number']) for l in rl)==list(range(1,7)) and ''.join(map(str,order[:3]))==win
+                              except (ValueError,TypeError,KeyError):ok=False
+                              if ok:
+                                  c['verified_identity_and_order']=1
+                                  ids.update(result_map.values())
+                                  pairs.update(combinations(sorted(result_map.values()),2))
+                  counts.update(c)
+                  monthly[day[:7]].update(c)
+          assert counts['races']==49134
+          assert sum(pairs.values())==counts['verified_identity_and_order']*15
+          assert sum(ids.values())==counts['verified_identity_and_order']*6
+          freq=Counter(pairs.values())
+          report={'input_sha256':fingerprint,'source_sha256':sha,'result_commit':pin,
+                  'identifier_fields_checked':fields,'counts':dict(counts),'monthly':{k:dict(v) for k,v in monthly.items()},
+                  'schema_key_counts':{k:dict(v) for k,v in schemas.items()},'distinct_racers':len(ids),
+                  'distinct_unordered_pairs':len(pairs),'pair_frequency_bands':{
+                    '1':freq[1],'2_to_4':sum(v for k,v in freq.items() if 2<=k<=4),
+                    '5_to_9':sum(v for k,v in freq.items() if 5<=k<=9),
+                    '10_or_more':sum(v for k,v in freq.items() if k>=10)},
+                  'note':'Archive schema and identity coverage audit, aggregate repeated co-appearance counts only. No pair-specific scoring, inference, forecast, selection or wagering simulation. Unrecognized identity fields are not inferred. Program-like records are not assumed to be timestamped pre-race entries; agreement does not prove publication timing.'}
+          out.parent.mkdir(exist_ok=True)
+          with out.open('x') as f:json.dump(report,f,indent=2)
+          print(json.dumps({k:v for k,v in report.items() if k not in ('monthly','schema_key_counts')}))
+          PY
+          git add --sparse -- annual-racer-identity-audit-v1/summary.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Save aggregate annual racer identity coverage [skip ci]'
+          git push origin HEAD:refs/heads/research-untimed-odds-2026
