@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: '7,17,27,37,47,57 0-14,23 * * *'
   workflow_dispatch:
+    inputs:
+      live_only:
+        description: 'Update current-day display settlement only'
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -19,6 +24,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify and score saved research forecasts
         shell: bash
+        env:
+          LIVE_ONLY: ${{ inputs.live_only && '1' || '0' }}
         run: |
           set -euo pipefail
           python scripts/x20_settlement.py --self-test
@@ -33,6 +40,17 @@ jobs:
             git -C "$out" init -b research-x20-results
             git -C "$out" remote add origin "$(git remote get-url origin)"
             git -C "$out" config --local http.https://github.com/.extraheader "$(git config --local --get http.https://github.com/.extraheader)"
+          fi
+          day="$(TZ=Asia/Tokyo date +%F)"
+          results_sha="$(git rev-parse "origin/boatrace-live:live/$day/results" 2>/dev/null || true)"
+          forecasts_sha="$(git rev-parse "origin/research-independent-live:$day/x20_latest.json" 2>/dev/null || true)"
+          exacta_sha="$(git rev-parse "origin/boatrace-live:live/$day/exacta_backtest_day.json" 2>/dev/null || true)"
+          marker="$out/$day/forward_input_v1.json"
+          signature="$(printf '%s|%s|%s' "$results_sha" "$forecasts_sha" "$exacta_sha")"
+          if [[ "$LIVE_ONLY" == 1 && -f "$marker" && -f "$out/$day/x20_forward_daily_v1.json" && -f "$out/$day/exacta_venue_daily_v1.json" ]] &&
+             python -c 'import json,sys; assert json.load(open(sys.argv[1]))["signature"] == sys.argv[2]' "$marker" "$signature"; then
+            echo "Current-day inputs unchanged; skip duplicate settlement"
+            exit 0
           fi
           # Publish today's display settlement before unrelated historical research.
           # Same concurrency group and input refs; no second workflow or forecast.
@@ -55,11 +73,15 @@ jobs:
           else:
               print('Current-day X20 source unavailable; existing report retained')
           PY
+          if [[ -n "$results_sha" && -n "$forecasts_sha" && -n "$exacta_sha" && -f "$out/$day/x20_forward_daily_v1.json" && -f "$out/$day/exacta_venue_daily_v1.json" ]]; then
+            python -c 'import json,sys; from pathlib import Path; Path(sys.argv[1]).write_text(json.dumps(dict(signature=sys.argv[2],results_sha=sys.argv[3],forecasts_sha=sys.argv[4],exacta_sha=sys.argv[5]),sort_keys=True)+"\n")' "$marker" "$signature" "$results_sha" "$forecasts_sha" "$exacta_sha"
+          fi
           git -C "$out" add .
           if ! git -C "$out" diff --cached --quiet; then
             git -C "$out" -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Publish current-day venue and forward settlement first"
             git -C "$out" push origin HEAD:refs/heads/research-x20-results
           fi
+          if [[ "$LIVE_ONLY" == 1 ]]; then exit 0; fi
           # Continue the existing research work after the current-day reports are visible.
           python scripts/x20_settlement.py --forecasts origin/research-independent-live --live origin/boatrace-live --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
           # One-time compatibility inventory of existing annual research artifacts.
