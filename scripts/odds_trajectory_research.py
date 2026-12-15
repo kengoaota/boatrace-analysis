@@ -124,7 +124,8 @@ def study(root,days):
                 if not re.fullmatch(r"(0[1-9]|1[0-9]|2[0-4])-(0[1-9]|1[0-2])",key):continue
                 cut=stamp(f"{day}T{meta['deadline_jst']}:00+09:00")
             except (ValueError,TypeError,KeyError):continue
-            scopes=("all",f"day/{day}",f"venue/{key[:2]}")
+            period="earlier_untouched" if day < "2026-12-14" else "pilot"
+            scopes=("all",f"day/{day}",f"venue/{key[:2]}",f"period/{period}")
             for scope in scopes:coverage[scope]["scheduled"]+=1
             result=outcome(load(base/"results"/(key+".json")),key,cut)
             if result is None:continue
@@ -151,9 +152,22 @@ def study(root,days):
                 moves[keypair].append(dict(winner_rank_gain=ra.index(win)-rb.index(win),
                                            winner_probability_change=pb[win]-pa[win],
                                            overlap=len(set(ra[:5])&set(rb[:5]))))
-    return dict(policy="odds-trajectory-research-v1",virtual_only=True,production_eligible=False,
+    metrics={}
+    for scope,q in groups.items():
+        total=coverage[scope]["valid_settlement"]
+        scheduled=coverage[scope]["scheduled"]
+        metrics[scope]={}
+        for m,rows in q.items():
+            z=summarize(rows)
+            z.update(all_scheduled_n=scheduled,valid_settlement_n=total,
+                     all_valid_hit_pct=round(100*z["hits"]/total,2) if total else None,
+                     evaluation_pct=round(100*z["n"]/total,2) if total else None,
+                     largest_payout=max((r["paid"] for r in rows),default=0),
+                     roi_without_largest=round(100*(z["virtual_paid"]-max((r["paid"] for r in rows),default=0))/z["virtual_stake"],2) if z["virtual_stake"] else None)
+            metrics[scope][m]=z
+    return dict(policy="odds-trajectory-research-v2",virtual_only=True,production_eligible=False,
                 days=days,coverage={k:dict(v) for k,v in coverage.items()},
-                metrics={k:{m:summarize(v) for m,v in q.items()} for k,q in groups.items()},
+                metrics=metrics,
                 movement={k:dict(n=len(v),mean_winner_rank_gain=round(statistics.mean(x["winner_rank_gain"] for x in v),4),
                                  mean_winner_probability_change_pct=round(100*statistics.mean(x["winner_probability_change"] for x in v),4),
                                  top5_overlap_pct=round(20*statistics.mean(x["overlap"] for x in v),2))
@@ -161,7 +175,9 @@ def study(root,days):
                 limitations=["Stored irregular early capture is not proven first-sale odds.",
                     "No verified pre-sale program-only probability or exact 30/60/5-minute cohort in this initial study.",
                     "No closing odds used as predictive input. Missing, ambiguous, and refund results excluded and coverage retained.",
-                    "Common-cohort results are retrospective diagnostic comparisons, not production forecasts. No tuning or adoption."])
+                    "Common-cohort results are retrospective diagnostic comparisons, not production forecasts. No tuning or adoption.",
+                    "Dec 1-13 is an earlier retrospective period not used in the Dec 14-15 pilot; not a prospective holdout. Fixed 50:50 blend, no weight search.",
+                    "All-valid hit rate counts only verified settlements in the denominator; missing observations are not counted as hits. ROI remains evaluated-cohort only."])
 
 def selftest():
     cut=stamp("2026-12-15T12:00:00+09:00")

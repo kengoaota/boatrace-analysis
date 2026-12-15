@@ -11,7 +11,7 @@ concurrency:
 jobs:
   research:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,6 +25,58 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            live/2026-12-01/schedule.json
+            live/2026-12-01/timed
+            live/2026-12-01/current_odds_history
+            live/2026-12-01/results
+            live/2026-12-02/schedule.json
+            live/2026-12-02/timed
+            live/2026-12-02/current_odds_history
+            live/2026-12-02/results
+            live/2026-12-03/schedule.json
+            live/2026-12-03/timed
+            live/2026-12-03/current_odds_history
+            live/2026-12-03/results
+            live/2026-12-04/schedule.json
+            live/2026-12-04/timed
+            live/2026-12-04/current_odds_history
+            live/2026-12-04/results
+            live/2026-12-05/schedule.json
+            live/2026-12-05/timed
+            live/2026-12-05/current_odds_history
+            live/2026-12-05/results
+            live/2026-12-06/schedule.json
+            live/2026-12-06/timed
+            live/2026-12-06/current_odds_history
+            live/2026-12-06/results
+            live/2026-12-07/schedule.json
+            live/2026-12-07/timed
+            live/2026-12-07/current_odds_history
+            live/2026-12-07/results
+            live/2026-12-08/schedule.json
+            live/2026-12-08/timed
+            live/2026-12-08/current_odds_history
+            live/2026-12-08/results
+            live/2026-12-09/schedule.json
+            live/2026-12-09/timed
+            live/2026-12-09/current_odds_history
+            live/2026-12-09/results
+            live/2026-12-10/schedule.json
+            live/2026-12-10/timed
+            live/2026-12-10/current_odds_history
+            live/2026-12-10/results
+            live/2026-12-11/schedule.json
+            live/2026-12-11/timed
+            live/2026-12-11/current_odds_history
+            live/2026-12-11/results
+            live/2026-12-12/schedule.json
+            live/2026-12-12/timed
+            live/2026-12-12/current_odds_history
+            live/2026-12-12/results
+            live/2026-12-13/schedule.json
+            live/2026-12-13/timed
+            live/2026-12-13/current_odds_history
+            live/2026-12-13/results
             live/2026-12-14/schedule.json
             live/2026-12-14/timed
             live/2026-12-14/current_odds_history
@@ -37,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           sha="$(git -C source rev-parse HEAD)"
-          python scripts/odds_trajectory_research.py --root source/live --days 2026-12-14 2026-12-15 --source-sha "$sha" --out "research-odds-trajectory/summary-$sha.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          python scripts/odds_trajectory_research.py --root source/live --days 2026-12-01 2026-12-02 2026-12-03 2026-12-04 2026-12-05 2026-12-06 2026-12-07 2026-12-08 2026-12-09 2026-12-10 2026-12-11 2026-12-12 2026-12-13 2026-12-14 2026-12-15 --source-sha "$sha" --out "research-odds-trajectory/extended-v2-$sha.json" | tee -a "$GITHUB_STEP_SUMMARY"
           git add --sparse -- research-odds-trajectory/
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save odds trajectory pilot summary [skip ci]"
