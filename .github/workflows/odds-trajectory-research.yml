@@ -1,0 +1,44 @@
+name: Odds trajectory research pilot
+on:
+  push:
+    branches: [research-odds-trajectory-20261215]
+    paths: ['scripts/odds_trajectory_research.py','.github/workflows/odds-trajectory-research.yml']
+permissions:
+  contents: write
+concurrency:
+  group: odds-trajectory-research
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            research-odds-trajectory
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            live/2026-12-14/schedule.json
+            live/2026-12-14/timed
+            live/2026-12-14/current_odds_history
+            live/2026-12-14/results
+            live/2026-12-15/schedule.json
+            live/2026-12-15/timed
+            live/2026-12-15/current_odds_history
+            live/2026-12-15/results
+      - name: Validate and compare timestamped market cohorts
+        run: |
+          set -euo pipefail
+          sha="$(git -C source rev-parse HEAD)"
+          python scripts/odds_trajectory_research.py --root source/live --days 2026-12-14 2026-12-15 --source-sha "$sha" --out "research-odds-trajectory/summary-$sha.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          git add --sparse -- research-odds-trajectory/
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -m "Save odds trajectory pilot summary [skip ci]"
+          git push origin HEAD:refs/heads/research-odds-trajectory-20261215
