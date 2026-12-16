@@ -18,7 +18,7 @@ delta_publish() {
   head="$(git -C "$out" rev-parse --verify HEAD 2>/dev/null)" || return 0
   published="$(git -C "$out" rev-parse --verify "refs/remotes/origin/$branch" 2>/dev/null || true)"
   if [[ "$head" == "$published" || "$head" == "${DELTA_LAST_PUBLISHED:-}" ]]; then return 0; fi
-  git -C "$out" push origin "HEAD:refs/heads/$branch" || return 1
+  timeout --kill-after=5s 30s git -C "$out" push origin "HEAD:refs/heads/$branch" || return 1
   DELTA_LAST_PUBLISHED="$head"
 }
 delta_reset_if_changed() {
@@ -48,4 +48,32 @@ delta_archive_if_changed() {
     return 1
   fi
   [[ ! -e "$backup" ]] || rm -rf -- "$backup"
+}
+
+# One remote advertisement per polling cycle; fetch only changed branch tips.
+delta_remote_sha() {
+  local tips="$1" branch="$2"
+  awk -v ref="refs/heads/$branch" '$2==ref {print $1; exit}' <<<"$tips"
+}
+delta_sync_snapshot() {
+  local dir="$1" branch="$2" tips="$3" advertised head
+  advertised="$(delta_remote_sha "$tips" "$branch")"
+  [[ "$advertised" =~ ^[0-9a-f]{40}$ ]] || return 1
+  head="$(git -C "$dir" rev-parse HEAD)" || return 1
+  [[ "$head" != "$advertised" ]] || return 0
+  timeout --kill-after=5s 30s git -C "$dir" fetch --quiet --no-tags --depth=1 origin "refs/heads/$branch" || return 1
+  delta_reset_if_changed "$dir"
+}
+delta_fetch_changed_refs() {
+  local tips="$1"; shift
+  local branch advertised current
+  local specs=()
+  for branch in "$@"; do
+    advertised="$(delta_remote_sha "$tips" "$branch")"
+    [[ "$advertised" =~ ^[0-9a-f]{40}$ ]] || continue
+    current="$(git rev-parse --verify "refs/remotes/origin/$branch" 2>/dev/null || true)"
+    [[ "$current" == "$advertised" ]] || specs+=("refs/heads/$branch:refs/remotes/origin/$branch")
+  done
+  (( ${#specs[@]} )) || return 0
+  timeout --kill-after=5s 45s git fetch --quiet --no-tags --depth=1 origin "${specs[@]}"
 }

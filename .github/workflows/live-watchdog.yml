@@ -7,8 +7,10 @@ on:
     workflows: ['BOAT RACE intraday collection']
     types: [in_progress, completed]
   schedule:
-    - cron: '13,43 18-20 * * *' # Early window recovery at 03:13–05:43 JST, staggered from hour boundary
-    - cron: '4,14,24,34,44,54 0-14,21-23 * * *'
+    - cron: '13 18-20 * * *' # Early window recovery at 03:13–05:43 JST, staggered from hour boundary
+    - cron: '43 18-20 * * *' # Hourly saved-data status during early window
+    - cron: '4,14,24,34,54 0-14,21-23 * * *'
+    - cron: '44 0-14,21-23 * * *' # Hourly saved-data status; recovery cadence unchanged
   workflow_dispatch:
 permissions:
   contents: read
@@ -108,7 +110,7 @@ jobs:
           fi
 
   saved-data-status:
-    if: github.repository == 'kengoaota/boatrace-analysis'
+    if: ${{ github.repository == 'kengoaota/boatrace-analysis' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.conclusion != 'success') || (github.event_name == 'schedule' && (github.event.schedule == '43 18-20 * * *' || github.event.schedule == '44 0-14,21-23 * * *'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -214,7 +216,7 @@ jobs:
           if [ "$changes" = 0 ]; then echo 'No new stored results since last settlement start'; exit 0; fi
           active="$(gh run list --workflow x20-settlement.yml --limit 30 --json status --jq '[.[]|select(.status!="completed")]|length')"
           if [ "$active" = 0 ]; then
-            gh workflow run x20-settlement.yml --ref main
+            gh workflow run x20-settlement.yml --ref main -f live_only=true
             echo "Dispatched existing settlement for new saved results after stale interval" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Restart only inactive research recorders during race window

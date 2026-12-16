@@ -6,6 +6,7 @@ Browser is an ordinary public-page alternative for transport failures. Shared ac
 import os
 import json
 import threading
+from contextlib import contextmanager
 import time
 from pathlib import Path
 from email.utils import parsedate_to_datetime
@@ -25,6 +26,22 @@ _browser_until=0.0
 class AccessPaused(OSError): pass
 class TemporaryFailure(OSError): pass
 class ConnectionFailure(TemporaryFailure): pass
+
+@contextmanager
+def request_budget(seconds):
+    previous=getattr(_local,'budget_end',None)
+    until=time.monotonic()+max(0,seconds)
+    _local.budget_end=min(previous,until) if previous is not None else until
+    try:yield
+    finally:_local.budget_end=previous
+
+def _remaining(default):
+    until=getattr(_local,'budget_end',None)
+    if until is None:return default
+    remaining=until-time.monotonic()
+    if remaining<=0:raise TemporaryFailure('local request time budget exhausted')
+    return min(default,remaining)
+
 
 def _inc(key):
     _counts[key]=_counts.get(key,0)+1
@@ -123,7 +140,7 @@ def _http(url):
     if not hasattr(_local,'session'):
         _local.session=requests.Session()
     try:
-        with _local.session.get(url,timeout=(5,16),stream=True,allow_redirects=False) as r:
+        with _local.session.get(url,timeout=(_remaining(5),_remaining(16)),stream=True,allow_redirects=False) as r:
             code=r.status_code
             with _lock:_inc('http_'+str(code) if code!=200 else 'http_response')
             if code in (401,403,429):
@@ -161,7 +178,8 @@ def _browser(url):
     global _failures
     from public_browser import response_body
     try:
-        body=response_body(url)
+        budget=getattr(_local,'budget_end',None)
+        body=response_body(url,timeout_s=_remaining(50)) if budget is not None else response_body(url)
     except OSError as exc:
         if 'access restricted' in str(exc) or any('HTTP '+str(s) in str(exc) for s in (401,403,429)):
             _pause(3600,'browser access restricted')
@@ -178,10 +196,11 @@ def _browser(url):
 def fetch(url,needs_render):
     if urlsplit(url).scheme!='https' or urlsplit(url).hostname!='www.boatrace.jp':
         raise ValueError('unexpected public source')
-    if not _gate.acquire(timeout=3):
+    if not _gate.acquire(timeout=_remaining(3)):
         raise TemporaryFailure('official concurrency limit busy')
     try:
         _admit()
+        _remaining(50)
         if _browser_preferred():
             return _browser(url)
         try:

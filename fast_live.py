@@ -6,11 +6,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime,timedelta,time
 from pathlib import Path
 from time import sleep,monotonic
-from scheduled_live import JST,clock_at,read,write_json,fetch_page,fetch_exhibition,schedule,save_result,save_result_detail,save_closing_odds,closing_pages,WINDOW
+from scheduled_live import JST,clock_at,read,write_json,fetch_page,fetch_exhibition,schedule,save_result,save_result_detail,save_closing_odds,save_closing_page,closing_pages,WINDOW
 from collect_live import stamp
 from race_timetable import fetch_timetable,merge_missing
 from early_odds_policy import reference_due,reference_class,choose_reference,choose_timed_quote
-from stable_transport import allowed as transport_allowed,snapshot as transport_snapshot
+from stable_transport import allowed as transport_allowed,snapshot as transport_snapshot, request_budget
+from delay_recovery import delayed_record,recovery_due
 
 SLOTS={20:('odds3f','odds3t','racelist','beforeinfo','odds2tf'),
        15:('odds3f','odds3t','odds2tf'),10:('odds3f','odds3t','beforeinfo','odds2tf'),
@@ -18,7 +19,7 @@ SLOTS={20:('odds3f','odds3t','racelist','beforeinfo','odds2tf'),
 OPTIONAL={'odds2tf'}
 def optional_page(slot,page):
     return page in OPTIONAL or (slot==10 and page=='beforeinfo')
-LIMITS={'odds3f':4,'odds3t':4,'two_boat':2,'preview':2,'exhibition':2,'entry':2,'result':1,'closing':1,'schedule':1,'timetable':2,'archive':1}
+LIMITS={'odds3f':4,'odds3t':4,'two_boat':2,'preview':2,'exhibition':2,'entry':2,'result':1,'closing':1,'schedule':1,'timetable':2,'archive':1,'delayed':1}
 def group(page):
     return page if page in ('odds3f','odds3t') else 'two_boat' if page=='odds2tf' else 'entry' if page=='racelist' else 'preview'
 
@@ -86,6 +87,10 @@ def timed_priority(item):
     if slot in (10,15) and page in ('odds3t','odds2tf','odds3f'):
         return (0,planned,('odds3t','odds2tf','odds3f').index(page))
     return (1,page=='odds2tf',page!='beforeinfo',*item[:3])
+
+def exhibition_retry_delay(deadline,now):
+    remaining=(deadline-now).total_seconds()
+    return 30 if remaining>900 else 20 if remaining>600 else 10
 
 def background_slot_imminent(now, planned_times, lead=timedelta(seconds=55)):
     """Do not start optional long requests before a live observation window."""
@@ -186,11 +191,30 @@ def run(root,minutes,venue=None,recover_days=0):
             cache[ident]=(dict(old.get('pages',{})),list(old.get('attempts',[])),old.get('status'))
         return cache[ident]
     def fetch_guard(row,page,deadline,planned):
-        if datetime.now(JST)>planned+WINDOW or datetime.now(JST)>=deadline:
+        remaining=(min(planned+WINDOW,deadline)-datetime.now(JST)).total_seconds()
+        if remaining<3:
             return {'page':page,'status':'missing','reason':'request window elapsed'}
-        return fetch_page(day,row['venue'],row['race'],page,deadline,planned)
+        # One slow connection may not occupy the whole 55-second capture window.
+        with request_budget(min(30,remaining)):
+            return fetch_page(day,row['venue'],row['race'],page,deadline,planned)
+    def delayed_paths(key,deadline,page):
+        base=Path(key)/f'{deadline:%H%M}'/f'{page}.json'
+        return root/'delayed_odds'/base,root/'delayed_odds_attempts'/base
+    def retain_delayed(key,deadline,slot,page,value):
+        planned=deadline-timedelta(minutes=slot)
+        item=delayed_record(value,planned,deadline,WINDOW,slot)
+        if item is None:return
+        target,_=delayed_paths(key,deadline,page)
+        previous=read(target,{})
+        # A full real snapshot is immutable. Keep a better partial as one
+        # observation, not a combination of prices from different timestamps.
+        if previous.get('status')!='saved' and (not previous or item['valid_quotes']>previous.get('valid_quotes',-1)):
+            write_json(target,item)
+    def fetch_delayed(row,page,deadline):
+        with request_budget(min(25,max(0,(deadline-datetime.now(JST)).total_seconds()))):
+            return fetch_page(day,row['venue'],row['race'],page,deadline)
     def poll():
-        nonlocal active
+        nonlocal active,schedule_at
         for future,(g,ident) in list(jobs.items()):
             if not future.done():continue
             del jobs[future];tasks.discard(ident)
@@ -229,11 +253,26 @@ def run(root,minutes,venue=None,recover_days=0):
                     if flexible_saved(value,deadline,min(datetime.now(JST),deadline-timedelta(microseconds=1))):
                         write_json(target,{'deadline':stamp(deadline),'pages':{'beforeinfo':value}})
                     else:write_json(root/'exhibition_attempts'/key/f'{deadline:%H%M}.json',value)
+                elif ident[0]=='delayed':
+                    _,key,deadline,slot,page=ident
+                    retain_delayed(key,deadline,slot,page,value)
+                    _,attempt_path=delayed_paths(key,deadline,page)
+                    attempt=read(attempt_path,{})
+                    write_json(attempt_path,{**attempt,'finished_at':stamp(datetime.now(JST)),
+                                                'status':value.get('status'),'reason':value.get('reason')})
                 elif ident[0]=='slot':
                     _,key,deadline,slot,page=ident
                     pages,log,old=slot_data(key,deadline,slot)
                     planned=deadline-timedelta(minutes=slot)
                     previous=pages.get(page,{})
+                    # A transport completion outside the original time window
+                    # is never described as an on-time capture.
+                    try:late=datetime.fromisoformat(value['fetched_at'])>planned+WINDOW
+                    except (TypeError,ValueError,KeyError):late=False
+                    if late:
+                        if page.startswith('odds'):retain_delayed(key,deadline,slot,page,value)
+                        value={k:v for k,v in value.items() if k not in ('odds','tables','preview','exacta')}
+                        value.update(status='missing',reason='arrived after timed window; not a formal observation')
                     if not eligible(previous,planned,deadline):
                         pages[page]=choose_timed_quote(previous,value,planned,deadline,WINDOW) if page.startswith('odds') else value
                     if page=='odds3t' and slot in (10,15) and not fresh_trifecta(previous,planned,deadline) and fresh_trifecta(value,planned,deadline):
@@ -257,6 +296,8 @@ def run(root,minutes,venue=None,recover_days=0):
                 # result/recovery writes are in independent workers.
             except Exception as exc:
                 errors[str(ident)]=f'{type(exc).__name__}: {exc}'
+                # A failed index refresh should not leave a stale schedule for two minutes.
+                if ident[0]=='schedule':schedule_at=min(schedule_at,monotonic()+15)
                 if diagnostic_id:
                     write_slot_diagnostic(root,ident,diagnostic_id,
                                           'exception' if phase=='future' else 'processing_exception',
@@ -264,7 +305,7 @@ def run(root,minutes,venue=None,recover_days=0):
             if ident[0]=='slot' and ident[3] in (10,15) and ident[4] in ('odds2tf','odds3t'):
                 retry_at[ident]=monotonic()+5
                 continue
-            retry_at[ident]=monotonic()+ (8 if ident[0]=='exhibition' else 2 if ident[0]=='slot' else 60 if ident[0] in ('timetable','result','closing') else 30)
+            retry_at[ident]=monotonic()+ (exhibition_retry_delay(ident[2],datetime.now(JST)) if ident[0]=='exhibition' else 2 if ident[0]=='slot' else 60 if ident[0] in ('timetable','result','closing') else 30)
     def recovery():
         for offset in range(1,recover_days+1):
             if http_first and not transport_allowed():break
@@ -322,7 +363,7 @@ def run(root,minutes,venue=None,recover_days=0):
                 from morning_archive import ensure_archive_schedule
                 if submit('archive',('archive',),ensure_archive_schedule,root,day):
                     archive_at=tick+300
-            due=[]; entries=[]; results=[]; imminent=[]
+            due=[]; entries=[]; results=[]; imminent=[]; delayed={}
             for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
                 if venue and row['venue']!=venue:continue
                 cutoff=row.get('deadline_jst'); deadline=clock_at(day,cutoff) if cutoff else None
@@ -339,13 +380,20 @@ def run(root,minutes,venue=None,recover_days=0):
                         imminent.append(planned)
                     if now<planned:continue
                     pages,log,old=slot_data(key,deadline,slot)
-                    if old=='missed':continue
+                    if old=='missed' and now<=planned+WINDOW:continue
                     if all(eligible(pages.get(p,{}),planned,deadline) and not ordered_due(slot,p,pages.get(p,{}),planned,0) for p in pages_needed):continue
                     if now>planned+WINDOW:
                         # No fictional late observations; never overwrite an older completed slot.
                         if not pages and not (root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json').exists() and not any(i[:4]==('slot',key,deadline,slot) for i in tasks):
                             record(root,day,key,deadline,slot,{},[])
                             cache[key,deadline,slot]=({},[],'missed')
+                        # Latest missed market per race; at most one recovery
+                        # request per market at a time, only before cutoff.
+                        for page in ('odds3t','odds3f','odds2tf'):
+                            if page not in pages_needed or (eligible(pages.get(page,{}),planned,deadline) and not (page=='odds2tf' and pages.get(page,{}).get('exacta',{}).get('status')!='saved')):continue
+                            if any(eligible(slot_data(key,deadline,later)[0].get(page,{}),deadline-timedelta(minutes=later),deadline)
+                                   and (page!='odds2tf' or slot_data(key,deadline,later)[0].get(page,{}).get('exacta',{}).get('status')=='saved') for later in SLOTS if later<slot):continue
+                            delayed[key,deadline,page]=(slot,row)
                         continue
                     for page in pages_needed:
                         ident=('slot',key,deadline,slot,page)
@@ -356,18 +404,35 @@ def run(root,minutes,venue=None,recover_days=0):
                         due.append((slot!=8,planned,optional_page(slot,page),ident,row,page,deadline))
             for _,planned,_,ident,row,page,deadline in sorted(due,key=timed_priority):
                 if submit(group(page),ident,fetch_guard,row,page,deadline,planned):attempts[ident]+=1
-            # Timed requests first, then missing entry pages; odds reference reacquisition is last.
+            # Timed requests first; hold optional network work during imminent slots.
+            background_blocked=bool(due) or background_slot_imminent(now,imminent)
             for key,row,deadline in entries:
+                if background_blocked:break
                 folder='morning_entries' if now.time()<time(8) else 'recovery_entries'
                 ident=('entry',key,folder)
                 if any(t[0]=='entry' and t[1]==key for t in tasks):continue
                 if tick>=retry_at.get(ident,0):submit('entry',ident,fetch_page,day,row['venue'],row['race'],'racelist',deadline)
             # A browser request can occupy a place for up to 50 seconds. Leave
             # optional work idle if the next timed observation is imminent.
-            background_blocked=bool(due) or background_slot_imminent(now,imminent)
+            # If a live slot was missed, recover genuine current odds in an
+            # independent low-priority queue. No extra concurrency or backdating.
+            if not background_blocked:
+                for (key,deadline,page),(slot,row) in sorted(delayed.items(),key=lambda x:(x[0][1],('odds3t','odds2tf','odds3f').index(x[0][2]))):
+                    target,attempt_path=delayed_paths(key,deadline,page)
+                    previous,attempt=read(target,{}),read(attempt_path,{})
+                    if page in ('odds3f','odds3t') and previous.get('status')!='saved':
+                        existing=read(root/'current_odds_reference'/key/f'{page}.json',{})
+                        retain_delayed(key,deadline,slot,page,existing)
+                        previous=read(target,{})
+                    if not recovery_due(previous,attempt,now,deadline):continue
+                    ident=('delayed',key,deadline,slot,page)
+                    if any((i[0]=='delayed' and i[1:3]==ident[1:3] and i[4]==page) or (i[0]=='reference' and i[1:]==(key,page)) for i in tasks):continue
+                    if submit('delayed',ident,fetch_delayed,row,page,deadline):
+                        write_json(attempt_path,{'attempts':int(attempt.get('attempts',0))+1,'attempted_at':stamp(now),'missed_slot':slot})
+                        break
             # A bounded independent reference queue uses at most two browser requests.
             # Timed submissions go first; references never write timed records.
-            if reference_pending and not (now.time()<time(8) and entries) and not any(i[0] in ('exhibition','entry') for i in tasks) and not background_blocked:
+            if reference_pending and not (now.time()<time(8) and entries) and not any(i[0] in ('exhibition','entry') for i in tasks) and not background_blocked and not any(i[0]=='delayed' for i in tasks):
                 for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
                     if sum(i[0]=='reference' for i in tasks)>=LIMITS['reference']:break
                     if venue and row['venue']!=venue:continue
@@ -379,6 +444,13 @@ def run(root,minutes,venue=None,recover_days=0):
                         if tick<reference_seen.get(ident,0):continue
                         previous=read(root/'current_odds_reference'/key/f'{page}.json',{})
                         if previous.get('status')=='saved':continue
+                        delayed_path,_=delayed_paths(key,deadline,page)
+                        recovered=read(delayed_path,{})
+                        if recovered.get('status')=='saved':
+                            # Reuse a real observation with its original capture time.
+                            chosen=choose_reference(previous,dict(recovered,quality='reference',purpose='current_odds_reacquisition_not_original_slot',capture_phase='later_reacquisition'))
+                            if chosen!=previous:write_json(root/'current_odds_reference'/key/f'{page}.json',chosen)
+                            continue
                         last=read(root/'current_odds_attempts'/key/f'{page}.json',previous)
                         if not reference_due(last,now):continue
                         if submit('reference',ident,fetch_page,day,row['venue'],row['race'],page,deadline):
@@ -388,8 +460,11 @@ def run(root,minutes,venue=None,recover_days=0):
             if not missing and not background_blocked:
                 for key,row in results:
                     if not (root/'results'/f'{key}.json').is_file():continue
-                    ident=('closing',key)
-                    if tick>=retry_at.get(ident,0) and submit('closing',ident,save_closing_odds,root,day,key,row):break
+                    for page in closing_pages(day):
+                        if (root/'closing'/key/f'{page}.json').is_file():continue
+                        ident=('closing',key,page)
+                        if tick>=retry_at.get(ident,0) and submit('closing',ident,save_closing_page,root,day,key,row,page):break
+                    if any(i[0]=='closing' for i in tasks):break
             if tick>=status_at:
                 if reference_pending:
                     stats={p:{'saved':0,'partial':0,'unavailable':0,'missing':0} for p in ('odds3f','odds3t')}
@@ -402,7 +477,7 @@ def run(root,minutes,venue=None,recover_days=0):
                     for p in stats:stats[p]['not_attempted']=max(0,len(active)-sum(stats[p].values()))
                     write_json(root/'current_odds_reference'/'status.json',{'at':stamp(now),'scope':'actual_capture_time_reference_only','total_races':len(active),'by_page':stats,'active_requests':sum(i[0]=='reference' for i in tasks)})
                 write_json(root/'collector_status.json',{'policy':'exhibition-first-v4-exacta-priority','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
-                status_at=tick+15
+                status_at=tick+45
             if any(row.get('status')=='scheduled' and (not row.get('deadline_jst') or clock_at(day,row['deadline_jst'])>=now-timedelta(minutes=15)) for row in active.values()) or results:
                 last_work=tick
             if active and tick-last_work>90 and not jobs:break
@@ -411,7 +486,7 @@ def run(root,minutes,venue=None,recover_days=0):
         for pool in pools.values():pool.shutdown(wait=True)
         poll()
         recovery_pool.shutdown(wait=True)
-        write_json(root/'collector_status.json',{'policy':'exhibition-first-v2','at':stamp(datetime.now(JST)),'status':'finished','races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
+        write_json(root/'collector_status.json',{'policy':'exhibition-first-v4-exacta-priority','at':stamp(datetime.now(JST)),'status':'finished','races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('destination',type=Path);p.add_argument('--minutes',type=int,default=180);p.add_argument('--venue',type=int);p.add_argument('--recover-days',type=int,default=0)

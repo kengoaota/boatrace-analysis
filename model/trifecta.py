@@ -7,6 +7,7 @@ from functools import lru_cache
 from itertools import permutations
 import json
 import math
+import os
 import re
 import subprocess
 import time
@@ -242,8 +243,11 @@ class QuantRef:
             return
         self.next_at=time.monotonic()+30
         try:
-            self.proc=subprocess.Popen(['timeout','12s','git','fetch','--quiet','--depth=1',
-                '--no-write-fetch-head','origin',f'+refs/heads/quant-shadow-results:{REF}'],
+            cmd=['timeout','12s','git','fetch','--quiet','--depth=1',
+                '--no-write-fetch-head','origin',f'+refs/heads/quant-shadow-results:{REF}']
+            if lock:=os.environ.get('BOATRACE_GIT_LOCK'):
+                cmd=['flock','-n',lock,*cmd]
+            self.proc=subprocess.Popen(cmd,
                 stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         except OSError:
             pass
@@ -275,7 +279,8 @@ def tick(root, quant, clock=lambda:datetime.now(JST)):
         rev=cut.strftime('%H%M')
         path=root/'trifecta_reference'/key/f'{rev}.json'
         p=read(path)
-        if r.get('status') == 'scheduled' and cut-timedelta(minutes=12) <= now < cut:
+        if (r.get('status') == 'scheduled' and cut-timedelta(minutes=12) <= now <= cut-timedelta(minutes=6,seconds=30)
+                and (not p or any(not p.get('methods',{}).get(m,{}).get('combination') for m in MODES[3:]))):
             quant.refresh()
         if r.get('status') == 'scheduled' and cut-timedelta(minutes=8) <= now <= cut-timedelta(minutes=6,seconds=30):
             rec=read(root/'timed'/key/f'{rev}-08.json',{})

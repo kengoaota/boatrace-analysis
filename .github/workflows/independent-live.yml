@@ -112,11 +112,14 @@ jobs:
           last_code_check=-60
           restart_requested=0
           while (( SECONDS < end )); do
+            if ! tips="$(timeout 15s git ls-remote --heads origin main boatrace-live research-independent-live-state research-history-recovered research-context-live-parity)"; then
+              echo 'Remote ref check failed; waiting before retry'; sleep 60; continue
+            fi
             if (( SECONDS - last_code_check >= 60 )); then
               last_code_check=$SECONDS
-              remote_main="$(git ls-remote origin refs/heads/main | awk '{print $1}')" || remote_main=''
+              remote_main="$(delta_remote_sha "$tips" main)"
               if [[ -n "$remote_main" && "$remote_main" != "$checked_main" ]]; then
-                if git fetch --depth=1 origin refs/heads/main; then
+                if timeout 30s git fetch --quiet --no-tags --depth=1 origin refs/heads/main; then
                   incoming="$(git rev-parse FETCH_HEAD)"
                   if git diff --quiet "$source_head" "$incoming" -- scripts/race_alert.py scripts/independent_live.py scripts/chain_live_runtime.py scripts/x20_research_bridge.py scripts/axis_eight.py scripts/research_monitor_window.py scripts/monitor_input_signature.py scripts/monitor_delta.sh model .github/workflows/independent-live.yml; then
                     checked_main="$incoming"
@@ -147,22 +150,17 @@ jobs:
               fi
             fi
             if (( SECONDS - last_state_check >= 60 )); then
-            last_state_check=$SECONDS
-            if git ls-remote --exit-code --heads origin research-independent-live-state >/dev/null; then
-              if git fetch --depth=1 origin research-independent-live-state:refs/remotes/origin/research-independent-live-state; then
-                delta_archive_if_changed origin/research-independent-live-state "$state"
+              last_state_check=$SECONDS
+              if delta_fetch_changed_refs "$tips" research-independent-live-state research-history-recovered research-context-live-parity; then
+                for item in "research-independent-live-state:$state" "research-history-recovered:$recovered" "research-context-live-parity:$context"; do
+                  branch="${item%%:*}"; folder="${item#*:}"
+                  if [[ -n "$(delta_remote_sha "$tips" "$branch")" ]]; then
+                    delta_archive_if_changed "origin/$branch" "$folder"
+                  fi
+                done
               fi
             fi
-            for item in "research-history-recovered:$recovered" "research-context-live-parity:$context"; do
-              branch="${item%%:*}"
-              folder="${item#*:}"
-              if git ls-remote --exit-code --heads origin "$branch" >/dev/null && git fetch --depth=1 origin "$branch:refs/remotes/origin/$branch"; then
-                delta_archive_if_changed "origin/$branch" "$folder"
-              fi
-            done
-            fi
-            if git -C live-snapshot fetch --depth=1 origin boatrace-live; then
-              delta_reset_if_changed live-snapshot
+            if delta_sync_snapshot live-snapshot boatrace-live "$tips"; then
               if ! python scripts/research_monitor_window.py live-snapshot/live; then echo 'Race window finished'; break; fi
               live_sha="$(git -C live-snapshot rev-parse HEAD)"
               if signature="$(python scripts/monitor_input_signature.py --repo live-snapshot --mode independent --state "$(cat "$state/.delta-source" 2>/dev/null || true)" --state "$(cat "$recovered/.delta-source" 2>/dev/null || true)" --state "$(cat "$context/.delta-source" 2>/dev/null || true)")"; then

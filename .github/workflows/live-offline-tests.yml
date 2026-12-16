@@ -9,6 +9,10 @@ on:
       - 'exacta_odds.py'
       - 'scheduled_live.py'
       - 'stable_transport.py'
+      - 'public_browser.py'
+      - 'delay_recovery.py'
+      - 'scripts/publish-live-independent.sh'
+      - 'scripts/test_monitor_delta.sh'
       - 'collect_live.py'
       - 'dual_analysis_worker.py'
       - 'live_analysis_worker.py'
@@ -53,6 +57,7 @@ jobs:
           python scripts/transport_cooldown.py --self-test
           python scripts/monitor_input_signature.py --self-test
           bash -n scripts/monitor_delta.sh
+          bash scripts/test_monitor_delta.sh
           source scripts/monitor_delta.sh
           delta_ready new old '' 0
           if delta_ready same same '' 0; then exit 1; fi

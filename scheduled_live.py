@@ -216,14 +216,19 @@ def closing_pages(day):
     return ('odds3f','odds3t','odds2tf') if day >= date(2026,12,14) else ('odds3f','odds3t')
 
 
+def save_closing_page(root, day, key, row, page):
+    """One independent closing-page request; do not repeat a saved page."""
+    path=root/'closing'/key/f'{page}.json'
+    if not path.is_file():
+        observation=fetch_page(day,row['venue'],row['race'],page,closing=True)
+        if observation['status']=='saved' or page=='odds2tf':
+            write_json(path,observation)
+    return read(path,{})
+
+
 def save_closing_odds(root, day, key, row):
     for page in closing_pages(day):
-        path = root/'closing'/key/f'{page}.json'
-        if not path.is_file():
-            observation = fetch_page(day, row['venue'], row['race'], page, closing=True)
-            if observation['status'] == 'saved' or page == 'odds2tf':
-                # Optional two-boat closing attempt recorded even when unavailable; no retry storm.
-                write_json(path, observation)
+        save_closing_page(root,day,key,row,page)
 
 
 def save_result(root, day, key, row):

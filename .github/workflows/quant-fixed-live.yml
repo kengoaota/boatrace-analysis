@@ -62,9 +62,10 @@ jobs:
           end=$((SECONDS+10800))
           last_ok='' last_failed='' retry_after=0
           while (( SECONDS < end )); do
-            if git -C live-snapshot fetch --depth=1 origin boatrace-live && git -C recovered fetch --depth=1 origin quant-fixed-history-recovered; then
-              delta_reset_if_changed live-snapshot
-              delta_reset_if_changed recovered
+            if ! tips="$(timeout 15s git ls-remote --heads origin boatrace-live quant-fixed-history-recovered)"; then
+              echo 'Remote ref check failed; waiting before retry'; sleep 60; continue
+            fi
+            if delta_sync_snapshot live-snapshot boatrace-live "$tips" && delta_sync_snapshot recovered quant-fixed-history-recovered "$tips"; then
               if ! python scripts/research_monitor_window.py live-snapshot/live; then echo 'Race window finished'; break; fi
               live="$(git -C live-snapshot rev-parse HEAD)"
               state="$(git -C recovered rev-parse HEAD)"
@@ -89,5 +90,5 @@ jobs:
             else
               echo 'Snapshot refresh failed; no stale forecast' >&2
             fi
-            sleep 35
+            sleep 37
           done

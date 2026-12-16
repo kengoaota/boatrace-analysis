@@ -3,6 +3,7 @@ import asyncio
 import atexit
 import os
 import threading
+import time
 from urllib.parse import urlsplit
 
 _lock=threading.Lock()
@@ -87,15 +88,19 @@ async def _body(url):
         finally:
             await context.close()
 
-def response_body(url):
+def response_body(url,timeout_s=50):
     if urlsplit(url).scheme!='https' or urlsplit(url).hostname!='www.boatrace.jp':
         raise ValueError('unexpected public source')
     try:
+        end=time.monotonic()+max(0,timeout_s)
         loop=_ensure()
+        remaining=end-time.monotonic()
+        if remaining<=0:raise OSError('public browser startup exceeded request budget')
         future=asyncio.run_coroutine_threadsafe(_body(url),loop)
-        try: return future.result(timeout=50)
+        try: return future.result(timeout=remaining)
         except TimeoutError as exc:
             future.cancel()
+            if _restricted:raise OSError('public browser transport stopped: access restricted') from exc
             raise OSError('public browser request timed out') from exc
     except (OSError,ValueError): raise
     except Exception as exc: raise OSError('public browser unavailable: '+str(exc)) from exc

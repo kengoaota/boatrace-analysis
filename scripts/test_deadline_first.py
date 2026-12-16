@@ -64,7 +64,7 @@ assert admission_limit('result',('result','c'),[('slot','a'),('reference','b')],
 assert admission_limit('exhibition',('exhibition','d'),[('slot','a'),('reference','b'),('result','c')],False,True)
 assert not admission_limit('result',('result','c'),[('slot','a'),('reference','b'),('exhibition','d')],True,True)
 assert source.index("submit('result',ident,save_result_detail") < source.index('in sorted(due,key=')
-assert "if not missing and not background_blocked:" in source and "submit('closing',ident,save_closing_odds" in source
+assert "if not missing and not background_blocked:" in source and "submit('closing',ident,save_closing_page" in source
 from scheduled_live import save_result_detail
 from unittest.mock import patch
 with tempfile.TemporaryDirectory() as tmp:
@@ -109,3 +109,15 @@ urgent=(at+timedelta(minutes=7),'urgent',None,None)
 future=(at+timedelta(minutes=20),'future',None,None)
 assert sorted([future,older,urgent],key=lambda item:analysis_priority(item,at))==[urgent,older,future]
 print('PASS: exact-8 recording prioritized over other dirty races')
+
+from fast_live import exhibition_retry_delay
+assert exhibition_retry_delay(now+timedelta(minutes=19),now)==30
+assert exhibition_retry_delay(now+timedelta(minutes=12),now)==20
+assert exhibition_retry_delay(now+timedelta(minutes=5),now)==10
+from scheduled_live import save_closing_page
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    with patch('scheduled_live.fetch_page',return_value={'status':'saved'}) as fetch:
+        for _ in range(2):save_closing_page(root,now.date(),'19-01',{'venue':19,'race':1},'odds3t')
+        fetch.assert_called_once()
+print('PASS: adaptive exhibition polling and no duplicate closing-page acquisition')

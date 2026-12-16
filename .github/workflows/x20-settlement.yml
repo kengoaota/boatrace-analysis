@@ -4,7 +4,9 @@ on:
     branches: [main]
     paths: ['scripts/x20_settlement.py','scripts/venue_display_summary.py','model/exacta_score.py','.github/workflows/x20-settlement.yml']
   schedule:
-    - cron: '7,17,27,37,47,57 0-14,23 * * *'
+    - cron: '7,17,27,37,47,57 0-13,23 * * *' # Current-day settlement only
+    - cron: '7,17,27,37,57 14 * * *' # Current-day settlement only
+    - cron: '47 14 * * *' # 23:47 JST: full historical settlement once nightly
   workflow_dispatch:
     inputs:
       live_only:
@@ -25,18 +27,23 @@ jobs:
       - name: Verify and score saved research forecasts
         shell: bash
         env:
-          LIVE_ONLY: ${{ inputs.live_only && '1' || '0' }}
+          LIVE_ONLY: ${{ (inputs.live_only || (github.event_name == 'schedule' && github.event.schedule != '47 14 * * *')) && '1' || '0' }}
         run: |
           set -euo pipefail
           python scripts/x20_settlement.py --self-test
           python scripts/venue_display_summary.py
           python -m model.exacta_score --self-test
-          git fetch --depth=1 origin research-independent-live:refs/remotes/origin/research-independent-live boatrace-live:refs/remotes/origin/boatrace-live
           out="$RUNNER_TEMP/x20-results"
-          if git ls-remote --exit-code --heads origin research-x20-results >/dev/null; then
-            git fetch --depth=1 origin research-x20-results:refs/remotes/origin/research-x20-results
+          refs=(research-independent-live:refs/remotes/origin/research-independent-live boatrace-live:refs/remotes/origin/boatrace-live)
+          if ! tips="$(timeout 15s git ls-remote --heads origin research-x20-results)"; then
+            echo 'Settlement ref check failed; no duplicate or stale settlement'; exit 1
+          fi
+          if [[ -n "$tips" ]]; then
+            refs+=(research-x20-results:refs/remotes/origin/research-x20-results)
+            timeout 60s git fetch --quiet --no-tags --depth=1 origin "${refs[@]}"
             git worktree add --detach "$out" origin/research-x20-results
           else
+            timeout 60s git fetch --quiet --no-tags --depth=1 origin "${refs[@]}"
             mkdir "$out"
             git -C "$out" init -b research-x20-results
             git -C "$out" remote add origin "$(git remote get-url origin)"

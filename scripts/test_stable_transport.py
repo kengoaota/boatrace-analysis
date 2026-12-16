@@ -69,3 +69,30 @@ with patch.object(t,'_failures',2),patch.object(t,'_pause') as pause,patch('publ
     else:raise AssertionError('access denial lost')
     pause.assert_called_once_with(3600,'browser access restricted')
 print('PASS: browser success resets failure streak; explicit cooldown preserved')
+
+from datetime import timedelta
+from delay_recovery import delayed_record,recovery_due
+planned=datetime.fromisoformat('2026-12-16T10:00:00+09:00')
+cut=planned+timedelta(minutes=8)
+window=timedelta(seconds=55)
+late=dict(complete,deadline=cut.isoformat(),fetched_at=(planned+timedelta(seconds=65)).isoformat(),publisher_at=planned.isoformat())
+r=delayed_record(late,planned,cut,window,8)
+assert r['quality']=='delayed_reference_only' and r['delay_seconds']==65 and r['missed_slot']==8
+assert delayed_record(dict(late,fetched_at=planned.isoformat()),planned,cut,window,8) is None
+assert delayed_record(dict(late,fetched_at=cut.isoformat()),planned,cut,window,8) is None
+assert delayed_record(dict(late,publisher_at=cut.isoformat()),planned,cut,window,8) is None
+assert not recovery_due(r,{},planned+window,cut)
+assert recovery_due({}, {},planned+window,cut)
+assert not recovery_due({}, {'attempts':2},planned+window,cut)
+assert not recovery_due({}, {'attempts':1,'attempted_at':planned.isoformat()},planned+timedelta(seconds=20),cut)
+assert not recovery_due({}, {},cut-timedelta(seconds=20),cut)
+with patch('public_browser.response_body',return_value=b'dom') as browser:
+    with t.request_budget(5):
+        assert t._browser(url)==b'dom'
+        assert 0<browser.call_args.kwargs['timeout_s']<=5
+    assert getattr(t._local,'budget_end',None) is None
+with t.request_budget(0):
+    try:t.fetch(url,lambda b:False)
+    except t.TemporaryFailure:pass
+    else:raise AssertionError('expired local budget accepted')
+print('PASS: delayed reference strictly separated, bounded retries and deadline budget')

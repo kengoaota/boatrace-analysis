@@ -166,6 +166,8 @@ jobs:
           esac
           jst_day="$(TZ=Asia/Tokyo date +%F)"
           export BOATRACE_TRANSPORT_STATE="$data_dir/live/$jst_day/http_transport_state.json"
+          # Serialize nonessential quant fetches with the publisher on this runner.
+          export BOATRACE_GIT_LOCK="$RUNNER_TEMP/boatrace-git-network.lock"
           "$python" scripts/transport_cooldown.py "$data_dir/live" "$jst_day"
           if ! "$python" -c 'from stable_transport import allowed; raise SystemExit(0 if allowed() else 1)'; then
             echo "::warning::Official access cooldown is active; no requests sent" | tee -a "$GITHUB_STEP_SUMMARY"
