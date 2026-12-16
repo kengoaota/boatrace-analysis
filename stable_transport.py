@@ -158,6 +158,7 @@ def _browser_preferred():
         return os.environ.get('BOATRACE_PREFER_BROWSER')=='1' or time.time()<_browser_until
 
 def _browser(url):
+    global _failures
     from public_browser import response_body
     try:
         body=response_body(url)
@@ -168,6 +169,9 @@ def _browser(url):
             _temporary('browser transport: '+str(exc))
         raise
     with _lock:
+        # Browser success ends a consecutive transport-failure streak. It must
+        # never shorten a persisted pause (including an explicit access denial).
+        _failures=0
         _inc('browser_success')
     return body
 

@@ -9,12 +9,12 @@ publish() {
   if git -C "$root" diff --cached --quiet; then
     # Retry any previously committed, unpushed data.
     if [ "$(git -C "$root" rev-parse HEAD)" != "$(git -C "$root" rev-parse origin/boatrace-live)" ]; then
-      git -C "$root" push origin HEAD:refs/heads/boatrace-live || return $?
+      timeout --kill-after=5s 30s git -C "$root" push origin HEAD:refs/heads/boatrace-live || return $?
     fi
     return
   fi
   git -C "$root" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Save deadline-first observations and independent analysis' || return $?
-  git -C "$root" push origin HEAD:refs/heads/boatrace-live
+  timeout --kill-after=5s 30s git -C "$root" push origin HEAD:refs/heads/boatrace-live
 }
 while [ ! -f "$stop" ]; do
   publish || echo 'Publisher retry pending; local observations retained' >&2

@@ -87,6 +87,11 @@ def timed_priority(item):
         return (0,planned,('odds3t','odds2tf','odds3f').index(page))
     return (1,page=='odds2tf',page!='beforeinfo',*item[:3])
 
+def background_slot_imminent(now, planned_times, lead=timedelta(seconds=55)):
+    """Do not start optional long requests before a live observation window."""
+    return any(planned-lead <= now <= planned+WINDOW for planned in planned_times)
+
+
 def choose_exacta_observation(old,new,planned,deadline):
     # Nested ordered market has independent timestamps; preserve legacy unordered observation.
     def quality(q):
@@ -317,7 +322,7 @@ def run(root,minutes,venue=None,recover_days=0):
                 from morning_archive import ensure_archive_schedule
                 if submit('archive',('archive',),ensure_archive_schedule,root,day):
                     archive_at=tick+300
-            due=[]; entries=[]; results=[]
+            due=[]; entries=[]; results=[]; imminent=[]
             for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
                 if venue and row['venue']!=venue:continue
                 cutoff=row.get('deadline_jst'); deadline=clock_at(day,cutoff) if cutoff else None
@@ -330,6 +335,8 @@ def run(root,minutes,venue=None,recover_days=0):
                     entries.append((key,row,deadline))
                 for slot,pages_needed in SLOTS.items():
                     planned=deadline-timedelta(minutes=slot)
+                    if planned-timedelta(seconds=55)<=now<planned:
+                        imminent.append(planned)
                     if now<planned:continue
                     pages,log,old=slot_data(key,deadline,slot)
                     if old=='missed':continue
@@ -355,9 +362,12 @@ def run(root,minutes,venue=None,recover_days=0):
                 ident=('entry',key,folder)
                 if any(t[0]=='entry' and t[1]==key for t in tasks):continue
                 if tick>=retry_at.get(ident,0):submit('entry',ident,fetch_page,day,row['venue'],row['race'],'racelist',deadline)
+            # A browser request can occupy a place for up to 50 seconds. Leave
+            # optional work idle if the next timed observation is imminent.
+            background_blocked=bool(due) or background_slot_imminent(now,imminent)
             # A bounded independent reference queue uses at most two browser requests.
             # Timed submissions go first; references never write timed records.
-            if reference_pending and not (now.time()<time(8) and entries) and not any(i[0] in ('exhibition','entry') for i in tasks) and not due:
+            if reference_pending and not (now.time()<time(8) and entries) and not any(i[0] in ('exhibition','entry') for i in tasks) and not background_blocked:
                 for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
                     if sum(i[0]=='reference' for i in tasks)>=LIMITS['reference']:break
                     if venue and row['venue']!=venue:continue
@@ -375,7 +385,7 @@ def run(root,minutes,venue=None,recover_days=0):
                             reference_seen[ident]=tick+3600
                         if sum(i[0]=='reference' for i in tasks)>=LIMITS['reference']:break
             # Optional closing matrices never occupy the dedicated result worker.
-            if not missing:
+            if not missing and not background_blocked:
                 for key,row in results:
                     if not (root/'results'/f'{key}.json').is_file():continue
                     ident=('closing',key)

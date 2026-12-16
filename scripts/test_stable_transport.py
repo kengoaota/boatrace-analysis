@@ -57,3 +57,15 @@ assert choose_reference(complete,a)==complete
 assert reference_class(dict(a,odds={k:None for k in keys}))==('unavailable',0)
 assert reference_class(dict(a,odds={keys[0]:3.0}))==('failed',0)
 print('PASS: HTTP priority, no fallback on access restriction; ordinary browser preference and network-failure fallback, partial odds and immutable complete capture')
+
+# A successful ordinary browser observation resets the consecutive failure
+# streak, without altering an explicit access cooldown.
+with patch.object(t,'_failures',2),patch.object(t,'_pause_until',123456789),patch('public_browser.response_body',return_value=b'dom'):
+    assert t._browser(url)==b'dom'
+    assert t._failures==0 and t._pause_until==123456789
+with patch.object(t,'_failures',2),patch.object(t,'_pause') as pause,patch('public_browser.response_body',side_effect=OSError('access restricted')):
+    try:t._browser(url)
+    except OSError:pass
+    else:raise AssertionError('access denial lost')
+    pause.assert_called_once_with(3600,'browser access restricted')
+print('PASS: browser success resets failure streak; explicit cooldown preserved')

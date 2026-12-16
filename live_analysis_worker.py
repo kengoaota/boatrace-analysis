@@ -43,8 +43,15 @@ def run(root,stop,external_dual=False,external_score=False):
             research.terminate()
             research.join(timeout=5)
 
+def analysis_priority(item,now):
+    deadline=item[0]
+    # Active exact-8 window first, followed by other upcoming deadlines.
+    exact8=deadline-timedelta(minutes=8)<=now<=deadline-timedelta(minutes=6,seconds=30)
+    return (not exact8,deadline)
+
+
 def run_core(root,stop,external_dual=False,external_score=False):
-    signatures={}; summary_at=score_at=status_at=0
+    signatures={}; retry_at={}; summary_at=score_at=status_at=0
     quant=QuantRef(enabled=True)
     dual=None if external_dual else StateRef();dual_at=0
     notifier=Notifier(root)
@@ -61,6 +68,9 @@ def run_core(root,stop,external_dual=False,external_score=False):
                 except (OSError, ValueError, KeyError, TypeError) as exc:print(f'exhibition14 unavailable: {exc}',flush=True)
                 dual_at=monotonic()+5
             changed=[]
+            # Research can arrive independently of collection. Detect a new
+            # source candidate without replacing any already-frozen method.
+            research_rows={r.get('key'):r for r in read(root/'research_venue_latest_v2.json',{}).get('races',[])}
             for key,row in races.items():
                 cutoff=row.get('deadline_jst')
                 if not cutoff or row.get('status')!='scheduled':continue
@@ -70,12 +80,24 @@ def run_core(root,stop,external_dual=False,external_score=False):
                 paths=[root/'timed'/key/f'{hhmm}-{n:02}.json' for n in (20,15,10,8)]
                 paths.extend(root/f/f'{key}.json' for f in ('morning_entries','recovery_entries'))
                 paths.append(root/'exhibition_live'/key/f'{hhmm}.json')
-                sig=tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in paths)
-                if signatures.get(key)!=(cutoff,sig):changed.append((d,key,cutoff,sig))
-            for d,key,cutoff,sig in sorted(changed):
+                source=research_rows.get(key,{})
+                sig=tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in paths)+(source.get('calculated_at'),source.get('combination'),source.get('probability'),source.get('training_through'))
+                if signatures.get(key)!=(cutoff,sig) and tick>=retry_at.get(key,0):changed.append((d,key,cutoff,sig))
+            # At startup many future races are dirty. Bound each batch so they
+            # cannot starve the narrow exact-8 recording window.
+            for d,key,cutoff,sig in sorted(changed,key=lambda item:analysis_priority(item,now))[:4]:
                 if datetime.now(JST)<d:
-                    publish_day(root,only_key=key);signatures[key]=(cutoff,sig)
-                    notifier.consider(key,races[key])
+                    try:
+                        publish_day(root,only_key=key);signatures[key]=(cutoff,sig)
+                        retry_at.pop(key,None)
+                        notifier.consider(key,races[key])
+                    except Exception as exc:
+                        retry_at[key]=monotonic()+5
+                        print(f'{key}: analysis unavailable: {type(exc).__name__}: {exc}',flush=True)
+                    if d-timedelta(minutes=8)<=datetime.now(JST)<=d-timedelta(minutes=6,seconds=30):
+                        try:trifecta_tick(root,quant)
+                        except (OSError,ValueError,KeyError,TypeError) as exc:
+                            print(f'trifecta reference unavailable: {exc}',flush=True)
             # Independent exacta shadow recording; never modifies existing forecast or notification policy.
             if not external_dual and (tick>=exacta_at or stop.exists()):
                 try:
@@ -85,7 +107,7 @@ def run_core(root,stop,external_dual=False,external_score=False):
                 except Exception as exc:
                     print('exacta shadow unavailable:',type(exc).__name__,str(exc),flush=True)
                 exacta_at=monotonic()+5
-            if changed or tick>=summary_at:
+            if tick>=summary_at or stop.exists():
                 # Commit deadline-sensitive references before the full-day summary.
                 try:
                     trifecta_tick(root,quant)

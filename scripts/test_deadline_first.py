@@ -64,7 +64,7 @@ assert admission_limit('result',('result','c'),[('slot','a'),('reference','b')],
 assert admission_limit('exhibition',('exhibition','d'),[('slot','a'),('reference','b'),('result','c')],False,True)
 assert not admission_limit('result',('result','c'),[('slot','a'),('reference','b'),('exhibition','d')],True,True)
 assert source.index("submit('result',ident,save_result_detail") < source.index('in sorted(due,key=')
-assert "if not missing:" in source and "submit('closing',ident,save_closing_odds" in source
+assert "if not missing and not background_blocked:" in source and "submit('closing',ident,save_closing_odds" in source
 from scheduled_live import save_result_detail
 from unittest.mock import patch
 with tempfile.TemporaryDirectory() as tmp:
@@ -93,3 +93,19 @@ with tempfile.TemporaryDirectory() as tmp:
         assert 'baseline' in errors
         tri.assert_called_once_with(root);dual.assert_called_once_with(root)
 print('PASS: overdue schedule reservation and independent settlement fault isolation')
+
+from fast_live import background_slot_imminent
+assert background_slot_imminent(planned-timedelta(seconds=50),[planned])
+assert background_slot_imminent(planned,[planned])
+assert not background_slot_imminent(planned-timedelta(seconds=56),[planned])
+assert not background_slot_imminent(planned+timedelta(seconds=56),[planned])
+assert not background_slot_imminent(planned,[])
+print('PASS: optional acquisition avoids upcoming timed observation windows')
+
+from live_analysis_worker import analysis_priority
+at=now
+older=(at+timedelta(minutes=2),'old',None,None)
+urgent=(at+timedelta(minutes=7),'urgent',None,None)
+future=(at+timedelta(minutes=20),'future',None,None)
+assert sorted([future,older,urgent],key=lambda item:analysis_priority(item,at))==[urgent,older,future]
+print('PASS: exact-8 recording prioritized over other dirty races')
