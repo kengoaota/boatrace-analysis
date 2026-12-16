@@ -1138,9 +1138,259 @@
         "probability": 0.5830116797859405,
         "venue_history_n": 72
       },
-      "production_third2_status": "pending",
-      "research_high_forward_status": "pending_or_market_missing",
-      "research_mixed_forward_status": "pending",
+      "production_tail": {
+        "calculated_at": "2026-12-16T09:06:44.769585+09:00",
+        "cutoff": "2026-12-16T09:17:00+09:00",
+        "entry_fetched_at": "2026-12-16T00:13:38+09:00",
+        "key": "10-02",
+        "market": null,
+        "model_sha256": "efe8a429d4b93bdee07eb948e3b4004abf65c5622cdf44bdb202358b4fbb9b25",
+        "odds": {},
+        "policy": "tail-split-v1",
+        "reason": "four_score",
+        "retrospective": false,
+        "status": "skip",
+        "tickets": [],
+        "virtual_only": true
+      },
+      "production_third2": {
+        "baseline_tickets": [
+          "123",
+          "124"
+        ],
+        "calculated_at": "2026-12-16T09:06:44.726393+09:00",
+        "cutoff": "2026-12-16T09:17:00+09:00",
+        "excluded": [
+          5,
+          6
+        ],
+        "key": "10-02",
+        "lanes": [
+          1,
+          2
+        ],
+        "odds_used": false,
+        "policy": "third-boat-correction-v1.5.1",
+        "production_eligible": false,
+        "source_calculated_at": "2026-12-16T09:03:43.866470+09:00",
+        "source_sha256": "1d8143cd16005e807664e910f0798b811ee8cdfb46f2d9eb6748226a33a9e6de",
+        "tickets": [
+          "123",
+          "132"
+        ],
+        "training_blob": "0b512cf0b2619cff607cd74836284c71fa4320eb",
+        "training_n": 222,
+        "training_through": "2026-12-10",
+        "virtual_only": true
+      },
+      "production_variable2": {
+        "calculated_at": "2026-12-16T09:06:44.724569+09:00",
+        "cutoff": "2026-12-16T09:17:00+09:00",
+        "display_enabled": true,
+        "fixed1": [
+          "123"
+        ],
+        "fixed2": [
+          "123",
+          "124"
+        ],
+        "free2": [
+          "123",
+          "124"
+        ],
+        "key": "10-02",
+        "method": "variable_second_disagree",
+        "mixed2": [
+          "123",
+          "124"
+        ],
+        "odds_used": false,
+        "points": 1,
+        "policy": "axis-mixed-forward-v1",
+        "production_eligible": false,
+        "retrospective": false,
+        "snapshot_sha256": "d661a53dbebd691d776c31ba43be6355743cd468a34af3551b022c99b6746169",
+        "source_sha256": "1d8143cd16005e807664e910f0798b811ee8cdfb46f2d9eb6748226a33a9e6de",
+        "tickets": [
+          "123"
+        ],
+        "virtual_only": true
+      },
+      "research_exacta_x20": {
+        "calculated_at": "2026-12-16T09:06:44.718924+09:00",
+        "cutoff": "2026-12-16T09:17:00+09:00",
+        "key": "10-02",
+        "odds_used": false,
+        "policy": "exacta-x20-marginal-v1",
+        "production_eligible": false,
+        "ranked": [
+          {
+            "combination": "1-2",
+            "model_probability": 0.22924258078489743,
+            "odds": null
+          },
+          {
+            "combination": "1-3",
+            "model_probability": 0.17030672057270205,
+            "odds": null
+          },
+          {
+            "combination": "2-1",
+            "model_probability": 0.14694473018185072,
+            "odds": null
+          },
+          {
+            "combination": "1-4",
+            "model_probability": 0.08752217766541681,
+            "odds": null
+          },
+          {
+            "combination": "2-3",
+            "model_probability": 0.0654110754387448,
+            "odds": null
+          }
+        ],
+        "retrospective": false,
+        "source_calculated_at": "2026-12-16T09:03:43.866470+09:00",
+        "source_sha256": "1d8143cd16005e807664e910f0798b811ee8cdfb46f2d9eb6748226a33a9e6de",
+        "virtual_only": true
+      },
+      "research_high_forward": {
+        "bands": {
+          "100_plus": {
+            "candidate_count": 88,
+            "points": 2,
+            "status": "saved",
+            "tickets": [
+              {
+                "combination": "146",
+                "model_probability": 0.01599835296673869,
+                "odds": 106.2
+              },
+              {
+                "combination": "163",
+                "model_probability": 0.011526694353813696,
+                "odds": 100.9
+              }
+            ]
+          },
+          "20_50": {
+            "candidate_count": 8,
+            "points": 2,
+            "status": "saved",
+            "tickets": [
+              {
+                "combination": "132",
+                "model_probability": 0.06484393326503397,
+                "odds": 27.2
+              },
+              {
+                "combination": "126",
+                "model_probability": 0.04182912357725279,
+                "odds": 21.2
+              }
+            ]
+          },
+          "50_100": {
+            "candidate_count": 20,
+            "points": 2,
+            "status": "saved",
+            "tickets": [
+              {
+                "combination": "134",
+                "model_probability": 0.05185601639562601,
+                "odds": 51.1
+              },
+              {
+                "combination": "143",
+                "model_probability": 0.03354259812617393,
+                "odds": 65.3
+              }
+            ]
+          }
+        },
+        "calculated_at": "2026-12-16T09:06:44.716819+09:00",
+        "cutoff": "2026-12-16T09:17:00+09:00",
+        "key": "10-02",
+        "market": {
+          "market_sha256": "dba4726eec5da3a477e678af709a3b8abd4b30552e906da7dec050d49407d6d0",
+          "odds_at": "2026-12-16T09:02:19+09:00",
+          "odds_slot": 15,
+          "publisher_at": "2026-12-16T09:00:00+09:00"
+        },
+        "policy": "high-payout-band-base-forward-v1",
+        "position_shadow": {
+          "bands": {
+            "100_plus": {
+              "points": 2,
+              "status": "saved",
+              "tickets": [
+                {
+                  "combination": "146",
+                  "odds": 106.2
+                },
+                {
+                  "combination": "163",
+                  "odds": 100.9
+                }
+              ]
+            },
+            "50_100": {
+              "points": 2,
+              "status": "saved",
+              "tickets": [
+                {
+                  "combination": "134",
+                  "odds": 51.1
+                },
+                {
+                  "combination": "234",
+                  "odds": 59.9
+                }
+              ]
+            }
+          },
+          "policy": "position-shadow-v1"
+        },
+        "production_eligible": false,
+        "research_only": true,
+        "retrospective": false,
+        "source_calculated_at": "2026-12-16T09:03:43.866470+09:00",
+        "source_sha256": "1d8143cd16005e807664e910f0798b811ee8cdfb46f2d9eb6748226a33a9e6de",
+        "virtual_only": true
+      },
+      "research_mixed_forward": {
+        "calculated_at": "2026-12-16T09:06:44.724569+09:00",
+        "cutoff": "2026-12-16T09:17:00+09:00",
+        "key": "10-02",
+        "methods": {
+          "fixed1": [
+            "123"
+          ],
+          "fixed2": [
+            "123",
+            "124"
+          ],
+          "free2": [
+            "123",
+            "124"
+          ],
+          "mixed2": [
+            "123",
+            "124"
+          ],
+          "variable_second_disagree": [
+            "123"
+          ]
+        },
+        "odds_used": false,
+        "policy": "axis-mixed-forward-v1",
+        "production_eligible": false,
+        "retrospective": false,
+        "source_calculated_at": "2026-12-16T09:03:43.866470+09:00",
+        "source_sha256": "1d8143cd16005e807664e910f0798b811ee8cdfb46f2d9eb6748226a33a9e6de",
+        "virtual_only": true
+      },
       "source_sha": "47fffdb7b8e91fe6b13b0df03049c0db90158851",
       "state_sha256": "fd92913bc61616326ad398bfa2158f5a27283fdfde771be5acd1bc9bbb3fd449",
       "status": "saved",
