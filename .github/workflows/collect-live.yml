@@ -20,8 +20,8 @@ on:
     - cron: '0 18 * * *' # 03:00 JST: first public entries and odds
     - cron: '50 20 * * *' # 05:50 JST: start next monitor ahead of morning peak
     - cron: '10 14 * * *' # 23:10 JST: prior-day detail recovery after live collection
-    - cron: '0 21 * * *' # 06:00 JST: nationwide schedule, entries and morning forecasts
-    - cron: '7,22,37,52 0-14,21-23 * * *' # redundant starts, 06:07–23:52 JST
+    - cron: '5 21 * * *' # 06:05 JST fallback after morning warm-up
+    - cron: '9,39 0-13,21-23 * * *' # 06:09–22:39 JST fallback. One queued successor.
   workflow_run:
     workflows: ['BOAT RACE daily collection']
     types: [completed]
@@ -44,10 +44,11 @@ on:
 
 permissions:
   contents: write
-  actions: write # dispatch the existing settlement workflow when new results are published
+  actions: write # guarded single-writer handoff and settlement of new results
 
 concurrency:
-  group: boatrace-live
+  # A verification push must not displace a queued production session.
+  group: ${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[run-live]') && !contains(github.event.head_commit.message, '[calibrate-wind]') && 'boatrace-live-check' || 'boatrace-live' }}
   # Only an explicitly authorized deployment interrupts the old collector.
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[restart-live]') && contains(github.event.head_commit.message, '[run-live]') }}
 
@@ -55,7 +56,7 @@ jobs:
   collect:
     if: ${{ github.repository == 'kengoaota/boatrace-analysis' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 200
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,6 +66,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/boat-venv"
           "$RUNNER_TEMP/boat-venv/bin/pip" install beautifulsoup4==4.13.5 numpy==2.2.6 lxml==5.4.0 requests==2.32.5
       - name: Install ordinary public browser
+        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[run-live]')
         run: |
           "$RUNNER_TEMP/boat-venv/bin/pip" install playwright==1.52.0
           "$RUNNER_TEMP/boat-venv/bin/python" -m playwright install chromium
@@ -87,11 +89,13 @@ jobs:
           "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_odds_metadata.py
           "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_early_odds_policy.py
           "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_stable_transport.py
+          "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_live_session.py
+          "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_collection_timing.py
       - name: Replay saved pre-deadline snapshot without outcome
         if: ${{ github.event_name == 'push' && !contains(github.event.head_commit.message, '[run-live]') && !contains(github.event.head_commit.message, '[calibrate-wind]') }}
         run: |
-          git fetch --depth=1 origin refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
-          git show origin/boatrace-live:live/2026-12-02/timed/19-12/2245-08.json > "$RUNNER_TEMP/wind-replay.json"
+          GH_TOKEN="${{ github.token }}" timeout 45s gh api -H "Accept: application/vnd.github.raw+json" \
+            "repos/$GITHUB_REPOSITORY/contents/live/2026-12-02/timed/19-12/2245-08.json?ref=boatrace-live" > "$RUNNER_TEMP/wind-replay.json"
           "$RUNNER_TEMP/boat-venv/bin/python" scripts/test_wind_replay.py "$RUNNER_TEMP/wind-replay.json"
       - name: Explicit connectivity probe (never an automatic deployment test)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.probe == true }}
@@ -137,58 +141,43 @@ jobs:
         run: |
           set -euo pipefail
           python="$RUNNER_TEMP/boat-venv/bin/python"
+          phase="$("$python" scripts/live_session.py plan)"
+          if [[ "$phase" == skip ]]; then echo "Outside the live session"; exit 0; fi
           data_dir="$RUNNER_TEMP/boatrace-live"
-          git fetch --depth=1 origin refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
+          timeout 90s git fetch --no-tags --depth=1 origin refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
           git worktree add --detach "$data_dir" origin/boatrace-live
           args=("$data_dir/live")
           [[ -z "$VENUE" ]] || args+=(--venue "$VENUE")
-          if [[ "$EVENT" == schedule ]]; then
-            MODE=monitor
-            [[ "$SCHEDULE" != '0 18 * * *' ]] || MODE=early
-            [[ "$SCHEDULE" != '0 21 * * *' ]] || MODE=morning
+          if [[ "$phase" == legacy ]]; then
+            result=0
+            "$python" collect_live.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY" || result=$?
+            bash scripts/publish-live.sh "$data_dir"
+            exit "$result"
           fi
-          if [[ "$EVENT" == workflow_run ]]; then MODE=morning; fi
-          if [[ "$EVENT" == push ]]; then MODE=monitor; fi
-          case "$MODE" in
-            early)
-              # Finish the early run before the existing 06:00 collection.
-              remaining="$("$python" -c 'from datetime import datetime; from zoneinfo import ZoneInfo; n=datetime.now(ZoneInfo("Asia/Tokyo")); print(max(0,min(170,int((n.replace(hour=5,minute=50,second=0,microsecond=0)-n).total_seconds()//60))))')"
-              if [[ "$remaining" == 0 ]]; then echo "Early window ended"; exit 0; fi
-              args+=(--minutes "$remaining") ;;
-            morning) args+=(--minutes 180) ;;
-            monitor) args+=(--minutes 180) ;;
-            legacy)
-              result=0
-              "$python" collect_live.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY" || result=$?
-              bash scripts/publish-live.sh "$data_dir"
-              exit "$result" ;;
-            *) args+=(--minutes 3) ;;
-          esac
           jst_day="$(TZ=Asia/Tokyo date +%F)"
           export BOATRACE_TRANSPORT_STATE="$data_dir/live/$jst_day/http_transport_state.json"
           # Serialize nonessential quant fetches with the publisher on this runner.
           export BOATRACE_GIT_LOCK="$RUNNER_TEMP/boatrace-git-network.lock"
           "$python" scripts/transport_cooldown.py "$data_dir/live" "$jst_day"
           if ! "$python" -c 'from stable_transport import allowed; raise SystemExit(0 if allowed() else 1)'; then
-            echo "::warning::Official access cooldown is active; no requests sent" | tee -a "$GITHUB_STEP_SUMMARY"
-            bash scripts/publish-live.sh "$data_dir"
-            exit 0
+            echo "::warning::Source cooldown active. Collection waits for expiry." | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ "$phase" != live ]]; then bash scripts/publish-live.sh "$data_dir"; exit 0; fi
           fi
-          if [[ "$EVENT" == schedule && "$SCHEDULE" == '10 14 * * *' ]]; then
-            # Preserve the dedicated recovery job if GitHub starts it after midnight.
-            args=("$data_dir/live" --minutes 3 --recover-days 3)
-            [[ -z "$VENUE" ]] || args+=(--venue "$VENUE")
-          elif [[ "$MODE" != once && "$(TZ=Asia/Tokyo date +%H)" -ge 23 ]]; then
-            # Other late runs collect outstanding results without a three-hour cycle.
-            args=("$data_dir/live" --minutes 3)
-            [[ -z "$VENUE" ]] || args+=(--venue "$VENUE")
-          fi
+          # Recovery must never keep the live single-writer slot during racing.
+          # Recheck wall time after checkout, even for a delayed night trigger.
+          phase="$("$python" scripts/live_session.py plan)"
+          case "$phase" in
+            live) command=("$python" scripts/live_session.py run "${args[@]}") ;;
+            recovery) command=("$python" fast_live.py "${args[@]}" --minutes 3 --recover-days 3) ;;
+            once) command=("$python" fast_live.py "${args[@]}" --minutes 3) ;;
+            *) exit 0 ;;
+          esac
           stop_collect="$RUNNER_TEMP/collector-finished"
           stop_publish="$RUNNER_TEMP/analysis-finished"
           stop_settle="$RUNNER_TEMP/recorders-finished"
           rm -f "$stop_collect" "$stop_publish" "$stop_settle"
           # Start acquisition BEFORE fetching the large research archives.
-          "$python" fast_live.py "${args[@]}" &
+          "${command[@]}" &
           collector=$!
           # Start virtual forecast recorder without waiting for historical archives.
           "$python" dual_analysis_worker.py "$data_dir/live/$jst_day" "$stop_collect" --external-score &
@@ -235,9 +224,9 @@ jobs:
               local auth
               auth="$(git config --local --get http.https://github.com/.extraheader || true)"
               if [[ -n "$auth" ]]; then
-                GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="$auth" git -C "$archive_git" fetch --no-tags --depth=1 origin "$@"
+                GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="$auth" timeout 90s git -C "$archive_git" fetch --no-tags --depth=1 origin "$@"
               else
-                git -C "$archive_git" fetch --no-tags --depth=1 origin "$@"
+                timeout 90s git -C "$archive_git" fetch --no-tags --depth=1 origin "$@"
               fi
             }
             mkdir -p "$RUNNER_TEMP/boatrace-archives"

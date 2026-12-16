@@ -112,7 +112,7 @@ def _admit():
     with _lock:
         _check_locked()
         now=time.monotonic()
-        if _next_start-now>2:
+        if _next_start-now>3*0.75:  # Four starts, still 750ms apart.
             raise TemporaryFailure('official request admission busy')
         start=max(now,_next_start)
         _next_start=start+0.75
@@ -176,10 +176,14 @@ def _browser_preferred():
 
 def _browser(url):
     global _failures
-    from public_browser import response_body
+    from public_browser import RequestBudgetExpired, response_body
     try:
         budget=getattr(_local,'budget_end',None)
         body=response_body(url,timeout_s=_remaining(50)) if budget is not None else response_body(url)
+    except (RequestBudgetExpired, TemporaryFailure):
+        # A local deadline is independent of host failures or denials.
+        with _lock:_inc('budget_expired')
+        raise
     except OSError as exc:
         if 'access restricted' in str(exc) or any('HTTP '+str(s) in str(exc) for s in (401,403,429)):
             _pause(3600,'browser access restricted')

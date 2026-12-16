@@ -2,10 +2,10 @@ name: X20 research settlement
 on:
   push:
     branches: [main]
-    paths: ['scripts/x20_settlement.py','scripts/venue_display_summary.py','model/exacta_score.py','.github/workflows/x20-settlement.yml']
+    paths: ['scripts/x20_settlement.py','scripts/venue_display_summary.py','model/exacta_score.py']
   schedule:
-    - cron: '7,17,27,37,47,57 0-13,23 * * *' # Current-day settlement only
-    - cron: '7,17,27,37,57 14 * * *' # Current-day settlement only
+    - cron: '7,27,47 0-13,23 * * *' # Current-day settlement only
+    - cron: '7,27,57 14 * * *' # Current-day settlement only
     - cron: '47 14 * * *' # 23:47 JST: full historical settlement once nightly
   workflow_dispatch:
     inputs:
@@ -30,6 +30,9 @@ jobs:
           LIVE_ONLY: ${{ (inputs.live_only || (github.event_name == 'schedule' && github.event.schedule != '47 14 * * *')) && '1' || '0' }}
         run: |
           set -euo pipefail
+          # A delayed nightly trigger may only score current data during race hours.
+          hour="$(TZ=Asia/Tokyo date +%H)"
+          if (( 10#$hour >= 5 && 10#$hour < 23 )); then LIVE_ONLY=1; fi
           python scripts/x20_settlement.py --self-test
           python scripts/venue_display_summary.py
           python -m model.exacta_score --self-test
@@ -157,7 +160,7 @@ jobs:
           # One-time November historical benchmark, independent of production.
           bench="$out/november_chronological_benchmark_v1.json"
           if [ ! -f "$bench" ]; then
-            if timeout 90s git fetch --depth=1 origin research-archive:refs/remotes/origin/research-archive; then
+            if git show-ref --verify --quiet refs/remotes/origin/research-archive || timeout 90s git fetch --depth=1 origin research-archive:refs/remotes/origin/research-archive; then
               BENCH_PATH="$bench" PYTHONPATH="$PWD" timeout 120s python - <<'PY' || printf '%s\n' '{"status":"benchmark_failed","research_only":true}' > "$bench"
           import collections, datetime, itertools, json, math, os, subprocess, tempfile
           from pathlib import Path
@@ -260,7 +263,7 @@ jobs:
           # One-time November pre-race program feature benchmark, independent of production.
           bench="$out/november_program_features_v1.json"
           if [ ! -f "$bench" ]; then
-            if timeout 90s git fetch --depth=1 origin research-archive:refs/remotes/origin/research-archive; then
+            if git show-ref --verify --quiet refs/remotes/origin/research-archive || timeout 90s git fetch --depth=1 origin research-archive:refs/remotes/origin/research-archive; then
               BENCH_PATH="$bench" PYTHONPATH="$PWD" timeout 180s python - <<'PY' || printf '%s\n' '{"status":"benchmark_failed","research_only":true}' > "$bench"
           import collections, datetime, itertools, json, math, os, subprocess, tempfile
           from pathlib import Path

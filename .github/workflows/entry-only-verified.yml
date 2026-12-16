@@ -2,14 +2,14 @@ name: Entry only verified prior day reference
 on:
   push:
     branches: [main]
-    paths: ['scripts/entry_only_verified.py','.github/workflows/entry-only-verified.yml']
+    paths: ['scripts/entry_only_verified.py']
   schedule:
-    - cron: '15,35,55 20-22 * * *' # 05:15–07:55 JST morning warm-up
-    - cron: '*/5 0-13,23 * * *'
+    # Fallback only. The active worker polls for 180 minutes.
+    - cron: '16,36,56 0-13,20-23 * * *'
   workflow_dispatch:
   workflow_run:
-    workflows: ['BOAT RACE intraday collection','Quant fixed verified history recovery']
-    types: [in_progress, completed]
+    workflows: ['Quant fixed verified history recovery']
+    types: [completed]
 permissions:
   contents: write
 concurrency:
@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   monitor:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.name == 'BOAT RACE intraday collection' || (github.event.action == 'completed' && github.event.workflow_run.conclusion == 'success')
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 200
     env:

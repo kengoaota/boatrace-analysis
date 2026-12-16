@@ -2,14 +2,14 @@ name: Independent A-H prospective live references
 on:
   push:
     branches: [main]
-    paths: ['scripts/race_alert.py','scripts/independent_live.py','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/axis_eight.py','scripts/research_monitor_window.py','scripts/monitor_input_signature.py','scripts/monitor_delta.sh','model/**','.github/workflows/independent-live.yml']
+    paths: ['scripts/race_alert.py','scripts/independent_live.py','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/axis_eight.py','scripts/research_monitor_window.py','scripts/monitor_input_signature.py','scripts/monitor_delta.sh','model/**']
   schedule:
-    - cron: '15,35,55 20-22 * * *' # 05:15–07:55 JST warm-up before early races
-    - cron: '*/5 0-13,23 * * *'
+    # Fallback only. The active worker polls for 180 minutes.
+    - cron: '6,26,46 0-13,20-23 * * *'
   workflow_dispatch:
   workflow_run:
-    workflows: ['Independent A-H live feature parity and state export','Historical exhibition and actual course recovery','Q T2 T3 U context live parity','BOAT RACE intraday collection']
-    types: [in_progress, completed]
+    workflows: ['Independent A-H live feature parity and state export','Historical exhibition and actual course recovery','Q T2 T3 U context live parity']
+    types: [completed]
 permissions:
   contents: write
   actions: read
@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   monitor:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.name == 'BOAT RACE intraday collection' || (github.event.action == 'completed' && github.event.workflow_run.conclusion == 'success')
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 200
     env:

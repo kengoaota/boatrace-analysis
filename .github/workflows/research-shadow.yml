@@ -6,9 +6,8 @@ on:
       - 'scripts/research_shadow.py'
       - 'scripts/research_shadow_export.py'
       - 'scripts/test_research_shadow.py'
-      - '.github/workflows/research-shadow.yml'
   schedule:
-    - cron: '*/5 0-12,23 * * *'
+    - cron: '1,11,21,31,41,51 0-12,23 * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -89,9 +88,11 @@ jobs:
           git -C "$out" config user.email github-actions@github.com
           # One worker, short repeated snapshots: do not depend on every scheduled
           # Actions invocation starting on time. Never backfill after cutoff.
-          for cycle in $(seq 1 10); do
-            if git -C live-snapshot fetch --depth=1 origin boatrace-live; then
-              git -C live-snapshot reset --hard FETCH_HEAD
+          source scripts/monitor_delta.sh
+          for cycle in $(seq 1 12); do
+            if ! python scripts/research_monitor_window.py live-snapshot/live; then break; fi
+            if tips="$(timeout 15s git ls-remote --heads origin boatrace-live)" &&
+               delta_sync_snapshot live-snapshot boatrace-live "$tips"; then
               source="$(git -C live-snapshot rev-parse HEAD)"
               python scripts/research_shadow.py "$RUNNER_TEMP/research-model" live-snapshot/live "$out" "$source" | tee -a "$GITHUB_STEP_SUMMARY"
               git -C "$out" add .
@@ -102,5 +103,5 @@ jobs:
             else
               echo "Live snapshot fetch failed; no forecast from stale inputs" >&2
             fi
-            if [ "$cycle" -lt 10 ]; then sleep 55; fi
+            if [ "$cycle" -lt 12 ]; then sleep 55; fi
           done

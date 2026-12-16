@@ -67,7 +67,12 @@ jobs:
         id: gate
         run: |
           set -euo pipefail
-          git fetch --depth=1 origin +refs/heads/boatrace-data:refs/remotes/origin/boatrace-data
+          hour=$(TZ=Asia/Tokyo date +%H)
+          if (( 10#$hour < 3 || 10#$hour >= 23 )); then
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          timeout 60s git fetch --no-tags --depth=1 origin refs/heads/boatrace-data:refs/remotes/origin/boatrace-data
           python - <<'PY'
           import datetime, hashlib, json, os, subprocess
           from zoneinfo import ZoneInfo
@@ -100,6 +105,21 @@ jobs:
                   break
               if not ready and reason=='outside JST monitoring window':
                   reason='no verified B/K endpoint within two missing days'
+          if ready:
+              # The pinned research archive ends on Dec 2. Test all newer
+              # daily inputs before starting another expensive historical import.
+              present=set(subprocess.check_output(['git','ls-tree','-r','--name-only',
+                  'origin/boatrace-data','--','raw'],text=True).splitlines())
+              d=datetime.date(2026,12,3)
+              gaps=[]
+              while d<=candidate:
+                  if any(f'raw/{d}/{kind}{d:%y%m%d}.lzh' not in present for kind in 'BK'):
+                      gaps.append(str(d))
+                  d+=datetime.timedelta(days=1)
+              if gaps:
+                  ready=False
+                  reason='Waiting for missing B/K inputs: '+', '.join(gaps)
+                  print('::warning::'+reason)
           print(now.isoformat(),reason)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('ready='+str(ready).lower()+'\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(f'JST {now.isoformat()}: {reason}. Next scheduled trigger retries if not ready.\n')

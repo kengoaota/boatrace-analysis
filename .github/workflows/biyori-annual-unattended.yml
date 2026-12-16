@@ -1,8 +1,9 @@
 name: Annual historical odds scheduled recovery
 on:
   schedule:
-    # Keep a successor queued while the single collector is running.
-    - cron: '7,22,37,52 * * * *'
+    # JST 23:18–04:38. Leave the morning warm-up to the live workers.
+    - cron: '18,38,58 14-18 * * *'
+    - cron: '18,38 19 * * *'
   push:
     branches: [main]
     paths: ['.github/workflows/biyori-annual-unattended.yml']
@@ -20,22 +21,35 @@ concurrency:
   cancel-in-progress: false
 jobs:
   batch:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[review-biyori-48987800943-other-races]')
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
       BIYORI_BATCH_LIMIT: '36'
       BIYORI_BUDGET_SECONDS: '660'
     steps:
+      - name: Defer delayed historical scans during live collection
+        id: clock
+        run: |
+          clock=$(TZ=Asia/Tokyo date +%H%M)
+          if (( 10#$clock >= 2300 || 10#$clock < 440 )); then
+            echo 'open=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Historical odds deferred until the next night window' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@v4
+        if: steps.clock.outputs.open == 'true'
         with:
           ref: 0e94acab0ec4fc2bd07d02b79abe4f5cd3fa8b13
           persist-credentials: false
       - uses: actions/checkout@v4
+        if: steps.clock.outputs.open == 'true'
         with:
           ref: biyori-odds-archive
           path: archive
       - name: Check persisted safety pause
         id: gate
+        if: steps.clock.outputs.open == 'true'
         working-directory: archive
         env:
           RESUME: ${{ github.event_name == 'workflow_dispatch' && inputs.resume_after_review }}
@@ -164,6 +178,12 @@ jobs:
             export BIYORI_BATCH_LIMIT=3 BIYORI_BUDGET_SECONDS=180 BIYORI_OTHER_RACE_TRIAL=1
             before=$(git ls-files 'biyori-odds/*.json' 'biyori-odds/**/*.json' | sort -u | wc -l)
           fi
+          clock=$(TZ=Asia/Tokyo date +%H%M)
+          if (( 10#$clock >= 445 && 10#$clock < 2300 )); then
+            echo "deferred=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Delayed setup. No archive requests during live hours."
+            exit 0
+          fi
           set +e
           python3 ../scripts/biyori_odds_batch.py
           rc=$?
@@ -178,7 +198,7 @@ jobs:
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
           exit "$rc"
       - name: Audit saved checkpoints and label coverage
-        if: always() && steps.gate.outputs.run == 'true'
+        if: always() && steps.gate.outputs.run == 'true' && steps.collect.outputs.deferred != 'true'
         working-directory: archive
         run: |
           set -euo pipefail
@@ -190,7 +210,7 @@ jobs:
             git push origin HEAD:refs/heads/biyori-odds-archive
           fi
       - name: Persist recovery state for next scheduled run
-        if: always() && steps.gate.outputs.run == 'true'
+        if: always() && steps.gate.outputs.run == 'true' && steps.collect.outputs.deferred != 'true'
         working-directory: archive
         env:
           RC: ${{ steps.collect.outputs.rc }}

@@ -40,7 +40,14 @@ assert not f.exacta_retry_needed(8,'odds2tf',{})
 def due(slot,page):
     return (slot!=8,deadline-timedelta(minutes=slot),f.optional_page(slot,page),
             ('slot','01-01',deadline,slot,page),{},page,deadline)
+# Distinct minutes keep chronological order. A real collision uses the same
+# planned time with different races and different cutoffs.
 assert f.timed_priority(due(10,'odds2tf')) < f.timed_priority(due(8,'odds3t'))
+other_cutoff = deadline + timedelta(minutes=2)
+other = (True,deadline-timedelta(minutes=8),True,('slot','02-01',other_cutoff,10,'odds2tf'),{},'odds2tf',other_cutoff)
+assert f.timed_priority(due(8,'odds3t')) < f.timed_priority(other)
+assert f.timed_priority(due(8,'odds3f')) < f.timed_priority(other)
+assert f.timed_priority(other) < f.timed_priority(due(8,'odds3t'),{due(8,'odds3t')[3]:1})
 assert f.timed_priority(due(15,'odds2tf')) < f.timed_priority(due(20,'odds3t'))
 assert f.timed_priority(due(10,'odds3t')) < f.timed_priority(due(10,'odds2tf'))
 with patch('scheduled_live.request',return_value=(html(),received,'https://example.invalid/odds2tf')) as req,patch('scheduled_live.odds_metadata',return_value=(False,'11:50')):

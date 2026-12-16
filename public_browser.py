@@ -14,6 +14,9 @@ _manager=None
 _gate=None
 _restricted=False
 
+class RequestBudgetExpired(OSError):
+    pass
+
 async def _start():
     global _browser,_manager,_gate
     from playwright.async_api import async_playwright
@@ -95,12 +98,15 @@ def response_body(url,timeout_s=50):
         end=time.monotonic()+max(0,timeout_s)
         loop=_ensure()
         remaining=end-time.monotonic()
-        if remaining<=0:raise OSError('public browser startup exceeded request budget')
+        if remaining<=0:
+            if _restricted:raise OSError('public browser transport stopped: access restricted')
+            raise RequestBudgetExpired('public browser startup exceeded request budget')
         future=asyncio.run_coroutine_threadsafe(_body(url),loop)
         try: return future.result(timeout=remaining)
         except TimeoutError as exc:
             future.cancel()
             if _restricted:raise OSError('public browser transport stopped: access restricted') from exc
+            if timeout_s<50:raise RequestBudgetExpired('public browser request budget exhausted') from exc
             raise OSError('public browser request timed out') from exc
     except (OSError,ValueError): raise
     except Exception as exc: raise OSError('public browser unavailable: '+str(exc)) from exc
