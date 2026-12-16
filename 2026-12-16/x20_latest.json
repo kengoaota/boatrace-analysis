@@ -173,9 +173,9 @@
     "virtual_only": true
   },
   "coverage": {
-    "pending": 15,
+    "pending": 14,
     "saved": 115,
-    "unavailable": 38
+    "unavailable": 39
   },
   "date": "2026-12-16",
   "fixed_axis_coverage": {
@@ -29124,8 +29124,8 @@
         "tickets": [],
         "virtual_only": true
       },
-      "reason": "ValueError: G not saved",
-      "status": "pending"
+      "reason": "G forecast missing before cutoff",
+      "status": "unavailable"
     },
     {
       "cutoff": "2026-12-16T18:39:00+09:00",
@@ -39734,6 +39734,21 @@
     {
       "cutoff": "2026-12-16T18:17:00+09:00",
       "key": "15-08",
+      "production_tail": {
+        "calculated_at": "2026-12-16T18:06:15.260204+09:00",
+        "cutoff": "2026-12-16T18:17:00+09:00",
+        "entry_fetched_at": "2026-12-16T00:41:15+09:00",
+        "key": "15-08",
+        "market": null,
+        "model_sha256": "efe8a429d4b93bdee07eb948e3b4004abf65c5622cdf44bdb202358b4fbb9b25",
+        "odds": {},
+        "policy": "tail-split-v1",
+        "reason": "four_score",
+        "retrospective": false,
+        "status": "skip",
+        "tickets": [],
+        "virtual_only": true
+      },
       "reason": "ValueError: G not saved",
       "status": "pending"
     },
@@ -54238,6 +54253,6 @@
   ],
   "research_only": true,
   "unavailable_reasons": {
-    "G forecast missing before cutoff": 38
+    "G forecast missing before cutoff": 39
   }
 }
