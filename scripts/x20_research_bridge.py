@@ -248,29 +248,51 @@ def high_band_choices(row,order,quotes):
     return out
 
 def high_market_snapshot(root,key,rev,cut,at):
+    """Read one complete pre-cutoff 3T book from timed or reacquisition storage.
+
+    The live collector now keeps the latest complete book under
+    current_odds_reference/<key>/odds3t.json.  Keep the old timed snapshots as
+    the preferred source, but accept the newer reference only after validating
+    the URL identity, 120 combinations, publisher/fetch ordering, and the
+    immutable cutoff supplied by the forecast.  The page's embedded deadline is
+    not authoritative for a reacquisition record.
+    """
     from urllib.parse import urlsplit,parse_qs
     venue,race=key.split("-")
     valid=[]
+    candidates=[]
     for slot in (10,15,20):
-        p=root/"timed"/key/f"{rev}-{slot:02}.json"
+        candidates.append((root/"timed"/key/f"{rev}-{slot:02}.json",slot,True))
+    candidates.append((root/"current_odds_reference"/key/"odds3t.json",0,False))
+    for p,slot,timed in candidates:
         try:
             obj=read(p,{})
-            page=obj["pages"]["odds3t"]
-            if page["status"]!="saved" or page["matrix_complete"] is not True:continue
-            if timestamp(obj["deadline"])!=cut or timestamp(page["deadline"])!=cut:continue
-            u=urlsplit(page["source"]);query=parse_qs(u.query)
-            if u.hostname!="www.boatrace.jp" or not u.path.endswith("/odds3t"):continue
-            if query.get("hd")!=[cut.strftime("%Y%m%d")] or query.get("jcd")!=[venue] or query.get("rno")!=[str(int(race))]:continue
+            page=obj["pages"]["odds3t"] if timed else obj
+            if page.get("status")!="saved" or page.get("matrix_complete") is not True:
+                continue
+            if timed:
+                if timestamp(obj["deadline"])!=cut or timestamp(page["deadline"])!=cut:
+                    continue
+            source=page.get("source","")
+            u=urlsplit(source);query=parse_qs(u.query)
+            if u.hostname!="www.boatrace.jp" or not u.path.endswith("/odds3t"):
+                continue
+            if query.get("hd")!=[cut.strftime("%Y%m%d")] or query.get("jcd")!=[venue] or query.get("rno")!=[str(int(race))]:
+                continue
             f=timestamp(page["fetched_at"]);pub=timestamp(page["publisher_at"])
-            if not pub<=f<=at or pub.astimezone(JST).date()!=cut.date():continue
-            quotes=[float(page["odds"]["-".join(map(str,o))]) for o in _THIRD_ORDERS]
-            if not all(np.isfinite(v) and v>0 for v in quotes):continue
+            if not pub<=f<=at or pub.astimezone(JST).date()!=cut.date() or f>cut:
+                continue
+            odds=page.get("odds",{})
+            quotes=[float(odds["-".join(map(str,o))]) for o in _THIRD_ORDERS]
+            if not all(np.isfinite(v) and v>0 for v in quotes):
+                continue
             valid.append((f,pub,slot,quotes,sha(p)))
-        except (KeyError,ValueError,TypeError,OSError,AttributeError):continue
+        except (KeyError,ValueError,TypeError,OSError,AttributeError):
+            continue
     if not valid:return None
     f,pub,slot,quotes,digest=max(valid,key=lambda x:x[:2])
-    return dict(odds_at=f.isoformat(),publisher_at=pub.isoformat(),odds_slot=slot,market_sha256=digest,quotes=quotes)
-
+    return dict(odds_at=f.isoformat(),publisher_at=pub.isoformat(),odds_slot=slot,
+                market_sha256=digest,quotes=quotes)
 def position_shadow(row,quotes):
     from scripts.x20_shadow_choices import position_shadow as select_shadow
     return select_shadow(row,quotes)
