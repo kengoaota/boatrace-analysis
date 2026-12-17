@@ -245,11 +245,11 @@ with patch.dict(os.environ,BOATRACE_PREFER_BROWSER='0',BOATRACE_BROWSER_PAGES='p
     assert t.fetch(url,lambda body:False)==b'dom'
     t.index_verified()
     assert not t.snapshot()['browser_once_pending']
-    for page in ('beforeinfo','odds3t','odds2tf'):
+    for page in ('beforeinfo','odds3t','odds2tf','raceresult'):
         assert t.fetch('https://www.boatrace.jp/owpc/pc/race/'+page,lambda body:False)==b'dom'
-    for page in ('racelist','raceresult','odds3f'):
+    for page in ('racelist','odds3f'):
         assert t.fetch('https://www.boatrace.jp/owpc/pc/race/'+page,lambda body:False)==b'http'
-    assert browser.call_count==4 and direct.call_count==3
+    assert browser.call_count==5 and direct.call_count==2
     assert t.snapshot()['browser_configured_pages']==['beforeinfo','odds2tf','odds3t','pay','raceresult']
 assert "BOATRACE_BROWSER_PAGES: 'pay,raceresult,beforeinfo,odds3t,odds2tf'" in workflow
 print('PASS: scoped browser-first production routes and verified schedule recovery without cooldown bypass')
