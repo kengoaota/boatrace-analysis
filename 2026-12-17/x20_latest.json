@@ -98,15 +98,15 @@
     "previous": "X20",
     "reason": "no_robust_leader",
     "resumed_at": null,
-    "reviewed_at": "2026-12-17T15:30:34.213997+09:00",
-    "slot": "1530",
-    "source_sha": "7dd5ff85e2425ebd69e8614a63930533990fc3bc",
+    "reviewed_at": "2026-12-17T16:00:17.833844+09:00",
+    "slot": "1600",
+    "source_sha": "1086b4c75c74cbd16df46274c3966a5b59ada342",
     "virtual_only": true
   },
   "coverage": {
-    "pending": 32,
+    "pending": 31,
     "saved": 70,
-    "unavailable": 54
+    "unavailable": 55
   },
   "date": "2026-12-17",
   "fixed_axis_coverage": {
@@ -1336,8 +1336,8 @@
     {
       "cutoff": "2026-12-17T16:00:00+09:00",
       "key": "03-12",
-      "reason": "ValueError: G not saved",
-      "status": "pending"
+      "reason": "G forecast missing before cutoff",
+      "status": "unavailable"
     },
     {
       "adaptive_one": {
@@ -31825,7 +31825,7 @@
     {
       "cutoff": "2026-12-17T16:20:00+09:00",
       "key": "22-12",
-      "reason": "waiting for saved G and matching observations",
+      "reason": "ValueError: G not saved",
       "status": "pending"
     },
     {
@@ -32163,6 +32163,6 @@
   ],
   "research_only": true,
   "unavailable_reasons": {
-    "G forecast missing before cutoff": 54
+    "G forecast missing before cutoff": 55
   }
 }
