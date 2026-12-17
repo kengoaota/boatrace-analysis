@@ -9,6 +9,31 @@ from early_odds_policy import reference_class,choose_reference
 from datetime import datetime,timezone
 assert t.retry_after('120',0)==120
 assert t.retry_after('bad',0)==0
+with patch.object(t,'_loaded',True),patch.object(t,'_persist_locked'), \
+     patch.object(t,'_pause_reason',''),patch.object(t,'_pause_until',0), \
+     patch.object(t,'_browser_once',False),patch.object(t.time,'time',return_value=10000) as timer:
+    t._deny_http(403,None)
+    assert t.snapshot()['pause_until_epoch']==10300 and not t.allowed()
+    timer.return_value=10001
+    t._deny_http(403,None)
+    assert t.snapshot()['pause_until_epoch']==10300  # concurrent denial
+    timer.return_value=10301
+    assert t.allowed() and t.recovery_required()
+    t._deny_http(403,None)
+    assert t.snapshot()['pause_until_epoch']==13901  # failed recovery
+    timer.return_value=13902
+    t.index_verified()
+    t._deny_http(403,'7200')
+    assert t.snapshot()['pause_until_epoch']==21102  # server delay retained
+    timer.return_value=21103
+    t.index_verified()
+    t._deny_http(429,None)
+    assert t.snapshot()['pause_until_epoch']==24703
+    timer.return_value=24704
+    t.index_verified()
+    t._deny_http(401,None)
+    assert t.snapshot()['pause_until_epoch']==28304
+print('PASS: bounded unspecified 403 recovery; duplicate suppression and persistent denial backoff')
 url='https://www.boatrace.jp/owpc/pc/race/pay?hd=20261204'
 with patch.object(t,'_admit'),patch.object(t,'_http',return_value=b'complete') as http:
     assert t.fetch(url,lambda b:False)==b'complete'

@@ -83,17 +83,36 @@ def retry_after(value,now):
         try:return max(0,parsedate_to_datetime(value).timestamp()-now)
         except (ValueError,TypeError,OverflowError):return 0
 
-def _pause(seconds,reason):
+def _pause_locked(seconds,reason):
     global _pause_until,_pause_reason,_browser_once
+    until=time.time()+seconds
+    if until>=_pause_until:
+        _browser_once=False
+        _pause_until=until
+        _pause_reason=reason
+        _persist_locked()
+    _inc('pause_events')
+
+def _pause(seconds,reason):
     with _lock:
         _load_locked()
-        until=time.time()+seconds
-        if until>=_pause_until:
-            _browser_once=False
-            _pause_until=until
-            _pause_reason=reason
-            _persist_locked()
-        _inc('pause_events')
+        _pause_locked(seconds,reason)
+
+def _deny_http(code,header):
+    """Permit one bounded recovery check after an unspecified 403 delay."""
+    with _lock:
+        _load_locked()
+        now=time.time()
+        reason='HTTP '+str(code)
+        delay=max(3600,retry_after(header,now))
+        if code==403 and not header:
+            if _pause_reason==reason and _pause_until>now:
+                # Concurrent already-issued requests belong to the same denial.
+                _inc('pause_events')
+                return
+            if not (_pause_reason==reason and _pause_until>0):
+                delay=300
+        _pause_locked(delay,reason)
 
 def _check_locked():
     _load_locked()
@@ -171,8 +190,7 @@ def _http(url):
             code=r.status_code
             with _lock:_inc('http_'+str(code) if code!=200 else 'http_response')
             if code in (401,403,429):
-                delay=max(3600,retry_after(r.headers.get('Retry-After'),time.time()))
-                _pause(delay,'HTTP '+str(code))
+                _deny_http(code,r.headers.get('Retry-After'))
                 raise AccessPaused('official HTTP '+str(code)+'; no browser retry')
             if code>=500:
                 _temporary('HTTP '+str(code),retry_after(r.headers.get('Retry-After'),time.time()))
