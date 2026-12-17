@@ -190,8 +190,12 @@ def _http(url):
             code=r.status_code
             with _lock:_inc('http_'+str(code) if code!=200 else 'http_response')
             if code in (401,403,429):
-                _deny_http(code,r.headers.get('Retry-After'))
-                raise AccessPaused('official HTTP '+str(code)+'; no browser retry')
+                # HTTP 403 is handled by fetch() as a page-local browser fallback.
+                # 401/429 remain explicit shared access denials.
+                if code != 403:
+                    _deny_http(code,r.headers.get('Retry-After'))
+                    raise AccessPaused('official HTTP '+str(code)+'; no browser retry')
+                raise TemporaryFailure('official HTTP 403')
             if code>=500:
                 _temporary('HTTP '+str(code),retry_after(r.headers.get('Retry-After'),time.time()))
                 raise TemporaryFailure('official HTTP '+str(code))
@@ -282,6 +286,15 @@ def fetch(url,needs_render):
             # Transport failures only; never use an alternative to bypass explicit access denial.
             if not allowed():raise
             _prefer_browser(page)
+            _admit()
+            return _browser(url)
+        except TemporaryFailure as exc:
+            if str(exc) != 'official HTTP 403':
+                raise
+            # A plain HTTP 403 is page-local: switch this page to the ordinary
+            # public browser immediately without pausing unrelated collectors.
+            _prefer_browser(page,seconds=300)
+            with _lock:_inc('http_403_browser_fallback')
             _admit()
             return _browser(url)
         if needs_render(body):
