@@ -1,8 +1,6 @@
-"""Bounded HTTP-first transport for official public pages.
+"""Bounded HTTP-first transport with explicitly selected browser-first pages.
 
-No alternate transport during access denial. After a verified index refresh,
-use an ordinary browser for one new collection request, then resume HTTP.
-Browser is an ordinary public-page alternative for transport failures. Shared access cooldown always applies.
+Shared access cooldown always applies, regardless of the configured transport.
 """
 import os
 import json
@@ -128,13 +126,16 @@ def recovery_required():
         _load_locked()
         return _pause_until>0 and _pause_reason in ('HTTP 401','HTTP 403','HTTP 429','browser access restricted')
 
+def _configured_browser_pages():
+    return frozenset(s.strip() for s in os.environ.get('BOATRACE_BROWSER_PAGES','').split(',') if s.strip())
+
 def index_verified():
     """A successful post-cooldown schedule refresh releases the live queue."""
     global _pause_until,_pause_reason,_browser_once
     with _lock:
         _load_locked()
         if _pause_until and time.time()>=_pause_until:
-            _browser_once=(_pause_reason=='HTTP 403')
+            _browser_once=(_pause_reason=='HTTP 403' and not _configured_browser_pages())
             _pause_until=0.0
             _pause_reason=''
             _persist_locked()
@@ -147,6 +148,7 @@ def snapshot():
                 'browser_once_pending':_browser_once,
                 'pause_until_epoch':_pause_until,'reason':_pause_reason,'max_concurrent':4,
                 'preferred_transport':'browser' if os.environ.get('BOATRACE_PREFER_BROWSER')=='1' or time.time()<_browser_until else 'http',
+                'browser_configured_pages':sorted(_configured_browser_pages()),
                 'browser_until_epoch':_browser_until,'browser_by_page':{k:v for k,v in _browser_by_page.items() if v>time.time()}}
 
 def _admit():
@@ -215,6 +217,10 @@ def _browser_preferred(page):
     from public_browser import is_restricted
     with _lock:
         _check_locked()
+        # Fixed page routing, never an alternate retry during an active denial.
+        # After the cooldown, the selected schedule transport gets the one
+        # index check; the live queue is released only if that check verifies.
+        if page in _configured_browser_pages():return True
         if is_restricted():return False
         # The schedule probe must succeed through the original transport.
         if _pause_reason=='HTTP 403' and _pause_until:

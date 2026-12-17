@@ -136,8 +136,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BOATRACE_PUSH_URL: ${{ secrets.BOATRACE_PUSH_URL }}
           BOATRACE_PUSH_TOKEN: ${{ secrets.BOATRACE_PUSH_TOKEN }}
-          # Reuse HTTPS sessions. Browser fallback is scoped to the failing page type.
+          # Browser first only for public index, exhibition and the affected odds pages.
+          # All other sources retain HTTP-first and the shared cooldown.
           BOATRACE_PREFER_BROWSER: '0'
+          BOATRACE_BROWSER_PAGES: 'pay,beforeinfo,odds3t,odds2tf'
           BOATRACE_REACQUIRE_ODDS: ${{ contains(github.event.head_commit.message, '[reacquire-odds]') && '1' || '0' }}
         run: |
           set -euo pipefail
