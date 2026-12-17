@@ -59,11 +59,14 @@ export function resolveSavedForecasts(input, now) {
     const v=a?.production_exclusion5??five.get(key);
     const savedAt=value=>start<=Date.parse(value)&&Date.parse(value)<cut&&Date.parse(value)<=t;
     const goodPair=r=>/^[1-6]-[1-6]$/.test(r?.combination)&&r.combination[0]!==r.combination[2];
+    const planned=cut-v?.source_slot*60000, oddsAt=Date.parse(v?.odds_at), sourceKind=v?.source_kind??"timed";
+    const sourceOk=sourceKind==="timed"?planned<=oddsAt&&oddsAt<=planned+55000:
+      sourceKind==="delayed"&&planned+55000<oddsAt&&oddsAt<cut;
     if(v && v.key===key && v.date===day && v.policy==="exacta-exclusion-review-live-v1" &&
        v.virtual_only===true && v.display_enabled===true && v.retrospective===false && v.status==="saved" &&
        Date.parse(v.cutoff)===cut && savedAt(v.calculated_at) && savedAt(v.publisher_at) &&
        savedAt(v.entry_at) && savedAt(v.exhibition_at) && [8,10,15,20].includes(v.source_slot) &&
-       cut-v.source_slot*60000<=Date.parse(v.odds_at) && Date.parse(v.odds_at)<=cut-v.source_slot*60000+55000 &&
+       sourceOk &&
        Date.parse(v.calculated_at)-Date.parse(v.odds_at)<=1200000 &&
        Date.parse(v.publisher_at)<=Date.parse(v.odds_at) && Date.parse(v.odds_at)<=Date.parse(v.calculated_at) &&
        Date.parse(v.entry_at)<=Date.parse(v.calculated_at) && Date.parse(v.exhibition_at)<=Date.parse(v.calculated_at) &&

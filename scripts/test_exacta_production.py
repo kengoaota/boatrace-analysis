@@ -194,3 +194,6 @@ with TemporaryDirectory() as tmp:
     assert keys[1] not in [r["key"] for r in updated["races"]]
     assert next_races.publish(root,cut) and not read_json(root/"next_races.json")["races"]
     print("PASS: immutable five picks, no substitute, refunds, H/E and H/N, cached views and display resolver")
+
+from test_exacta_delayed import run as test_delayed_recovery
+test_delayed_recovery()

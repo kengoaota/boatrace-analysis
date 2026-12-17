@@ -108,6 +108,22 @@ def verified(page, kind, key, cut, now):
         return False
 
 
+def complete_book(q, key, cut, now):
+    """A single actual ordered market; never fill missing quotes from other captures."""
+    if not verified(q, "odds2tf", key, cut, now):
+        return False
+    try:
+        fetched, published = stamp(q["fetched_at"]), stamp(q["publisher_at"])
+        return (q.get("closing") is False and q.get("valid_quotes") == 30
+                and q.get("matrix_complete", True) is True
+                and cut.replace(hour=0,minute=0) <= published <= fetched
+                and now-fetched <= timedelta(minutes=20)
+                and set(q["odds"]) == set(PAIRS)
+                and all(type(v) in (int,float) and math.isfinite(v) and v>=1 for v in q["odds"].values()))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def prepare(root, key, race, cut, now):
     """Use complete observations only, with the original acquisition timestamps."""
     rev = cut.strftime("%H%M")
@@ -127,24 +143,32 @@ def prepare(root, key, race, cut, now):
         entries.append(pages.get("racelist", {}))
         previews.append(pages.get("beforeinfo", {}))
         q = pages.get("odds2tf", {}).get("exacta") or {}
-        if not verified(q, "odds2tf", key, cut, now):
-            continue
-        try:
+        if complete_book(q, key, cut, now):
             fetched = stamp(q["fetched_at"])
-            published = stamp(q["publisher_at"])
-            if (q.get("closing") is False and q.get("valid_quotes") == 30
-                    and q.get("matrix_complete", True) is True
-                    and planned <= fetched <= planned+timedelta(seconds=55)
-                    and cut.replace(hour=0,minute=0) <= published <= fetched
-                    and now-fetched <= timedelta(minutes=20)
-                    and set(q["odds"]) == set(PAIRS)
-                    and all(type(v) in (int,float) and math.isfinite(v) and v>=1 for v in q["odds"].values())):
-                books.append((fetched, slot, q))
-        except (KeyError, TypeError, ValueError, AttributeError):
-            continue
+            if planned <= fetched <= planned+timedelta(seconds=55):
+                books.append((fetched, slot, q, "timed"))
+    # This method needs a complete actual pre-cutoff order book, not a fixed
+    # 10/15-minute reference. Reuse the collector's already acquired recovery
+    # observation; never relabel it as an on-time slot or request it again.
+    delayed = read_json(root/"delayed_odds"/key/rev/"odds2tf.json", {})
+    q = delayed.get("exacta") or {}
+    try:
+        slot = delayed["missed_slot"]
+        planned = cut-timedelta(minutes=slot)
+        if (slot in (8,10,15,20) and delayed.get("page") == "odds2tf"
+                and delayed.get("quality") == "delayed_reference_only"
+                and delayed.get("purpose") == "missed_timed_slot_not_a_formal_capture"
+                and delayed.get("status") in ("saved","partial")
+                and stamp(delayed["original_planned_at"]) == planned
+                and all(delayed.get(k)==q.get(k) for k in ("deadline","fetched_at","publisher_at"))
+                and complete_book(q,key,cut,now)
+                and planned+timedelta(seconds=55)<stamp(q["fetched_at"])):
+            books.append((stamp(q["fetched_at"]),slot,q,"delayed"))
+    except (KeyError,TypeError,ValueError,AttributeError,OverflowError):
+        pass
     if not books:
         raise ValueError("no_complete_exacta")
-    _, slot, q = max(books, key=lambda z:z[0])
+    _, slot, q, source_kind = max(books, key=lambda z:z[0])
     for entry in entries:
         if not verified(entry,"racelist",key,cut,now):
             continue
@@ -169,7 +193,7 @@ def prepare(root, key, race, cut, now):
     else:
         raise ValueError("no_full_exhibition")
     return dict(key=key, date=root.name, schedule=race, entry_at=entry["fetched_at"],
-                exhibition_at=ex["fetched_at"], boats=boats, exhibition=exhibition, odds=q), slot
+                exhibition_at=ex["fetched_at"], boats=boats, exhibition=exhibition, odds=q), slot, source_kind
 
 
 def valid(p, key, cut, now):
@@ -180,12 +204,15 @@ def valid(p, key, cut, now):
         start = cut.replace(hour=0, minute=0)
         slot = p["source_slot"]
         planned = cut - timedelta(minutes=slot)
+        source_kind = p.get("source_kind", "timed")
+        source_ok = (source_kind == "timed" and planned<=odds_at<=planned+timedelta(seconds=55)
+                     or source_kind == "delayed" and planned+timedelta(seconds=55)<odds_at<cut)
         picks = [r["combination"] for r in p["ranked"]]
         return (p["policy"] == POLICY and p["status"] == "saved" and p["key"] == key
                 and p["date"] == str(cut.date()) and stamp(p["cutoff"]) == cut
                 and p["virtual_only"] is True and p["retrospective"] is False and p["display_enabled"] is True
                 and p["quote_count"]==30 and p["reviewed_excluded_count"]==25
-                and slot in (8,10,15,20) and planned<=odds_at<=planned+timedelta(seconds=55)
+                and slot in (8,10,15,20) and source_ok
                 and start<=stamp(p["publisher_at"])<=odds_at<=at<=now and at<cut
                 and at-odds_at<=timedelta(minutes=20)
                 and start<=stamp(p["exhibition_at"])<=at and start<=stamp(p["entry_at"])<=at
@@ -206,10 +233,10 @@ def record(root, key, race, cut, clock):
     if (race.get("status")!="scheduled" or race.get("result_posted") or now.date()!=cut.date()
             or not cut-timedelta(minutes=20)<=now<cut):
         return None
-    data, slot = prepare(root,key,race,cut,now)
+    data, slot, source_kind = prepare(root,key,race,cut,now)
     prediction = predict(data,clock())
     prediction.update(date=root.name, entry_at=data["entry_at"], publisher_at=data["odds"]["publisher_at"],
-                      source_slot=slot, status="saved", display_enabled=True, retrospective=False)
+                      source_slot=slot, source_kind=source_kind, status="saved", display_enabled=True, retrospective=False)
     path.parent.mkdir(parents=True,exist_ok=True)
     # An exclusive link publishes the entire immutable record in one step.
     with tempfile.NamedTemporaryFile(mode="w",dir=path.parent,suffix=".tmp",encoding="utf-8") as out:
