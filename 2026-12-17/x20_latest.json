@@ -104,9 +104,9 @@
     "virtual_only": true
   },
   "coverage": {
-    "pending": 84,
+    "pending": 83,
     "saved": 55,
-    "unavailable": 17
+    "unavailable": 18
   },
   "date": "2026-12-17",
   "fixed_axis_coverage": {
@@ -1010,8 +1010,8 @@
         "tickets": [],
         "virtual_only": true
       },
-      "reason": "ValueError: G not saved",
-      "status": "pending"
+      "reason": "G forecast missing before cutoff",
+      "status": "unavailable"
     },
     {
       "cutoff": "2026-12-17T13:46:00+09:00",
@@ -19155,6 +19155,21 @@
     {
       "cutoff": "2026-12-17T13:31:00+09:00",
       "key": "14-11",
+      "production_tail": {
+        "calculated_at": "2026-12-17T13:20:14.713280+09:00",
+        "cutoff": "2026-12-17T13:31:00+09:00",
+        "entry_fetched_at": "2026-12-17T07:27:16+09:00",
+        "key": "14-11",
+        "market": null,
+        "model_sha256": "efe8a429d4b93bdee07eb948e3b4004abf65c5622cdf44bdb202358b4fbb9b25",
+        "odds": {},
+        "policy": "tail-split-v1",
+        "reason": "same_winner",
+        "retrospective": false,
+        "status": "skip",
+        "tickets": [],
+        "virtual_only": true
+      },
       "reason": "ValueError: G not saved",
       "status": "pending"
     },
@@ -21772,6 +21787,21 @@
     {
       "cutoff": "2026-12-17T13:31:00+09:00",
       "key": "17-08",
+      "production_tail": {
+        "calculated_at": "2026-12-17T13:20:14.714155+09:00",
+        "cutoff": "2026-12-17T13:31:00+09:00",
+        "entry_fetched_at": "2026-12-17T07:27:05+09:00",
+        "key": "17-08",
+        "market": null,
+        "model_sha256": "efe8a429d4b93bdee07eb948e3b4004abf65c5622cdf44bdb202358b4fbb9b25",
+        "odds": {},
+        "policy": "tail-split-v1",
+        "reason": "four_score",
+        "retrospective": false,
+        "status": "skip",
+        "tickets": [],
+        "virtual_only": true
+      },
       "reason": "ValueError: G not saved",
       "status": "pending"
     },
@@ -27840,6 +27870,6 @@
   ],
   "research_only": true,
   "unavailable_reasons": {
-    "G forecast missing before cutoff": 17
+    "G forecast missing before cutoff": 18
   }
 }
