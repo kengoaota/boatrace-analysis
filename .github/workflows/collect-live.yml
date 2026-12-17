@@ -41,6 +41,10 @@ on:
         description: 'Read-only production connectivity and parser check'
         type: boolean
         default: false
+      reacquire:
+        description: 'Reacquire missing odds, exhibition, results and payouts'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -140,7 +144,7 @@ jobs:
           # All other sources retain HTTP-first and the shared cooldown.
           BOATRACE_PREFER_BROWSER: '0'
           BOATRACE_BROWSER_PAGES: 'pay,beforeinfo,odds3t,odds2tf'
-          BOATRACE_REACQUIRE_ODDS: ${{ contains(github.event.head_commit.message, '[reacquire-odds]') && '1' || '0' }}
+          BOATRACE_REACQUIRE_ODDS: ${{ (inputs.reacquire == true || contains(github.event.head_commit.message, '[reacquire-odds]')) && '1' || '0' }}
         run: |
           set -euo pipefail
           python="$RUNNER_TEMP/boat-venv/bin/python"
