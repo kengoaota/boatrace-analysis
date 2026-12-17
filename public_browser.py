@@ -13,6 +13,9 @@ _browser=None
 _manager=None
 _gate=None
 _restricted=False
+_lane_locks={}
+_lane_contexts={}
+_lane_pages={}
 
 class RequestBudgetExpired(OSError):
     pass
@@ -29,12 +32,19 @@ class BrowserDisabled(OSError):
 def is_restricted():
     return bool(_restricted)
 
+def _lane(kind):
+    if kind=='odds2tf': return 'exacta'
+    if kind=='odds3t': return 'trifecta'
+    if kind in ('odds3f','racelist'): return 'odds'
+    return 'race'
+
 async def _start():
-    global _browser,_manager,_gate
+    global _browser,_manager,_gate,_lane_locks
     from playwright.async_api import async_playwright
     _manager=await async_playwright().start()
     _browser=await _manager.chromium.launch(headless=True)
     _gate=asyncio.Semaphore(4)
+    _lane_locks={name:asyncio.Lock() for name in ('exacta','trifecta','odds','race')}
 
 def _run(loop):
     asyncio.set_event_loop(loop)
@@ -63,17 +73,23 @@ async def _body(url):
     from race_pages import parse_odds
     from odds_metadata import odds_metadata
     kind=urlsplit(url).path.rsplit('/',1)[-1]
-    async with _gate:
+    lane=_lane(kind)
+    async with _gate, _lane_locks[lane]:
         if _restricted: raise BrowserDisabled('public browser unavailable after access denial')
-        context=await _browser.new_context(viewport={'width':1280,'height':900},locale='ja-JP',timezone_id='Asia/Tokyo')
-        try:
+        context=_lane_contexts.get(lane)
+        page=_lane_pages.get(lane)
+        if context is None or page is None or page.is_closed():
+            context=await _browser.new_context(viewport={'width':1280,'height':900},locale='ja-JP',timezone_id='Asia/Tokyo')
             page=await context.new_page()
+            _lane_contexts[lane]=context
+            _lane_pages[lane]=page
             def response(r):
                 global _restricted
                 host=urlsplit(r.url).hostname or ''
                 if (host=='boatrace.jp' or host.endswith('.boatrace.jp')) and r.status in (401,403,429):
                     _restricted=BrowserAccessDenied(r.status,r.headers.get('retry-after'))
             page.on('response',response)
+        try:
             r=await page.goto(url,wait_until='domcontentloaded',timeout=22000)
             if _restricted: raise _restricted
             if r and r.status in (401,403,429):
@@ -82,7 +98,6 @@ async def _body(url):
             if not r or r.status!=200: raise OSError('public browser HTTP '+str(r.status if r else None))
             if urlsplit(page.url).path!=urlsplit(url).path or parse_qs(urlsplit(page.url).query)!=parse_qs(urlsplit(url).query):
                 raise ValueError('unexpected browser page identity')
-            # The ordinary public DOM can populate after the initial document.
             for _ in range(14):
                 if _restricted: raise _restricted
                 raw=(await page.content()).encode('utf-8')
@@ -93,20 +108,16 @@ async def _body(url):
                         try:
                             parse_odds(doc,kind)
                             final, updated=odds_metadata(doc)
-                            if final or updated is not None:
-                                return raw
+                            if final or updated is not None:return raw
                         except ValueError: pass
                     elif kind=='pay':
-                        if doc.select('td[data-href]'): return raw
-                    elif doc.select('.contentsFrame1 table tr td'):
-                        return raw
+                        if doc.select('td[data-href]'):return raw
+                    elif doc.select('.contentsFrame1 table tr td'):return raw
                 await page.wait_for_timeout(1000)
             return raw
         except BrowserTimeout as exc:
             if _restricted:raise _restricted from exc
             raise OSError('public browser page timed out') from exc
-        finally:
-            await context.close()
 
 def response_body(url,timeout_s=50):
     if urlsplit(url).scheme!='https' or urlsplit(url).hostname!='www.boatrace.jp':
@@ -132,6 +143,9 @@ def response_body(url,timeout_s=50):
 def _close():
     if _loop is None: return
     async def close():
+        for context in list(_lane_contexts.values()):
+            try: await context.close()
+            except Exception: pass
         if _browser: await _browser.close()
         if _manager: await _manager.stop()
     try: asyncio.run_coroutine_threadsafe(close(),_loop).result(timeout=5)
