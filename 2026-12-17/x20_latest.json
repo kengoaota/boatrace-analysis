@@ -104,9 +104,9 @@
     "virtual_only": true
   },
   "coverage": {
-    "pending": 61,
+    "pending": 60,
     "saved": 62,
-    "unavailable": 33
+    "unavailable": 34
   },
   "date": "2026-12-17",
   "fixed_axis_coverage": {
@@ -3896,7 +3896,7 @@
     {
       "cutoff": "2026-12-17T14:47:00+09:00",
       "key": "05-10",
-      "reason": "waiting for saved G and matching observations",
+      "reason": "ValueError: G not saved",
       "status": "pending"
     },
     {
@@ -13373,8 +13373,8 @@
         "tickets": [],
         "virtual_only": true
       },
-      "reason": "ValueError: G not saved",
-      "status": "pending"
+      "reason": "G forecast missing before cutoff",
+      "status": "unavailable"
     },
     {
       "calculated_at": "2026-12-17T10:23:14.657007+09:00",
@@ -29801,6 +29801,6 @@
   ],
   "research_only": true,
   "unavailable_reasons": {
-    "G forecast missing before cutoff": 33
+    "G forecast missing before cutoff": 34
   }
 }
