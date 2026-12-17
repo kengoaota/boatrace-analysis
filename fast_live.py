@@ -8,7 +8,7 @@ from pathlib import Path
 from time import sleep,monotonic
 from scheduled_live import JST,clock_at,read,write_json,fetch_page,fetch_exhibition,schedule,save_result_detail,save_closing_page,closing_pages,WINDOW
 from collect_live import stamp
-from race_json import read_json
+from race_json import read_json,revision_entry
 from race_timetable import fetch_timetable,merge_missing
 from early_odds_policy import reference_due,reference_class,choose_reference,choose_timed_quote
 from stable_transport import allowed as transport_allowed,snapshot as transport_snapshot, request_budget
@@ -56,6 +56,42 @@ def eligible(page,planned,deadline):
         fetched=datetime.fromisoformat(page['fetched_at'])
         return page.get('status')=='saved' and planned<=fetched<=planned+WINDOW and fetched<deadline
     except (KeyError,ValueError,TypeError): return False
+
+def entry_request(root,key,deadline,now):
+    """Wait for the scheduled card first. Recover a changed cutoff only once."""
+    if now>=deadline-timedelta(minutes=2):return None
+    changed=False
+    for folder in ('morning_entries','recovery_entries'):
+        saved=read_json(root/folder/f'{key}.json',{})
+        if saved.get('status')!='saved':continue
+        if not saved.get('deadline') or saved['deadline']==stamp(deadline):return None
+        changed=True
+    if not changed:return 'normal'
+    if now<=deadline-timedelta(minutes=20)+WINDOW:return None
+    target=revision_entry(root,key,deadline)
+    state=read_json(target,{})
+    if not recovery_due(state,state,now,deadline):return None
+    for slot in (20,8):
+        if now<deadline-timedelta(minutes=slot):continue
+        timed=read_json(root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json',{})
+        card=timed.get('pages',{}).get('racelist',{})
+        if card.get('status')=='saved' and card.get('deadline')==stamp(deadline):
+            return None
+    return 'revision'
+
+def finish_revision(root,key,deadline,value):
+    path=revision_entry(root,key,deadline)
+    state=read_json(path,{})
+    if state.get('status')=='saved':return True
+    try:
+        at=datetime.fromisoformat(value['fetched_at'])
+        if (value.get('page')=='racelist' and value.get('status')=='saved'
+                and value.get('deadline')==stamp(deadline) and at.date()==deadline.date() and at<deadline):
+            write_json(path,dict(value,purpose='revised_cutoff_entry'))
+            return True
+    except (KeyError,TypeError,ValueError):pass
+    write_json(path,dict(state,status='missing',reason=value.get('reason','unverified revised entry')))
+    return False
 
 def exacta_retry_needed(slot,page,row):
     return slot in (10,15) and page=='odds2tf' and row.get('exacta',{}).get('status','missing') in ('partial','unavailable','missing')
@@ -293,8 +329,11 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                 elif ident[0]=='result':
                     if value.get('status') not in ('confirmed','cancelled'):raise ValueError('result save not confirmed')
                 elif ident[0]=='entry':
-                    _,key,folder=ident
-                    if value.get('status')=='saved':
+                    key=ident[1]
+                    if ident[2]=='revision':
+                        if not finish_revision(root,key,ident[3],value):
+                            errors[str(ident)]=value.get('reason','revised entry not saved')
+                    elif value.get('status')=='saved':
                         fetched=datetime.fromisoformat(value['fetched_at'])
                         actual_folder='morning_entries' if fetched.astimezone(JST).time()<time(8) else 'recovery_entries'
                         target=root/actual_folder/f'{key}.json'
@@ -395,7 +434,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                 from morning_archive import ensure_archive_schedule
                 if submit('archive',('archive',),ensure_archive_schedule,root,day):
                     archive_at=tick+300
-            due=[]; entries=[]; results=[]; imminent=[]; delayed={}
+            due=[]; entries=[]; revised=set(); results=[]; imminent=[]; delayed={}
             for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
                 if venue and row['venue']!=venue:continue
                 cutoff=row.get('deadline_jst'); deadline=clock_at(day,cutoff) if cutoff else None
@@ -404,7 +443,9 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                         results.append((key,row))
                     continue
                 if row['status']!='scheduled' or not deadline:continue
-                if now<deadline-timedelta(minutes=2) and not any(read_json(root/f/f'{key}.json',{}).get('status')=='saved' for f in ('morning_entries','recovery_entries')):
+                need=entry_request(root,key,deadline,now)
+                if need:
+                    if need=='revision':revised.add(key)
                     entries.append((key,row,deadline))
                 for slot,pages_needed in SLOTS.items():
                     planned=deadline-timedelta(minutes=slot)
@@ -448,9 +489,17 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                 # urgent entries even when another slot is less than 55s away.
                 if background_blocked and (protected or due or deadline-now>timedelta(minutes=20)):break
                 if slot_data(key,deadline,20)[0].get('racelist',{}).get('status')=='saved':continue
+                if same_page_busy(tasks,key,'racelist') or (row['race']==1 and ('timetable',row['venue']) in tasks):continue
+                if key in revised:
+                    ident=('entry',key,'revision',deadline)
+                    if tick>=retry_at.get(ident,0) and submit('entry',ident,fetch_delayed,row,'racelist',deadline):
+                        target=revision_entry(root,key,deadline)
+                        previous=read_json(target,{})
+                        write_json(target,dict(status='pending',deadline=stamp(deadline),attempted_at=stamp(now),
+                                               attempts=int(previous.get('attempts',0))+1))
+                    continue
                 folder='morning_entries' if now.time()<time(8) else 'recovery_entries'
                 ident=('entry',key,folder)
-                if same_page_busy(tasks,key,'racelist') or (row['race']==1 and ('timetable',row['venue']) in tasks):continue
                 if tick>=retry_at.get(ident,0):submit('entry',ident,fetch_page,day,row['venue'],row['race'],'racelist',deadline)
             # A browser request can occupy a place for up to 50 seconds. Leave
             # optional work idle if the next timed observation is imminent.

@@ -2,7 +2,7 @@
 import argparse,os,multiprocessing
 from datetime import datetime,timedelta
 from pathlib import Path
-from race_json import read_json
+from race_json import read_json,revision_entry
 from time import sleep,monotonic
 from collect_live import JST,write_json
 from model.runtime import read,boat_data,publish_day,audit
@@ -80,6 +80,7 @@ def run_core(root,stop,external_dual=False,external_score=False):
                 hhmm=cutoff.replace(':','')
                 paths=[root/'timed'/key/f'{hhmm}-{n:02}.json' for n in (20,15,10,8)]
                 paths.extend(root/f/f'{key}.json' for f in ('morning_entries','recovery_entries'))
+                paths.append(revision_entry(root,key,d))
                 paths.append(root/'exhibition_live'/key/f'{hhmm}.json')
                 source=research_rows.get(key,{})
                 sig=tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in paths)+(source.get('calculated_at'),source.get('combination'),source.get('probability'),source.get('training_through'))

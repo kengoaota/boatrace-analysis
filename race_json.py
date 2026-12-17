@@ -12,6 +12,11 @@ _bytes = 0
 _budget = 32 * 1024 * 1024
 
 
+def revision_entry(root, key, deadline):
+    """A change of cutoff must never replace the original race card."""
+    return root / "entry_revisions" / key / f"{deadline:%H%M}.json"
+
+
 def read_json(path, default=None):
     """Borrow a read-only value. Keep only the newest revision for each path."""
     global _bytes

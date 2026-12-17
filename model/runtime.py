@@ -6,7 +6,7 @@ import json
 from math import log
 import os
 from pathlib import Path
-from race_json import read_json
+from race_json import read_json,revision_entry
 import re
 import unicodedata
 
@@ -373,6 +373,17 @@ def publish_day(root, only_key=None, summary_only=False):
         recovered=read_json(root/'recovery_entries'/f'{key}.json',{})
         entry=archived if archived.get('status')=='saved' else recovered
         source='morning' if entry is archived else 'recovery'
+        if entry.get('deadline') and entry['deadline']!=cutoff.isoformat():
+            revised=read_json(revision_entry(root,key,cutoff),{})
+            for candidate,kind in ((recovered,'recovery'),(records[-1].get('pages',{}).get('racelist',{}),'20-minute entry'),
+                                   (revised,'recovery'),(records[0].get('pages',{}).get('racelist',{}),'8-minute entry')):
+                if candidate.get('status')=='saved' and candidate.get('deadline')==cutoff.isoformat():
+                    entry,source=candidate,kind
+                    break
+            else:
+                # The original card belongs to a different cutoff. Leave
+                # saved predictions alone until a matching observation arrives.
+                continue
         if entry.get('status')!='saved':
             entry=records[-1].get('pages',{}).get('racelist',{})
             source='20-minute entry'

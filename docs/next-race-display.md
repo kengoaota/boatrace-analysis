@@ -188,3 +188,4 @@ v3.2.0 の対象・方式・会場別集計・保存済みのみの条件を維�
 - 本番側は3連単の各方式、展示14、2連単、選択された出目の取得時刻付きオッズと2連単成績を含む。研究側は独立方式とX20、除外、固定軸などの保存値を含む。会場別の当日成績は引き続き research-x20-results の YYYY-MM-DD/venue_display_daily_v1.json を使う。欠落や時刻の不一致があれば該当項目の元ファイルのみ確認し、予想を作り直さない。締切変更、取消、結果発表済みは表示対象から外す。
 - 2連単は従来の市場系4方式とX20に「除外再検証5点」を追加する。出走表・展示6艇と締切前の有効な2連単30通りが揃い次第、当日・レース・締切ごとの初回だけを exacta_exclusion5/{key}/{HHMM}.json に固定保存する。予想の記録と成績集計は仮想評価専用。旧暫定台帳の取り込み、過去への遡及、実購入は行わない。
 - 参照する予想は next_races.json の races[].production_exclusion5 または exacta_latest.json の production_exclusion5.races[]。policy は exacta-exclusion-review-live-v1。成績は exacta_metrics の national と by_venue、または exacta_backtest_day.json の metrics と by_venue にある exacta_exclusion_review_top5。的中数、照合数、全確定数、未評価数、返還、回収率、的中Rを分けて扱う。取消は分母から除く。未照合レースに対する的中、不的中を推測しない。
+- 朝の出走表を保存した後に公式締切が変更された場合は、変更後の締切で収集した出走表を優先する。20分前の取得枠が終わっても該当する出走表がなく、締切まで2分を超える余裕があれば、通信枠内で最大2回、30秒以上の間隔を空けて補完する。変更後の記録は entry_revisions/{key}/{HHMM}.json に保存する。旧時刻の予想や観測を変更後のものとして扱わない。

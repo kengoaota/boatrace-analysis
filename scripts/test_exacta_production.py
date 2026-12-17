@@ -14,6 +14,8 @@ from model import next_races
 from race_json import read_json
 from model.exacta_score import score_data
 from collect_live import write_json
+from fast_live import entry_request,finish_revision
+from race_json import revision_entry
 
 day="2026-12-17"
 cut=datetime.fromisoformat(day+"T12:00:00+09:00")
@@ -33,6 +35,39 @@ def store(root,key,odds):
     write_json(root/"morning_entries"/(key+".json"),entry)
     write_json(root/"exhibition_live"/key/"1200.json",dict(pages=dict(beforeinfo=ex)))
     write_json(root/"timed"/key/"1200-10.json",odds)
+
+with TemporaryDirectory() as tmp:
+    # Like Naruto 2R, the official cutoff moves three minutes after the
+    # original card was saved and the new 20-minute opportunity has passed.
+    root=Path(tmp)/day
+    key=keys[0]
+    write_json(root/"schedule.json",schedule)
+    store(root,key,book)
+    first=root/"morning_entries"/(key+".json")
+    write_json(first,dict(entry,deadline=(cut-timedelta(minutes=3)).isoformat()))
+    original=first.read_bytes()
+    assert entry_request(root,key,cut,cut-timedelta(minutes=20)) is None
+    assert entry_request(root,key,cut,now)=="revision"
+    assert entry_request(root,key,cut,cut-timedelta(minutes=2)) is None
+    exacta.tick(root,lambda:now)
+    assert not read_json(root/"exacta_latest.json")["production_exclusion5"]["races"]
+    card=revision_entry(root,key,cut)
+    write_json(card,dict(attempts=1,attempted_at=at,status="pending"))
+    assert not finish_revision(root,key,cut,dict(entry,page="racelist",fetched_at=cut.isoformat()))
+    assert entry_request(root,key,cut,now+timedelta(seconds=29)) is None
+    assert entry_request(root,key,cut,now+timedelta(seconds=30))=="revision"
+    write_json(card,dict(attempts=2,attempted_at=at,status="pending"))
+    assert entry_request(root,key,cut,now+timedelta(seconds=60)) is None
+    assert finish_revision(root,key,cut,dict(entry,page="racelist"))
+    assert entry_request(root,key,cut,now) is None and first.read_bytes()==original
+    exacta.tick(root,lambda:now)
+    assert len(read_json(root/"exacta_latest.json")["production_exclusion5"]["races"])==1
+    assert first.read_bytes()==original
+    # A complete current timed entry already satisfies the revised race.
+    write_json(root/"morning_entries"/(keys[1]+".json"),read_json(first))
+    write_json(root/"timed"/keys[1]/"1200-20.json",dict(pages=dict(racelist=entry)))
+    assert entry_request(root,keys[1],cut,now) is None
+    print("PASS: changed-cutoff recovery, bounded retries, no duplicate card and no history overwrite")
 
 with TemporaryDirectory() as tmp:
     root=Path(tmp)/day

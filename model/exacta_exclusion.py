@@ -14,7 +14,7 @@ import unicodedata
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-from race_json import read_json
+from race_json import read_json, revision_entry
 
 POLICY = "exacta-exclusion-review-live-v1"
 METHOD = "exacta_exclusion_review"
@@ -114,6 +114,7 @@ def prepare(root, key, race, cut, now):
     books = []
     entries = [read_json(root / folder / (key+".json"), {})
                for folder in ("morning_entries", "recovery_entries")]
+    entries.append(read_json(revision_entry(root,key,cut),{}))
     previews = [read_json(root/"exhibition_live"/key/(rev+".json"), {}).get("pages", {}).get("beforeinfo", {})]
     for slot in (8, 10, 15, 20):
         planned = cut - timedelta(minutes=slot)
