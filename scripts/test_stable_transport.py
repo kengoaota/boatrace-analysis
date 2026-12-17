@@ -96,3 +96,29 @@ with t.request_budget(0):
     except t.TemporaryFailure:pass
     else:raise AssertionError('expired local budget accepted')
 print('PASS: delayed reference strictly separated, bounded retries and deadline budget')
+
+# A connection failure temporarily selects Chromium for just this page.
+# Healthy markets continue to use their existing HTTP sessions.
+import os
+book=url.replace('/pay?', '/odds2tf?')
+with patch.dict(os.environ,BOATRACE_PREFER_BROWSER='0'), patch.object(t,'_admit'), \
+     patch.object(t,'_browser_by_page',{}), patch.object(t,'_browser_until',0), \
+     patch.object(t,'_persist_locked'), patch.object(t.time,'time',return_value=5000) as timer, \
+     patch.object(t,'_http',side_effect=[t.ConnectionFailure('timeout'),b'other',b'recovered']) as direct, \
+     patch.object(t,'_browser',return_value=b'dom') as browser:
+    assert t.fetch(book,lambda body:False)==b'dom'
+    assert t.fetch(book,lambda body:False)==b'dom'
+    assert t.fetch(url,lambda body:False)==b'other'
+    assert direct.call_count==2
+    timer.return_value=5091
+    assert t.fetch(book,lambda body:False)==b'recovered'
+    assert browser.call_count==2 and direct.call_count==3
+    with patch.object(t,'_pause_until',6000):
+        try:t.fetch(book,lambda body:False)
+        except t.AccessPaused:pass
+        else:raise AssertionError('persisted pause bypassed')
+    assert browser.call_count==2 and direct.call_count==3
+workflow=(Path(__file__).resolve().parents[1]/'.github/workflows/collect-live.yml').read_text()
+assert "BOATRACE_TRANSPORT: http_first" in workflow and "BOATRACE_PREFER_BROWSER: '0'" in workflow
+assert "BOATRACE_PREFER_BROWSER: '1'" not in workflow
+print('PASS: HTTP recovery by page type and binding site-wide cooldown')

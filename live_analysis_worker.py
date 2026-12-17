@@ -2,6 +2,7 @@
 import argparse,os,multiprocessing
 from datetime import datetime,timedelta
 from pathlib import Path
+from race_json import read_json
 from time import sleep,monotonic
 from collect_live import JST,write_json
 from model.runtime import read,boat_data,publish_day,audit
@@ -58,7 +59,7 @@ def run_core(root,stop,external_dual=False,external_score=False):
     exacta_at=exacta_score_at=0
     while True:
         tick=monotonic(); now=datetime.now(JST)
-        races=read(root/'schedule.json',{}).get('races',{})
+        races=read_json(root/'schedule.json',{}).get('races',{})
         try:
             if tick>=status_at:
                 write_json(root/'analysis_worker_status.json',{'at':now.isoformat(),'status':'running','scheduled':len(races)})
@@ -70,7 +71,7 @@ def run_core(root,stop,external_dual=False,external_score=False):
             changed=[]
             # Research can arrive independently of collection. Detect a new
             # source candidate without replacing any already-frozen method.
-            research_rows={r.get('key'):r for r in read(root/'research_venue_latest_v2.json',{}).get('races',[])}
+            research_rows={r.get('key'):r for r in read_json(root/'research_venue_latest_v2.json',{}).get('races',[])}
             for key,row in races.items():
                 cutoff=row.get('deadline_jst')
                 if not cutoff or row.get('status')!='scheduled':continue
@@ -123,7 +124,7 @@ def run_core(root,stop,external_dual=False,external_score=False):
                     if not external_dual:dual_score(root)
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     print(f'trifecta scoring unavailable: {exc}',flush=True)
-                issues=read(root/'collector_status.json',{}).get('issues',{})
+                issues=read_json(root/'collector_status.json',{}).get('issues',{})
                 write_json(root/'manifest_timed.json',audit(root,races,issues))
                 score_at=monotonic()+45
             if stop.exists():

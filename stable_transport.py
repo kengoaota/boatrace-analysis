@@ -22,6 +22,7 @@ _loaded=False
 _counts={}
 _failures=0
 _browser_until=0.0
+_browser_by_page={}
 
 class AccessPaused(OSError): pass
 class TemporaryFailure(OSError): pass
@@ -57,6 +58,9 @@ def _load_locked():
             _pause_until=float(state.get('pause_until_epoch',0))
             _pause_reason=str(state.get('reason',''))
             _browser_until=float(state.get('browser_until_epoch',0))
+            for name,until in (state.get('browser_by_page') or {}).items():
+                if isinstance(until,(float,int)) and until>time.time():
+                    _browser_by_page[name]=until
         except (OSError,ValueError,TypeError):pass
 
 def _persist_locked():
@@ -66,7 +70,7 @@ def _persist_locked():
     try:
         p.parent.mkdir(parents=True,exist_ok=True)
         tmp=p.with_suffix('.tmp')
-        tmp.write_text(json.dumps({'pause_until_epoch':_pause_until,'reason':_pause_reason,'browser_until_epoch':_browser_until}))
+        tmp.write_text(json.dumps({'pause_until_epoch':_pause_until,'reason':_pause_reason,'browser_until_epoch':_browser_until,'browser_by_page':{k:v for k,v in _browser_by_page.items() if v>time.time()}}))
         tmp.replace(p)
     except OSError:pass
 
@@ -105,7 +109,7 @@ def snapshot():
         return {'mode':'http_first','counts':dict(_counts),'paused':time.time()<_pause_until,
                 'pause_until_epoch':_pause_until,'reason':_pause_reason,'max_concurrent':4,
                 'preferred_transport':'browser' if os.environ.get('BOATRACE_PREFER_BROWSER')=='1' or time.time()<_browser_until else 'http',
-                'browser_until_epoch':_browser_until}
+                'browser_until_epoch':_browser_until,'browser_by_page':{k:v for k,v in _browser_by_page.items() if v>time.time()}}
 
 def _admit():
     global _next_start
@@ -140,7 +144,9 @@ def _http(url):
     if not hasattr(_local,'session'):
         _local.session=requests.Session()
     try:
-        with _local.session.get(url,timeout=(_remaining(5),_remaining(16)),stream=True,allow_redirects=False) as r:
+        # Leave part of a timed request's budget for rendering if necessary.
+        timed=getattr(_local,'budget_end',None) is not None
+        with _local.session.get(url,timeout=(_remaining(4 if timed else 5),_remaining(8 if timed else 16)),stream=True,allow_redirects=False) as r:
             code=r.status_code
             with _lock:_inc('http_'+str(code) if code!=200 else 'http_response')
             if code in (401,403,429):
@@ -159,20 +165,19 @@ def _http(url):
         _temporary(type(exc).__name__)
         raise ConnectionFailure('official HTTP transport: '+str(exc)) from exc
 
-def _prefer_browser(seconds=1800):
-    global _browser_until
+def _prefer_browser(page,seconds=90):
+    # A broken page must not route every venue/market through Chromium.
     with _lock:
         _load_locked()
-        _browser_until=max(_browser_until,time.time()+seconds)
+        _browser_by_page[page]=max(_browser_by_page.get(page,0),time.time()+seconds)
         _persist_locked()
         _inc('browser_switch')
 
-def _browser_preferred():
+def _browser_preferred(page):
     with _lock:
-        _load_locked()
-        # Respect the same host-wide pause for either transport.
         _check_locked()
-        return os.environ.get('BOATRACE_PREFER_BROWSER')=='1' or time.time()<_browser_until
+        return (os.environ.get('BOATRACE_PREFER_BROWSER')=='1' or
+                time.time()<max(_browser_until,_browser_by_page.get(page,0)))
 
 def _browser(url):
     global _failures
@@ -205,19 +210,22 @@ def fetch(url,needs_render):
     try:
         _admit()
         _remaining(50)
-        if _browser_preferred():
+        page=urlsplit(url).path.rsplit('/',1)[-1]
+        if _browser_preferred(page):
             return _browser(url)
         try:
             body=_http(url)
         except ConnectionFailure:
             # Transport failures only; never use an alternative to bypass explicit access denial.
             if not allowed():raise
-            _prefer_browser()
+            _prefer_browser(page)
             _admit()
             return _browser(url)
         if needs_render(body):
+            _prefer_browser(page,seconds=300)
             _admit()
             return _browser(url)
+        with _lock:_inc("http_direct")
         return body
     finally:
         _gate.release()

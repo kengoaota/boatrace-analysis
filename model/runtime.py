@@ -6,6 +6,7 @@ import json
 from math import log
 import os
 from pathlib import Path
+from race_json import read_json
 import re
 import unicodedata
 
@@ -344,15 +345,15 @@ def write_hold(output, key, cutoff, now, reason):
 def publish_day(root, only_key=None, summary_only=False):
     day=datetime.fromisoformat(root.name).date()
     now=datetime.now(JST)
-    races=read(root/'schedule.json',{}).get('races',{})
+    races=read_json(root/'schedule.json',{}).get('races',{})
     if summary_only and not races:
-        races=read(root/'archive_schedule.json',{}).get('races',{})
+        races=read_json(root/'archive_schedule.json',{}).get('races',{})
     through,history=history_state(os.environ.get('BOATRACE_RAW'))
     if through and through>=day.strftime('%Y%m%d'):
         return
     from .venue_reference import save_reference, summary as venue_summary
     from .venue_research import update_aligned, aligned_summary, POLICY
-    selected_rows={x['key']:x for x in read(root/'research_venue_latest_v2.json',{}).get('races',[])}
+    selected_rows={x['key']:x for x in read_json(root/'research_venue_latest_v2.json',{}).get('races',[])}
     for key,row in sorted(races.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
         if summary_only or (only_key is not None and key != only_key):
             continue
@@ -365,11 +366,11 @@ def publish_day(root, only_key=None, summary_only=False):
             continue
         revision=cutoff.strftime('%H%M')
         output=root/'prediction_timed'/key
-        records=[read(root/'timed'/key/f'{revision}-{slot:02}.json',{}) for slot in (8,15,20)]
-        preview10=read(root/'timed'/key/f'{revision}-10.json',{})
+        records=[read_json(root/'timed'/key/f'{revision}-{slot:02}.json',{}) for slot in (8,15,20)]
+        preview10=read_json(root/'timed'/key/f'{revision}-10.json',{})
         update_aligned(root,key,selected_rows.get(key),records,cutoff,now,read,write_json)
-        archived=read(root/'morning_entries'/f'{key}.json',{})
-        recovered=read(root/'recovery_entries'/f'{key}.json',{})
+        archived=read_json(root/'morning_entries'/f'{key}.json',{})
+        recovered=read_json(root/'recovery_entries'/f'{key}.json',{})
         entry=archived if archived.get('status')=='saved' else recovered
         source='morning' if entry is archived else 'recovery'
         if entry.get('status')!='saved':
@@ -395,12 +396,12 @@ def publish_day(root, only_key=None, summary_only=False):
         # Separate odds-free variants; never replace the market-assisted policy.
         from .odds_free_trifecta import save as save_odds_free
         try:
-            save_odds_free(root,key,entry,[*records,preview10,read(root/'exhibition_live'/key/f'{revision}.json',{})],cutoff,history,through,datetime.now(JST))
+            save_odds_free(root,key,entry,[*records,preview10,read_json(root/'exhibition_live'/key/f'{revision}.json',{})],cutoff,history,through,datetime.now(JST))
         except (OSError,ValueError,KeyError,TypeError) as exc:
             print(f'{key}: odds-free native reference unavailable: {exc}',flush=True)
         from .flexible_market import save as save_flexible_market
         try:
-            save_flexible_market(root,key,entry,[*records,preview10,read(root/'exhibition_live'/key/f'{revision}.json',{})],selected_rows.get(key),cutoff,history,through,datetime.now(JST))
+            save_flexible_market(root,key,entry,[*records,preview10,read_json(root/'exhibition_live'/key/f'{revision}.json',{})],selected_rows.get(key),cutoff,history,through,datetime.now(JST))
         except (OSError,ValueError,KeyError,TypeError) as exc:
             print(f'{key}: flexible market reference unavailable: {exc}',flush=True)
         # New comparison is independent of the immutable legacy official output.
@@ -442,20 +443,20 @@ def publish_day(root, only_key=None, summary_only=False):
     from .flexible_market import publish as publish_flexible_market
     publish_flexible_market(root,races)
     venue_summary(root,races,read)
-    venue_rows={x['key']:x for x in read(root/'venue_fixed_latest.json',{}).get('races',[])}
+    venue_rows={x['key']:x for x in read_json(root/'venue_fixed_latest.json',{}).get('races',[])}
     latest=[]
-    dual_rows={p['key']:p for p in read(root/'exhibition14_dual_latest.json',{}).get('races',[])}
+    dual_rows={p['key']:p for p in read_json(root/'exhibition14_dual_latest.json',{}).get('races',[])}
     for key,row in races.items():
         deadline=(row.get('deadline_jst') or '').replace(':','')
         output=root/'prediction_timed'/key
-        forecast=read(output/f'formal-{deadline}.json') or read(output/f'reference-{deadline}.json')
-        am=read(output/'morning.json')
+        forecast=read_json(output/f'formal-{deadline}.json') or read_json(output/f'reference-{deadline}.json')
+        am=read_json(output/'morning.json')
         latest.append({**row,'key':key,'morning':am,
                        'primary_exhibition14_dual':dual_rows.get(key),
-                       'entry_only_reference':read(output/f'entry-only-{deadline}.json') if deadline else None,
-                       'flexible_market_trifecta':read(root/'flexible_market_trifecta'/key/f'{deadline}.json') if deadline else None,
-                       'odds_free_trifecta':read(root/'odds_free_trifecta'/key/f'{deadline}.json') if deadline else None,
-                       'comparison_weather_free':read(root/'comparison_weather_free'/key/f'{deadline}.json') if deadline else None,
+                       'entry_only_reference':read_json(output/f'entry-only-{deadline}.json') if deadline else None,
+                       'flexible_market_trifecta':read_json(root/'flexible_market_trifecta'/key/f'{deadline}.json') if deadline else None,
+                       'odds_free_trifecta':read_json(root/'odds_free_trifecta'/key/f'{deadline}.json') if deadline else None,
+                       'comparison_weather_free':read_json(root/'comparison_weather_free'/key/f'{deadline}.json') if deadline else None,
                        'selected_venue_prediction':aligned_summary(root,key,selected_rows.get(key),deadline,read),
                        'venue_ev_prediction':venue_rows.get(key,{}).get('ev_latest'),
                        'venue_calibrated_prediction':venue_rows.get(key,{}).get('calibrated_ev_latest'),
@@ -470,7 +471,7 @@ def publish_day(root, only_key=None, summary_only=False):
                                     'morning_observed':sum((r['entry_only_reference'] or {}).get('phase')=='morning_observed' for r in latest),
                                     'intraday_reference':sum((r['entry_only_reference'] or {}).get('phase')=='intraday_reference' for r in latest)},
              'races':sorted(latest,key=lambda r:(r.get('deadline_jst') or '99:99',r['key']))}
-    if read(root/'predictions_latest.json')!=payload:
+    if read_json(root/'predictions_latest.json')!=payload:
         write_json(root/'predictions_latest.json',payload)
 
 

@@ -99,3 +99,29 @@ assert f.fresh_trifecta(fresh,planned,end)
 assert not f.ordered_due(10,'odds3t',fresh,planned,1)
 assert not f.fresh_trifecta(dict(fresh,fetched_at=end.isoformat()),planned,end)
 assert f.attempt_limit(8,'odds2tf')==3
+
+# Use real parsers with offline responses. A valid or partially populated
+# market is parsed once. Only a known unrendered official shell needs a DOM.
+import collect_live
+import stable_transport as transport
+import os
+def page(content):
+    return ('<html><head><title>BOAT RACE</title></head><body><div class="contentsFrame1">'+content+'</div></body></html>').encode()
+full=page('<table><tr><td>1</td></tr></table>')
+with patch.dict(os.environ, BOATRACE_TRANSPORT='http_first',BOATRACE_PREFER_BROWSER='0'), \
+     patch.object(transport,'_browser_by_page',{}),patch.object(transport,'_persist_locked'), \
+     patch.object(transport,'_admit'),patch.object(transport,'_http',return_value=full) as http, \
+     patch.object(transport,'_browser',return_value=full) as render, \
+     patch.object(collect_live,'BeautifulSoup',wraps=BeautifulSoup) as parse:
+    doc,_,_=collect_live.request('odds2tf',day,1,1)
+    assert doc.select_one('td').text=='1' and parse.call_count==1 and http.call_count==1
+    render.assert_not_called()
+    http.return_value=page('')
+    doc,_,_=collect_live.request('odds2tf',day,1,1)
+    assert doc.select_one('td').text=='1' and render.call_count==1
+    http.return_value=b'<html>unrecognized</html>'
+    try:collect_live.request('odds3t',day,1,1)
+    except ValueError:pass
+    else:raise AssertionError('unexpected content accepted')
+    assert render.call_count==1
+print('PASS: parse HTTP once, render known empty shell, reject unknown response')

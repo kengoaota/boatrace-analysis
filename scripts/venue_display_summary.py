@@ -8,7 +8,7 @@ import x20_settlement as x
 
 FORWARD = ("normal", "20_50", "50_100", "100_plus", "tail_split", "exacta_x20_top5")
 EXACTA = ("exacta_market", "exacta_market_15m", "trifecta_market_marginal",
-          "trifecta_market_marginal_15m")
+          "trifecta_market_marginal_15m", "exacta_exclusion_review")
 KEY = re.compile(r"(0[1-9]|1[0-9]|2[0-4])-(0[1-9]|1[0-2])")
 
 
@@ -77,6 +77,9 @@ def build(day, schedule, latest, exacta, forward, exacta_report, inputs, now):
             raise ValueError("forward method missing: "+name)
     pmap = {p["key"]: p for p in latest["races"]}
     emap = {p["key"]: p for p in exacta["races"]}
+    review = exacta.get("production_exclusion5") or {}
+    reviews = {p["key"]:p for p in review.get("races", [])} if (
+        review.get("date")==day and review.get("policy")=="exacta-exclusion-review-live-v1") else {}
     cuts = {}
     for key, r in schedule["races"].items():
         if KEY.fullmatch(key) and r.get("deadline_jst"):
@@ -145,6 +148,11 @@ def build(day, schedule, latest, exacta, forward, exacta_report, inputs, now):
                     saved["tail_split"].add(key)
                 elif tail.get("status") == "skip":
                     skips.add(key)
+            five = reviews.get(key,{})
+            if (five.get("policy") == "exacta-exclusion-review-live-v1" and five.get("date")==day
+                    and five.get("virtual_only") is True and five.get("display_enabled") is True
+                    and five.get("status")=="saved" and len(five.get("ranked") or [])==5 and before(five,key,cut,now)):
+                saved["exacta_exclusion_review"].add(key)
             e = emap.get(key, {})
             if (e.get("date") == day and e.get("virtual_only") is True
                     and e.get("retrospective") is False

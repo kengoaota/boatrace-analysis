@@ -18,7 +18,7 @@ SOURCE = "https://www.boatrace.jp/owpc/pc/race"
 CLOCK = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 RACE_PATH = {"racelist", "raceresult"}
 _HTTP = threading.local()
-_FAST_PAGES = {'pay','racelist','beforeinfo','odds3f','odds3t','raceresult'}
+_FAST_PAGES = {'pay','racelist','beforeinfo','odds3f','odds3t','odds2tf','raceresult'}
 
 def response_body(url):
     """One reusable HTTPS session per worker, bounded response size, no hidden retry."""
@@ -48,19 +48,26 @@ def request(page, day, venue=None, race=None):
     if venue is not None:
         query.update(jcd=f"{venue:02}", rno=race)
     url = f"{SOURCE}/{page}?{urlencode(query)}"
+    parser="lxml" if page in _FAST_PAGES else "html.parser"
+    def parse(raw):
+        from bs4 import FeatureNotFound
+        try:return BeautifulSoup(raw,parser)
+        except FeatureNotFound:return BeautifulSoup(raw,"html.parser")
+    parsed=None
     if os.environ.get('BOATRACE_TRANSPORT') == 'http_first':
         from stable_transport import fetch
         def needs_render(raw):
-            doc=BeautifulSoup(raw,'html.parser')
+            nonlocal parsed
+            doc=parse(raw)
+            parsed=(raw,doc)
             frame=doc.select_one('.contentsFrame1')
             title=doc.title.get_text(' ',strip=True) if doc.title else ''
-            # Do not fall back for unknown/denied pages or valid partial odds.
+            # Render only a known official HTML shell. No retries for
+            # unexpected pages, explicit refusals or incomplete live markets.
             if not frame or 'BOAT RACE' not in title:return False
-            if page=='pay':return not bool(frame.select('td[data-href]'))
-            if page in ('odds3f','odds3t'):
-                from race_pages import parse_odds
-                try:parse_odds(doc,page);return False
-                except ValueError:return not bool(frame.select('table tbody td'))
+            if page=='pay':return not bool(frame.select_one('td[data-href]'))
+            if page in ('odds3f','odds3t','odds2tf','racelist','beforeinfo','raceresult'):
+                return not bool(frame.select_one('table tr td'))
             return False
         body=fetch(url,needs_render)
     elif os.environ.get('BOATRACE_TRANSPORT') == 'browser':
@@ -71,13 +78,7 @@ def request(page, day, venue=None, race=None):
     fetched_at = datetime.now(JST)
     if len(body) > 2_000_000:
         raise ValueError("response exceeded size limit")
-    parser="lxml" if page in _FAST_PAGES else "html.parser"
-    try:
-        soup = BeautifulSoup(body, parser)
-    except Exception as exc:
-        from bs4 import FeatureNotFound
-        if not isinstance(exc,FeatureNotFound): raise
-        soup = BeautifulSoup(body,"html.parser")
+    soup=parsed[1] if parsed is not None and parsed[0] is body else parse(body)
     if not soup.select_one(".contentsFrame1"):
         raise ValueError(f"missing race content on {page}")
     return soup, fetched_at, url

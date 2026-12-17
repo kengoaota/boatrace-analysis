@@ -2,6 +2,8 @@
 import math,re,itertools,unicodedata
 from datetime import datetime
 from .runtime import read,write_json,JST
+from . import exacta_exclusion as exclusion
+from race_json import read_json
 POLICY="exacta-market-marginal-shadow-v1"
 PAIRS={"-".join(x) for x in itertools.permutations("123456",2)}
 TRIPLES={"-".join(x) for x in itertools.permutations("123456",3)}
@@ -68,18 +70,29 @@ def model_pair_rank(probabilities, order):
     return [{"combination":k,"model_probability":pairs[k],"odds":None} for k in sorted(pairs,key=lambda k:(-pairs[k],k))[:5]]
 def tick(root,clock=lambda:datetime.now(JST)):
     entries=[]
-    for key,r in sorted(read(root/"schedule.json",{}).get("races",{}).items(),key=lambda item:(item[1].get("deadline_jst") or "99:99",item[0])):
+    production=[]
+    waiting={}
+    schedule=read_json(root/"schedule.json",{})
+    if schedule.get("date",root.name)!=root.name:return
+    for key,r in sorted(schedule.get("races",{}).items(),key=lambda item:(item[1].get("deadline_jst") or "99:99",item[0])):
         try:cut=stamp(f"{root.name}T{r['deadline_jst']}:00+09:00")
         except (KeyError,ValueError,TypeError):continue
         rev=cut.strftime("%H%M");path=root/"exacta_reference"/key/f"{rev}.json"
-        p=read(path,{})
+        p=read_json(path,{})
         now=clock()
+        if schedule.get("date")==root.name and exclusion.KEY.fullmatch(key):
+            try:
+                saved=exclusion.record(root,key,r,cut,clock)
+                if saved:production.append(saved)
+            except (KeyError,TypeError,ValueError,IndexError,AttributeError,OverflowError) as exc:
+                code=str(exc)
+                waiting[key]=code if code in ("no_complete_exacta","no_six_entries","no_full_exhibition") else "invalid_inputs"
         if r.get("status")=="scheduled" and 540<=(cut-now).total_seconds()<=660 and (not p or not all(m in p.get("methods",{}) for m in METHODS)):
-            fresh=build(read(root/"timed"/key/f"{rev}-10.json",{}),key,cut,clock())
+            fresh=build(read_json(root/"timed"/key/f"{rev}-10.json",{}),key,cut,clock())
             # Record 15-minute inputs independently even if 10-minute inputs exist.
             # Both are frozen in the official decision window; never backdate or overwrite.
             if 540<=(cut-clock()).total_seconds()<=660:
-                fallback=build(read(root/"timed"/key/f"{rev}-15.json",{}),key,cut,clock(),slot=15)
+                fallback=build(read_json(root/"timed"/key/f"{rev}-15.json",{}),key,cut,clock(),slot=15)
                 if fallback:
                     existing=set(p.get("methods",{}))|set((fresh or {}).get("methods",{}))
                     missing={m:v for m,v in fallback["methods"].items() if m not in existing}
@@ -98,12 +111,15 @@ def tick(root,clock=lambda:datetime.now(JST)):
         if p and p.get("policy")==POLICY and p.get("cutoff")==cut.isoformat():entries.append(p)
     target=root/"exacta_latest.json"
     data=dict(date=root.name,policy=POLICY,virtual_only=True,races=sorted(entries,key=lambda p:(p["cutoff"],p["key"])))
-    if read(target,{})!=data:write_json(target,data)
+    if schedule.get("date")==root.name:
+        data["production_exclusion5"]=dict(policy=exclusion.POLICY,date=root.name,races=production,waiting=waiting)
+    if read_json(target,{})!=data:write_json(target,data)
 from .exacta_score import settle,score_data
 
 def score(root):
-    data=score_data(root.name,read(root/"schedule.json",{}).get("races",{}),
-                    read(root/"exacta_latest.json",{}).get("races",[]),
-                    lambda key:read(root/"results"/f"{key}.json",{}))
+    latest=read_json(root/"exacta_latest.json",{})
+    data=score_data(root.name,read_json(root/"schedule.json",{}).get("races",{}),
+                    latest.get("races",[]),lambda key:read_json(root/"results"/f"{key}.json",{}),
+                    production=latest.get("production_exclusion5"))
     target=root/"exacta_backtest_day.json"
     if read(target,{})!=data:write_json(target,data)

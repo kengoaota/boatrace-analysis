@@ -192,6 +192,11 @@ jobs:
               else
                 echo "::warning::Input signature unavailable; no stale forecast"
               fi
+              if view="$(python -m model.next_races live-snapshot/live "$out")"; then
+                if [[ "$view" == updated ]]; then DELTA_DIRTY=1; fi
+              else
+                echo "::warning::Compact research view unavailable. Preserve the full forecast files."
+              fi
               if ! delta_publish "$out" research-independent-live "Save independently audited pre-cutoff references"; then
                 echo "::warning::Research publish failed; pending data retained"
               elif [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_REPOSITORY" == kengoaota/boatrace-analysis ]]; then

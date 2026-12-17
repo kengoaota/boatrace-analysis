@@ -1,6 +1,8 @@
 """Shared saved-exacta settlement: no forecasting, no network, same national/local cohort."""
 import argparse,datetime,itertools,json,re,subprocess,unicodedata
+from functools import lru_cache
 from pathlib import Path
+from . import exacta_exclusion as exclusion
 from zoneinfo import ZoneInfo
 POLICY="exacta-market-marginal-shadow-v1"
 METHODS=("exacta_market","trifecta_market_marginal","exacta_market_15m","trifecta_market_marginal_15m")
@@ -48,7 +50,8 @@ def finish(metrics):
                  profit=a["revenue"]-a["stake"] if a["stake"] else None)
     return metrics
 
-def score_data(day,schedule,predictions,load_result,now=None):
+def score_data(day,schedule,predictions,load_result,now=None,production=None):
+    load_result=lru_cache(maxsize=None)(load_result)
     now=now or datetime.datetime.now(JST)
     totals=empty()
     by_venue={k[:2]:empty() for k in sorted(schedule) if re.fullmatch(r"(0[1-9]|1[0-9]|2[0-4])-(0[1-9]|1[0-2])",k)}
@@ -85,9 +88,50 @@ def score_data(day,schedule,predictions,load_result,now=None):
                 metric=f"{m}_top{n}"
                 accumulate(totals[metric],key,n,outcomes)
                 accumulate(by_venue[key[:2]][metric],key,n,outcomes)
+    if production and production.get("date")==day and production.get("policy")==exclusion.POLICY:
+        score_production(day,schedule,production["races"],load_result,now,totals,by_venue)
     return dict(date=day,policy=POLICY,virtual_only=True,stake_per_point=100,
                 metrics=finish(totals),by_venue={v:finish(m) for v,m in by_venue.items()},
                 scope="same_day_saved_forecast_confirmed_results",cancelled_excluded=True)
+
+def score_production(day,schedule,rows,load_result,now,totals,by_venue):
+    name=exclusion.METHOD+"_top5"
+    for bucket in [totals,*by_venue.values()]:
+        bucket[name]=dict(policy=exclusion.POLICY,settled=0,hits=0,stake=0,revenue=0,refunds=0,
+                          hit_races=[],confirmed=0,saved=0,cancelled=0)
+    index={}
+    for p in rows:
+        key=p.get("key")
+        if key in schedule:
+            index.setdefault(key,[]).append(p)
+    for key,r in schedule.items():
+        if not exclusion.KEY.fullmatch(key):continue
+        try:
+            cut=stamp(f"{day}T{r['deadline_jst']}:00+09:00")
+            groups=(totals[name],by_venue[key[:2]][name])
+            valid=[p for p in index.get(key,[]) if exclusion.valid(p,key,cut,now)]
+            if valid:
+                for a in groups:a["saved"]+=1
+            if now<cut:continue
+            raw=load_result(key) or {}
+            if (not cut<=stamp(raw["fetched_at"])<=now or
+                int(raw["venue"])!=int(key[:2]) or int(raw["race"])!=int(key[3:])):continue
+            if raw.get("status")=="cancelled":
+                for a in groups:a["cancelled"]+=1
+                continue
+            if raw.get("status")!="confirmed":continue
+            for a in groups:a["confirmed"]+=1
+            if not valid:continue
+            first=min(valid,key=lambda p:stamp(p["calculated_at"]))
+            outcomes=[settle(p["combination"],raw) for p in first["ranked"]]
+            if all(x is not None for x in outcomes):
+                for a in groups:accumulate(a,key,5,outcomes)
+        except (KeyError,TypeError,ValueError,AttributeError):continue
+    for bucket in [totals,*by_venue.values()]:
+        a=bucket[name]
+        a["unassessed"]=a["confirmed"]-a["settled"]
+        a["all_confirmed_hit_pct"]=100*a["hits"]/a["confirmed"] if a["settled"] and a["confirmed"] else None
+
 
 def git_read(ref,path,default):
     p=subprocess.run(["git","show",f"{ref}:{path}"],capture_output=True)
@@ -103,7 +147,8 @@ def publish(ref,out):
         print("Exacta source not available; existing report retained")
         return
     data=score_data(day,schedule.get("races",{}),predictions.get("races",[]),
-                   lambda key:git_read(ref,f"{prefix}/results/{key}.json",{}))
+                   lambda key:git_read(ref,f"{prefix}/results/{key}.json",{}),
+                   production=predictions.get("production_exclusion5"))
     path=out/day/"exacta_venue_daily_v1.json"
     path.parent.mkdir(parents=True,exist_ok=True)
     payload=json.dumps(data,ensure_ascii=False,sort_keys=True,indent=2)+"\n"

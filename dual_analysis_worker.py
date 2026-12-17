@@ -5,6 +5,7 @@ from pathlib import Path
 from time import sleep,monotonic
 from model.exhibition14_dual import StateRef,tick,score
 from model.runtime import JST,read,write_json
+from model.next_races import publish as publish_next
 from model.exacta_reference import tick as exacta_tick, score as exacta_score
 
 def run(root,stop,external_score=False):
@@ -39,6 +40,10 @@ def run(root,stop,external_score=False):
                 status='error',error_type=type(e).__name__,error=str(e)[:200],research_only=True))
             print('exhibition recorder error:',type(e).__name__,str(e),flush=True)
             if final:raise
+        try:
+            publish_next(root,datetime.now(JST))
+        except (OSError,KeyError,TypeError,ValueError,AttributeError) as e:
+            print('Compact forecast error:', type(e).__name__,str(e)[:120],flush=True)
         if final:break
         sleep(5)
 if __name__=='__main__':

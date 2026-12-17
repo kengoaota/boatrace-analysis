@@ -8,6 +8,7 @@ from pathlib import Path
 from time import sleep,monotonic
 from scheduled_live import JST,clock_at,read,write_json,fetch_page,fetch_exhibition,schedule,save_result_detail,save_closing_page,closing_pages,WINDOW
 from collect_live import stamp
+from race_json import read_json
 from race_timetable import fetch_timetable,merge_missing
 from early_odds_policy import reference_due,reference_class,choose_reference,choose_timed_quote
 from stable_transport import allowed as transport_allowed,snapshot as transport_snapshot, request_budget
@@ -261,7 +262,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                     _,key,deadline,slot,page=ident
                     retain_delayed(key,deadline,slot,page,value)
                     _,attempt_path=delayed_paths(key,deadline,page)
-                    attempt=read(attempt_path,{})
+                    attempt=read_json(attempt_path,{})
                     write_json(attempt_path,{**attempt,'finished_at':stamp(datetime.now(JST)),
                                                 'status':value.get('status'),'reason':value.get('reason')})
                 elif ident[0]=='slot':
@@ -362,7 +363,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                 deadline=clock_at(day,row['deadline_jst'])
                 if not deadline-timedelta(minutes=20)<=now<deadline:continue
                 ident=('exhibition',key,deadline)
-                saved=read(root/'exhibition_live'/key/f'{deadline:%H%M}.json',{}).get('pages',{}).get('beforeinfo',{})
+                saved=read_json(root/'exhibition_live'/key/f'{deadline:%H%M}.json',{}).get('pages',{}).get('beforeinfo',{})
                 if flexible_saved(saved,deadline,now):continue
                 if any(flexible_saved(slot_data(key,deadline,slot)[0].get('beforeinfo',{}),deadline,now) for slot in (20,10,8)):continue
                 if tick<retry_at.get(ident,0) or same_page_busy(tasks,key,'beforeinfo'):continue
@@ -403,7 +404,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                         results.append((key,row))
                     continue
                 if row['status']!='scheduled' or not deadline:continue
-                if now<deadline-timedelta(minutes=2) and not any(read(root/f/f'{key}.json',{}).get('status')=='saved' for f in ('morning_entries','recovery_entries')):
+                if now<deadline-timedelta(minutes=2) and not any(read_json(root/f/f'{key}.json',{}).get('status')=='saved' for f in ('morning_entries','recovery_entries')):
                     entries.append((key,row,deadline))
                 for slot,pages_needed in SLOTS.items():
                     planned=deadline-timedelta(minutes=slot)
@@ -458,9 +459,9 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
             if not background_blocked:
                 for (key,deadline,page),(slot,row) in sorted(delayed.items(),key=lambda x:(x[0][1],('odds3t','odds2tf','odds3f').index(x[0][2]))):
                     target,attempt_path=delayed_paths(key,deadline,page)
-                    previous,attempt=read(target,{}),read(attempt_path,{})
+                    previous,attempt=read(target,{}),read_json(attempt_path,{})
                     if page in ('odds3f','odds3t') and previous.get('status')!='saved':
-                        existing=read(root/'current_odds_reference'/key/f'{page}.json',{})
+                        existing=read_json(root/'current_odds_reference'/key/f'{page}.json',{})
                         retain_delayed(key,deadline,slot,page,existing)
                         previous=read(target,{})
                     if not recovery_due(previous,attempt,now,deadline):continue
@@ -481,7 +482,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                     for page in ('odds3f','odds3t'):
                         ident=('reference',key,page)
                         if tick<reference_seen.get(ident,0) or same_page_busy(tasks,key,page):continue
-                        previous=read(root/'current_odds_reference'/key/f'{page}.json',{})
+                        previous=read_json(root/'current_odds_reference'/key/f'{page}.json',{})
                         if previous.get('status')=='saved':continue
                         # A complete on-time book can satisfy the reference consumer.
                         # Use the earliest real capture for this exact race and cutoff.
@@ -492,7 +493,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                             book=slot_data(key,deadline,slot)[0].get(page,{})
                             if eligible(book,planned,deadline):candidates.append(book)
                         delayed_path,_=delayed_paths(key,deadline,page)
-                        candidates.append(read(delayed_path,{}))
+                        candidates.append(read_json(delayed_path,{}))
                         usable=[r for r in candidates if r.get('page')==page and r.get('status')=='saved'
                                 and r.get('deadline')==stamp(deadline) and reference_class(r)[0]=='saved'
                                 and datetime.fromisoformat(r['fetched_at'])<=now]
@@ -503,7 +504,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                             if chosen!=previous:write_json(root/'current_odds_reference'/key/f'{page}.json',chosen)
                             metrics['reused_reference']+=1
                             continue
-                        last=read(root/'current_odds_attempts'/key/f'{page}.json',previous)
+                        last=read_json(root/'current_odds_attempts'/key/f'{page}.json',previous)
                         if not reference_due(last,now):continue
                         if submit('reference',ident,fetch_page,day,row['venue'],row['race'],page,deadline):
                             reference_seen[ident]=tick+3600
@@ -521,7 +522,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                 if reference_pending:
                     stats={p:{'saved':0,'partial':0,'unavailable':0,'missing':0} for p in ('odds3f','odds3t')}
                     for path in (root/'current_odds_reference').glob('*/*.json'):
-                        row=read(path,{})
+                        row=read_json(path,{})
                         p=row.get('page'); status,_=reference_class(row)
                         if row.get('status')=='saved':status='saved'
                         if status=='failed':status='missing'

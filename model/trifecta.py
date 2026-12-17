@@ -14,6 +14,7 @@ import time
 import unicodedata
 
 from .comparison import exact_record, month_labels, trend
+from race_json import read_json
 from .runtime import JST, KEYS, read, write_json
 
 POLICY = 'five-way-trifecta-market-order-v1'
@@ -199,7 +200,7 @@ def monthly(parent, day):
 
 def save(root, key, record, primary, quant, cutoff, now):
     path = root/'trifecta_reference'/key/f'{cutoff:%H%M}.json'
-    old = read(path, {})
+    old = read_json(path, {})
     if old.get('policy') == POLICY and all(m.get('combination') for m in old['methods'].values()):
         return old
     p = build(key, record, primary, quant, cutoff, now)
@@ -267,7 +268,7 @@ class QuantRef:
 
 def tick(root, quant, clock=lambda:datetime.now(JST)):
     entries=[]
-    for key, r in read(root/'schedule.json', {}).get('races', {}).items():
+    for key, r in read_json(root/'schedule.json', {}).get('races', {}).items():
         d=r.get('deadline_jst')
         if not d:
             continue
@@ -278,13 +279,13 @@ def tick(root, quant, clock=lambda:datetime.now(JST)):
         now=clock()
         rev=cut.strftime('%H%M')
         path=root/'trifecta_reference'/key/f'{rev}.json'
-        p=read(path)
+        p=read_json(path)
         if (r.get('status') == 'scheduled' and cut-timedelta(minutes=12) <= now <= cut-timedelta(minutes=6,seconds=30)
                 and (not p or any(not p.get('methods',{}).get(m,{}).get('combination') for m in MODES[3:]))):
             quant.refresh()
         if r.get('status') == 'scheduled' and cut-timedelta(minutes=8) <= now <= cut-timedelta(minutes=6,seconds=30):
-            rec=read(root/'timed'/key/f'{rev}-08.json',{})
-            primary=read(root/'comparison_weather_free'/key/f'{rev}.json',{})
+            rec=read_json(root/'timed'/key/f'{rev}-08.json',{})
+            primary=read_json(root/'comparison_weather_free'/key/f'{rev}.json',{})
             q=quant.read(root.name,key,rev) if not p or any(
                 not p['methods'][m].get('combination') for m in MODES[3:]) else {}
             p=save(root,key,rec,primary,q,cut,clock())
@@ -293,7 +294,7 @@ def tick(root, quant, clock=lambda:datetime.now(JST)):
     target=root/'trifecta_latest.json'
     data=dict(date=root.name, policy=POLICY, slot=8, methods=list(MODES),
               races=sorted(entries,key=lambda p:(p['cutoff'],p['key'])))
-    if read(target) != data:
+    if read_json(target) != data:
         write_json(target,data)
 
 

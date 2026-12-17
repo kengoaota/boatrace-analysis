@@ -181,3 +181,10 @@ v3.2.0 の対象・方式・会場別集計・保存済みのみの条件を維�
 - ユーザー指定により全方式の主表示の的中率を all_race_hit_pct=100*hits/all_race_n に変更し、all_race_n は対象会場の当日確定済み開催R数（取消を除く、未確定は注記）に必ず統一する。除外・固定軸も同様。例：10R確定、5R評価、3R的中なら「30.0%（3/10R）｜評価5/10R・未評価5R」。未保存や見送りは的中の加算なしだが予測外れと呼ばない。hit_pct は評価済みだけの条件付き精度として保持し、主表示には使用しない。回収率は実投資/仮想購入点数に基づく既存正式集計のまま。見送りは投資なし。全見送りは「0/10R（見送り10R、評価なし）」であり条件付き的中率は未評価。集計ファイル欠測時は数値を捏造せず「未集計（確定nR）」とする。
 - 軽量集計は policy=venue-display-daily-v2 の all_race_n / all_race_hit_pct / confirmed_save_pct / evaluation_pct を参照する。旧v1しかなければ confirmed_n と hits から主表示を算出可。保存率100%と全R評価を目標として、未保存、評価済み、見送り、結果待ちを区別する。分母合わせのための締切後再予測、確定オッズ流用、時刻の改ざんは禁止。障害・配信遅延等で保存率100%を保証しない。
 - 10/15分枠の2連単元オッズ・3連単変換元オッズの取得再試行を、既存の有効時間窓内のみ最大5回・5秒間隔へ変更。古い3連単オッズを有効な新しい観測で置き換え可能にする。ホスト同時接続上限、観測窓、正式予測時刻、既存確定予測は変更しない。新規ワークフローは追加しない。
+
+## 直近3レースの軽量JSONと2連単の除外再検証5点（2026-12-17）
+
+- 日本時間の当日を対象に、boatrace-live の live/YYYY-MM-DD/schedule.json で予定・締切・結果未発表を確認する。直近最大3件は同じ場所の next_races.json と research-independent-live の YYYY-MM-DD/next_research.json から読む。schema は next-races-v1。日付、会場とレース番号、締切、保存時刻、updated_at が一致または有効な範囲にあることを確認する。更新前の収集処理が稼働中で本番の軽量ファイルがない間だけ、後者の live_fallback が既存の保存データを要約する。
+- 本番側は3連単の各方式、展示14、2連単、選択された出目の取得時刻付きオッズと2連単成績を含む。研究側は独立方式とX20、除外、固定軸などの保存値を含む。会場別の当日成績は引き続き research-x20-results の YYYY-MM-DD/venue_display_daily_v1.json を使う。欠落や時刻の不一致があれば該当項目の元ファイルのみ確認し、予想を作り直さない。締切変更、取消、結果発表済みは表示対象から外す。
+- 2連単は従来の市場系4方式とX20に「除外再検証5点」を追加する。出走表・展示6艇と締切前の有効な2連単30通りが揃い次第、当日・レース・締切ごとの初回だけを exacta_exclusion5/{key}/{HHMM}.json に固定保存する。予想の記録と成績集計は仮想評価専用。旧暫定台帳の取り込み、過去への遡及、実購入は行わない。
+- 参照する予想は next_races.json の races[].production_exclusion5 または exacta_latest.json の production_exclusion5.races[]。policy は exacta-exclusion-review-live-v1。成績は exacta_metrics の national と by_venue、または exacta_backtest_day.json の metrics と by_venue にある exacta_exclusion_review_top5。的中数、照合数、全確定数、未評価数、返還、回収率、的中Rを分けて扱う。取消は分母から除く。未照合レースに対する的中、不的中を推測しない。

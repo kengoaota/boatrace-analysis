@@ -27,7 +27,7 @@ jobs:
       - name: Verify and score saved research forecasts
         shell: bash
         env:
-          LIVE_ONLY: ${{ (inputs.live_only || (github.event_name == 'schedule' && github.event.schedule != '47 14 * * *')) && '1' || '0' }}
+          LIVE_ONLY: ${{ (github.event_name == 'push' || inputs.live_only || (github.event_name == 'schedule' && github.event.schedule != '47 14 * * *')) && '1' || '0' }}
         run: |
           set -euo pipefail
           # A delayed nightly trigger may only score current data during race hours.
