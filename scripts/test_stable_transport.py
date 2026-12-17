@@ -231,7 +231,7 @@ with patch.dict(os.environ,BOATRACE_PREFER_BROWSER='0'), patch.object(t,'_persis
         assert not t.snapshot()['browser_once_pending']
 print('PASS: verified recovery, one browser request, automatic HTTP return')
 
-with patch.dict(os.environ,BOATRACE_PREFER_BROWSER='0',BOATRACE_BROWSER_PAGES='pay,beforeinfo,odds3t,odds2tf'), \
+with patch.dict(os.environ,BOATRACE_PREFER_BROWSER='0',BOATRACE_BROWSER_PAGES='pay,raceresult,beforeinfo,odds3t,odds2tf'), \
      patch.object(t,'_persist_locked'),patch.object(t,'_loaded',True), \
      patch.object(t,'_pause_reason','HTTP 403'),patch.object(t,'_pause_until',5000), \
      patch.object(t,'_browser_by_page',{}),patch.object(t,'_browser_until',0),patch.object(t,'_browser_once',False), \
@@ -250,6 +250,6 @@ with patch.dict(os.environ,BOATRACE_PREFER_BROWSER='0',BOATRACE_BROWSER_PAGES='p
     for page in ('racelist','raceresult','odds3f'):
         assert t.fetch('https://www.boatrace.jp/owpc/pc/race/'+page,lambda body:False)==b'http'
     assert browser.call_count==4 and direct.call_count==3
-    assert t.snapshot()['browser_configured_pages']==['beforeinfo','odds2tf','odds3t','pay']
-assert "BOATRACE_BROWSER_PAGES: 'pay,beforeinfo,odds3t,odds2tf'" in workflow
+    assert t.snapshot()['browser_configured_pages']==['beforeinfo','odds2tf','odds3t','pay','raceresult']
+assert "BOATRACE_BROWSER_PAGES: 'pay,raceresult,beforeinfo,odds3t,odds2tf'" in workflow
 print('PASS: scoped browser-first production routes and verified schedule recovery without cooldown bypass')
