@@ -1,6 +1,7 @@
 """Bounded HTTP-first transport for official public pages.
 
-No identity changes or alternate transport after HTTP access denial.
+No alternate transport during access denial. After a verified index refresh,
+use an ordinary browser for one new collection request, then resume HTTP.
 Browser is an ordinary public-page alternative for transport failures. Shared access cooldown always applies.
 """
 import os
@@ -23,6 +24,7 @@ _counts={}
 _failures=0
 _browser_until=0.0
 _browser_by_page={}
+_browser_once=False
 
 class AccessPaused(OSError): pass
 class TemporaryFailure(OSError): pass
@@ -82,11 +84,12 @@ def retry_after(value,now):
         except (ValueError,TypeError,OverflowError):return 0
 
 def _pause(seconds,reason):
-    global _pause_until,_pause_reason
+    global _pause_until,_pause_reason,_browser_once
     with _lock:
         _load_locked()
         until=time.time()+seconds
         if until>=_pause_until:
+            _browser_once=False
             _pause_until=until
             _pause_reason=reason
             _persist_locked()
@@ -110,10 +113,11 @@ def recovery_required():
 
 def index_verified():
     """A successful post-cooldown schedule refresh releases the live queue."""
-    global _pause_until,_pause_reason
+    global _pause_until,_pause_reason,_browser_once
     with _lock:
         _load_locked()
         if _pause_until and time.time()>=_pause_until:
+            _browser_once=(_pause_reason=='HTTP 403')
             _pause_until=0.0
             _pause_reason=''
             _persist_locked()
@@ -123,6 +127,7 @@ def snapshot():
     with _lock:
         _load_locked()
         return {'mode':'http_first','counts':dict(_counts),'paused':time.time()<_pause_until,
+                'browser_once_pending':_browser_once,
                 'pause_until_epoch':_pause_until,'reason':_pause_reason,'max_concurrent':4,
                 'preferred_transport':'browser' if os.environ.get('BOATRACE_PREFER_BROWSER')=='1' or time.time()<_browser_until else 'http',
                 'browser_until_epoch':_browser_until,'browser_by_page':{k:v for k,v in _browser_by_page.items() if v>time.time()}}
@@ -190,8 +195,18 @@ def _prefer_browser(page,seconds=90):
         _inc('browser_switch')
 
 def _browser_preferred(page):
+    global _browser_once
     with _lock:
         _check_locked()
+        # The schedule probe must succeed through the original transport.
+        if _pause_reason=='HTTP 403' and _pause_until:
+            return False
+        if _browser_once and page!='pay':
+            _browser_once=False
+            _browser_by_page.pop(page,None)
+            _persist_locked()
+            _inc('browser_once_started')
+            return True
         return (os.environ.get('BOATRACE_PREFER_BROWSER')=='1' or
                 time.time()<max(_browser_until,_browser_by_page.get(page,0)))
 

@@ -159,3 +159,28 @@ with TemporaryDirectory() as tmp:
         assert next_races.publish(root,now+timedelta(seconds=10802))
         assert 'collection' not in packet()
 print('PASS: persisted denial, restart, index recovery, extended cooldown and compact status')
+
+with patch.dict(os.environ,BOATRACE_PREFER_BROWSER='0'), patch.object(t,'_persist_locked'), \
+     patch.object(t,'_pause_reason','HTTP 403'),patch.object(t,'_pause_until',5000), \
+     patch.object(t,'_browser_by_page',{}),patch.object(t,'_browser_once',False), \
+     patch.object(t.time,'time',return_value=4999) as timer,patch.object(t,'_admit'), \
+     patch.object(t,'_http',return_value=b'http') as direct,patch.object(t,'_browser',return_value=b'dom') as browser:
+    try:t.fetch(book,lambda body:False)
+    except t.AccessPaused:pass
+    else:raise AssertionError('denial bypassed')
+    browser.assert_not_called()
+    direct.assert_not_called()
+    timer.return_value=5001
+    assert t.fetch(url,lambda body:False)==b'http'
+    assert not t.snapshot()['browser_once_pending']
+    t.index_verified()
+    assert t.snapshot()['browser_once_pending']
+    assert t.fetch(book,lambda body:False)==b'dom'
+    assert t.fetch(book,lambda body:False)==b'http'
+    assert browser.call_count==1 and direct.call_count==2
+    for reason in ('HTTP 401','HTTP 429','browser access restricted'):
+        t._pause(5,reason)
+        timer.return_value+=6
+        t.index_verified()
+        assert not t.snapshot()['browser_once_pending']
+print('PASS: verified recovery, one browser request, automatic HTTP return')
