@@ -134,8 +134,8 @@ jobs:
           OPENBLAS_NUM_THREADS: '1'
           BOATRACE_TRANSPORT: http_first
           GH_TOKEN: ${{ github.token }}
-          BOATRACE_PUSH_URL: ${{ secrets.BOATRACE_PUSH_URL }}
-          BOATRACE_PUSH_TOKEN: ${{ secrets.BOATRACE_PUSH_TOKEN }}
+          BOATRACE_PUSH_URL: '' # Deadline notifications disabled
+          BOATRACE_PUSH_TOKEN: ''
           # Browser first only for public index, exhibition and the affected odds pages.
           # All other sources retain HTTP-first and the shared cooldown.
           BOATRACE_PREFER_BROWSER: '0'
