@@ -20,20 +20,24 @@ with patch.object(t,'_loaded',True),patch.object(t,'_persist_locked'), \
     timer.return_value=10301
     assert t.allowed() and t.recovery_required()
     t._deny_http(403,None)
-    assert t.snapshot()['pause_until_epoch']==13901  # failed recovery
-    timer.return_value=13902
+    assert t.snapshot()['pause_until_epoch']==10601  # repeated 403: no hour-long wait
+    timer.return_value=10602
+    t.index_verified()
+    t._deny_http(403,'600')
+    assert t.snapshot()['pause_until_epoch']==11202  # no internal hour-long floor
+    timer.return_value=11203
     t.index_verified()
     t._deny_http(403,'7200')
-    assert t.snapshot()['pause_until_epoch']==21102  # server delay retained
-    timer.return_value=21103
+    assert t.snapshot()['pause_until_epoch']==18403  # server delay retained
+    timer.return_value=18404
     t.index_verified()
     t._deny_http(429,None)
-    assert t.snapshot()['pause_until_epoch']==24703
-    timer.return_value=24704
+    assert t.snapshot()['pause_until_epoch']==22004
+    timer.return_value=22005
     t.index_verified()
     t._deny_http(401,None)
-    assert t.snapshot()['pause_until_epoch']==28304
-print('PASS: bounded unspecified 403 recovery; duplicate suppression and persistent denial backoff')
+    assert t.snapshot()['pause_until_epoch']==25605
+print('PASS: no fixed one-hour HTTP 403 wait, including repeated denial; server Retry-After retained')
 url='https://www.boatrace.jp/owpc/pc/race/pay?hd=20261204'
 with patch.object(t,'_admit'),patch.object(t,'_http',return_value=b'complete') as http:
     assert t.fetch(url,lambda b:False)==b'complete'
@@ -94,6 +98,23 @@ with patch.object(t,'_failures',2),patch.object(t,'_pause') as pause,patch('publ
     else:raise AssertionError('access denial lost')
     pause.assert_called_once_with(3600,'browser access restricted')
 print('PASS: browser success resets failure streak; explicit cooldown preserved')
+from public_browser import BrowserAccessDenied,BrowserDisabled
+with patch.object(t,'_deny_http') as deny,patch('public_browser.response_body',side_effect=BrowserAccessDenied(403,'600')):
+    try:t._browser(url)
+    except t.AccessPaused:pass
+    else:raise AssertionError('browser denial lost')
+    deny.assert_called_once_with(403,'600')
+with patch.object(t,'_deny_http') as deny,patch('public_browser.response_body',side_effect=OSError('public browser HTTP 403')):
+    try:t._browser(url)
+    except OSError:pass
+    else:raise AssertionError('browser denial lost')
+    deny.assert_called_once_with(403,None)
+with patch.object(t,'_deny_http') as deny,patch('public_browser.response_body',side_effect=BrowserDisabled('already restricted')):
+    try:t._browser(url)
+    except t.TemporaryFailure:pass
+    else:raise AssertionError('disabled browser allowed')
+    deny.assert_not_called()
+print('PASS: known browser 403 uses same bounded server-aware policy; disabled browser does not extend wait')
 
 from datetime import timedelta
 from delay_recovery import delayed_record,recovery_due

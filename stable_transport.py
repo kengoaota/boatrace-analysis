@@ -99,19 +99,17 @@ def _pause(seconds,reason):
         _pause_locked(seconds,reason)
 
 def _deny_http(code,header):
-    """Permit one bounded recovery check after an unspecified 403 delay."""
+    """A 403 never imposes the internal one-hour cooldown; respect Retry-After."""
     with _lock:
         _load_locked()
         now=time.time()
         reason='HTTP '+str(code)
-        delay=max(3600,retry_after(header,now))
-        if code==403 and not header:
-            if _pause_reason==reason and _pause_until>now:
+        delay=max(300 if code==403 else 3600,retry_after(header,now))
+        if code==403:
+            if not header and _pause_reason==reason and _pause_until>now:
                 # Concurrent already-issued requests belong to the same denial.
                 _inc('pause_events')
                 return
-            if not (_pause_reason==reason and _pause_until>0):
-                delay=300
         _pause_locked(delay,reason)
 
 def _check_locked():
@@ -214,8 +212,10 @@ def _prefer_browser(page,seconds=90):
 
 def _browser_preferred(page):
     global _browser_once
+    from public_browser import is_restricted
     with _lock:
         _check_locked()
+        if is_restricted():return False
         # The schedule probe must succeed through the original transport.
         if _pause_reason=='HTTP 403' and _pause_until:
             return False
@@ -230,7 +230,7 @@ def _browser_preferred(page):
 
 def _browser(url):
     global _failures
-    from public_browser import RequestBudgetExpired, response_body
+    from public_browser import BrowserAccessDenied, BrowserDisabled, RequestBudgetExpired, response_body
     try:
         budget=getattr(_local,'budget_end',None)
         body=response_body(url,timeout_s=_remaining(50)) if budget is not None else response_body(url)
@@ -238,8 +238,16 @@ def _browser(url):
         # A local deadline is independent of host failures or denials.
         with _lock:_inc('budget_expired')
         raise
+    except BrowserAccessDenied as exc:
+        _deny_http(exc.status,exc.retry_after)
+        raise AccessPaused(str(exc)) from exc
+    except BrowserDisabled as exc:
+        # Browser stays disabled for this process; do not extend the site's cooldown.
+        raise TemporaryFailure(str(exc)) from exc
     except OSError as exc:
-        if 'access restricted' in str(exc) or any('HTTP '+str(s) in str(exc) for s in (401,403,429)):
+        if 'HTTP 403' in str(exc) and not any('HTTP '+str(s) in str(exc) for s in (401,429)):
+            _deny_http(403,None)
+        elif 'access restricted' in str(exc) or any('HTTP '+str(s) in str(exc) for s in (401,429)):
             _pause(3600,'browser access restricted')
         else:
             _temporary('browser transport: '+str(exc))
