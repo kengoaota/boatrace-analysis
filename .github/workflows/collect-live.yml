@@ -264,4 +264,4 @@ jobs:
           wait "$refresh" 2>/dev/null || true
           echo "collector=$collector_rc analysis=$analyst_rc exhibition_recorder=$dual_rc settlement=$settlement_rc publisher=$publisher_rc" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$collector_rc" = 0 && test "$analyst_rc" = 0 && test "$dual_rc" = 0 && test "$publisher_rc" = 0 && test "$settlement_rc" = 0
-# Resume live collection with deadline notifications disabled.
+# Resume live collection with deadline notifications disabled. Four-lane browser collector enabled.
