@@ -8,6 +8,7 @@ from collect_live import result,write_json
 def main():
     p=argparse.ArgumentParser()
     for name in ('live','cache','previous'):p.add_argument('--'+name,type=Path,required=True)
+    p.add_argument('--cache-only',action='store_true',help='Use existing saved results without external requests')
     a=p.parse_args();today=datetime.now(ZoneInfo('Asia/Tokyo')).date()
     start=date(2026,12,6);d=start;errors=[];saved=0
     while d<today:
@@ -22,6 +23,7 @@ def main():
                 dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(old,dst)
                 cache.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(old,cache)
                 continue
+            if a.cache_only:continue
             v,n=map(int,key.split('-'))
             try:
                 data=result(d,v,n)

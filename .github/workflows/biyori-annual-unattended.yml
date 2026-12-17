@@ -1,12 +1,6 @@
 name: Annual historical odds scheduled recovery
 on:
-  schedule:
-    # JST 23:18–04:38. Leave the morning warm-up to the live workers.
-    - cron: '18,38,58 14-18 * * *'
-    - cron: '18,38 19 * * *'
-  push:
-    branches: [main]
-    paths: ['.github/workflows/biyori-annual-unattended.yml']
+  # Automatic annual backfill suspended; manual reviewed collection only.
   workflow_dispatch:
     inputs:
       resume_after_review:

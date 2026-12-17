@@ -1,10 +1,7 @@
 name: Historical exhibition and actual course recovery
 on:
-  push:
-    branches: [main, fix-history-gaps-20261209, fix-hybrid-json-recovery-20261210]
-    paths: ['scripts/recover_research_history.py','scripts/hybrid_json_fields.py','.github/workflows/recover-research-history.yml']
   schedule:
-    - cron: '20 21 * * *'
+    - cron: '35 15 * * *' # 00:35 JST; never compete with race-day acquisition
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,21 +13,36 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Skip late scheduled historical collection
+        id: window
+        run: |
+          clock=$(TZ=Asia/Tokyo date +%H%M)
+          if [[ "${{ github.event_name }}" == workflow_dispatch ]] || (( 10#$clock < 220 )); then
+            echo 'open=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Historical recovery deferred outside overnight window' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@v4
+        if: steps.window.outputs.open == 'true'
       - uses: actions/setup-python@v5
+        if: steps.window.outputs.open == 'true'
         with:
           python-version: '3.12'
       - run: python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0 joblib==1.6.0
+        if: steps.window.outputs.open == 'true'
       - uses: actions/checkout@v4
+        if: steps.window.outputs.open == 'true'
         with:
           ref: 5a65c746941b6cfb923bba22c308678249db3282
           path: adapter
       - uses: actions/checkout@v4
+        if: steps.window.outputs.open == 'true'
         with:
           ref: boatrace-live
           path: live-snapshot
           sparse-checkout: live
-      - run: |
+      - if: steps.window.outputs.open == 'true'
+        run: |
           set -euo pipefail
           out="$RUNNER_TEMP/history-out"
           if git ls-remote --exit-code --heads origin research-history-recovered >/dev/null; then
