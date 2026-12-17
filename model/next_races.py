@@ -136,6 +136,15 @@ def assemble(folder, day, upcoming_rows, now, research=False, live_root=None):
     packet = dict(schema=SCHEMA,date=day,virtual_only=True,scope="independent" if research else "live",
                   missing_sources=[k for k,d in docs.items() if not d],races=[])
     if not research:
+        state = read_json(folder/"http_transport_state.json",{}) or {}
+        until = state.get("pause_until_epoch",0)
+        if (isinstance(until,(int,float)) and 0<until<253402214400
+                and (until>now.timestamp() or state.get("reason") in
+                     ("HTTP 401","HTTP 403","HTTP 429","browser access restricted"))):
+            packet["collection"] = dict(
+                status="paused" if until>now.timestamp() else "awaiting_index",
+                reason=state.get("reason",""),
+                retry_after_jst=datetime.fromtimestamp(until,review.JST).isoformat())
         saved = docs["exacta"].get("production_exclusion5") or {}
         if saved.get("policy")!=review.POLICY or saved.get("date")!=day:
             saved = {}

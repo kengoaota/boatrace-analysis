@@ -12,6 +12,7 @@ from race_json import read_json,revision_entry
 from race_timetable import fetch_timetable,merge_missing
 from early_odds_policy import reference_due,reference_class,choose_reference,choose_timed_quote
 from stable_transport import allowed as transport_allowed,snapshot as transport_snapshot, request_budget
+from stable_transport import recovery_required, index_verified
 from delay_recovery import delayed_record,recovery_due
 from collection_timing import critical, maintenance_allowed, protected_window, same_page_busy, timed_priority
 
@@ -190,10 +191,12 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
     pools={k:ThreadPoolExecutor(max_workers=n) for k,n in limits.items()}
     http_first=os.environ.get('BOATRACE_TRANSPORT')=='http_first'
     result_due=False; schedule_due=False; exhibition_waiting=False
+    recovering=False
     metrics=defaultdict(int)
     def submit(g,ident,fn,*args):
         if http_first and g!='archive':
             if not transport_allowed():return False
+            if recovering and ident[0]!='schedule':return False
             # Four total official workers, two reserved for timed slots.
             official=[i for i in tasks if i[0]!='archive']
             # A running historical recovery worker occupies one shared HTTP place.
@@ -268,7 +271,12 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                     write_slot_diagnostic(root,ident,diagnostic_id,'returned',
                                           str(value.get('status','unknown')) if isinstance(value,dict) else 'unexpected_type')
                 errors.pop(str(ident),None)
-                if ident[0]=='schedule':active=value
+                if ident[0]=='schedule':
+                    if recovering:
+                        if not value or not any(r.get('status') in ('scheduled','result_posted') for r in value.values()):
+                            raise ValueError('empty recovery index')
+                        index_verified()
+                    active=value
                 elif ident[0]=='reference':
                     _,key,page=ident
                     fetched=value.get('fetched_at')
@@ -382,6 +390,11 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
     try:
         while datetime.now(JST)<end:
             poll(); now=datetime.now(JST); tick=monotonic()
+            if http_first:
+                needs_probe=recovery_required()
+                if needs_probe and not recovering:
+                    schedule_at=tick
+                recovering=needs_probe
             # The timetable worker writes only its own venue file; schedule merges are serialized.
             if ('schedule',) not in tasks:
                 active=merge_missing(root,day,active,read,now)
@@ -391,7 +404,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
             protected=protected_window(now,cutoffs)
             # At continuous minute boundaries there is still a 12-second
             # interval to start the index and result requests. Don't starve them.
-            schedule_due=tick>=schedule_at and (not protected or not active or tick-schedule_at>=45)
+            schedule_due=tick>=schedule_at and (recovering or not protected or not active or tick-schedule_at>=45)
             posted,missing=result_backlog()
             result_due=not protected and any(tick>=retry_at.get(('result',key),0) for key,_ in missing)
             exhibition_waiting=False

@@ -103,6 +103,22 @@ def allowed():
         _load_locked()
         return time.time()>=_pause_until
 
+def recovery_required():
+    with _lock:
+        _load_locked()
+        return _pause_until>0 and _pause_reason in ('HTTP 401','HTTP 403','HTTP 429','browser access restricted')
+
+def index_verified():
+    """A successful post-cooldown schedule refresh releases the live queue."""
+    global _pause_until,_pause_reason
+    with _lock:
+        _load_locked()
+        if _pause_until and time.time()>=_pause_until:
+            _pause_until=0.0
+            _pause_reason=''
+            _persist_locked()
+            _inc('index_recovered')
+
 def snapshot():
     with _lock:
         _load_locked()

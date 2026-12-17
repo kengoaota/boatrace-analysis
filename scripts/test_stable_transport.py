@@ -122,3 +122,40 @@ workflow=(Path(__file__).resolve().parents[1]/'.github/workflows/collect-live.ym
 assert "BOATRACE_TRANSPORT: http_first" in workflow and "BOATRACE_PREFER_BROWSER: '0'" in workflow
 assert "BOATRACE_PREFER_BROWSER: '1'" not in workflow
 print('PASS: HTTP recovery by page type and binding site-wide cooldown')
+
+from tempfile import TemporaryDirectory
+import json
+from model import next_races
+with TemporaryDirectory() as tmp:
+    root=Path(tmp)/'2026-12-17'
+    root.mkdir()
+    state=root/'http_transport_state.json'
+    now=datetime.fromisoformat('2026-12-17T12:00:00+09:00')
+    (root/'schedule.json').write_text(json.dumps(dict(date=root.name,races={
+        '01-01':dict(status='scheduled',deadline_jst='13:20')})))
+    with patch.dict(os.environ,BOATRACE_TRANSPORT_STATE=str(state)), patch.object(t,'_loaded',False), \
+         patch.object(t,'_pause_until',0),patch.object(t,'_pause_reason',''), \
+         patch.object(t.time,'time',return_value=now.timestamp()) as clock:
+        t._pause(3600,'HTTP 403')
+        t._loaded=False
+        assert not t.allowed() and t.recovery_required()
+        t.index_verified()
+        assert not t.allowed()
+        assert next_races.publish(root,now)
+        packet=lambda:json.loads((root/'next_races.json').read_text())
+        assert packet()['collection']['status']=='paused'
+        assert not next_races.publish(root,now+timedelta(seconds=1))
+        clock.return_value+=3601
+        assert t.allowed() and t.recovery_required()
+        assert next_races.publish(root,now+timedelta(seconds=3601))
+        assert packet()['collection']['status']=='awaiting_index'
+        t._pause(7200,'HTTP 429')
+        t.index_verified()
+        assert not t.allowed() and t.recovery_required()
+        clock.return_value+=7201
+        t.index_verified()
+        t._loaded=False
+        assert t.allowed() and not t.recovery_required()
+        assert next_races.publish(root,now+timedelta(seconds=10802))
+        assert 'collection' not in packet()
+print('PASS: persisted denial, restart, index recovery, extended cooldown and compact status')
