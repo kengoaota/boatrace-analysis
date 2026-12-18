@@ -18,6 +18,9 @@ for attempt in 1 2 3 4 5; do
   if git -C "$root" -c merge.renormalize=true \
        rebase -X theirs "origin/$target_branch" && \
      git -C "$root" push origin "HEAD:refs/heads/$target_branch"; then
+    if [ "$target_branch" != "boatrace-live" ] && [ -n "${GH_TOKEN:-}" ]; then
+      gh workflow run integrate-live.yml --repo "${GITHUB_REPOSITORY:?}" --ref main || true
+    fi
     exit 0
   fi
   git -C "$root" rebase --abort 2>/dev/null || true
