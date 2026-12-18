@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: boatrace-odds3t-only
@@ -30,13 +31,15 @@ jobs:
       - name: Install runtime
         run: |
           python3 -m venv "$RUNNER_TEMP/boat-venv"
-          "$RUNNER_TEMP/boat-venv/bin/pip" install beautifulsoup4==4.13.5 numpy==2.2.6 lxml==5.4.0 requests==2.32.5
+          "$RUNNER_TEMP/boat-venv/bin/pip" install beautifulsoup4==4.13.5 numpy==2.2.6 lxml==5.4.0 requests==2.32.5 playwright==1.52.0
+          "$RUNNER_TEMP/boat-venv/bin/python" -m playwright install chromium
       - name: Collect 3連単 odds only
         env:
           BOATRACE_TRANSPORT: http_first
           BOATRACE_ODDS_ONLY: '1'
           BOATRACE_ODDS_PAGE: 'odds3t'
-          OPENBLAS_NUM_THREADS: '1'\n          GH_TOKEN: ${{ github.token }}
+          OPENBLAS_NUM_THREADS: '1'
+          GH_TOKEN: ${{ github.token }}
           PUBLISH_BRANCH: 'boatrace-staging-odds3t'
         run: |
           set -euo pipefail
