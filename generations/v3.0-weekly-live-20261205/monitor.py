@@ -98,7 +98,7 @@ def run(root,minutes):
         c=weekly.candidates(x,v,record,report)
         return autolearn.attach(weekly.attach(result,c,plan,v,weekly.candidates(x,v,record,report,reference=True)),c,daily,v)
     side.infer=combined
-    last=None; last_status=0.; count=0; failures=0; pending={}
+    last=None; last_scan=0.; last_status=0.; count=0; failures=0; pending={}
     runid=os.environ.get('GITHUB_RUN_ID','local')+'-'+os.environ.get('SHADOW_PART','1')
     status=base/'monitor'/f'{runid}.json'
     def heartbeat(state,**extra):
@@ -108,7 +108,10 @@ def run(root,minutes):
     while now()<end and now().date()==day:
         try:
             ref=git('ls-remote','origin','refs/heads/boatrace-live').split()[0]
-            if ref!=last:
+            # Re-scan periodically even when the live branch SHA is unchanged:
+            # integration may publish a complete timed record after the first
+            # partial lane was observed.
+            if ref!=last or time.monotonic()-last_scan>=30:
                 sha=fetch('boatrace-live');dest=root/'snapshot'
                 if dest.exists():shutil.rmtree(dest)
                 unpack(sha,f'live/{day}',dest)
@@ -128,7 +131,7 @@ def run(root,minutes):
                     atomic(f,dict(p,history_commits=history_commits,research_only=True,save_attempt_at=now().isoformat()))
                     count+=1
                 publish(wt,day)
-                last=sha;pending=data['excluded']
+                last=sha;last_scan=time.monotonic();pending=data['excluded']
             if time.monotonic()-last_status>=60:
                 heartbeat('running',input_commit=last,latest_exclusions=pending)
                 last_status=time.monotonic()
