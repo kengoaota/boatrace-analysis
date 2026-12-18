@@ -49,7 +49,9 @@ def infer(x,v,record,entry,report,now,replay):
     except (TypeError,ValueError):
         source_slot=10
     lower,upper=((420,540) if source_slot==8 else (540,720) if source_slot==10 else (0,0))
-    if not lower or not et<=asof<cut or (cut-asof).total_seconds()<lower: raise ValueError('late entry/calculation')
+    # The input snapshot keeps the strict 7-9/9-12-minute window;
+    # calculation itself may finish later as long as it is pre-cutoff.
+    if not lower or not et<=asof<cut: raise ValueError('late entry/calculation')
     if record.get('publisher_skew_seconds')!=0 or not f.get('publisher_at') or f['publisher_at']!=t.get('publisher_at'): raise ValueError('unsynchronized odds')
     pub=datetime.fromisoformat(f['publisher_at'])
     for p,t0,keys in zip((f,t),ts,(C,O)):
