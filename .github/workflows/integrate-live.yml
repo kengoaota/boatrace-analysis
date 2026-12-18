@@ -27,6 +27,8 @@ jobs:
         with:
           fetch-depth: 1
       - name: Integrate staging branches
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
