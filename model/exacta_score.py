@@ -65,7 +65,7 @@ def score_data(day,schedule,predictions,load_result,now=None,production=None):
             # Cancellation is not an evaluated race. Partial verified refunds remain in payouts.
             if raw.get("status")!="confirmed":continue
             if p["policy"]!=POLICY or p.get("date")!=day or stamp(p["cutoff"])!=cut or p["retrospective"] is not False or p["virtual_only"] is not True:continue
-            if not 540<=(cut-stamp(p["calculated_at"])).total_seconds()<=660 or not cut<=stamp(raw["fetched_at"])<=now:continue
+            if not 0<(cut-stamp(p["calculated_at"])).total_seconds()<=660 or not cut<=stamp(raw["fetched_at"])<=now:continue
             if raw.get("venue") is not None and int(raw["venue"])!=int(key[:2]):continue
             if raw.get("race") is not None and int(raw["race"])!=int(key[3:]):continue
         except (KeyError,TypeError,ValueError,AttributeError):continue
@@ -73,7 +73,12 @@ def score_data(day,schedule,predictions,load_result,now=None,production=None):
             if m not in METHODS:continue
             try:
                 at=stamp(data.get("calculated_at",p["calculated_at"]))
-                if not 540<=(cut-at).total_seconds()<=660:continue
+                slot=data.get("source_slot",15 if m.endswith("_15m") else 10)
+                if slot==8:
+                    if m.endswith("_15m") or not 0<(cut-at).total_seconds()<=480:continue
+                elif slot in (10,15):
+                    if not 540<=(cut-at).total_seconds()<=660:continue
+                else:continue
                 ranked=data["ranked"]
             except (KeyError,TypeError,ValueError):continue
             for n in (1,3,5):
