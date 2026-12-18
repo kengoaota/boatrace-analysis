@@ -394,6 +394,14 @@ def publish_day(root, only_key=None, summary_only=False):
             if now>=cutoff-timedelta(minutes=8):
                 write_hold(output,key,cutoff,now,'official entry data missing')
             continue
+        # Prioritize the comparison over slower optional research/reference work.
+        from .comparison import save as save_comparison
+        try:
+            save_comparison(root,key,entry,records[0],selected_rows.get(key),cutoff,history,datetime.now(JST),
+                            preview_records=[*records,preview10,read_json(root/'exhibition_live'/key/f'{revision}.json',{})],
+                            clock=lambda:datetime.now(JST))
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f'{key}: comparison unavailable: {exc}',flush=True)
         # This is separate from the immutable legacy morning and formal records.
         entry_ref=output/f'entry-only-{revision}.json'
         if not entry_ref.exists():
@@ -415,12 +423,6 @@ def publish_day(root, only_key=None, summary_only=False):
             save_flexible_market(root,key,entry,[*records,preview10,read_json(root/'exhibition_live'/key/f'{revision}.json',{})],selected_rows.get(key),cutoff,history,through,datetime.now(JST))
         except (OSError,ValueError,KeyError,TypeError) as exc:
             print(f'{key}: flexible market reference unavailable: {exc}',flush=True)
-        # New comparison is independent of the immutable legacy official output.
-        from .comparison import save as save_comparison
-        try:
-            save_comparison(root,key,entry,records[0],selected_rows.get(key),cutoff,history,now,preview_records=[*records,preview10])
-        except (ValueError, KeyError, TypeError) as exc:
-            print(f'{key}: comparison unavailable: {exc}',flush=True)
         if (output/f'formal-{revision}.json').exists():
             continue
         if (output/'morning.json').is_file() and now < cutoff-timedelta(minutes=15):
