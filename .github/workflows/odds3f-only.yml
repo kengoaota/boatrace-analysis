@@ -31,7 +31,8 @@ jobs:
       - name: Install runtime
         run: |
           python3 -m venv "$RUNNER_TEMP/boat-venv"
-          "$RUNNER_TEMP/boat-venv/bin/pip" install beautifulsoup4==4.13.5 numpy==2.2.6 lxml==5.4.0 requests==2.32.5
+          "$RUNNER_TEMP/boat-venv/bin/pip" install beautifulsoup4==4.13.5 numpy==2.2.6 lxml==5.4.0 requests==2.32.5 playwright==1.52.0
+          "$RUNNER_TEMP/boat-venv/bin/python" -m playwright install chromium
       - name: Collect 3連複 odds only
         env:
           BOATRACE_TRANSPORT: http_first
