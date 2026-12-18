@@ -10,6 +10,17 @@ class WeeklyTest(unittest.TestCase):
     def test_week_anchor(self):
         self.assertEqual(weekly.week_start(date(2026,12,5)),date(2026,12,1))
         self.assertEqual(weekly.week_start(date(2026,12,8)),date(2026,12,8))
+    def test_observation_slots(self):
+        d=date(2026,12,18)
+        p=dict(cutoff='2026-12-18T17:10:00+09:00',
+               calculated_at='2026-12-18T17:06:00+09:00',
+               save_attempt_at='2026-12-18T17:07:00+09:00',
+               odds_fetched_at=['2026-12-18T17:02:21+09:00']*2,timed_slot=8)
+        self.assertTrue(weekly.valid_observation_time(p,d))
+        self.assertFalse(weekly.valid_observation_time(dict(p,timed_slot=10),d))
+        self.assertFalse(weekly.valid_observation_time(dict(p,save_attempt_at=p['cutoff']),d))
+        self.assertFalse(weekly.valid_observation_time(dict(p,calculated_at='2026-12-18T17:01:00+09:00'),d))
+        self.assertTrue(weekly.valid_observation_time(dict(p,timed_slot=10,odds_fetched_at=['2026-12-18T17:00:21+09:00']*2),d))
     def test_no_data(self):
         self.assertTrue(all(v['rule'] is None for v in weekly.select([],date(2026,12,5))['venues'].values()))
     def test_rule_threshold_and_future(self):
