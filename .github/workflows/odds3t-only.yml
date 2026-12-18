@@ -37,6 +37,7 @@ jobs:
           BOATRACE_ODDS_ONLY: '1'
           BOATRACE_ODDS_PAGE: 'odds3t'
           OPENBLAS_NUM_THREADS: '1'\n          GH_TOKEN: ${{ github.token }}
+          PUBLISH_BRANCH: 'boatrace-staging-odds3t'
         run: |
           set -euo pipefail
           python="$RUNNER_TEMP/boat-venv/bin/python"
