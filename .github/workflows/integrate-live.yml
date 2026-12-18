@@ -50,65 +50,65 @@ jobs:
               if ! git show "HEAD:$path" >"$current" 2>/dev/null; then echo "{}" >"$current"; fi
               if ! git show "origin/$branch:$path" >"$incoming" 2>/dev/null; then continue; fi
               python3 - "$current" "$incoming" "$path" <<'PY'
-import json,sys
-from datetime import datetime
-current_path,incoming_path,path=sys.argv[1:]
-def load(name):
-    try:
-        with open(name,encoding="utf-8") as fh:
-            value=json.load(fh)
-        return value if isinstance(value,dict) else {}
-    except (OSError,ValueError):
-        return {}
-def stamp(value):
-    try:
-        return datetime.fromisoformat(str(value)).timestamp()
-    except (TypeError,ValueError,OSError):
-        return -1
-def rank(value):
-    if not isinstance(value,dict): return (False,0,-1)
-    try: count=int(value.get("valid_quotes",0) or 0)
-    except (TypeError,ValueError): count=0
-    return (value.get("status")=="saved",count,stamp(value.get("fetched_at")))
-a,b=load(current_path),load(incoming_path)
-out=dict(a or b)
-pages=dict((a.get("pages") or {}))
-for name,value in (b.get("pages") or {}).items():
-    if name not in pages or rank(value)>rank(pages[name]):
-        pages[name]=value
-required=[]
-optional=[]
-for source in (a,b):
-    for name in source.get("required_pages") or []:
-        if name not in required: required.append(name)
-    for name in source.get("optional_pages") or []:
-        if name not in optional: optional.append(name)
-if not required:
-    required=list(pages)
-for source in (b,a):
-    for key,value in source.items():
-        if key not in {"pages","page_status","attempts","required_pages","optional_pages","status","publisher_skew_seconds"} and (key not in out or out[key] in (None,"",{},[])):
-            out[key]=value
-attempts=[]; seen=set()
-for source in (a,b):
-    for item in source.get("attempts") or []:
-        marker=json.dumps(item,ensure_ascii=False,sort_keys=True)
-        if marker not in seen:
-            seen.add(marker); attempts.append(item)
-out["pages"]=pages
-out["required_pages"]=required
-out["optional_pages"]=optional
-out["page_status"]={name:(pages.get(name) or {}).get("status","missing") for name in dict.fromkeys(required+list(pages))}
-out["status"]="complete" if required and all(out["page_status"].get(name)=="saved" for name in required) else ("partial" if pages else "missed")
-out["attempts"]=attempts
-left=(pages.get("odds3f") or {}).get("publisher_at")
-right=(pages.get("odds3t") or {}).get("publisher_at")
-if left and right:
-    out["publisher_skew_seconds"]=abs(stamp(left)-stamp(right))
-with open(path,"w",encoding="utf-8") as fh:
-    json.dump(out,fh,ensure_ascii=False,separators=(",",":"))
-    fh.write("\n")
-PY
+         import json,sys
+         from datetime import datetime
+         current_path,incoming_path,path=sys.argv[1:]
+         def load(name):
+             try:
+                 with open(name,encoding="utf-8") as fh:
+                     value=json.load(fh)
+                 return value if isinstance(value,dict) else {}
+             except (OSError,ValueError):
+                 return {}
+         def stamp(value):
+             try:
+                 return datetime.fromisoformat(str(value)).timestamp()
+             except (TypeError,ValueError,OSError):
+                 return -1
+         def rank(value):
+             if not isinstance(value,dict): return (False,0,-1)
+             try: count=int(value.get("valid_quotes",0) or 0)
+             except (TypeError,ValueError): count=0
+             return (value.get("status")=="saved",count,stamp(value.get("fetched_at")))
+         a,b=load(current_path),load(incoming_path)
+         out=dict(a or b)
+         pages=dict((a.get("pages") or {}))
+         for name,value in (b.get("pages") or {}).items():
+             if name not in pages or rank(value)>rank(pages[name]):
+                 pages[name]=value
+         required=[]
+         optional=[]
+         for source in (a,b):
+             for name in source.get("required_pages") or []:
+                 if name not in required: required.append(name)
+             for name in source.get("optional_pages") or []:
+                 if name not in optional: optional.append(name)
+         if not required:
+             required=list(pages)
+         for source in (b,a):
+             for key,value in source.items():
+                 if key not in {"pages","page_status","attempts","required_pages","optional_pages","status","publisher_skew_seconds"} and (key not in out or out[key] in (None,"",{},[])):
+                     out[key]=value
+         attempts=[]; seen=set()
+         for source in (a,b):
+             for item in source.get("attempts") or []:
+                 marker=json.dumps(item,ensure_ascii=False,sort_keys=True)
+                 if marker not in seen:
+                     seen.add(marker); attempts.append(item)
+         out["pages"]=pages
+         out["required_pages"]=required
+         out["optional_pages"]=optional
+         out["page_status"]={name:(pages.get(name) or {}).get("status","missing") for name in dict.fromkeys(required+list(pages))}
+         out["status"]="complete" if required and all(out["page_status"].get(name)=="saved" for name in required) else ("partial" if pages else "missed")
+         out["attempts"]=attempts
+         left=(pages.get("odds3f") or {}).get("publisher_at")
+         right=(pages.get("odds3t") or {}).get("publisher_at")
+         if left and right:
+             out["publisher_skew_seconds"]=abs(stamp(left)-stamp(right))
+         with open(path,"w",encoding="utf-8") as fh:
+             json.dump(out,fh,ensure_ascii=False,separators=(",",":"))
+             fh.write("\n")
+         PY
               git add -- "$path"
             done
           }
