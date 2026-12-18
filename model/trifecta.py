@@ -68,11 +68,21 @@ def quant_sources(q, key, cutoff, now):
         full=q['quality']=='prospective_research_only' and through==expected
         stale=(q['quality']=='stale_history_reference' and q.get('history_mode')=='stale_complete_BK_prefix'
                and 1<=(expected-through).days<=2 and not q.get('virtual_rule_pass'))
+        try:
+            source_slot=int(q.get('timed_slot', q.get('source_slot', 10)))
+        except (TypeError, ValueError):
+            return {}
+        if source_slot == 8:
+            lower, upper = timedelta(minutes=7), timedelta(minutes=9)
+        elif source_slot == 10:
+            lower, upper = timedelta(minutes=9), timedelta(minutes=12)
+        else:
+            return {}
         if (q['key'] != key or q['model'] != SOURCE_MODELS['quant_fixed']
                 or not (full or stale) or not q['research_only']
                 or found != cutoff or not at <= saved <= now < cutoff
-                or not timedelta(minutes=9) <= cutoff-at <= timedelta(minutes=12)
-                or len(quotes) != 2 or any(not timedelta(minutes=9) <= cutoff-t <= timedelta(minutes=12)
+                or not lower <= cutoff-at <= upper
+                or len(quotes) != 2 or any(not lower <= cutoff-t <= upper
                                           or t > at for t in quotes)):
             return {}
         weekly = q.get('weekly_prediction') or {}
@@ -104,7 +114,11 @@ def build(key, record, primary, quant, cutoff, now):
     except (KeyError, TypeError, ValueError):
         pass
     for mode, source in quant_sources(quant, key, cutoff, now).items():
-        methods[mode] = candidate(mode, source, odds_page['odds'], quant['calculated_at'], 10)
+        try:
+            source_slot = int(quant.get('timed_slot', quant.get('source_slot', 10)))
+        except (TypeError, ValueError):
+            source_slot = 10
+        methods[mode] = candidate(mode, source, odds_page['odds'], quant['calculated_at'], source_slot)
     return dict(key=key, cutoff=cutoff.isoformat(), calculated_at=now.isoformat(),
                 odds_at=odds_page['fetched_at'], publisher_at=odds_page['publisher_at'],
                 slot=8, policy=POLICY, quality='reference', methods=methods)
