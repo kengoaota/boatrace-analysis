@@ -9,16 +9,18 @@ git -C "$root" -c user.name='github-actions[bot]' \
   -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
   commit -m 'Save BOAT RACE timed observations and predictions'
 
-# Parallel collectors can update boatrace-live while this job is running.
-# Rebase the local commit onto the latest remote head, then retry the push.
+# Merge the latest live branch before publishing.  Multiple collectors may
+# update the same status/quote files; the current collector's validated
+# observation wins those conflicts, while unrelated remote files are retained.
 for attempt in 1 2 3 4 5; do
-  if git -C "$root" fetch --no-tags origin boatrace-live && \
-     git -C "$root" rebase origin/boatrace-live && \
+  git -C "$root" fetch --no-tags origin boatrace-live || true
+  if git -C "$root" -c merge.renormalize=true \
+       rebase -X theirs origin/boatrace-live && \
      git -C "$root" push origin HEAD:refs/heads/boatrace-live; then
     exit 0
   fi
   git -C "$root" rebase --abort 2>/dev/null || true
   sleep $((attempt * 2))
 done
-echo "publish-live: failed to push after conflict retries" >&2
+echo "publish-live: failed to integrate and push after 5 retries" >&2
 exit 1
