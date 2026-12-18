@@ -29,9 +29,11 @@ deadline=datetime(2026,12,14,12,0,tzinfo=s.JST)
 received=deadline-timedelta(minutes=10)
 assert exacta_observation(html())['valid_quotes']==30
 assert exacta_observation(html(True))['status']=='partial'
-for n in (20,15,10,8):
-    assert f.optional_page(n,'odds2tf') and 'odds2tf' in f.SLOTS[n]
-    assert 'odds2tf' in s.SLOTS[n]
+# The production fast collector owns the mandatory eight-minute exacta
+# observation; the separate legacy scheduler owns preview/entry in full mode.
+assert 'odds2tf' in f.slot_pages(8) and not f.optional_page(8,'odds2tf')
+assert all('odds2tf' not in f.slot_pages(n) for n in (20,15,10))
+assert s.SLOTS[8]==('beforeinfo',)
 assert f.group('odds2tf')=='two_boat' and f.LIMITS['two_boat']==2
 for slot in (10,15):
     assert f.exacta_retry_needed(slot,'odds2tf',{'exacta':{'status':'partial'}})

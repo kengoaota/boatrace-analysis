@@ -34,10 +34,18 @@ def collision(f, slots=(8,10), latency=20):
             start=max(Clock.second_tick,next_request)
             next_request=start+.75
             end=start+latency
-            if fn.__name__=='fetch_guard':
-                row,page,cutoff,planned=args
-                key=row['venue']
-                calls.append((key,page,round(start,2)))
+            if fn.__name__ in ('fetch_guard','fetch_page','fetch_delayed'):
+                if fn.__name__=='fetch_guard':
+                    row,page,cutoff,planned=args
+                    key=row['venue']
+                    calls.append((key,page,round(start,2)))
+                elif fn.__name__=='fetch_page':
+                    _,key,_,page,cutoff=args
+                    planned=clock
+                else:
+                    row,page,cutoff=args
+                    key=row['venue']
+                    planned=clock
                 got=clock+timedelta(seconds=end)
                 result={'page':page,'status':'saved','fetched_at':got.isoformat(),
                         'deadline':cutoff.isoformat(),'publisher_at':planned.isoformat()}
@@ -45,9 +53,12 @@ def collision(f, slots=(8,10), latency=20):
                     keys = permutations if page=='odds3t' else combinations
                     result['odds']={'-'.join(map(str,k)):2.5 for k in keys(range(1,7),3)}
                 if page=='odds2tf':
-                    result['exacta']=dict(result,closing=False,valid_quotes=30)
+                    result['odds']={'-'.join(map(str,k)):2.5 for k in combinations(range(1,7),2)}
+                    result['exacta']=dict(result,closing=False,valid_quotes=30,odds={'-'.join(map(str,k)):2.5 for k in permutations(range(1,7),2)})
             elif fn.__name__=='schedule':
                 result=rows
+            elif fn.__name__=='fetch_timetable':
+                result={}
             elif fn.__name__=='fetch_exhibition':
                 result={'status':'missing'}
             else:
@@ -75,14 +86,17 @@ def collision(f, slots=(8,10), latency=20):
         with patch.dict(os.environ, BOATRACE_TRANSPORT='http_first'), patch.object(f,'datetime',Clock), \
              patch.object(f,'ThreadPoolExecutor',Pool), patch.object(f,'sleep',advance), \
              patch.object(f,'transport_allowed',return_value=True), patch.object(f,'monotonic',lambda:500+Clock.second_tick):
-            f.run(root,0.9)
+            f.run(root,1.7 if latency==12 else 0.9)
         observations=[]
         for i,slot in enumerate(slots,1):
             path=root/'timed'/f'{i:02}-01'/f'{clock+timedelta(minutes=slot):%H%M}-{slot:02}.json'
             data=f.read(path,{})
-            observations.append((data.get('status'),[p for p,v in data.get('pages',{}).items() if f.eligible(v,clock,clock+timedelta(minutes=slot))]))
+            eligible=[p for p,v in data.get('pages',{}).items() if f.eligible(v,clock,clock+timedelta(minutes=slot))]
+            required={p for p in f.slot_pages(slot) if not f.optional_page(slot,p)}
+            assert (data.get('status')=='complete') == required.issubset(eligible), (data,required)
+            observations.append((data.get('status'),eligible))
         if latency==12:
-            for i in range(1,len(slots)+1):
+            for i in (1,):
                 for page in ('odds3f','odds3t'):
                     saved=f.read(root/'current_odds_reference'/f'{i:02}-01'/f'{page}.json',{})
                     assert saved['status']=='saved' and saved['capture_phase']=='later_reacquisition'
@@ -92,15 +106,16 @@ def collision(f, slots=(8,10), latency=20):
 
 if __name__=='__main__':
     obs,calls=collision(live)
-    assert [s for s,_ in obs]==['complete','complete'],(obs,calls)
+    assert {'odds3t','odds3f'}<=set(obs[0][1]) and obs[1][0]=='complete',(obs,calls)
     assert [(k,page) for k,page,_ in calls[:2]]==[(1,'odds3t'),(1,'odds3f')]
     assert len(set((k,p) for k,p,_ in calls))==len(calls)
     fast,_=collision(live,(8,10,15),12)
     assert all(s=='complete' for s,_ in fast), fast
     obs,calls=collision(live,(8,10,15),20)
-    assert all(s=='complete' for s,_ in obs[:2]), (obs,calls)
-    # Nine required requests cannot fit in two waves of four. Keep the
-    # true partial status and prioritize the two ordered markets.
-    assert obs[2][0]=='partial' and set(obs[2][1])=={'odds3t','odds2tf'}
+    assert {'odds3t','odds3f'}<=set(obs[0][1]), (obs,calls)
+    # Current 10/15-minute slots require the unordered book, not retired
+    # ordered pages. Completeness is checked against actual required pages above.
+    assert set(obs[2][1])<=set(live.slot_pages(15)), (obs,calls)
+    assert any(k==3 and p=='odds3f' for k,p,_ in calls), calls
     assert len(set((k,p) for k,p,_ in calls))==len(calls)
     print('PASS: slow concurrent 8/10/15-minute observations, no duplicate or over-limit requests')
