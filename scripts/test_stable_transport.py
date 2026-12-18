@@ -251,5 +251,7 @@ with patch.dict(os.environ,BOATRACE_PREFER_BROWSER='0',BOATRACE_BROWSER_PAGES='p
         assert t.fetch('https://www.boatrace.jp/owpc/pc/race/'+page,lambda body:False)==b'http'
     assert browser.call_count==5 and direct.call_count==2
     assert t.snapshot()['browser_configured_pages']==['beforeinfo','odds2tf','odds3t','pay','raceresult']
-assert "BOATRACE_BROWSER_PAGES: 'pay,raceresult,beforeinfo,odds3t,odds2tf'" in workflow
+# Browser routing order is immaterial; the final trio lane is now included.
+configured = next(line.split("'",2)[1] for line in workflow.splitlines() if "BOATRACE_BROWSER_PAGES:" in line)
+assert set(configured.split(","))=={"pay","raceresult","beforeinfo","odds3t","odds2tf","odds3f"}
 print('PASS: scoped browser-first production routes and verified schedule recovery without cooldown bypass')
