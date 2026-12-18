@@ -37,6 +37,7 @@ jobs:
         env:
           BOATRACE_TRANSPORT: http_first
           GH_TOKEN: ${{ github.token }}
+          PUBLISH_BRANCH: 'boatrace-staging-odds2tf'
           BOATRACE_ODDS_ONLY: '1'
           BOATRACE_ODDS_PAGE: 'odds2tf'
           OPENBLAS_NUM_THREADS: '1'
@@ -49,4 +50,4 @@ jobs:
           minutes="${{ inputs.minutes || '3' }}"
           "$python" fast_live.py "$data_dir/live" --minutes "$minutes"
           bash scripts/publish-live.sh "$data_dir"
-          gh workflow run independent-live.yml --repo "$GITHUB_REPOSITORY" --ref main
+          gh workflow run integrate-live.yml --repo "$GITHUB_REPOSITORY" --ref main
