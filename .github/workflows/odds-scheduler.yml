@@ -1,0 +1,29 @@
+name: BOAT RACE odds scheduler
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: boatrace-odds-scheduler
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: ${{ github.repository == 'kengoaota/boatrace-analysis' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch independent odds collectors
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for workflow in odds2tf-only.yml odds3t-only.yml odds3f-only.yml; do
+            gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref main
+          done
