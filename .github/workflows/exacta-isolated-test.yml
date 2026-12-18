@@ -19,29 +19,42 @@ jobs:
       - name: Open exacta page once
         run: |
           python - <<'PY'
-          import time, json
+          import time, json, itertools
           from playwright.sync_api import sync_playwright
-          url = 'https://www.boatrace.jp/owpc/pc/race/odds2tf?rno=4&jcd=14&hd=20261218'
+          expected = {f'{a}-{b}' for a,b in itertools.permutations(range(1,7),2)}
+          reports = []
           with sync_playwright() as p:
               browser = p.chromium.launch()
               page = browser.new_page()
-              start = time.monotonic()
-              response = page.goto(url, wait_until='domcontentloaded', timeout=30000)
-              tables = page.locator('table').all()
-              candidates = []
-              for table in tables:
-                  cells = table.locator('.oddsPoint').all_text_contents()
-                  if len(cells) == 30:
-                      candidates.append(cells)
-                      print('table headers and rows:', json.dumps(table.locator('tr').evaluate_all("rows => rows.map(r => Array.from(r.cells).map(c => ({text:c.innerText, rowspan:c.rowSpan, colspan:c.colSpan, cls:c.className})))"), ensure_ascii=False))
-              print('table odds counts:', [t.locator('.oddsPoint').count() for t in tables])
-              cells = candidates[0] if len(candidates) == 1 else []
-              values = [v.strip() for v in cells]
-              report = dict(status=response.status if response else None, seconds=round(time.monotonic()-start,2), cell_count=len(values), values=values, zero_count=sum(float(v)==0 for v in values), positive_count=sum(float(v)>0 for v in values))
-              print(json.dumps(report, ensure_ascii=False))
-              open('exacta-test.json','w').write(json.dumps(report))
+              for venue, race in [('14',4),('21',3),('10',3)]:
+                  start = time.monotonic()
+                  report = dict(venue=venue,race=race)
+                  try:
+                      response = page.goto(f'https://www.boatrace.jp/owpc/pc/race/odds2tf?rno={race}&jcd={venue}&hd=20261218',wait_until='domcontentloaded',timeout=30000)
+                      report['status'] = response.status
+                      tables = [t for t in page.locator('table').all() if t.locator('.oddsPoint').count()==30]
+                      assert len(tables)==1
+                      rows = tables[0].locator('tr').evaluate_all("rows => rows.map(r => Array.from(r.cells).map(c => c.innerText.trim()))")
+                      assert len(rows)==6 and all(len(row)==12 for row in rows)
+                      first = [int(x) for x in rows[0][::2]]
+                      odds = {}
+                      for row in rows[1:]:
+                          for i,a in enumerate(first):
+                              b=int(row[2*i])
+                              key=f'{a}-{b}'
+                              assert key not in odds
+                              odds[key]=float(row[2*i+1])
+                      assert set(odds)==expected and all(v>=0 for v in odds.values())
+                      report.update(odds=odds,zero_keys=[k for k,v in odds.items() if v==0],passed=response.status==200)
+                  except Exception as e:
+                      report.update(passed=False,error=str(e))
+                  report['seconds']=round(time.monotonic()-start,2)
+                  reports.append(report)
+                  print(json.dumps(report,ensure_ascii=False))
+                  time.sleep(2)
               browser.close()
-              assert report['status'] == 200 and len(values) == 30 and all(v.replace('.','',1).isdigit() for v in values)
+          open('exacta-test.json','w').write(json.dumps(reports))
+          assert all(r['passed'] for r in reports)
           PY
       - uses: actions/upload-artifact@v4
         if: always()
