@@ -69,11 +69,11 @@ def legacy_months(root,venue,day,expert):
 def prior_months(root,venue,day,expert):
     return legacy_months(root,venue,day,expert)
 
-def exact_record(record,cutoff,now):
+def exact_record(record,cutoff,now,*,allow_late_calculation=False):
     from .runtime import KEYS,ORDERS
     planned=cutoff-timedelta(minutes=8)
     if record.get('slot')!=8 or record.get('deadline')!=cutoff.isoformat() or record.get('planned_at')!=planned.isoformat():return False
-    if not planned<=now<cutoff or now>planned+timedelta(seconds=90):return False
+    if not planned<=now<cutoff or (not allow_late_calculation and now>planned+timedelta(seconds=90)):return False
     if record.get('publisher_skew_seconds',999)>120:return False
     pages=record.get('pages',{})
     for kind,keys in [('odds3f',set(KEYS)),('odds3t',{'-'.join(map(str,k)) for k in ORDERS})]:
