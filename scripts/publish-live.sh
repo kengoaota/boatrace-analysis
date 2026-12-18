@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$1"
+target_branch="${PUBLISH_BRANCH:-boatrace-live}"
 git -C "$root" add -- live/
 if git -C "$root" diff --cached --quiet; then
   exit 0
@@ -13,10 +14,10 @@ git -C "$root" -c user.name='github-actions[bot]' \
 # update the same status/quote files; the current collector's validated
 # observation wins those conflicts, while unrelated remote files are retained.
 for attempt in 1 2 3 4 5; do
-  git -C "$root" fetch --no-tags origin boatrace-live || true
+  git -C "$root" fetch --no-tags origin "$target_branch" || true
   if git -C "$root" -c merge.renormalize=true \
-       rebase -X theirs origin/boatrace-live && \
-     git -C "$root" push origin HEAD:refs/heads/boatrace-live; then
+       rebase -X theirs "origin/$target_branch" && \
+     git -C "$root" push origin "HEAD:refs/heads/$target_branch"; then
     exit 0
   fi
   git -C "$root" rebase --abort 2>/dev/null || true
