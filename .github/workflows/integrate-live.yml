@@ -33,124 +33,100 @@ jobs:
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git fetch --no-tags origin boatrace-live
-          git switch --detach FETCH_HEAD
-          # Odds lanes write different pages into the same timed JSON file.
-          # A normal merge chooses one whole file and silently drops the other
-          # lane. Merge the page maps before committing each staging branch.
-          merge_timed_snapshots() {
-            local branch="$1"
-            day="$(TZ=Asia/Tokyo date +%F)"
-            git ls-tree -r --name-only "origin/$branch" -- "live/$day/timed" | while IFS= read -r path; do
-              case "$path" in
-                live/*/timed/*.json) ;;
-                *) continue ;;
-              esac
-              current="$RUNNER_TEMP/timed-current.json"
-              incoming="$RUNNER_TEMP/timed-incoming.json"
-              if ! git show "HEAD:$path" >"$current" 2>/dev/null; then echo "{}" >"$current"; fi
-              if ! git show "origin/$branch:$path" >"$incoming" 2>/dev/null; then continue; fi
-              python3 - "$current" "$incoming" "$path" <<'PY'
-          import json,sys
-          from datetime import datetime
-          current_path,incoming_path,path=sys.argv[1:]
-          def load(name):
-              try:
-                  with open(name,encoding="utf-8") as fh:
-                      value=json.load(fh)
-                  return value if isinstance(value,dict) else {}
-              except (OSError,ValueError):
-                  return {}
-          def stamp(value):
-              try:
-                  return datetime.fromisoformat(str(value)).timestamp()
-              except (TypeError,ValueError,OSError):
-                  return -1
-          def rank(value):
-              if not isinstance(value,dict): return (False,0,-1)
-              try: count=int(value.get("valid_quotes",0) or 0)
-              except (TypeError,ValueError): count=0
-              return (value.get("status")=="saved",count,stamp(value.get("fetched_at")))
-          a,b=load(current_path),load(incoming_path)
-          out=dict(a or b)
-          pages=dict((a.get("pages") or {}))
-          for name,value in (b.get("pages") or {}).items():
-              if name not in pages or rank(value)>rank(pages[name]):
-                  pages[name]=value
-          required=[]
-          optional=[]
-          for source in (a,b):
-              for name in source.get("required_pages") or []:
-                  if name not in required: required.append(name)
-              for name in source.get("optional_pages") or []:
-                  if name not in optional: optional.append(name)
-          if not required:
-              required=list(pages)
-          for source in (b,a):
-              for key,value in source.items():
-                  if key not in {"pages","page_status","attempts","required_pages","optional_pages","status","publisher_skew_seconds"} and (key not in out or out[key] in (None,"",{},[])):
-                      out[key]=value
-          attempts=[]; seen=set()
-          for source in (a,b):
-              for item in source.get("attempts") or []:
-                  marker=json.dumps(item,ensure_ascii=False,sort_keys=True)
-                  if marker not in seen:
-                      seen.add(marker); attempts.append(item)
-          out["pages"]=pages
-          out["required_pages"]=required
-          out["optional_pages"]=optional
-          out["page_status"]={name:(pages.get(name) or {}).get("status","missing") for name in dict.fromkeys(required+list(pages))}
-          out["status"]="complete" if required and all(out["page_status"].get(name)=="saved" for name in required) else ("partial" if pages else "missed")
-          out["attempts"]=attempts
-          left=(pages.get("odds3f") or {}).get("publisher_at")
-          right=(pages.get("odds3t") or {}).get("publisher_at")
-          if left and right:
-              out["publisher_skew_seconds"]=abs(stamp(left)-stamp(right))
-          with open(path,"w",encoding="utf-8") as fh:
-              json.dump(out,fh,ensure_ascii=False,separators=(",",":"))
-              fh.write("\n")
+          cat >"$RUNNER_TEMP/merge-odds.py" <<'PY'
+          import io,json,subprocess,sys,tarfile
+          from datetime import datetime,timedelta,timezone
+          from pathlib import Path
+          JST=timezone(timedelta(hours=9))
+          def git(*args):
+              return subprocess.check_output(["git",*args])
+          def read(path):
+              return json.loads(path.read_bytes()) if path.exists() else {}
+          def stamp(s):
+              try:return datetime.fromisoformat(str(s)).timestamp()
+              except (TypeError,ValueError,OSError):return -1
+          def rank(p):
+              return (p.get("status")=="saved",int(p.get("valid_quotes") or 0))
+          def merge(a,b):
+              if a and (a.get("deadline")!=b.get("deadline") or a.get("slot")!=b.get("slot")):
+                  raise ValueError("timed snapshot identity mismatch")
+              out=dict(a or b)
+              pages=dict(a.get("pages") or {})
+              for name,p in (b.get("pages") or {}).items():
+                  if name not in pages or rank(p)>rank(pages[name]):
+                      pages[name]=p
+              for key in ("required_pages","optional_pages"):
+                  out[key]=list(dict.fromkeys((a.get(key) or [])+(b.get(key) or [])))
+              required=out["required_pages"] or list(pages)
+              out["required_pages"]=required
+              out["pages"]=pages
+              out["page_status"]={k:pages.get(k,{}).get("status","missing") for k in dict.fromkeys(required+list(pages))}
+              out["status"]="complete" if required and all(out["page_status"][k]=="saved" for k in required) else "partial" if pages else "missed"
+              attempts={}
+              for p in (a.get("attempts") or [])+(b.get("attempts") or []):
+                  attempts[json.dumps(p,sort_keys=True,ensure_ascii=False)]=p
+              out["attempts"]=list(attempts.values())
+              l=stamp(pages.get("odds3f",{}).get("publisher_at"))
+              r=stamp(pages.get("odds3t",{}).get("publisher_at"))
+              if min(l,r)>=0:out["publisher_skew_seconds"]=abs(l-r)
+              return out
+          def integrate(ref,day):
+              root="live/"+day
+              # Read each lane's immutable snapshot in one archive, without a full-history merge.
+              dirs=[root+"/timed",root+"/delayed_odds",root+"/delayed_odds_attempts",root+"/slot_diagnostics",root+"/current_odds_history",root+"/current_odds_reference",root+"/current_odds_attempts"]
+              present=[d for d in dirs if git("ls-tree",ref,"--",d).strip()]
+              if not present:return
+              with tarfile.open(fileobj=io.BytesIO(git("archive",ref,"--",*present))) as tar:
+                  for m in tar:
+                      if not m.isfile() or not m.name.endswith(".json"):continue
+                      path=Path(m.name)
+                      incoming=json.load(tar.extractfile(m))
+                      current=read(path)
+                      if "/timed/" in m.name:
+                          out=merge(current,incoming)
+                      elif not current:
+                          out=incoming
+                      elif "/delayed_odds/" in m.name or "/current_odds_reference/" in m.name:
+                          out=incoming if rank(incoming)>rank(current) else current
+                      elif "/attempts/" in m.name or "_attempts/" in m.name or "/slot_diagnostics/" in m.name:
+                          out=incoming if stamp(incoming.get("fetched_at"))>stamp(current.get("fetched_at")) else current
+                      else:
+                          out=current
+                      if out!=current:
+                          path.parent.mkdir(parents=True,exist_ok=True)
+                          path.write_text(json.dumps(out,ensure_ascii=False,separators=(",",":"))+"\n")
+          if __name__=="__main__":
+              now=datetime.now(JST).date()
+              for ref in sys.argv[1:]:
+                  for d in (now-timedelta(days=1),now):
+                      integrate(ref,str(d))
           PY
-              git add -- "$path"
-            done
-          }
-          changed=0
-          for branch in boatrace-staging-production boatrace-staging-cutoff boatrace-staging-odds2tf boatrace-staging-odds3t boatrace-staging-odds3f; do
-            if ! git fetch --no-tags origin "$branch"; then
-              continue
+          refs=()
+          for branch in boatrace-staging-odds2tf boatrace-staging-odds3t boatrace-staging-odds3f; do
+            if git fetch --no-tags --depth=1 origin "+refs/heads/$branch:refs/remotes/origin/$branch"; then
+              refs+=("origin/$branch")
             fi
-            changed=1
-            # Keep accumulated pages while importing each odds lane. A
-            # whole-file "theirs" merge would discard earlier lane pages.
-            if git merge --no-commit -s ours "origin/$branch"; then
-              while IFS= read -r path; do
-                case "$path" in
-                  live/*/timed/*.json) continue ;;
-                  live/*) git checkout "origin/$branch" -- "$path" || true ;;
-                esac
-              done < <(git diff --name-only HEAD "origin/$branch" -- live/)
-              merge_timed_snapshots "$branch"
-              git add -- live/
-              git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --no-edit || true
-              continue
-            fi
-            git merge --abort || true
           done
-          if [ "$changed" -eq 0 ]; then
-            echo 'No staging branches are available; nothing to integrate.'
+          if [ "${#refs[@]}" -eq 0 ]; then
+            echo 'No odds staging branches are available.'
             exit 0
           fi
           for attempt in 1 2 3 4 5; do
+            git fetch --no-tags --depth=1 origin +refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
+            git switch --detach origin/boatrace-live
+            # Recompute against the newest live snapshot on every push conflict.
+            python3 "$RUNNER_TEMP/merge-odds.py" "${refs[@]}"
+            git add -- live/
+            if git diff --cached --quiet; then
+              echo 'All staged odds already present.'
+              exit 0
+            fi
+            git commit -m 'Integrate saved odds pages without replacing live predictions'
             if git push origin HEAD:refs/heads/boatrace-live; then
               gh workflow run independent-live.yml --repo "$GITHUB_REPOSITORY" --ref main
               exit 0
             fi
-            git fetch --no-tags origin boatrace-live
-            git rebase -X theirs origin/boatrace-live || {
-              git checkout --theirs -- live/
-              git add -- live/
-              git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --no-edit || true
-            }
-            sleep $((attempt * 2))
+            sleep "$((attempt * 2))"
           done
           echo 'integration push failed after 5 retries' >&2
           exit 1
