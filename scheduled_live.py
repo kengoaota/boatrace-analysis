@@ -20,9 +20,9 @@ SLOTS = ({
     20: (ODDS_PAGE,), 15: (ODDS_PAGE,), 10: (ODDS_PAGE,), 8: (ODDS_PAGE,),
 } if os.environ.get('BOATRACE_ODDS_ONLY') == '1' else {
     20: ('racelist', 'beforeinfo'),
-    15: ('odds3f',),
-    10: ('odds3f', 'beforeinfo'),
-    8: ('odds3f', 'beforeinfo'),
+    15: ('beforeinfo',),
+    10: ('beforeinfo',),
+    8: ('beforeinfo',),
 })
 WINDOW = timedelta(seconds=55)
 OPTIONAL_PAGES = set()
