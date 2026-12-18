@@ -19,6 +19,13 @@ from collection_timing import critical, maintenance_allowed, protected_window, s
 SLOTS={20:('odds3f','racelist','beforeinfo'),
        15:('odds3f',),10:('odds3f','beforeinfo'),
        8:('odds3f','odds3t','beforeinfo','odds2tf')}
+ODDS_ONLY_PAGE = (
+    os.environ.get('BOATRACE_ODDS_PAGE')
+    if os.environ.get('BOATRACE_ODDS_ONLY') == '1' else None
+)
+def slot_pages(slot):
+    pages=SLOTS[slot]
+    return tuple(p for p in pages if ODDS_ONLY_PAGE is None or p==ODDS_ONLY_PAGE)
 OPTIONAL=set()
 def optional_page(slot,page):
     return page in OPTIONAL or (slot==10 and page=='beforeinfo')
@@ -143,13 +150,13 @@ def choose_exacta_observation(old,new,planned,deadline):
 
 def record(root,day,key,deadline,slot,pages,attempts):
     planned=deadline-timedelta(minutes=slot)
-    required=[p for p in SLOTS[slot] if not optional_page(slot,p)]
+    required=[p for p in slot_pages(slot) if not optional_page(slot,p)]
     ok=all(eligible(pages.get(p,{}),planned,deadline) for p in required)
     payload={'slot':slot,'deadline':stamp(deadline),'planned_at':stamp(planned),
              'status':'complete' if ok else 'partial' if pages else 'missed',
              'pages':pages,'attempts':attempts,'required_pages':required,
-             'optional_pages':[p for p in SLOTS[slot] if optional_page(slot,p)],
-             'page_status':{p:pages.get(p,{}).get('status','missing') for p in SLOTS[slot]}}
+             'optional_pages':[p for p in slot_pages(slot) if optional_page(slot,p)],
+             'page_status':{p:pages.get(p,{}).get('status','missing') for p in slot_pages(slot)}}
     pair=[pages.get(p,{}) for p in ('odds3f','odds3t')]
     if all(eligible(p,planned,deadline) and p.get('publisher_at') for p in pair):
         a,b=(datetime.fromisoformat(p['publisher_at']) for p in pair)
@@ -176,7 +183,9 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
         end=min(end,until)
     root.mkdir(parents=True,exist_ok=True)
     policy=root/'collection_policy.json'
-    if read(policy,{}).get('version')!='exhibition-first-v4-exacta-priority':write_json(policy,{'version':'exhibition-first-v4-exacta-priority','slots':SLOTS,'required_pages':{n:[p for p in pages if not optional_page(n,p)] for n,pages in SLOTS.items()},'flexible_preview_window_minutes':20,'started_at':stamp(datetime.now(JST))})
+    policy_version=f'exhibition-first-v4-exacta-priority:{ODDS_ONLY_PAGE or "full"}'
+    if read(policy,{}).get('version')!=policy_version:
+        write_json(policy,{'version':policy_version,'slots':{n:slot_pages(n) for n in SLOTS},'required_pages':{n:[p for p in slot_pages(n) if not optional_page(n,p)] for n in SLOTS},'flexible_preview_window_minutes':20,'started_at':stamp(datetime.now(JST))})
     active=read(root/'schedule.json',{}).get('races',{})
     limits=LIMITS.copy()
     jobs={}; tasks=set(); attempts=defaultdict(int); retry_at={}; cache={}; errors={}
@@ -184,7 +193,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
     diagnostic_ids={}
     schedule_at=monotonic(); archive_at=0; status_at=0; last_work=monotonic()
     timetable_checked=set()
-    reference_pending=os.environ.get('BOATRACE_REACQUIRE_ODDS')=='1' or 3<=datetime.now(JST).hour<23
+    reference_pending=(not ODDS_ONLY_PAGE) and (os.environ.get('BOATRACE_REACQUIRE_ODDS')=='1' or 3<=datetime.now(JST).hour<23)
     reference_seen={}
     if reference_pending:
         limits['reference']=2
@@ -212,6 +221,8 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
             write_slot_diagnostic(root,ident,diagnostic_id,'submitted')
         return True
     def result_backlog():
+        if ODDS_ONLY_PAGE:
+            return [],[]
         posted=[(key,row) for key,row in active.items() if row.get('status')=='result_posted' and (not venue or row['venue']==venue)]
         missing=[(key,row) for key,row in posted if not (root/'results'/f'{key}.json').is_file()]
         return posted,sorted(missing,key=lambda x:(x[1].get('deadline_jst') or '99:99',x[0]))
@@ -231,7 +242,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
             cache[ident]=(dict(old.get('pages',{})),log,old.get('status'))
             # A new runner inherits the same per-page attempt budget.
             for attempt in log:
-                if attempt.get('page') in SLOTS[slot]:
+                if attempt.get('page') in slot_pages(slot):
                     attempts['slot',key,deadline,slot,attempt['page']]+=1
         return cache[ident]
     def fetch_guard(row,page,deadline,planned):
@@ -410,6 +421,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
             exhibition_waiting=False
             # Independent exhibition queue, before schedule refresh, odds and reference jobs.
             for key,row in sorted(active.items(),key=lambda x:x[1].get('deadline_jst') or '99:99'):
+                if ODDS_ONLY_PAGE:continue
                 if venue and row['venue']!=venue:continue
                 if row.get('status')!='scheduled' or not row.get('deadline_jst'):continue
                 deadline=clock_at(day,row['deadline_jst'])
@@ -438,6 +450,8 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
             venues={r['venue'] for r in active.values() if not r.get('deadline_jst')}
             if now.hour<8:
                 venues.update(r['venue'] for r in active.values() if r['venue'] not in timetable_checked and not (root/'venue_timetables'/f"{r['venue']:02}.json").exists())
+            if ODDS_ONLY_PAGE:
+                venues=set()
             for v in sorted(venues):
                 if protected:break
                 ident=('timetable',v)
@@ -456,11 +470,12 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                         results.append((key,row))
                     continue
                 if row['status']!='scheduled' or not deadline:continue
-                need=entry_request(root,key,deadline,now)
+                need=None if ODDS_ONLY_PAGE else entry_request(root,key,deadline,now)
                 if need:
                     if need=='revision':revised.add(key)
                     entries.append((key,row,deadline))
-                for slot,pages_needed in SLOTS.items():
+                for slot in SLOTS:
+                    pages_needed=slot_pages(slot)
                     planned=deadline-timedelta(minutes=slot)
                     if planned-timedelta(seconds=55)<=now<planned:
                         imminent.append(planned)
