@@ -99,7 +99,7 @@ jobs:
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            end=$((SECONDS+300))
+            end=$((SECONDS+60))
           else
             end=$((SECONDS+10800))
           fi
