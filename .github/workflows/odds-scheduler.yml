@@ -23,11 +23,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
+          set -u
           end=$((SECONDS+10800))
           while (( SECONDS < end )); do
             for workflow in odds2tf-only.yml odds3t-only.yml odds3f-only.yml; do
-              gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref main
+              active="$(gh run list --workflow "$workflow" --repo "$GITHUB_REPOSITORY" --limit 50 --json status --jq '[.[] | select(.status != "completed")] | length' 2>/dev/null || echo 0)"
+              if [[ "$active" == "0" ]]; then
+                gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref main || true
+              else
+                echo "skip $workflow: $active active run(s)"
+              fi
             done
             sleep 300
           done
+          gh workflow run odds-scheduler.yml --repo "$GITHUB_REPOSITORY" --ref main || true
