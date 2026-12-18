@@ -33,10 +33,11 @@ jobs:
                   cells = table.locator('.oddsPoint').all_text_contents()
                   if len(cells) == 30:
                       candidates.append(cells)
+                      print('table headers and rows:', json.dumps(table.locator('tr').evaluate_all("rows => rows.map(r => Array.from(r.cells).map(c => ({text:c.innerText, rowspan:c.rowSpan, colspan:c.colSpan, cls:c.className})))"), ensure_ascii=False))
               print('table odds counts:', [t.locator('.oddsPoint').count() for t in tables])
               cells = candidates[0] if len(candidates) == 1 else []
               values = [v.strip() for v in cells]
-              report = dict(status=response.status if response else None, seconds=round(time.monotonic()-start,2), cell_count=len(values), values=values)
+              report = dict(status=response.status if response else None, seconds=round(time.monotonic()-start,2), cell_count=len(values), values=values, zero_count=sum(float(v)==0 for v in values), positive_count=sum(float(v)>0 for v in values))
               print(json.dumps(report, ensure_ascii=False))
               open('exacta-test.json','w').write(json.dumps(report))
               browser.close()
