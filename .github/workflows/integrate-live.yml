@@ -1,0 +1,48 @@
+name: BOAT RACE live integration
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows:
+      - BOAT RACE 2連単 odds collection
+      - BOAT RACE 3連単 odds collection
+      - BOAT RACE 3連複 odds collection
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: boatrace-live-integrator
+  cancel-in-progress: false
+
+jobs:
+  integrate:
+    if: ${{ github.repository == 'kengoaota/boatrace-analysis' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Integrate staging branches
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch --no-tags origin boatrace-live
+          git switch --detach FETCH_HEAD
+          for branch in boatrace-staging-odds2tf boatrace-staging-odds3t boatrace-staging-odds3f; do
+            if ! git fetch --no-tags origin "$branch"; then
+              continue
+            fi
+            if git merge --no-edit -X theirs "origin/$branch"; then
+              continue
+            fi
+            git checkout --theirs -- live/
+            git add -- live/
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --no-edit || true
+          done
+          git push origin HEAD:refs/heads/boatrace-live
+          gh workflow run independent-live.yml --repo "$GITHUB_REPOSITORY" --ref main
