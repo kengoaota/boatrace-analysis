@@ -223,7 +223,12 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
     def result_backlog():
         if ODDS_ONLY_PAGE:
             return [],[]
-        posted=[(key,row) for key,row in active.items() if row.get('status')=='result_posted' and (not venue or row['venue']==venue)]
+        current=datetime.now(JST)
+        def due(row):
+            if row.get('status')=='result_posted':return True
+            if row.get('status')!='scheduled' or not row.get('deadline_jst'):return False
+            return current>=clock_at(day,row['deadline_jst'])+timedelta(minutes=5)
+        posted=[(key,row) for key,row in active.items() if due(row) and (not venue or row['venue']==venue)]
         missing=[(key,row) for key,row in posted if not (root/'results'/f'{key}.json').is_file()]
         return posted,sorted(missing,key=lambda x:(x[1].get('deadline_jst') or '99:99',x[0]))
     def result_status():
