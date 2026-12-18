@@ -33,7 +33,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git fetch --no-tags origin boatrace-live
           git switch --detach FETCH_HEAD
-          for branch in boatrace-staging-odds2tf boatrace-staging-odds3t boatrace-staging-odds3f; do
+          for branch in boatrace-staging-production boatrace-staging-cutoff boatrace-staging-odds2tf boatrace-staging-odds3t boatrace-staging-odds3f; do
             if ! git fetch --no-tags origin "$branch"; then
               continue
             fi
