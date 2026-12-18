@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: boatrace-odds2tf-only
@@ -30,10 +31,14 @@ jobs:
       - name: Install runtime
         run: |
           python3 -m venv "$RUNNER_TEMP/boat-venv"
-          "$RUNNER_TEMP/boat-venv/bin/pip" install beautifulsoup4==4.13.5 numpy==2.2.6 lxml==5.4.0 requests==2.32.5
+          "$RUNNER_TEMP/boat-venv/bin/pip" install beautifulsoup4==4.13.5 numpy==2.2.6 lxml==5.4.0 requests==2.32.5 playwright==1.52.0
+          "$RUNNER_TEMP/boat-venv/bin/python" -m playwright install chromium
       - name: Collect 2連単 odds only
         env:
-          BOATRACE_TRANSPORT: http_first
+          BOATRACE_TRANSPORT: browser
+          BOATRACE_BROWSER_PAGES: 'odds2tf'
+          BOATRACE_PREFER_BROWSER: '1'
+          GH_TOKEN: ${{ github.token }}
           BOATRACE_ODDS_ONLY: '1'
           BOATRACE_ODDS_PAGE: 'odds2tf'
           OPENBLAS_NUM_THREADS: '1'
@@ -46,3 +51,4 @@ jobs:
           minutes="${{ inputs.minutes || '3' }}"
           "$python" fast_live.py "$data_dir/live" --minutes "$minutes"
           bash scripts/publish-live.sh "$data_dir"
+          gh workflow run independent-live.yml --repo "$GITHUB_REPOSITORY" --ref main
