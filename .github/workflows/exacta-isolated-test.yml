@@ -30,7 +30,34 @@ jobs:
                   start = time.monotonic()
                   report = dict(venue=venue,race=race)
                   try:
-                      response = page.goto(f'https://www.boatrace.jp/owpc/pc/race/odds2tf?rno={race}&jcd={venue}&hd=20261218',wait_until='domcontentloaded',timeout=30000)
+                      response = page.goto(f'https://www.boatrace.jp/owpc/pc/race/odds2tf?rno={race}&jcd={venue}&hd=20261218', wait_until='domcontentloaded', timeout=30000)
                       report['status'] = response.status
-                      tables = [t for t in page.locator('table').all() if t.locator('.oddsPoint').count()==30]
-                      assert len(tables)==1
+                      tables = [t for t in page.locator('table').all() if t.locator('.oddsPoint').count() == 30]
+                      assert len(tables) == 1, f'expected one exacta table, found {len(tables)}'
+                      rows = tables[0].locator('tr').evaluate_all("rows => rows.map(r => Array.from(r.cells).map(c => c.innerText.trim()))")
+                      assert len(rows) == 6 and all(len(row) == 12 for row in rows), f'bad rows: {rows}'
+                      first = [int(x) for x in rows[0][::2]]
+                      odds = {}
+                      for row in rows[1:]:
+                          for i, a in enumerate(first):
+                              b = int(row[2*i])
+                              key = f'{a}-{b}'
+                              assert key not in odds
+                              odds[key] = float(row[2*i+1])
+                      assert set(odds) == expected and all(v >= 0 for v in odds.values())
+                      report.update(odds=odds, zero_keys=[k for k,v in odds.items() if v == 0], passed=response.status == 200)
+                  except Exception as e:
+                      report.update(passed=False, error=repr(e))
+                  report['seconds'] = round(time.monotonic() - start, 2)
+                  reports.append(report)
+                  print(json.dumps(report, ensure_ascii=False))
+                  time.sleep(2)
+              browser.close()
+          open('exacta-test.json','w').write(json.dumps(reports))
+          assert all(r['passed'] for r in reports)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exacta-test
+          path: exacta-test.json
