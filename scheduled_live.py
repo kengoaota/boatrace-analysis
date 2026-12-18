@@ -15,11 +15,9 @@ from exacta_odds import exacta_observation
 from odds_metadata import odds_metadata
 from early_odds_policy import quote_coverage, choose_timed_quote
 
+ODDS_PAGE = os.environ.get('BOATRACE_ODDS_PAGE', 'odds2tf')
 SLOTS = ({
-    20: ('odds3t', 'odds2tf'),
-    15: ('odds3t', 'odds2tf'),
-    10: ('odds3t', 'odds2tf'),
-    8: ('odds3t', 'odds2tf'),
+    20: (ODDS_PAGE,), 15: (ODDS_PAGE,), 10: (ODDS_PAGE,), 8: (ODDS_PAGE,),
 } if os.environ.get('BOATRACE_ODDS_ONLY') == '1' else {
     20: ('racelist', 'beforeinfo'),
     15: ('odds3f',),
