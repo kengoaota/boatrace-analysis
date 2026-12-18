@@ -101,7 +101,7 @@ def quant_sources(q, key, cutoff, now):
 
 
 def build(key, record, primary, quant, cutoff, now):
-    if not exact_record(record, cutoff, now):
+    if not exact_record(record, cutoff, now, allow_late_calculation=True):
         return None
     odds_page = record['pages']['odds3t']
     methods = {m:unavailable(m, 'verified source candidate unavailable') for m in MODES}
@@ -296,10 +296,10 @@ def tick(root, quant, clock=lambda:datetime.now(JST)):
         rev=cut.strftime('%H%M')
         path=root/'trifecta_reference'/key/f'{rev}.json'
         p=read_json(path)
-        if (r.get('status') == 'scheduled' and cut-timedelta(minutes=12) <= now <= cut-timedelta(minutes=6,seconds=30)
+        if (r.get('status') == 'scheduled' and cut-timedelta(minutes=12) <= now < cut
                 and (not p or any(not p.get('methods',{}).get(m,{}).get('combination') for m in MODES[3:]))):
             quant.refresh()
-        if r.get('status') == 'scheduled' and cut-timedelta(minutes=8) <= now <= cut-timedelta(minutes=6,seconds=30):
+        if r.get('status') == 'scheduled' and cut-timedelta(minutes=8) <= now < cut:
             rec=read_json(root/'timed'/key/f'{rev}-08.json',{})
             primary=read_json(root/'comparison_weather_free'/key/f'{rev}.json',{})
             q=quant.read(root.name,key,rev) if not p or any(
