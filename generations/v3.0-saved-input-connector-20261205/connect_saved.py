@@ -44,11 +44,16 @@ def infer(x,v,record,entry,report,now,replay):
     cut=datetime.fromisoformat(record['deadline']); f,t=(record['pages'][k] for k in ('odds3f','odds3t'))
     ts=[datetime.fromisoformat(p['fetched_at']) for p in (f,t)]
     et=datetime.fromisoformat(entry['fetched_at']); asof=max(ts+[et]) if replay else now
-    if not et<=asof<cut or (cut-asof).total_seconds()<540: raise ValueError('late entry/calculation')
+    try:
+        source_slot=int(record.get('slot',record.get('timed_slot',10)))
+    except (TypeError,ValueError):
+        source_slot=10
+    lower,upper=((420,540) if source_slot==8 else (540,720) if source_slot==10 else (0,0))
+    if not lower or not et<=asof<cut or (cut-asof).total_seconds()<lower: raise ValueError('late entry/calculation')
     if record.get('publisher_skew_seconds')!=0 or not f.get('publisher_at') or f['publisher_at']!=t.get('publisher_at'): raise ValueError('unsynchronized odds')
     pub=datetime.fromisoformat(f['publisher_at'])
     for p,t0,keys in zip((f,t),ts,(C,O)):
-        if p.get('status')!='saved' or not pub<=t0<=asof or not 540<=(cut-t0).total_seconds()<=720: raise ValueError('outside 9-12 minute window')
+        if p.get('status')!='saved' or not pub<=t0<=asof or not lower<=(cut-t0).total_seconds()<=upper: raise ValueError('outside source window')
         if set(p['odds'])!={KEY(c) for c in keys} or any(not isinstance(z,(int,float)) or isinstance(z,bool) or not math.isfinite(z) or z<=0 for z in p['odds'].values()): raise ValueError('incomplete odds')
     od=np.array([f['odds'][KEY(c)] for c in C]); market=1/od; market/=market.sum()
     p3=np.array([1/t['odds'][KEY(c)] for c in O])@G; p3/=p3.sum()
