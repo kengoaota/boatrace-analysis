@@ -30,6 +30,33 @@ def merged_features(boats,v,hist,delta):
     return x
 def read(path):
     return json.loads(path.read_text())
+
+def timed_record(root, key, cutoff):
+    # The live collector's final odds snapshot is slot 8. Keep slot 10
+    # compatible for older records, but prefer a complete record over a
+    # missed placeholder.
+    for slot in (10, 8):
+        path=root/'timed'/key/f'{cutoff:%H%M}-{slot:02d}.json'
+        try:
+            record=read(path)
+            if datetime.fromisoformat(record['deadline']) != cutoff:
+                continue
+            pages=record.get('pages') or {}
+            if record.get('status') == 'missed':
+                continue
+            if any(not isinstance(pages.get(name),dict)
+                   or not pages[name].get('fetched_at')
+                   or not isinstance(pages[name].get('odds'),dict)
+                   for name in ('odds3f','odds3t')):
+                continue
+            actual=int(record.get('slot',slot))
+            if actual not in (8,10):
+                continue
+            return path,record,actual
+        except (OSError,TypeError,ValueError,KeyError):
+            continue
+    raise FileNotFoundError(f'no complete timed odds snapshot for {key} {cutoff.isoformat()}')
+
 def history_limit(raw, day):
     # Only a short missing suffix may use a previous verified prefix.
     # The history() parser still rejects any earlier hole/corruption.
@@ -62,9 +89,7 @@ def run(root,raw,parser_path,report_path,delta_path,output,commit):
             now=datetime.now(JST)
             if not 540<=(cutoff-now).total_seconds()<=720:continue
             due+=1;v,r=map(int,key.split('-'))
-            path=root/'timed'/key/f'{cutoff:%H%M}-10.json'
-            record=read(path)
-            if datetime.fromisoformat(record['deadline'])!=cutoff or record.get('slot')!=10:raise ValueError('wrong odds revision')
+            path,record,timed_slot=timed_record(root,key,cutoff)
             if record.get('publisher_skew_seconds') is None and record['pages']['odds3f'].get('publisher_at') and record['pages']['odds3f']['publisher_at']==record['pages']['odds3t'].get('publisher_at'):record=dict(record,publisher_skew_seconds=0)
             # Require a saved official entry for the same race before the quote.
             limit=min(now,max(datetime.fromisoformat(record['pages'][k]['fetched_at']) for k in ('odds3f','odds3t')))
@@ -95,7 +120,7 @@ def run(root,raw,parser_path,report_path,delta_path,output,commit):
             result['input_commit']=commit
             result['history_through']=str(d)
             result['history_mode']='stale_complete_BK_prefix' if stale else 'complete_BK'
-            rows.append(dict(key=key,**result,**audit,entry_file_sha256=digest(ep),odds_file_sha256=digest(path)))
+            rows.append(dict(key=key,**result,timed_slot=timed_slot,**audit,entry_file_sha256=digest(ep),odds_file_sha256=digest(path)))
         except (ValueError,KeyError,TypeError,IndexError,FileNotFoundError) as e:excluded[type(e).__name__+':'+str(e)]+=1
     payload=dict(date=str(day),calculated_at=datetime.now(JST).isoformat(),input_commit=commit,model='quant-v3.0-fixed-rule',research_only=True,production_eligible=False,history_through=str(d),derived_rows=len(delta),due=due,predictions=rows,excluded=dict(excluded))
     with output.open('x') as f:json.dump(payload,f,ensure_ascii=False,indent=2,allow_nan=False)
