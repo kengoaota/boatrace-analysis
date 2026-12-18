@@ -112,7 +112,9 @@ def build(key, record, primary, quant, cutoff, now):
             for mode in MODES[:3]:
                 source = primary['methods'].get(mode)
                 if isinstance(source, dict) and source.get('model') == SOURCE_MODELS[mode]:
-                    methods[mode] = candidate(mode, source, odds_page['odds'], at.isoformat(), 8)
+                    recorded = datetime.fromisoformat(source.get('recorded_at',at.isoformat()))
+                    if at <= recorded <= now < cutoff:
+                        methods[mode] = candidate(mode, source, odds_page['odds'], recorded.isoformat(), 8)
     except (KeyError, TypeError, ValueError):
         pass
     for mode, source in quant_sources(quant, key, cutoff, now).items():
