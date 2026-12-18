@@ -140,11 +140,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BOATRACE_PUSH_URL: '' # Deadline notifications disabled
           BOATRACE_PUSH_TOKEN: ''
-          # Browser first only for public index, result/payout detail, exhibition and affected odds pages.
+          # Browser first only for public index, result/payout detail and exhibition pages.
           # All other sources retain HTTP-first and the shared cooldown.
           BOATRACE_PREFER_BROWSER: '0'
-          BOATRACE_BROWSER_PAGES: 'pay,raceresult,beforeinfo,odds2tf'
-          BOATRACE_REACQUIRE_ODDS: ${{ (inputs.reacquire == true || contains(github.event.head_commit.message, '[reacquire-odds]')) && '1' || '0' }}
+          BOATRACE_BROWSER_PAGES: 'pay,raceresult,beforeinfo'
+          BOATRACE_REACQUIRE_ODDS: '0'
         run: |
           set -euo pipefail
           python="$RUNNER_TEMP/boat-venv/bin/python"
