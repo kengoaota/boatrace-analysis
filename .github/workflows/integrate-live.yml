@@ -33,10 +33,12 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git fetch --no-tags origin boatrace-live
           git switch --detach FETCH_HEAD
+          changed=0
           for branch in boatrace-staging-production boatrace-staging-cutoff boatrace-staging-odds2tf boatrace-staging-odds3t boatrace-staging-odds3f; do
             if ! git fetch --no-tags origin "$branch"; then
               continue
             fi
+            changed=1
             if git merge --no-edit -X theirs "origin/$branch"; then
               continue
             fi
@@ -44,5 +46,22 @@ jobs:
             git add -- live/
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --no-edit || true
           done
-          git push origin HEAD:refs/heads/boatrace-live
-          gh workflow run independent-live.yml --repo "$GITHUB_REPOSITORY" --ref main
+          if [ "$changed" -eq 0 ]; then
+            echo 'No staging branches are available; nothing to integrate.'
+            exit 0
+          fi
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:refs/heads/boatrace-live; then
+              gh workflow run independent-live.yml --repo "$GITHUB_REPOSITORY" --ref main
+              exit 0
+            fi
+            git fetch --no-tags origin boatrace-live
+            git rebase -X theirs origin/boatrace-live || {
+              git checkout --theirs -- live/
+              git add -- live/
+              git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --no-edit || true
+            }
+            sleep $((attempt * 2))
+          done
+          echo 'integration push failed after 5 retries' >&2
+          exit 1
