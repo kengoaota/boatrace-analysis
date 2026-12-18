@@ -16,10 +16,10 @@ from stable_transport import recovery_required, index_verified
 from delay_recovery import delayed_record,recovery_due
 from collection_timing import critical, maintenance_allowed, protected_window, same_page_busy, timed_priority
 
-SLOTS={20:('odds3f','odds3t','racelist','beforeinfo','odds2tf'),
-       15:('odds3f','odds3t','odds2tf'),10:('odds3f','odds3t','beforeinfo','odds2tf'),
+SLOTS={20:('odds3f','racelist','beforeinfo'),
+       15:('odds3f',),10:('odds3f','beforeinfo'),
        8:('odds3f','odds3t','beforeinfo','odds2tf')}
-OPTIONAL={'odds2tf'}
+OPTIONAL=set()
 def optional_page(slot,page):
     return page in OPTIONAL or (slot==10 and page=='beforeinfo')
 LIMITS={'odds3f':4,'odds3t':4,'two_boat':2,'preview':2,'exhibition':2,'entry':2,'result':1,'closing':1,'schedule':1,'timetable':2,'archive':1,'delayed':1}
