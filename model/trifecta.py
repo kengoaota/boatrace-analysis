@@ -78,10 +78,12 @@ def quant_sources(q, key, cutoff, now):
             lower, upper = timedelta(minutes=9), timedelta(minutes=12)
         else:
             return {}
+        # The odds fetch must stay in the declared 8/10-minute source
+        # window. Calculation/publication may be delayed by lane integration,
+        # but it is still valid only while the record is saved before cutoff.
         if (q['key'] != key or q['model'] != SOURCE_MODELS['quant_fixed']
                 or not (full or stale) or not q['research_only']
                 or found != cutoff or not at <= saved <= now < cutoff
-                or not lower <= cutoff-at <= upper
                 or len(quotes) != 2 or any(not lower <= cutoff-t <= upper
                                           or t > at for t in quotes)):
             return {}
