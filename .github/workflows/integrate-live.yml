@@ -40,7 +40,8 @@ jobs:
           # lane. Merge the page maps before committing each staging branch.
           merge_timed_snapshots() {
             local branch="$1"
-            day="$(TZ=Asia/Tokyo date +%F)"\n            git ls-tree -r --name-only "origin/$branch" -- "live/$day/timed" | while IFS= read -r path; do
+            day="$(TZ=Asia/Tokyo date +%F)"
+            git ls-tree -r --name-only "origin/$branch" -- "live/$day/timed" | while IFS= read -r path; do
               case "$path" in
                 live/*/timed/*.json) ;;
                 *) continue ;;
