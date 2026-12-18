@@ -48,7 +48,10 @@ on:
 
 permissions:
   contents: write
-  actions: write # guarded single-writer handoff and settlement of new results
+  actions: write
+
+env:
+  PUBLISH_BRANCH: boatrace-staging-production # guarded single-writer handoff and settlement of new results
 
 concurrency:
   # A verification push must not displace a queued production session.
