@@ -341,9 +341,9 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                         value.update(status='missing',reason='arrived after timed window; not a formal observation')
                     if not eligible(previous,planned,deadline):
                         pages[page]=choose_timed_quote(previous,value,planned,deadline,WINDOW) if page.startswith('odds') else value
-                    if page=='odds3t' and slot in (10,15) and not fresh_trifecta(previous,planned,deadline) and fresh_trifecta(value,planned,deadline):
+                    if page=='odds3t' and slot in (8,10,15) and not fresh_trifecta(previous,planned,deadline) and fresh_trifecta(value,planned,deadline):
                         pages[page]=value
-                    if page=='odds2tf' and slot in (10,15):
+                    if page=='odds2tf' and slot in (8,10,15):
                         nested=choose_exacta_observation(previous.get('exacta',{}),value.get('exacta',{}),planned,deadline)
                         if nested and pages.get(page,{}).get('exacta')!=nested:
                             pages[page]=dict(pages.get(page,{}),exacta=nested)
