@@ -151,7 +151,7 @@ def build(root,key,entry,record,base,cutoff,history,now,preview_records=(),flexi
     w,coef,rules,_=assets()
     rule=rules.get(venue,{}).get('mixed')
     # Preserve fitted coefficients. Zero the four weather features; no weather read or missing-weather gate.
-    exact=exact_record(record,cutoff,now)
+    exact=exact_record(record,cutoff,now,allow_late_calculation=True)
     valid_market=exact
     if flexible_market:
         from .flexible_market import market_pair
@@ -218,7 +218,7 @@ def build(root,key,entry,record,base,cutoff,history,now,preview_records=(),flexi
     return {'policy':POLICY,'venue':venue,'race':race,'cutoff':cutoff.isoformat(),'calculated_at':now.isoformat(),'exact8':exact,'flexible_market':bool(flexible_market and valid_market),
             'weather_used':False,'exhibition_fetched_at':page.get('fetched_at') if page else None,'methods':methods,'expert_probabilities':{k:q.tolist() for k,q in zip('ABCD',p) if q is not None},'quality':'reference','purchase_policy':'comparison_only_not_validated_purchase'}
 
-def save(root,key,entry,record,base,cutoff,history,now,preview_records=()):
+def save(root,key,entry,record,base,cutoff,history,now,preview_records=(),clock=None):
     from .runtime import read,write_json
     if now<cutoff-timedelta(minutes=8) or now>=cutoff:return
     path=root/'comparison_weather_free'/key/f'{cutoff:%H%M}.json'
@@ -226,8 +226,14 @@ def save(root,key,entry,record,base,cutoff,history,now,preview_records=()):
     if old and old.get('policy')!=POLICY:return  # Preserve historical v1 forecasts.
     if old.get('exact8') and all(old.get('methods',{}).get(m,{}).get('combination') and not old['methods'][m].get('fallback') for m in MODES):return
     update=build(root,key,entry,record,base,cutoff,history,now,preview_records=preview_records)
+    finished=clock() if clock is not None else now
+    if not update or not now<=finished<cutoff:return
+    update['calculated_at']=finished.isoformat()
+    update['late_calculation']=finished>cutoff-timedelta(minutes=6,seconds=30)
+    for method in update['methods'].values():
+        if method.get('combination'):method['recorded_at']=finished.isoformat()
     if update and (not old or update['exact8'] or not old.get('exact8')):
-        # Never replace an exact observation with a late or incomplete calculation.
+        # Never replace an exact observation with an incomplete calculation.
         if old.get('exact8'):
             if not update['exact8']:return
             # Only upgrade missing/fallback methods while still in the real window.
@@ -237,5 +243,5 @@ def save(root,key,entry,record,base,cutoff,history,now,preview_records=()):
                 if (not previous.get('combination') or previous.get('fallback')) and t.get('combination') and not t.get('fallback'):
                     methods[m]=t
             if methods==old['methods']:return
-            update={**old,'methods':methods,'expert_probabilities':update.get('expert_probabilities',{}),'updated_at':now.isoformat()}
+            update={**old,'methods':methods,'expert_probabilities':update.get('expert_probabilities',{}),'updated_at':finished.isoformat()}
         write_json(path,update)
