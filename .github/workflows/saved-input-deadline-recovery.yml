@@ -1,0 +1,53 @@
+name: Saved-input deadline recovery
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/saved-input-deadline-recovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: saved-input-deadline-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.repository == 'kengoaota/boatrace-analysis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install offline inference runtime
+        run: python -m pip install numpy==2.2.6 beautifulsoup4==4.13.5 lxml==5.4.0 requests==2.32.5
+      - name: Publish missing saved-input predictions without stopping collector
+        run: |
+          set -euo pipefail
+          day="$(TZ=Asia/Tokyo date +%F)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            git fetch --no-tags --depth=1 origin +refs/heads/boatrace-live:refs/remotes/origin/boatrace-live +refs/heads/quant-shadow-results:refs/remotes/origin/trifecta-quant-shadow
+            dir="$RUNNER_TEMP/deadline-recovery-$attempt"
+            git worktree add --detach "$dir" origin/boatrace-live
+            python - "$dir/live/$day" <<'PY'
+          import sys
+          from pathlib import Path
+          from datetime import datetime
+          from model.runtime import JST
+          from model.trifecta import QuantRef,tick
+          from model.exacta_reference import tick as exacta,score
+          from model.next_races import publish
+          root=Path(sys.argv[1])
+          if not (root/"schedule.json").is_file():raise SystemExit(0)
+          q=QuantRef(True)
+          q.next_at=float("inf")
+          exacta(root)
+          tick(root,q)
+          score(root)
+          publish(root,datetime.now(JST))
+          PY
+            git -C "$dir" add -- "live/$day"
+            if git -C "$dir" diff --cached --quiet; then exit 0; fi
+            git -C "$dir" commit -m 'Save verified pre-cutoff reference forecasts from integrated odds'
+            if git -C "$dir" push origin HEAD:refs/heads/boatrace-live; then exit 0; fi
+          done
+          exit 1
