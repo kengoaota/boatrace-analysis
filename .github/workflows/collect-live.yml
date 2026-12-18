@@ -134,9 +134,12 @@ jobs:
           BOATRACE_PUSH_TOKEN: ''
           # Browser first only for public index, result/payout detail and exhibition pages.
           # All other sources retain HTTP-first and the shared cooldown.
+          # HTTP remains the default for ordinary pages. Live trifecta
+          # quote pages use the public browser first because the official
+          # endpoint intermittently returns 403 during the deadline window.
           BOATRACE_PREFER_BROWSER: '0'
-          BOATRACE_BROWSER_PAGES: 'pay,raceresult,beforeinfo'
-          BOATRACE_REACQUIRE_ODDS: '0'
+          BOATRACE_BROWSER_PAGES: 'odds3f,odds3t,odds2tf,pay,raceresult,beforeinfo'
+          BOATRACE_REACQUIRE_ODDS: '1'
         run: |
           set -euo pipefail
           python="$RUNNER_TEMP/boat-venv/bin/python"
