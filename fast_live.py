@@ -476,6 +476,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                     entries.append((key,row,deadline))
                 for slot in SLOTS:
                     pages_needed=slot_pages(slot)
+                    if not pages_needed:continue
                     planned=deadline-timedelta(minutes=slot)
                     if planned-timedelta(seconds=55)<=now<planned:
                         imminent.append(planned)
@@ -587,7 +588,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                             reference_seen[ident]=tick+3600
                         if sum(i[0]=='reference' for i in tasks)>=limits['reference']:break
             # Optional closing matrices never occupy the dedicated result worker.
-            if not missing and not background_blocked:
+            if not ODDS_ONLY_PAGE and not missing and not background_blocked:
                 for key,row in results:
                     if not (root/'results'/f'{key}.json').is_file():continue
                     for page in closing_pages(day):
