@@ -64,6 +64,8 @@ jobs:
           python scripts/venue_display_summary.py
           python scripts/transport_cooldown.py --self-test
           python scripts/monitor_input_signature.py --self-test
+          bash -n scripts/publish-live-independent.sh
+          python scripts/test_publish_live_delta.py
           bash -n scripts/monitor_delta.sh
           bash scripts/test_monitor_delta.sh
           source scripts/monitor_delta.sh
