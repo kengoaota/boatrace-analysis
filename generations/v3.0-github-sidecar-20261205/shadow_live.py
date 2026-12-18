@@ -87,9 +87,18 @@ def run(root,raw,parser_path,report_path,delta_path,output,commit):
             if row.get('result_posted') or row.get('status')!='scheduled' or not row.get('deadline_jst'):continue
             cutoff=datetime.fromisoformat(f"{day}T{row['deadline_jst']}:00+09:00")
             now=datetime.now(JST)
-            if not 540<=(cutoff-now).total_seconds()<=720:continue
+            # A late integration must not make a still-pre-cutoff race
+            # permanently ineligible. The saved odds timestamp remains
+            # strictly checked against the declared 8/10-minute slot below.
+            if not 0 < (cutoff-now).total_seconds() <= 720:continue
             due+=1;v,r=map(int,key.split('-'))
             path,record,timed_slot=timed_record(root,key,cutoff)
+            source_lower,source_upper=((7,9) if timed_slot==8 else (9,12))
+            for page in ('odds3f','odds3t'):
+                fetched=datetime.fromisoformat(record['pages'][page]['fetched_at'])
+                age=(cutoff-fetched).total_seconds()/60
+                if not source_lower <= age <= source_upper:
+                    raise ValueError(f'saved {page} outside {timed_slot}-minute source window')
             if record.get('publisher_skew_seconds') is None and record['pages']['odds3f'].get('publisher_at') and record['pages']['odds3f']['publisher_at']==record['pages']['odds3t'].get('publisher_at'):record=dict(record,publisher_skew_seconds=0)
             # Require a saved official entry for the same race before the quote.
             limit=min(now,max(datetime.fromisoformat(record['pages'][k]['fetched_at']) for k in ('odds3f','odds3t')))
