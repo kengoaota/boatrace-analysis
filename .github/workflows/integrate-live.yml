@@ -119,15 +119,21 @@ jobs:
               continue
             fi
             changed=1
-            if git merge --no-commit -X theirs "origin/$branch"; then
+            # Keep accumulated pages while importing each odds lane. A
+            # whole-file "theirs" merge would discard earlier lane pages.
+            if git merge --no-commit -s ours "origin/$branch"; then
+              while IFS= read -r path; do
+                case "$path" in
+                  live/*/timed/*.json) continue ;;
+                  live/*) git checkout "origin/$branch" -- "$path" || true ;;
+                esac
+              done < <(git diff --name-only HEAD "origin/$branch" -- live/)
               merge_timed_snapshots "$branch"
               git add -- live/
               git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --no-edit || true
               continue
             fi
-            git checkout --theirs -- live/
-            git add -- live/
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --no-edit || true
+            git merge --abort || true
           done
           if [ "$changed" -eq 0 ]; then
             echo 'No staging branches are available; nothing to integrate.'
