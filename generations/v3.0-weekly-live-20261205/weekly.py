@@ -57,6 +57,18 @@ def select(rows,day):
         plan[str(v)]['reference_rule']=ref[1] if ref else None
         plan[str(v)]['reference_samples']=ref[2] if ref else 0
     return dict(model='quant-v3.0-weekly-venue',week_start=str(start),week_end=str(start+timedelta(days=6)),prior_from=str(lo),prior_through=str(start-timedelta(days=1)),settled_races=len(seen),venues=plan,research_only=True)
+def valid_observation_time(p,d):
+    """Accept both verified historical slot 10 and the live slot 8."""
+    cut=datetime.fromisoformat(p['cutoff'])
+    at=datetime.fromisoformat(p['calculated_at'])
+    slot=int(p.get('timed_slot',10))
+    if slot not in (8,10):return False
+    lower,upper=(420,540) if slot==8 else (540,720)
+    fetched=[datetime.fromisoformat(t) for t in p['odds_fetched_at']]
+    saved=datetime.fromisoformat(p.get('save_attempt_at',p['calculated_at']))
+    return (len(fetched)==2 and cut.date()==d and at.date()==d
+            and all(lower<=(cut-t).total_seconds()<=upper for t in fetched)
+            and max(fetched)<=at<=saved<cut)
 def settled(raw,results,day,parser,*,start=None,lo=None):
     start=week_start(day) if start is None else start
     lo=max(date(2026,8,8),start-timedelta(days=28)) if lo is None else lo
@@ -75,9 +87,8 @@ def settled(raw,results,day,parser,*,start=None,lo=None):
                 p=json.loads(path.read_text()); c=p['weekly_candidates'];v,r=map(int,p['key'].split('-'))
                 if p.get('quality')!='prospective_research_only' or set(c)!={rule_key(*x) for x in RULES}:continue
                 cut=datetime.fromisoformat(p['cutoff']);at=datetime.fromisoformat(p['calculated_at'])
-                if cut.date()!=d or at.date()!=d or not 540<=(cut-at).total_seconds()<=720:continue
+                if not valid_observation_time(p,d):continue
                 if p.get('history_through')!=str(d-timedelta(days=1)):continue
-                if not all(540<=(cut-datetime.fromisoformat(t)).total_seconds()<=720 for t in p['odds_fetched_at']):continue
                 if any(x is not None and (x['combination'] not in {KEY(z) for z in C} or not math.isfinite(x['expected_return'])) for x in c.values()):continue
                 if (v,r) not in eligible or at<eligible[v,r][0]:eligible[v,r]=(at,p)
             except (KeyError,ValueError,TypeError,OSError):continue
