@@ -98,7 +98,11 @@ jobs:
           fi
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
-          end=$((SECONDS+10800))
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            end=$((SECONDS+300))
+          else
+            end=$((SECONDS+10800))
+          fi
           source scripts/monitor_delta.sh
           last_ok='' last_failed='' retry_after=0
           last_x_ok='' last_x_failed='' x_retry_after=0
