@@ -16,13 +16,13 @@ from odds_metadata import odds_metadata
 from early_odds_policy import quote_coverage, choose_timed_quote
 
 SLOTS = {
-    20: ('racelist', 'beforeinfo', 'odds2tf'),
-    15: ('odds3f', 'odds3t', 'odds2tf'),
-    10: ('odds3f', 'odds3t', 'beforeinfo', 'odds2tf'),
-    8: ('odds3f', 'odds3t', 'beforeinfo', 'odds2tf'),
+    20: ('racelist', 'beforeinfo'),
+    15: ('odds3f',),
+    10: ('odds3f', 'beforeinfo'),
+    8: ('odds3f', 'beforeinfo'),
 }
 WINDOW = timedelta(seconds=55)
-OPTIONAL_PAGES = {'odds2tf'}
+OPTIONAL_PAGES = set()
 
 
 def clock_at(day, value):
