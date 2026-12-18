@@ -35,9 +35,7 @@ jobs:
           "$RUNNER_TEMP/boat-venv/bin/python" -m playwright install chromium
       - name: Collect 2連単 odds only
         env:
-          BOATRACE_TRANSPORT: browser
-          BOATRACE_BROWSER_PAGES: 'odds2tf'
-          BOATRACE_PREFER_BROWSER: '1'
+          BOATRACE_TRANSPORT: http_first
           GH_TOKEN: ${{ github.token }}
           BOATRACE_ODDS_ONLY: '1'
           BOATRACE_ODDS_PAGE: 'odds2tf'
