@@ -47,12 +47,12 @@ def run(root,stop,external_dual=False,external_score=False):
 def analysis_priority(item,now):
     deadline=item[0]
     # Active exact-8 window first, followed by other upcoming deadlines.
-    exact8=deadline-timedelta(minutes=8)<=now<=deadline-timedelta(minutes=6,seconds=30)
+    exact8=deadline-timedelta(minutes=8)<=now<deadline
     return (not exact8,deadline)
 
 
 def run_core(root,stop,external_dual=False,external_score=False):
-    signatures={}; retry_at={}; summary_at=score_at=status_at=0
+    signatures={}; retry_at={}; last_attempt={}; summary_at=score_at=status_at=0
     quant=QuantRef(enabled=True)
     dual=None if external_dual else StateRef();dual_at=0
     notifier=Notifier(root)
@@ -84,7 +84,12 @@ def run_core(root,stop,external_dual=False,external_score=False):
                 paths.append(root/'exhibition_live'/key/f'{hhmm}.json')
                 source=research_rows.get(key,{})
                 sig=tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in paths)+(source.get('calculated_at'),source.get('combination'),source.get('probability'),source.get('training_through'))
-                if signatures.get(key)!=(cutoff,sig) and tick>=retry_at.get(key,0):changed.append((d,key,cutoff,sig))
+                in_window=d-timedelta(minutes=8)<=now<d
+                pending=False
+                if in_window:
+                    primary=read_json(root/'comparison_weather_free'/key/f'{hhmm}.json',{})
+                    pending=not primary.get('exact8') or any(not primary.get('methods',{}).get(m,{}).get('combination') for m in ('previous','current','new'))
+                if (signatures.get(key)!=(cutoff,sig) or (pending and tick>=last_attempt.get(key,0)+15)) and tick>=retry_at.get(key,0):changed.append((d,key,cutoff,sig))
             # At startup many future races are dirty. Bound each batch so they
             # cannot starve the narrow exact-8 recording window.
             for d,key,cutoff,sig in sorted(changed,key=lambda item:analysis_priority(item,now))[:4]:
@@ -92,11 +97,12 @@ def run_core(root,stop,external_dual=False,external_score=False):
                     try:
                         publish_day(root,only_key=key);signatures[key]=(cutoff,sig)
                         retry_at.pop(key,None)
+                        last_attempt[key]=monotonic()
                         notifier.consider(key,races[key])
                     except Exception as exc:
                         retry_at[key]=monotonic()+5
                         print(f'{key}: analysis unavailable: {type(exc).__name__}: {exc}',flush=True)
-                    if d-timedelta(minutes=8)<=datetime.now(JST)<=d-timedelta(minutes=6,seconds=30):
+                    if d-timedelta(minutes=8)<=datetime.now(JST)<d:
                         try:trifecta_tick(root,quant)
                         except (OSError,ValueError,KeyError,TypeError) as exc:
                             print(f'trifecta reference unavailable: {exc}',flush=True)
