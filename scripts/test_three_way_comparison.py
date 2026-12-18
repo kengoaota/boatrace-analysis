@@ -51,3 +51,19 @@ with TemporaryDirectory() as d:
     assert result['exact8'] and result['exhibition_fetched_at']==older['pages']['beforeinfo']['fetched_at']
     assert 'B' in result['expert_probabilities']
 print('PASS: earlier complete exhibition accepted independently of exact odds; future/cutoff mismatches excluded')
+
+# Real slot-8 prices remain eligible for a later pre-cutoff reference;
+# the original formal timing check remains unchanged.
+late=planned+timedelta(seconds=95)
+assert not exact_record(rec,cutoff,late)
+assert exact_record(rec,cutoff,late,allow_late_calculation=True)
+with TemporaryDirectory() as d:
+    root=Path(d)/'2026-12-04'
+    p=build(root,'05-12',entry,rec,None,cutoff,{},late)
+    assert p['exact8'] and all(p['methods'][m]['combination'] for m in ('current','previous'))
+    save(root,'05-12',entry,rec,None,cutoff,{},late,clock=lambda:cutoff)
+    assert not (root/'comparison_weather_free'/'05-12'/'1549.json').exists()
+    save(root,'05-12',entry,rec,None,cutoff,{},late,clock=lambda:late+timedelta(seconds=1))
+    p=read(root/'comparison_weather_free'/'05-12'/'1549.json')
+    assert p['calculated_at']==(late+timedelta(seconds=1)).isoformat()
+print('PASS: late pre-cutoff reference, real completion time, no after-cutoff save')
