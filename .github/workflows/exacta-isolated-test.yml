@@ -21,13 +21,20 @@ jobs:
           python - <<'PY'
           import time, json
           from playwright.sync_api import sync_playwright
-          url = 'https://www.boatrace.jp/owpc/pc/race/odds2tf?rno=3&jcd=14&hd=20261218'
+          url = 'https://www.boatrace.jp/owpc/pc/race/odds2tf?rno=4&jcd=14&hd=20261218'
           with sync_playwright() as p:
               browser = p.chromium.launch()
               page = browser.new_page()
               start = time.monotonic()
               response = page.goto(url, wait_until='domcontentloaded', timeout=30000)
-              cells = page.locator('.oddsPoint').all_text_contents()
+              tables = page.locator('table').all()
+              candidates = []
+              for table in tables:
+                  cells = table.locator('.oddsPoint').all_text_contents()
+                  if len(cells) == 30:
+                      candidates.append(cells)
+              print('table odds counts:', [t.locator('.oddsPoint').count() for t in tables])
+              cells = candidates[0] if len(candidates) == 1 else []
               values = [v.strip() for v in cells]
               report = dict(status=response.status if response else None, seconds=round(time.monotonic()-start,2), cell_count=len(values), values=values)
               print(json.dumps(report, ensure_ascii=False))
