@@ -35,7 +35,7 @@ def timed_record(root, key, cutoff):
     # The live collector's final odds snapshot is slot 8. Keep slot 10
     # compatible for older records, but prefer a complete record over a
     # missed placeholder.
-    for slot in (10, 8):
+    for slot in (8, 10):
         path=root/'timed'/key/f'{cutoff:%H%M}-{slot:02d}.json'
         try:
             record=read(path)
@@ -45,12 +45,20 @@ def timed_record(root, key, cutoff):
             if record.get('status') == 'missed':
                 continue
             if any(not isinstance(pages.get(name),dict)
+                   or pages[name].get('status')!='saved'
                    or not pages[name].get('fetched_at')
                    or not isinstance(pages[name].get('odds'),dict)
                    for name in ('odds3f','odds3t')):
                 continue
             actual=int(record.get('slot',slot))
-            if actual not in (8,10):
+            if actual != slot:
+                continue
+            lower,upper=(420,540) if slot==8 else (540,720)
+            if any(not lower<=(cutoff-datetime.fromisoformat(pages[name]['fetched_at'])).total_seconds()<=upper
+                   or len(pages[name]['odds'])!=expected
+                   for name,expected in (('odds3f',20),('odds3t',120))):
+                continue
+            if not pages['odds3f'].get('publisher_at') or pages['odds3f']['publisher_at']!=pages['odds3t'].get('publisher_at'):
                 continue
             return path,record,actual
         except (OSError,TypeError,ValueError,KeyError):
