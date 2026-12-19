@@ -81,6 +81,7 @@ print('exacta collection regression passed')
 # A usable unordered quote must not suppress retries of the ordered book.
 planned=datetime.fromisoformat('2026-12-14T16:00:00+09:00')
 end=planned+timedelta(minutes=10)
+assert f.ordered_due(8,'odds2tf',{'exacta':{'status':'partial'}},planned,1)
 q=dict(publisher_at=(planned-timedelta(minutes=2)).isoformat(),status='saved',valid_quotes=30,
        fetched_at=planned.isoformat(),deadline=end.isoformat(),closing=False)
 assert f.ordered_due(10,'odds2tf',{'exacta':q},planned,2)
@@ -101,7 +102,6 @@ assert f.fresh_trifecta(fresh,planned,end)
 assert not f.ordered_due(10,'odds3t',fresh,planned,1)
 assert not f.fresh_trifecta(dict(fresh,fetched_at=end.isoformat()),planned,end)
 assert f.attempt_limit(8,'odds2tf')==5
-assert f.ordered_due(8,'odds2tf',{'exacta':{'status':'partial'}},planned,1)
 
 # Use real parsers with offline responses. A valid or partially populated
 # market is parsed once. Only a known unrendered official shell needs a DOM.
