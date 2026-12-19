@@ -92,8 +92,9 @@
     "virtual_only": true
   },
   "coverage": {
-    "pending": 101,
-    "saved": 43
+    "pending": 100,
+    "saved": 43,
+    "unavailable": 1
   },
   "date": "2026-12-19",
   "fixed_axis_coverage": {
@@ -8287,8 +8288,8 @@
     {
       "cutoff": "2026-12-19T11:41:00+09:00",
       "key": "10-07",
-      "reason": "ValueError: G not saved",
-      "status": "pending"
+      "reason": "G forecast missing before cutoff",
+      "status": "unavailable"
     },
     {
       "cutoff": "2026-12-19T12:12:00+09:00",
@@ -16337,7 +16338,7 @@
     {
       "cutoff": "2026-12-19T12:01:00+09:00",
       "key": "17-05",
-      "reason": "waiting for saved G and matching observations",
+      "reason": "ValueError: G not saved",
       "status": "pending"
     },
     {
@@ -19824,5 +19825,7 @@
     }
   ],
   "research_only": true,
-  "unavailable_reasons": {}
+  "unavailable_reasons": {
+    "G forecast missing before cutoff": 1
+  }
 }
