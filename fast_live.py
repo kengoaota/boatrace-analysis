@@ -102,10 +102,13 @@ def finish_revision(root,key,deadline,value):
     return False
 
 def exacta_retry_needed(slot,page,row):
-    return slot in (10,15) and page=='odds2tf' and row.get('exacta',{}).get('status','missing') in ('partial','unavailable','missing')
+    # The eight-minute exacta snapshot is the final live capture. Retry a
+    # partial ordered book immediately; otherwise the 2連単 method never
+    # becomes eligible even though the page itself was saved.
+    return slot in (8,10,15) and page=='odds2tf' and row.get('exacta',{}).get('status','missing') in ('partial','unavailable','missing')
 
 def attempt_limit(slot,page):
-    return 5 if slot in (10,15) and page in ('odds2tf','odds3t') else 3
+    return 5 if page=='odds2tf' and slot in (8,10,15) else 5 if slot in (10,15) and page=='odds3t' else 3
 
 def fresh_trifecta(row,planned,deadline):
     try:
@@ -116,9 +119,10 @@ def fresh_trifecta(row,planned,deadline):
     except (TypeError,ValueError,KeyError):return False
 
 def ordered_due(slot,page,row,planned,attempts):
-    if slot not in (10,15) or page not in ('odds2tf','odds3t') or attempts>=attempt_limit(slot,page):return False
     if page=='odds3t':
+        if slot not in (10,15) or attempts>=attempt_limit(slot,page):return False
         return not fresh_trifecta(row,planned,planned+timedelta(minutes=slot))
+    if slot not in (8,10,15) or page!='odds2tf' or attempts>=attempt_limit(slot,page):return False
     q=row.get('exacta') or {}
     if exacta_retry_needed(slot,page,row):return True
     try:
