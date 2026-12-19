@@ -38,7 +38,7 @@ assert f.group('odds2tf')=='two_boat' and f.LIMITS['two_boat']==2
 for slot in (10,15):
     assert f.exacta_retry_needed(slot,'odds2tf',{'exacta':{'status':'partial'}})
     assert not f.exacta_retry_needed(slot,'odds2tf',{'exacta':{'status':'saved'}})
-assert not f.exacta_retry_needed(8,'odds2tf',{})
+assert f.exacta_retry_needed(8,'odds2tf',{})
 def due(slot,page):
     return (slot!=8,deadline-timedelta(minutes=slot),f.optional_page(slot,page),
             ('slot','01-01',deadline,slot,page),{},page,deadline)
@@ -100,7 +100,8 @@ assert not f.ordered_due(10,'odds3t',q,planned,5)
 assert f.fresh_trifecta(fresh,planned,end)
 assert not f.ordered_due(10,'odds3t',fresh,planned,1)
 assert not f.fresh_trifecta(dict(fresh,fetched_at=end.isoformat()),planned,end)
-assert f.attempt_limit(8,'odds2tf')==3
+assert f.attempt_limit(8,'odds2tf')==5
+assert f.ordered_due(8,'odds2tf',{'exacta':{'status':'partial'}},planned,1)
 
 # Use real parsers with offline responses. A valid or partially populated
 # market is parsed once. Only a known unrendered official shell needs a DOM.
