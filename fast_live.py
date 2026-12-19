@@ -16,8 +16,8 @@ from stable_transport import recovery_required, index_verified
 from delay_recovery import delayed_record,recovery_due
 from collection_timing import critical, maintenance_allowed, protected_window, same_page_busy, timed_priority
 
-SLOTS={20:('odds3f','racelist','beforeinfo'),
-       15:('odds3f','odds3t','odds2tf'),10:('odds3f','beforeinfo'),
+SLOTS={20:('racelist','beforeinfo'),
+       15:('odds3f','odds3t','odds2tf'),10:('beforeinfo'),
        8:('odds3f','odds3t','beforeinfo','odds2tf')}
 ODDS_ONLY_PAGE = (
     os.environ.get('BOATRACE_ODDS_PAGE')
