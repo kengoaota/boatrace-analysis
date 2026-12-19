@@ -32,7 +32,7 @@ assert exacta_observation(html(True))['status']=='partial'
 # The production fast collector owns the mandatory eight-minute exacta
 # observation; the separate legacy scheduler owns preview/entry in full mode.
 assert 'odds2tf' in f.slot_pages(8) and not f.optional_page(8,'odds2tf')
-assert all('odds2tf' not in f.slot_pages(n) for n in (20,15,10))
+assert 'odds2tf' in f.slot_pages(15) and 'odds2tf' not in f.slot_pages(20) and 'odds2tf' not in f.slot_pages(10)
 assert s.SLOTS[8]==('beforeinfo',)
 assert f.group('odds2tf')=='two_boat' and f.LIMITS['two_boat']==4
 for slot in (10,15):
