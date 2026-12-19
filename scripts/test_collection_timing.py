@@ -8,7 +8,7 @@ import os, sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import fast_live as live
 
-def collision(f, slots=(8,10), latency=20):
+def collision(f, slots=(8,15), latency=20):
     clock = datetime(2026,12,16,17,26,tzinfo=f.JST)
     class Clock(datetime):
         @classmethod
@@ -105,17 +105,19 @@ def collision(f, slots=(8,10), latency=20):
         return observations,calls
 
 if __name__=='__main__':
+    assert 'odds3f' not in live.slot_pages(20) and 'odds3f' not in live.slot_pages(10)
+    assert live.slot_pages(15)==('odds3f','odds3t','odds2tf')
     obs,calls=collision(live)
-    assert {'odds3t','odds3f'}<=set(obs[0][1]) and obs[1][0]=='complete',(obs,calls)
+    assert obs[0][0]=='complete' and {'odds3t','odds3f'}<=set(obs[0][1]),(obs,calls)
     assert [(k,page) for k,page,_ in calls[:2]]==[(1,'odds3t'),(1,'odds3f')]
     assert len(set((k,p) for k,p,_ in calls))==len(calls)
-    fast,_=collision(live,(8,10,15),12)
+    fast,_=collision(live,(8,15),12)
     assert all(s=='complete' for s,_ in fast), fast
-    obs,calls=collision(live,(8,10,15),20)
-    assert {'odds3t','odds3f'}<=set(obs[0][1]), (obs,calls)
-    # Current 10/15-minute slots require the unordered book, not retired
+    obs,calls=collision(live,(8,15),20)
+    assert obs[0][0]=='complete' and {'odds3t','odds3f'}<=set(obs[0][1]), (obs,calls)
+    # Current 15-minute slots require the unordered book, not retired
     # ordered pages. Completeness is checked against actual required pages above.
-    assert set(obs[2][1])<=set(live.slot_pages(15)), (obs,calls)
+    assert set(obs[1][1])<=set(live.slot_pages(15)), (obs,calls)
     assert any(k==3 and p=='odds3f' for k,p,_ in calls), calls
     assert len(set((k,p) for k,p,_ in calls))==len(calls)
-    print('PASS: slow concurrent 8/10/15-minute observations, no duplicate or over-limit requests')
+    print('PASS: slow concurrent 8/15-minute observations, no duplicate or over-limit requests')
