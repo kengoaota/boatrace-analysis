@@ -8,6 +8,12 @@ POLICY="exacta-market-marginal-shadow-v1"
 PAIRS={"-".join(x) for x in itertools.permutations("123456",2)}
 TRIPLES={"-".join(x) for x in itertools.permutations("123456",3)}
 METHODS=("exacta_market","trifecta_market_marginal","exacta_market_15m","trifecta_market_marginal_15m")
+def usable_method(value):
+    ranks=value.get("ranked",[]) if isinstance(value,dict) else []
+    return (isinstance(ranks,list) and len(ranks)==5
+            and all(isinstance(x,dict) and x.get("combination") in PAIRS for x in ranks)
+            and len({x["combination"] for x in ranks})==5)
+
 def stamp(x):return datetime.fromisoformat(x)
 def valid_time(q,cut,now,slot=10):
     low,high={8:(420,540),10:(540,660),15:(840,960)}[slot]
@@ -87,7 +93,7 @@ def tick(root,clock=lambda:datetime.now(JST)):
             except (KeyError,TypeError,ValueError,IndexError,AttributeError,OverflowError) as exc:
                 code=str(exc)
                 waiting[key]=code if code in ("no_complete_exacta","no_six_entries","no_full_exhibition") else "invalid_inputs"
-        if r.get("status")=="scheduled" and 540<=(cut-now).total_seconds()<=660 and (not p or not all(m in p.get("methods",{}) for m in METHODS)):
+        if r.get("status")=="scheduled" and 540<=(cut-now).total_seconds()<=660 and (not p or not all(usable_method(p.get("methods",{}).get(m)) for m in METHODS)):
             fresh=build(read_json(root/"timed"/key/f"{rev}-10.json",{}),key,cut,clock())
             # Record 15-minute inputs independently even if 10-minute inputs exist.
             # Both are frozen in the official decision window; never backdate or overwrite.
@@ -95,7 +101,7 @@ def tick(root,clock=lambda:datetime.now(JST)):
                 fallback=build(read_json(root/"timed"/key/f"{rev}-15.json",{}),key,cut,clock(),slot=15)
                 if fallback:
                     existing=set(p.get("methods",{}))|set((fresh or {}).get("methods",{}))
-                    missing={m:v for m,v in fallback["methods"].items() if m not in existing}
+                    missing={m:v for m,v in fallback["methods"].items() if not usable_method(p.get("methods",{}).get(m)) and m not in existing}
                     if missing:
                         if fresh:fresh=dict(fresh,methods={**fresh["methods"],**missing})
                         else:fresh=dict(fallback,methods=missing)
@@ -104,7 +110,7 @@ def tick(root,clock=lambda:datetime.now(JST)):
                     p=fresh
                     write_json(path,p)
                 elif p.get("policy")==POLICY and p.get("cutoff")==cut.isoformat():
-                    additions={m:v for m,v in fresh["methods"].items() if m not in p.get("methods",{})}
+                    additions={m:v for m,v in fresh["methods"].items() if not usable_method(p.get("methods",{}).get(m))}
                     if additions:
                         p=dict(p,methods={**p["methods"],**additions},
                            odds_at=p.get("odds_at") or fresh.get("odds_at"),
@@ -113,7 +119,7 @@ def tick(root,clock=lambda:datetime.now(JST)):
         # Use the verified final slot only for still-missing regular methods.
         # Preserve the first 10/15-minute record and distinguish slot provenance.
         if r.get("status")=="scheduled" and 0<(cut-clock()).total_seconds()<=480:
-            if any(m not in p.get("methods",{}) for m in METHODS[:2]):
+            if any(not usable_method(p.get("methods",{}).get(m)) for m in METHODS[:2]):
                 fresh=build(read_json(root/"timed"/key/f"{rev}-08.json",{}),key,cut,clock(),slot=8)
                 if fresh and clock()<cut:
                     if not p:
