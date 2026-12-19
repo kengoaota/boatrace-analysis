@@ -34,7 +34,7 @@ assert exacta_observation(html(True))['status']=='partial'
 assert 'odds2tf' in f.slot_pages(8) and not f.optional_page(8,'odds2tf')
 assert all('odds2tf' not in f.slot_pages(n) for n in (20,15,10))
 assert s.SLOTS[8]==('beforeinfo',)
-assert f.group('odds2tf')=='two_boat' and f.LIMITS['two_boat']==2
+assert f.group('odds2tf')=='two_boat' and f.LIMITS['two_boat']==4
 for slot in (10,15):
     assert f.exacta_retry_needed(slot,'odds2tf',{'exacta':{'status':'partial'}})
     assert not f.exacta_retry_needed(slot,'odds2tf',{'exacta':{'status':'saved'}})
