@@ -17,7 +17,7 @@ jobs:
   collect:
     if: ${{ github.repository == 'kengoaota/boatrace-analysis' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 190
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,24 +30,18 @@ jobs:
           "$RUNNER_TEMP/boat-venv/bin/pip" install beautifulsoup4==4.13.5 numpy==2.2.6 lxml==5.4.0 requests==2.32.5 playwright==1.52.0
           "$RUNNER_TEMP/boat-venv/bin/python" -m playwright install chromium
 
-      - name: Run warm independent odds lanes
+      - name: Run one warm independent odds cycle
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -u
+          set -euo pipefail
           python="$RUNNER_TEMP/boat-venv/bin/python"
-          end=$((SECONDS+10800))
           git fetch --no-tags --depth=1 origin refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
 
-          declare -A lane_pids=(
-            [odds2tf]=""
-            [odds3t]=""
-            [odds3f]=""
-          )
-
+          declare -A lane_pids=()
           for lane in odds2tf odds3t odds3f; do
             data_dir="$RUNNER_TEMP/boatrace-live-$lane"
-            git worktree add --detach "$data_dir" origin/boatrace-live || exit 1
+            git worktree add --detach "$data_dir" origin/boatrace-live
           done
 
           run_lane() {
@@ -69,25 +63,22 @@ jobs:
             lane_pids[$lane]=$!
           }
 
-          while (( SECONDS < end )); do
-            run_lane odds2tf odds2tf boatrace-staging-odds2tf
-            run_lane odds3t odds3t boatrace-staging-odds3t
-            run_lane odds3f odds3f boatrace-staging-odds3f
+          run_lane odds2tf odds2tf boatrace-staging-odds2tf
+          run_lane odds3t odds3t boatrace-staging-odds3t
+          run_lane odds3f odds3f boatrace-staging-odds3f
 
-            failed=0
-            for lane in odds2tf odds3t odds3f; do
-              if ! wait "${lane_pids[$lane]}"; then
-                failed=1
-                echo "::warning::$lane lane failed"
-                tail -n 30 "$RUNNER_TEMP/$lane.log" || true
-              fi
-            done
-
-            gh workflow run integrate-live.yml --repo "$GITHUB_REPOSITORY" --ref main || true
-            if (( failed )); then
-              echo "::warning::one or more odds lanes failed; next cycle will retry"
+          failed=0
+          for lane in odds2tf odds3t odds3f; do
+            if ! wait "${lane_pids[$lane]}"; then
+              failed=1
+              echo "::warning::$lane lane failed"
+              tail -n 30 "$RUNNER_TEMP/$lane.log" || true
             fi
-            sleep 5
           done
 
-          gh workflow run odds-scheduler.yml --repo "$GITHUB_REPOSITORY" --ref main || true
+          gh workflow run integrate-live.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+          if (( failed )); then
+            echo "::warning::one or more odds lanes failed"
+            exit 1
+          fi
