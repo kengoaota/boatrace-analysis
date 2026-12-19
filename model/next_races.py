@@ -161,6 +161,14 @@ def assemble(folder, day, upcoming_rows, now, research=False, live_root=None):
         if research:
             row["independent"] = methods(indices["independent"].get(key),key,cut,now)
             x = indices["x20"].get(key,{})
+            # x20_latest can lag while the independently written per-race file is
+            # already complete.  Use the same-day per-race file as a strict
+            # fallback, never a different day or a different cutoff.
+            if not x or x.get("key") != key or x.get("cutoff") != cut.isoformat():
+                fallback = folder/"x20_predictions"/key/f"{cut:%H%M}"/"X20_60d_venue_frozen.json"
+                candidate = source(fallback,day)
+                if candidate.get("key") == key and candidate.get("cutoff") == cut.isoformat():
+                    x = candidate
             if x.get("cutoff")==cut.isoformat() and not x.get("retrospective") and x.get("display_enabled") is not False:
                 data = slim(x,("calculated_at","trifecta","trio","exclusion24","exclusion","policy")) if eligible(x,key,cut,now) else {}
                 for name in X20_FIELDS:
