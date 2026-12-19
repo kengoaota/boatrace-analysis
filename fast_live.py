@@ -17,7 +17,7 @@ from delay_recovery import delayed_record,recovery_due
 from collection_timing import critical, maintenance_allowed, protected_window, same_page_busy, timed_priority
 
 SLOTS={20:('odds3f','racelist','beforeinfo'),
-       15:('odds3f',),10:('odds3f','beforeinfo'),
+       15:('odds3f','odds2tf'),10:('odds3f','beforeinfo'),
        8:('odds3f','odds3t','beforeinfo','odds2tf')}
 ODDS_ONLY_PAGE = (
     os.environ.get('BOATRACE_ODDS_PAGE')
