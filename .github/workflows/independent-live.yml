@@ -98,11 +98,9 @@ jobs:
           fi
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            end=$((SECONDS+60))
-          else
-            end=$((SECONDS+10800))
-          fi
+          # Manual and scheduled runs both keep the 180-minute polling window.
+          # A 60-second manual run can miss the 20-minute predeadline slot.
+          end=$((SECONDS+10800))
           source scripts/monitor_delta.sh
           last_ok='' last_failed='' retry_after=0
           last_x_ok='' last_x_failed='' x_retry_after=0
@@ -168,6 +166,10 @@ jobs:
               if ! python scripts/research_monitor_window.py live-snapshot/live; then echo 'Race window finished'; break; fi
               live_sha="$(git -C live-snapshot rev-parse HEAD)"
               if signature="$(python scripts/monitor_input_signature.py --repo live-snapshot --mode independent --state "$(cat "$state/.delta-source" 2>/dev/null || true)" --state "$(cat "$recovered/.delta-source" 2>/dev/null || true)" --state "$(cat "$context/.delta-source" 2>/dev/null || true)")"; then
+                # Re-evaluate every minute so the 20-minute predeadline window
+                # is not skipped when no new input file arrives.
+                window_tick="$(TZ=Asia/Tokyo date +%Y%m%d%H%M)"
+                signature="${signature}:${window_tick}"
                 if delta_ready "$signature" "$last_ok" "$last_failed" "$retry_after"; then
                   g_generation=$((g_generation+1))
                   DELTA_DIRTY=1
