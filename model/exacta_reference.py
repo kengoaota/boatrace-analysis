@@ -100,8 +100,10 @@ def tick(root,clock=lambda:datetime.now(JST)):
             if 540<=(cut-clock()).total_seconds()<=660:
                 fallback=build(read_json(root/"timed"/key/f"{rev}-15.json",{}),key,cut,clock(),slot=15)
                 if fallback:
-                    existing=set(p.get("methods",{}))|set((fresh or {}).get("methods",{}))
-                    missing={m:v for m,v in fallback["methods"].items() if not usable_method(p.get("methods",{}).get(m)) and m not in existing}
+                    # 15-minute methods have distinct names and must be
+                    # merged even when the 10-minute build already exists.
+                    missing={m:v for m,v in fallback["methods"].items()
+                             if not usable_method(p.get("methods",{}).get(m))}
                     if missing:
                         if fresh:fresh=dict(fresh,methods={**fresh["methods"],**missing})
                         else:fresh=dict(fallback,methods=missing)
