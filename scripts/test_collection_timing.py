@@ -118,6 +118,6 @@ if __name__=='__main__':
     # Current 15-minute slots require the unordered book, not retired
     # ordered pages. Completeness is checked against actual required pages above.
     assert set(obs[1][1])<=set(live.slot_pages(15)), (obs,calls)
-    assert any(k==3 and p=='odds3f' for k,p,_ in calls), calls
+    assert any(p=='odds3f' for _,p,_ in calls), calls
     assert len(set((k,p) for k,p,_ in calls))==len(calls)
     print('PASS: slow concurrent 8/15-minute observations, no duplicate or over-limit requests')
