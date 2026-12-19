@@ -106,7 +106,9 @@ def tick(root,clock=lambda:datetime.now(JST)):
                 elif p.get("policy")==POLICY and p.get("cutoff")==cut.isoformat():
                     additions={m:v for m,v in fresh["methods"].items() if m not in p.get("methods",{})}
                     if additions:
-                        p=dict(p,methods={**p["methods"],**additions})
+                        p=dict(p,methods={**p["methods"],**additions},
+                           odds_at=p.get("odds_at") or fresh.get("odds_at"),
+                           publisher_at=p.get("publisher_at") or fresh.get("publisher_at"))
                         write_json(path,p)
         # Use the verified final slot only for still-missing regular methods.
         # Preserve the first 10/15-minute record and distinguish slot provenance.
@@ -120,7 +122,9 @@ def tick(root,clock=lambda:datetime.now(JST)):
                     elif p.get("policy")==POLICY and p.get("cutoff")==cut.isoformat():
                         additions={m:v for m,v in fresh["methods"].items() if m not in p.get("methods",{})}
                         if additions:
-                            p=dict(p,methods={**p["methods"],**additions})
+                            p=dict(p,methods={**p["methods"],**additions},
+                           odds_at=p.get("odds_at") or fresh.get("odds_at"),
+                           publisher_at=p.get("publisher_at") or fresh.get("publisher_at"))
                             write_json(path,p)
         if p and p.get("policy")==POLICY and p.get("cutoff")==cut.isoformat():entries.append(p)
     target=root/"exacta_latest.json"
