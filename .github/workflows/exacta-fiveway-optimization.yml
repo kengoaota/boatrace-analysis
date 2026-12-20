@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install exhibition research dependency
-        run: python -m pip install --disable-pip-version-check --quiet numpy
+        run: python -m pip install --disable-pip-version-check --quiet numpy beautifulsoup4
       - name: Fetch immutable forecast and settlement refs
         run: |
           set -euo pipefail
