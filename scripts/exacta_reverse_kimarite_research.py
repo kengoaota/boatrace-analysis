@@ -573,7 +573,10 @@ def main():
             groups = ["all", day, reference_kind]
             if day >= LATE_PERIOD_START:
                 groups.append("2026-12-18_onward")
-            rows = {name: evaluate(selection, outcome) for name, selection in tickets.items()}
+            rows = {
+                name: evaluate(tickets[name], outcome)
+                for name in SWAP_METHODS
+            }
             for group in groups:
                 confirmed[group] += 1
                 for name, row in rows.items():
