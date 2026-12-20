@@ -381,22 +381,24 @@ class KimariteHistory:
         return estimate
 
 
-def replace_one(reference, pair_probs, market):
+def one_swap(reference, pair_probs, market, threshold=1.0, weakest=False):
     if len(reference) != 5 or not pair_probs:
         return reference
-    # Keep the first four tickets and use the same replacement test for both models.
     market = normalized(market)
-    score = {
+    scores = {
         pair: 0.65 * pair_probs.get(pair, 0.0) + 0.35 * market.get(pair, 0.0)
         if market else pair_probs.get(pair, 0.0)
         for pair in PAIR_KEYS
     }
-    candidates = [
-        pair for pair in PAIR_KEYS
-        if pair[0] in "2345" and pair not in reference
-    ]
-    best = max(candidates, key=score.get)
-    if score[best] > 1.10 * score[reference[-1]]:
+    candidates = [pair for pair in REVERSE_PAIRS if pair not in reference]
+    if not candidates:
+        return reference
+    best = max(candidates, key=scores.get)
+    if weakest:
+        replaced = min(reference, key=scores.get)
+        if scores[best] > threshold * scores[replaced]:
+            return [pair for pair in reference if pair != replaced] + [best]
+    elif scores[best] > threshold * scores[reference[-1]]:
         return reference[:4] + [best]
     return reference
 
@@ -464,6 +466,7 @@ def main():
     by_winner_course = defaultdict(Counter)
     paired_summary = defaultdict(lambda: {name: blank() for name in SWAP_METHODS})
     paired_changes = defaultdict(lambda: {name: Counter() for name in SWAP_METHODS[1:]})
+    sweep = defaultdict(lambda: {"threshold": None, "weakest": False, "total": blank(), "lost": 0, "gained": 0, "changed": 0, "no_one_win": blank(), "one_win": blank()})
     confirmed = Counter()
     missing_by_status = Counter()
 
@@ -547,9 +550,26 @@ def main():
             predicted_pairs = live_results.pair_probabilities(venue, base_pairs, sources.get("_preview"))
             tickets = {
                 "reference": reference,
-                "one_swap_model": replace_one(reference, base_pairs, market),
-                "one_swap_kimarite": replace_one(reference, predicted_pairs, market),
+                "one_swap_model": one_swap(reference, base_pairs, market, 1.10, False),
+                "one_swap_kimarite": one_swap(reference, predicted_pairs, market, 1.10, False),
             }
+            for threshold in (0.8, 1.0, 1.1, 1.25, 1.5):
+                for weakest in (False, True):
+                    for source_name, probabilities in (("model", base_pairs), ("kimarite", predicted_pairs)):
+                        name = f"{source_name}_t{threshold:g}_{'weakest' if weakest else 'last'}"
+                        candidate = one_swap(reference, probabilities, market, threshold, weakest)
+                        tickets[name] = candidate
+                        cell = sweep[name]
+                        cell["threshold"] = threshold
+                        cell["weakest"] = weakest
+                        score = evaluate(candidate, outcome)
+                        add(cell["total"], score)
+                        cell["changed"] += int(candidate != reference)
+                        cell["gained"] += int(score["hits"] > int(outcome["winning"] in reference))
+                        cell["lost"] += int(score["hits"] < int(outcome["winning"] in reference))
+                        p1 = sum(value for pair, value in base_pairs.items() if pair.startswith("1-"))
+                        segment = "one_win" if p1 >= 0.5 else "no_one_win"
+                        add(cell[segment], score)
             groups = ["all", day, reference_kind]
             if day >= LATE_PERIOD_START:
                 groups.append("2026-12-18_onward")
@@ -592,6 +612,17 @@ def main():
             if day_details:
                 latest_details = sorted(day_details, key=lambda row: row["key"])
 
+    sweep_summary = {
+        name: {
+            "threshold": row["threshold"],
+            "replace": "weakest" if row["weakest"] else "last_ticket",
+            "overall": paired_rates(row["total"], confirmed["all"]),
+            "gained": row["gained"], "lost": row["lost"], "changed": row["changed"],
+            "one_win_probability_ge_50": paired_rates(row["one_win"], confirmed["all"]),
+            "one_win_probability_lt_50": paired_rates(row["no_one_win"], confirmed["all"]),
+        }
+        for name, row in sweep.items()
+    }
     paired = {
         group: {
             "confirmed": confirmed[group],
@@ -601,7 +632,7 @@ def main():
         for group, rows in paired_summary.items()
     }
     report = {
-        "policy": "exacta-reverse-kimarite-feature-research-v2",
+        "policy": "exacta-reverse-kimarite-feature-research-v3",
         "research_only": True,
         "date_range": [EVALUATION_START, args.end],
         "history_warmup_start": args.start,
@@ -615,6 +646,7 @@ def main():
         "coverage_by_day": evaluation_days,
         "schedule_without_payable_exacta": dict(missing_by_status),
         "paired_five_ticket_comparison": paired,
+        "swap_threshold_sweep": sweep_summary,
         "latest_day_details": latest_details,
         "kimarite": {
             "overall": dict(by_kimarite),
