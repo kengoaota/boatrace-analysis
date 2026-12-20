@@ -47,6 +47,49 @@ def metrics_from_exacta(day: str):
     return out
 
 
+
+def concentration_from_exacta(day: str):
+    """Measure first-boat concentration from saved forecasts; no outcome is used."""
+    data = git_json(LIVE_REF, f"live/{day}/exacta_latest.json") or {}
+    out = {}
+    for race in data.get("races", []):
+        for name in PREFIXES[:4]:
+            ranked = race.get("methods", {}).get(name, {}).get("ranked", [])[:5]
+            if not ranked:
+                continue
+            row = out.setdefault(name, {"races": 0, "top1_first": defaultdict(int), "top5_first": defaultdict(int)})
+            row["races"] += 1
+            for index, ticket in enumerate(ranked):
+                first = str(ticket.get("combination", "")).split("-", 1)[0]
+                if first:
+                    row["top5_first"][first] += 1
+                    if index == 0:
+                        row["top1_first"][first] += 1
+    return out
+
+
+def summarize_concentration(by_day):
+    total = {}
+    for rows in by_day.values():
+        for name, row in rows.items():
+            merged = total.setdefault(name, {"races": 0, "top1_first": defaultdict(int), "top5_first": defaultdict(int)})
+            merged["races"] += row["races"]
+            for lane, count in row["top1_first"].items():
+                merged["top1_first"][lane] += count
+            for lane, count in row["top5_first"].items():
+                merged["top5_first"][lane] += count
+    out = {}
+    for name, row in total.items():
+        races = row["races"]
+        out[name] = {
+            "races": races,
+            "top1_first_boat_1_pct": round(100 * row["top1_first"].get("1", 0) / races, 2) if races else None,
+            "top5_first_boat_1_share_pct": round(100 * row["top5_first"].get("1", 0) / (5 * races), 2) if races else None,
+            "top1_first_counts": dict(sorted(row["top1_first"].items())),
+            "top5_first_counts": dict(sorted(row["top5_first"].items())),
+        }
+    return out
+
 def metrics_from_display(day: str):
     data = git_json(RESULT_REF, f"{day}/venue_display_daily_v1.json") or {}
     total = {"settled": 0, "hits": 0, "stake": 0, "revenue": 0}
@@ -110,9 +153,13 @@ def main():
 
     days = day_range(dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end))
     daily = {}
+    concentration_daily = {}
     for day in days:
         rows = metrics_from_exacta(day)
         rows.update(metrics_from_display(day))
+        concentration = concentration_from_exacta(day)
+        if concentration:
+            concentration_daily[day] = concentration
         if rows:
             daily[day] = rows
 
@@ -150,6 +197,12 @@ def main():
         "minimum_settled_for_walkforward": args.minimum_settled,
         "daily": daily,
         "aggregate": summary,
+        "prediction_concentration": summarize_concentration(concentration_daily),
+        "anti_concentration_policy": {
+            "state": "research_candidate_only",
+            "rule": "Do not force a non-1st-boat ticket. Replace only when an independent X20 or exhibition-based probability produces a higher relative-value candidate, then validate forward-only.",
+            "reason": "Replacing tickets only to balance boat numbers would lower the market-implied hit probability and is not an edge.",
+        },
         "walkforward": walk,
         "walkforward_total": dict(selected, roi_pct=rate(selected), hit_pct=hit_rate(selected)),
         "adoption_gate": {
