@@ -469,6 +469,10 @@ def main():
     sweep = defaultdict(lambda: {"threshold": None, "weakest": False, "total": blank(), "lost": 0, "gained": 0, "changed": 0, "no_one_win": blank(), "one_win": blank()})
     confirmed = Counter()
     missing_by_status = Counter()
+    attribution_daily = defaultdict(lambda: {
+        "market": blank(), "entry": blank(), "exhibition": blank(),
+        "agreement": Counter(), "winner_factors": defaultdict(Counter), "market_ranks": Counter()
+    })
 
     for day in date_range(dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end)):
         in_evaluation = day >= EVALUATION_START
@@ -546,6 +550,39 @@ def main():
                     add(method_total[name], evaluate(tickets_for(name, sources), outcome))
             for pair in REVERSE_PAIRS:
                 add(reverse_total[pair], evaluate_pair(pair, outcome))
+
+            exacta = frozen.get("exacta_market", {})
+            entry_probs = sources.get("model_base", {})
+            exhibition_probs = sources.get("model_exhibition", {})
+            if len(exacta) >= 5 and len(entry_probs) == 30 and len(exhibition_probs) == 30:
+                attribution = attribution_daily[day]
+                selections = {
+                    "market": sorted(exacta, key=lambda pair: (-exacta[pair], pair))[:5],
+                    "entry": sorted(entry_probs, key=lambda pair: (-entry_probs[pair], pair))[:5],
+                    "exhibition": sorted(exhibition_probs, key=lambda pair: (-exhibition_probs[pair], pair))[:5],
+                }
+                for name, selection in selections.items():
+                    add(attribution[name], evaluate(selection, outcome))
+                status = tuple(int(outcome["winning"] in selections[name]) for name in ("market", "entry", "exhibition"))
+                attribution["agreement"]["market_%d_entry_%d_exhibition_%d" % status] += 1
+                ranked = sorted(exacta, key=lambda pair: (-exacta[pair], pair))
+                rank = "rank_%d" % (ranked.index(outcome["winning"]) + 1) if outcome["winning"] in ranked else "outside_saved_ranking"
+                attribution["market_ranks"][rank] += 1
+                first = int(outcome["winning"].split("-")[0])
+                group = "one_won" if first == 1 else "one_lost"
+                factor = attribution["winner_factors"][group]
+                factor["races"] += 1
+                factor["kimarite:" + outcome["kimarite"]] += 1
+                boats = model.boat_data(entry)
+                if first != 1 and first in boats and 1 in boats:
+                    one, rival = boats[1], boats[first]
+                    factor["national_rate_rival_higher"] += int(rival[2] > one[2])
+                    factor["motor_rate_rival_higher"] += int(rival[4] > one[4])
+                    factor["winner_grade:" + rival[1]] += 1
+                    exhibition_rows = sources.get("_preview", {}).get("boats", [])
+                    times = {row.get("boat"): row.get("exhibition_time") for row in exhibition_rows}
+                    if first in times and 1 in times and times[first] is not None and times[1] is not None:
+                        factor["exhibition_rival_faster"] += int(times[first] < times[1])
 
             predicted_pairs = live_results.pair_probabilities(venue, base_pairs, sources.get("_preview"))
             tickets = {
@@ -634,8 +671,23 @@ def main():
         }
         for group, rows in paired_summary.items()
     }
+    attribution = {}
+    overall = {"market": blank(), "entry": blank(), "exhibition": blank()}
+    overall_agreement, overall_rank = Counter(), Counter()
+    overall_factors = defaultdict(Counter)
+    for day, values in sorted(attribution_daily.items()):
+        for name in overall:
+            add(overall[name], values[name])
+        overall_agreement.update(values["agreement"])
+        overall_rank.update(values["market_ranks"])
+        for group, factors in values["winner_factors"].items():
+            overall_factors[group].update(factors)
+        attribution[day] = {
+            "methods": {name: rates(values[name]) for name in overall},
+            "agreement": dict(values["agreement"]),
+        }
     report = {
-        "policy": "exacta-reverse-kimarite-feature-research-v3",
+        "policy": "exacta-reverse-kimarite-feature-research-v4",
         "research_only": True,
         "date_range": [EVALUATION_START, args.end],
         "history_warmup_start": args.start,
@@ -648,6 +700,20 @@ def main():
         "coverage": dict(feature_coverage),
         "coverage_by_day": evaluation_days,
         "schedule_without_payable_exacta": dict(missing_by_status),
+        "market_vs_features": {
+            "same_race_methods": {name: rates(row) for name, row in overall.items()},
+            "by_day": attribution,
+            "agreement": dict(overall_agreement),
+            "winner_rank_in_saved_market": dict(overall_rank),
+            "descriptive_winner_factors": {key: dict(value) for key, value in overall_factors.items()},
+            "caveats": [
+                "Same-race comparisons require pre-cutoff exacta rankings, entry and exhibition; missing cases remain in overall coverage.",
+                "Outside saved ranking is not an exact popularity rank.",
+                "Associations do not establish causal race mechanisms.",
+                "Model v0.3 training period and historical tuning require audit before claiming out-of-sample results.",
+                "Single exacta payout used; no per-ticket refund simulation.",
+            ],
+        },
         "paired_five_ticket_comparison": paired,
         "swap_threshold_sweep": sweep_summary,
         "latest_day_details": latest_details,
