@@ -11,6 +11,8 @@ import datetime as dt
 import json
 import math
 import re
+import subprocess
+import unicodedata
 from collections import Counter, defaultdict
 from itertools import permutations
 from pathlib import Path
@@ -18,6 +20,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import exacta_80_target_research as target
 import exacta_full30_selector as full
 import exacta_hit_rate_optimizer as hit
 from model import runtime as model
@@ -25,6 +28,11 @@ from model import runtime as model
 STAKE = 500
 REVERSE_PAIRS = ("2-1", "3-1", "4-1", "5-1")
 ORDERS = list(permutations(range(1, 7), 3))
+JST = dt.timezone(dt.timedelta(hours=9))
+KIMARITE = ("逃げ", "差し", "まくり", "まくり差し", "抜き", "恵まれ")
+EVALUATION_START = "2026-12-14"
+LATE_PERIOD_START = "2026-12-18"
+SWAP_METHODS = ("reference", "one_swap_model", "one_swap_kimarite")
 PAIR_KEYS = ["%d-%d" % (a, b) for a in range(1, 7) for b in range(1, 7) if a != b]
 
 
@@ -42,6 +50,7 @@ def rates(row):
         row,
         hit_pct=round(100 * row["hits"] / row["settled"], 2)
         if row["settled"] else None,
+        net_yen=row["revenue"] - row["stake"],
         roi_pct=round(100 * row["revenue"] / row["stake"], 2)
         if row["stake"] else None,
     )
@@ -70,15 +79,17 @@ def parse_result(result):
         if header == "着":
             for row in table[1:]:
                 if len(row) >= 2:
-                    m = re.findall(r"[1-6]", str(row[0]))
-                    b = re.findall(r"[1-6]", str(row[1]))
-                    if m and b:
-                        finish[int(b[0])] = int(m[0])
+                    rank, boat = (
+                        unicodedata.normalize("NFKC", str(cell)).strip()
+                        for cell in row[:2]
+                    )
+                    if re.fullmatch("[1-6]", rank) and re.fullmatch("[1-6]", boat):
+                        finish[int(boat)] = int(rank)
         elif header == "スタート情報":
             for index, row in enumerate(table[1:], start=1):
                 if not row:
                     continue
-                m = re.match(r"\s*([1-6])\s+([.Ff0-9]+)", str(row[0]))
+                m = re.match(r"\s*([1-6])\s+([.FfLl0-9]+)", unicodedata.normalize("NFKC", str(row[0])))
                 if m:
                     boat = int(m.group(1))
                     actual_course[boat] = index
@@ -110,82 +121,45 @@ def parse_result(result):
     }
 
 
-def parse_float(value):
-    if value is None:
-        return None
-    m = re.search(r"(\d+\.\d+|\.\d+)", str(value))
-    return float(m.group(1)) if m else None
-
-
-def read_preview(day, key, race):
-    cutoff = str(race.get("cutoff", ""))
-    hhmm = cutoff[11:16].replace(":", "") if len(cutoff) >= 16 else ""
-    if not hhmm:
-        return None
-    path = "live/%s/exhibition_live/%s/%s.json" % (day, key, hhmm)
-    return hit.common.git_json(full.LIVE_REF, path) or None
-
-
-def read_entry(day, key):
-    return hit.common.git_json(
-        full.LIVE_REF, "live/%s/morning_entries/%s.json" % (day, key)
-    ) or {}
-
-
-def recovered_reference_sources(prediction):
-    """Recover a pre-cutoff entry-only distribution when raw entry JSON is absent.
-
-    The saved reference contains unordered trio probabilities. We distribute each
-    trio equally over its six orders to obtain a conservative exacta marginal.
-    This is explicitly marked as recovered and is never written to production.
-    """
-    if not isinstance(prediction, dict):
-        return {}
-    entry_ref = prediction.get("entry_only_reference")
-    if not isinstance(entry_ref, dict) or entry_ref.get("odds_used"):
-        return {}
+def timestamp(value):
     try:
-        cutoff = dt.datetime.fromisoformat(str(entry_ref["cutoff"]))
-        timestamps = [entry_ref.get("entry_at"), entry_ref.get("calculated_at")]
-        holder_for_time = prediction.get("odds_free_trifecta")
-        if isinstance(holder_for_time, dict):
-            timestamps.append(holder_for_time.get("calculated_at"))
-            timestamps.append(holder_for_time.get("exhibition_at"))
-        if any(value and dt.datetime.fromisoformat(str(value)) > cutoff for value in timestamps):
-            return {}
-    except (KeyError, TypeError, ValueError):
-        return {}
-    holder = prediction.get("odds_free_trifecta")
-    arrays = holder.get("expert_trio_probabilities") if isinstance(holder, dict) else None
-    if isinstance(arrays, dict):
-        arrays = list(arrays.values())
-    if not isinstance(arrays, list) or not arrays:
-        return {}
-    if isinstance(arrays[0], (int, float)):
-        arrays = [arrays]
-    arrays = [
-        [float(value) for value in row]
-        for row in arrays
-        if isinstance(row, list) and len(row) == len(model.COMBOS)
-    ]
-    if not arrays:
-        return {}
-    pair = {key: 0.0 for key in PAIR_KEYS}
-    for combo, probability in zip(model.COMBOS, zip(*arrays)):
-        value = sum(probability) / len(probability)
-        for order in permutations(combo):
-            pair["%d-%d" % (order[0], order[1])] += value / 6.0
-    pair = normalized(pair)
-    return {
-        "model_base": pair,
-        "_feature_flags": {
-            "entry": False,
-            "entry_reference": True,
-            "exhibition": False,
-            "weather": False,
-            "history_rows": 0,
-        },
-    }
+        ts = dt.datetime.fromisoformat(str(value))
+        return ts if ts.tzinfo is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def before_cutoff(value, cutoff):
+    observed = timestamp(value)
+    return observed is not None and cutoff is not None and observed < cutoff
+
+
+def read_archive(day, path):
+    return hit.common.git_json(full.LIVE_REF, f"live/{day}/{path}") or {}
+
+
+def read_preview(day, key, cutoff):
+    if cutoff is None:
+        return None
+    hhmm = cutoff.strftime("%H%M")
+    stored = read_archive(day, f"exhibition_live/{key}/{hhmm}.json")
+    snap = stored.get("pages", {}).get("beforeinfo", {})
+    if snap.get("status") == "saved" and before_cutoff(snap.get("fetched_at"), cutoff):
+        return stored
+    return None
+
+
+def read_entry(day, key, cutoff):
+    if cutoff is not None:
+        for directory in ("morning_entries", "recovery_entries"):
+            entry = read_archive(day, f"{directory}/{key}.json")
+            if (
+                entry.get("status") == "saved"
+                and before_cutoff(entry.get("fetched_at"), cutoff)
+                and set(model.boat_data(entry)) == set(range(1, 7))
+            ):
+                return entry, directory
+    return {}, "no_verified_entry"
 
 
 def weight_for(weights, dimension, preferred):
@@ -270,7 +244,10 @@ def model_pair_sources(entry, exhibition, venue, weights, history):
         "entry": True,
         "exhibition": bool(ex is not None),
         "weather": bool(full_x is not None),
-        "history_rows": sum(len(value) for value in (history or {}).values()),
+        "history_rows": sum(
+            len(history.get((int(venue), values[0]), ()))
+            for values in boats.values()
+        ),
     }
     out["_preview"] = preview
     return out
@@ -350,194 +327,312 @@ def evaluate_pair(pair, outcome):
     return row
 
 
+class KimariteHistory:
+    """Estimate the winning method and conditional second-place probabilities."""
+
+    def __init__(self):
+        self.course_methods = defaultdict(Counter)
+        self.venue_course_methods = defaultdict(Counter)
+        self.second_frames = defaultdict(Counter)
+        self.venue_second_frames = defaultdict(Counter)
+
+    def update(self, venue, outcome):
+        first, second = map(int, outcome["winning"].split("-"))
+        course = outcome["actual_course"].get(first)
+        method = outcome["kimarite"]
+        if method not in KIMARITE:
+            return
+        if course is not None:
+            self.course_methods[course][method] += 1
+            self.venue_course_methods[venue, course][method] += 1
+        self.second_frames[first, method][second] += 1
+        self.venue_second_frames[venue, first, method][second] += 1
+
+    def pair_probabilities(self, venue, base_pairs, preview):
+        courses = {
+            row["boat"]: row.get("exhibition_course")
+            for row in (preview or {}).get("boats", [])
+        }
+        if set(courses.values()) != set(range(1, 7)):
+            courses = {frame: frame for frame in range(1, 7)}
+        estimate = {}
+        for first in range(1, 7):
+            pairs = {second: f"{first}-{second}" for second in range(1, 7) if second != first}
+            first_prob = sum(base_pairs.get(pair, 0.0) for pair in pairs.values())
+            if first_prob <= 0:
+                continue
+            course = courses[first]
+            national_methods = self.course_methods[course]
+            venue_methods = self.venue_course_methods[venue, course]
+            national_total = sum(national_methods.values())
+            venue_total = sum(venue_methods.values())
+            for second, pair in pairs.items():
+                base_second_prob = base_pairs.get(pair, 0.0) / first_prob
+                second_prob = 0.0
+                for method in KIMARITE:
+                    national_method = (national_methods[method] + 1) / (national_total + 6)
+                    method_prob = (venue_methods[method] + 30 * national_method) / (venue_total + 30)
+                    national = self.second_frames[first, method]
+                    local = self.venue_second_frames[venue, first, method]
+                    pooled = (national[second] + 50 * base_second_prob) / (sum(national.values()) + 50)
+                    conditional = (local[second] + 30 * pooled) / (sum(local.values()) + 30)
+                    second_prob += method_prob * conditional
+                estimate[pair] = first_prob * second_prob
+        return estimate
+
+
+def replace_one(reference, pair_probs, market):
+    if len(reference) != 5 or not pair_probs:
+        return reference
+    # Keep the first four tickets and use the same replacement test for both models.
+    market = normalized(market)
+    score = {
+        pair: 0.65 * pair_probs.get(pair, 0.0) + 0.35 * market.get(pair, 0.0)
+        if market else pair_probs.get(pair, 0.0)
+        for pair in PAIR_KEYS
+    }
+    candidates = [
+        pair for pair in PAIR_KEYS
+        if pair[0] in "2345" and pair not in reference
+    ]
+    best = max(candidates, key=score.get)
+    if score[best] > 1.10 * score[reference[-1]]:
+        return reference[:4] + [best]
+    return reference
+
+
+def market_sources_for(day, race, cutoff, x20_by_key):
+    if cutoff is None or race.get("retrospective"):
+        return {}
+    # Use frozen ranked records with observed, pre-deadline calculations.
+    # No retrospective reconstruction from later odds snapshots.
+    methods = {
+        name: method for name, method in race.get("methods", {}).items()
+        if not method.get("retrospective")
+        and before_cutoff(method.get("calculated_at") or race.get("calculated_at"), cutoff)
+        and all(
+            before_cutoff(method[field], cutoff)
+            for field in ("source_odds_at", "source_publisher_at", "exacta_odds_at")
+            if method.get(field)
+        )
+    }
+    independent = x20_by_key.get(race.get("key"), {}).get("research_exacta_x20", {})
+    frozen_x20 = {}
+    if (isinstance(independent, dict) and not independent.get("retrospective")
+            and before_cutoff(independent.get("calculated_at"), cutoff)):
+        frozen_x20 = hit.normalized_candidates(independent, "model_probability")
+    sources = {
+        name: hit.normalized_candidates(method, "market_probability")
+        for name, method in methods.items() if name in full.SOURCES
+    }
+    sources["exacta_x20"] = frozen_x20
+    return sources
+
+
+def paired_rates(row, confirmed):
+    return dict(
+        rates(row),
+        prediction_pct=round(100 * row["settled"] / confirmed, 2) if confirmed else None,
+        all_confirmed_hit_pct=round(100 * row["hits"] / confirmed, 2) if confirmed else None,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", default="2026-12-06")
     parser.add_argument("--end", default=dt.date.today().isoformat())
     parser.add_argument("--out", default="research/exacta_reverse_kimarite_v1.json")
     args = parser.parse_args()
-
     weights, _, _, _ = model.assets()
-    methods = (
-        "model_base",
-        "model_exhibition",
-        "model_weather_exhibition",
-        "model_market_blend",
-        "reverse_four_plus_model",
-        "reverse_ranked_five",
-        "reverse_top1_plus_model",
-        "reverse_top2_plus_model",
-        "reverse_top3_plus_model",
-        "reverse_top4_plus_model",
+
+    method_names = (
+        "model_base", "model_exhibition", "model_weather_exhibition", "model_market_blend",
+        "reverse_top1_plus_model", "reverse_top2_plus_model",
+        "reverse_top3_plus_model", "reverse_top4_plus_model",
     )
-    daily = {}
-    method_total = {name: blank() for name in methods}
-    reverse_total = {key: blank() for key in REVERSE_PAIRS}
-    kimarite = Counter()
-    by_kimarite = defaultdict(Counter)
+    method_total = {name: blank() for name in method_names}
+    reverse_total = {name: blank() for name in REVERSE_PAIRS}
+    feature_coverage = Counter()
+    evaluation_days = {}
+    latest_details = []
+    live_results = KimariteHistory()
+    venue_stats = defaultdict(Counter)
+    global_stats = Counter()
+    rider_history = defaultdict(list)
+    by_kimarite = Counter()
     by_kimarite_second = defaultdict(Counter)
     by_winner_course = defaultdict(Counter)
-    by_venue = defaultdict(Counter)
-    by_race_no = defaultdict(Counter)
-    feature_coverage = Counter()
-    latest_details = []
-    history = defaultdict(list)
-    prediction_cache = {}
+    paired_summary = defaultdict(lambda: {name: blank() for name in SWAP_METHODS})
+    paired_changes = defaultdict(lambda: {name: Counter() for name in SWAP_METHODS[1:]})
+    confirmed = Counter()
+    missing_by_status = Counter()
 
     for day in date_range(dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end)):
-        market = hit.common.git_json(full.LIVE_REF, "live/%s/exacta_latest.json" % day) or {}
-        day_total = {name: blank() for name in methods}
-        history_snapshot = {key: tuple(values[-20:]) for key, values in history.items()}
-        day_history_updates = []
-        for race in market.get("races", []):
-            key = str(race.get("key", ""))
-            result = hit.common.git_json(full.LIVE_REF, "live/%s/results/%s.json" % (day, key)) or {}
+        in_evaluation = day >= EVALUATION_START
+        market_book = read_archive(day, "exacta_latest.json")
+        market_by_key = {row["key"]: row for row in market_book.get("races", []) if row.get("key")}
+        schedule = read_archive(day, "schedule.json").get("races", {})
+        x20_book = hit.common.git_json(full.INDEPENDENT_REF, f"{day}/x20_latest.json") or {}
+        x20_by_key = {row["key"]: row for row in x20_book.get("races", []) if row.get("key")}
+        day_coverage = Counter()
+        results_to_add = []
+        day_details = []
+        midnight_next = dt.datetime.combine(
+            dt.date.fromisoformat(day) + dt.timedelta(days=1), dt.time.min, JST
+        )
+        if in_evaluation:
+            day_coverage["scheduled"] = len(schedule)
+
+        for key in sorted(schedule.keys() | market_by_key.keys()):
+            race = market_by_key.get(key, {})
+            clock = schedule.get(key, {}).get("deadline_jst")
+            cutoff = timestamp(race.get("cutoff"))
+            if cutoff is None and clock:
+                cutoff = timestamp(f"{day}T{clock}+09:00")
+            venue = key.split("-", 1)[0]
+            result = read_archive(day, f"results/{key}.json")
             outcome = parse_result(result)
             if not outcome:
+                if in_evaluation:
+                    missing_by_status[str(result.get("status", "missing_result"))] += 1
                 continue
-            entry = read_entry(day, key)
-            exhibition = read_preview(day, key, race)
-            boats = model.boat_data(entry)
-            recovered = {}
-            if not boats:
-                if day not in prediction_cache:
-                    prediction_cache[day] = hit.common.git_json(
-                        full.LIVE_REF, "live/%s/predictions_latest.json" % day
-                    ) or {}
-                pred = next(
-                    (row for row in prediction_cache[day].get("races", [])
-                     if str(row.get("key", "")) == key),
-                    None,
-                )
-                recovered = recovered_reference_sources(pred)
-                if recovered:
-                    feature_coverage["recovered_entry_reference"] += 1
-                else:
-                    feature_coverage["missing_entry"] += 1
-                    continue
-            for boat, values in boats.items():
-                rider = values[0]
+
+            entry, entry_kind = read_entry(day, key, cutoff)
+            if before_cutoff(result.get("fetched_at"), midnight_next):
+                results_to_add.append((cutoff or midnight_next, key, entry, outcome))
+            elif in_evaluation:
+                day_coverage["late_or_untimed_history_result"] += 1
+            if not in_evaluation:
+                continue
+
+            day_coverage["confirmed"] += 1
+            day_coverage[entry_kind] += 1
+            preview = read_preview(day, key, cutoff)
+            day_coverage["verified_exhibition" if preview else "no_verified_exhibition"] += 1
+            sources = model_pair_sources(entry, preview, venue, weights, rider_history) if entry else {}
+            flags = sources.get("_feature_flags", {})
+            if flags.get("history_rows"):
+                day_coverage["races_using_prior_rider_history"] += 1
+                day_coverage["prior_rider_observations_used"] += flags["history_rows"]
+            frozen = market_sources_for(day, race, cutoff, x20_by_key)
+            market = frozen.get("exacta_market") or frozen.get("trifecta_market_marginal") or {}
+            sources["market"] = market
+            base_pairs = (
+                sources.get("model_weather_exhibition")
+                or sources.get("model_exhibition")
+                or sources.get("model_base")
+                or {}
+            )
+            reference = target.tickets_for(frozen, venue, venue_stats, global_stats, 0.05)
+            if len(reference) == 5:
+                reference_kind = "frozen_market_reference"
+            elif base_pairs:
+                reference = target.ordered(base_pairs)[:5]
+                reference_kind = "pre_race_model_reference"
+            elif sum(global_stats.values()) >= 30:
+                reference = sorted(
+                    PAIR_KEYS, key=lambda pair: (-target.prior_pair_prob(venue, pair, venue_stats, global_stats), pair)
+                )[:5]
+                reference_kind = "prior_results_reference"
+            else:
+                reference = []
+                reference_kind = "no_reference"
+            day_coverage[reference_kind] += 1
+            if sources.get("model_base"):
+                for name in method_names:
+                    add(method_total[name], evaluate(tickets_for(name, sources), outcome))
+            for pair in REVERSE_PAIRS:
+                add(reverse_total[pair], evaluate_pair(pair, outcome))
+
+            predicted_pairs = live_results.pair_probabilities(venue, base_pairs, sources.get("_preview"))
+            tickets = {
+                "reference": reference,
+                "one_swap_model": replace_one(reference, base_pairs, market),
+                "one_swap_kimarite": replace_one(reference, predicted_pairs, market),
+            }
+            groups = ["all", day, reference_kind]
+            if day >= LATE_PERIOD_START:
+                groups.append("2026-12-18_onward")
+            rows = {name: evaluate(selection, outcome) for name, selection in tickets.items()}
+            for group in groups:
+                confirmed[group] += 1
+                for name, row in rows.items():
+                    add(paired_summary[group][name], row)
+                for name in SWAP_METHODS[1:]:
+                    changes = paired_changes[group][name]
+                    changes["changed"] += int(tickets[name] != reference)
+                    changes["gained"] += int(rows[name]["hits"] > rows["reference"]["hits"])
+                    changes["lost"] += int(rows[name]["hits"] < rows["reference"]["hits"])
+
+            method = outcome["kimarite"]
+            by_kimarite[method] += 1
+            first, second = map(int, outcome["winning"].split("-"))
+            by_kimarite_second[method][second] += 1
+            by_winner_course[str(outcome["actual_course"].get(first, "unknown"))][method] += 1
+            day_details.append({
+                "key": key, "entry_source": entry_kind, "reference_source": reference_kind,
+                "winning": outcome["winning"], "tickets": tickets,
+            })
+
+        # Finish the day's predictions before exposing any of its settled races.
+        for _, key, entry, outcome in sorted(results_to_add, key=lambda row: (row[0], row[1])):
+            venue = key.split("-", 1)[0]
+            live_results.update(venue, outcome)
+            target.update_stats(venue_stats, global_stats, venue, outcome["winning"])
+            for boat, values in model.boat_data(entry).items():
                 finish = outcome["finish"].get(boat)
                 course = outcome["actual_course"].get(boat)
                 if finish is not None and course is not None:
-                    day_history_updates.append(
-                        ((int(key.split("-", 1)[0]), rider),
-                         (boat, finish, course, outcome["start_time"].get(boat)))
-                    )
-            if exhibition is None:
-                feature_coverage["missing_exhibition"] += 1
-            else:
-                feature_coverage["exhibition_available"] += 1
-            sources = recovered or model_pair_sources(
-                entry, exhibition, key.split("-", 1)[0], weights, history_snapshot
-            )
-            if not sources:
-                feature_coverage["invalid_features"] += 1
-                continue
-            if sources.get("_feature_flags", {}).get("history_rows", 0):
-                feature_coverage["history_rows_used"] += sources["_feature_flags"]["history_rows"]
-            market_sources = full.source_rows(day, race, {
-                key: {"research_exacta_x20": {}}
-            })
-            sources["market"] = market_sources.get("exacta_market", {})
-            for name in methods:
-                row = evaluate(tickets_for(name, sources), outcome)
-                add(day_total[name], row)
-                add(method_total[name], row)
-            for pair in REVERSE_PAIRS:
-                row = evaluate_pair(pair, outcome)
-                add(reverse_total[pair], row)
-            method = outcome["kimarite"]
-            kimarite[method] += 1
-            winner_frame, second_frame = outcome["winning"].split("-", 1)
-            by_kimarite[method][winner_frame] += 1
-            by_kimarite_second[method][second_frame] += 1
-            course = outcome["actual_course"].get(int(outcome["winning"].split("-", 1)[0]))
-            by_winner_course[str(course or "unknown")][method] += 1
-            venue, race_no = key.split("-", 1)
-            by_venue[venue][method] += 1
-            by_race_no[race_no][method] += 1
-            if day == args.end:
-                latest_details.append({
-                    "key": key,
-                    "tickets": tickets_for("reverse_ranked_five", sources),
-                    "winning": outcome["winning"],
-                    "kimarite": method,
-                    "hit": outcome["winning"] in tickets_for("reverse_ranked_five", sources),
-                })
-        for history_key, history_row in day_history_updates:
-            history[history_key].append(history_row)
-        if any(row["settled"] for row in day_total.values()):
-            daily[day] = {name: rates(row) for name, row in day_total.items()}
+                    history_key = int(venue), values[0]
+                    rider_history[history_key].append((boat, finish, course, outcome["start_time"].get(boat)))
+                    rider_history[history_key] = rider_history[history_key][-20:]
+        if in_evaluation and day_coverage:
+            feature_coverage.update(day_coverage)
+            evaluation_days[day] = dict(day_coverage)
+            if day_details:
+                latest_details = sorted(day_details, key=lambda row: row["key"])
 
-    # Remove internal feature keys from JSON-compatible summaries.
-    summary = {name: rates(row) for name, row in method_total.items()}
-    reverse_summary = {pair: rates(row) for pair, row in reverse_total.items()}
-    article_rates = {
-        "逃げ": 52.5, "差し": 12.3, "まくり": 15.5,
-        "まくり差し": 12.4, "抜き": 6.5, "恵まれ": 0.8,
-    }
-    total_kimarite = sum(kimarite.values())
-    article_comparison = {
-        key: {
-            "observed_pct": round(100 * kimarite.get(key, 0) / total_kimarite, 2)
-            if total_kimarite else None,
-            "article_pct": value,
-            "difference_pp": round(
-                100 * kimarite.get(key, 0) / total_kimarite - value, 2
-            ) if total_kimarite else None,
+    paired = {
+        group: {
+            "confirmed": confirmed[group],
+            "methods": {name: paired_rates(row, confirmed[group]) for name, row in rows.items()},
+            "changes": {name: dict(row) for name, row in paired_changes[group].items()},
         }
-        for key, value in article_rates.items()
+        for group, rows in paired_summary.items()
     }
     report = {
-        "policy": "exacta-reverse-kimarite-feature-research-v1",
+        "policy": "exacta-reverse-kimarite-feature-research-v2",
         "research_only": True,
-        "production_changed": False,
-        "objective": "evaluate independent 1-boat reversal and exhibition-aware exacta candidates",
-        "date_range": [args.start, args.end],
-        "methods": summary,
-        "reverse_pair_methods": reverse_summary,
-        "daily": daily,
+        "date_range": [EVALUATION_START, args.end],
+        "history_warmup_start": args.start,
+        "input_revisions": {
+            ref: subprocess.check_output(["git", "rev-parse", ref], text=True).strip()
+            for ref in ("HEAD", full.LIVE_REF, full.INDEPENDENT_REF)
+        },
+        "methods": {name: rates(row) for name, row in method_total.items()},
+        "reverse_pair_methods": {pair: rates(row) for pair, row in reverse_total.items()},
         "coverage": dict(feature_coverage),
+        "coverage_by_day": evaluation_days,
+        "schedule_without_payable_exacta": dict(missing_by_status),
+        "paired_five_ticket_comparison": paired,
         "latest_day_details": latest_details,
         "kimarite": {
-            "overall": dict(kimarite),
-            "by_kimarite_winner_frame": {
-                key: dict(value) for key, value in by_kimarite.items()
-            },
-            "by_kimarite_second_frame": {
-                key: dict(value) for key, value in by_kimarite_second.items()
-            },
-            "by_winner_actual_course": {
-                key: dict(value) for key, value in by_winner_course.items()
-            },
-            "by_venue": {key: dict(value) for key, value in by_venue.items()},
-            "by_race_no": {key: dict(value) for key, value in by_race_no.items()},
+            "overall": dict(by_kimarite),
+            "by_kimarite_second_frame": {key: dict(value) for key, value in by_kimarite_second.items()},
+            "by_winner_actual_course": {key: dict(value) for key, value in by_winner_course.items()},
         },
-        "article_comparison": article_comparison,
-        "reference_articles": [
-            "https://kyoutei-navi.com/beginner/boat-no2/",
-            "https://boatbank.jp/column/kyotei-kimarite",
-        ],
-        "reference_use": "article statistics are hypotheses only; no article percentage is used as a fixed probability",
         "limitations": [
-            "The current saved live exhibition format does not include a complete pre-race racer-history panel for every race.",
-            "The v0.3 weights are used as an independent research baseline. They are not retrained by this script.",
-            "Base-model evaluation also accepts valid pre-cutoff entry without exhibition; exhibition-specific models use exhibition rows only.",
-            "Kimarite is an official post-race label used only for outcome stratification, never as a forecast input.",
+            "One week of retrospective research with fixed experimental parameters. Not independent confirmation for production.",
+            "A prior-date history result is used only when its recorded observation preceded the end of its race day.",
+            "The market reference uses frozen rankings. When unavailable, the pre-race entry model or past venue frequencies supply the reference.",
+            "Published weather direction and actual race course are not inferred from outcomes. The model uses exhibition course or frame as a proxy.",
+            "Single published exacta payout is used; no ticket-by-ticket refund simulation.",
         ],
     }
-    target = Path(args.out)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
-    print(json.dumps({
-        "days": len(daily),
-        "methods": summary,
-        "reverse_pairs": reverse_summary,
-        "coverage": dict(feature_coverage),
-        "kimarite": dict(kimarite),
-        "article_comparison": article_comparison,
-    }, ensure_ascii=False))
+    path = Path(args.out)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+    print(json.dumps({"coverage": dict(feature_coverage), "comparison": paired.get("all", {})}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
