@@ -227,17 +227,25 @@ def tickets_for(name, sources):
         return sorted(sources.get("model_weather_exhibition", {}), key=lambda k: (-sources["model_weather_exhibition"][k], k))[:5]
     if name == "model_market_blend":
         return blend_sources(sources, 0.5, 0.5)[:5]
-    if name == "reverse_four_plus_model":
-        base = blend_sources(sources, 0.7, 0.3)
-        return list(REVERSE_PAIRS) + [key for key in base if key not in REVERSE_PAIRS][:1]
-    if name == "reverse_ranked_five":
+    if name in {"reverse_four_plus_model", "reverse_ranked_five",
+                 "reverse_top1_plus_model", "reverse_top2_plus_model",
+                 "reverse_top3_plus_model", "reverse_top4_plus_model"}:
         base = blend_sources(sources, 0.7, 0.3)
         reverse_rank = sorted(
             REVERSE_PAIRS,
             key=lambda key: (-sources.get("model_exhibition", {}).get(key, 0.0)
                              - sources.get("market", {}).get(key, 0.0), key),
         )
-        return reverse_rank[:4] + [key for key in base if key not in reverse_rank[:4]][:1]
+        count = {
+            "reverse_top1_plus_model": 1,
+            "reverse_top2_plus_model": 2,
+            "reverse_top3_plus_model": 3,
+            "reverse_top4_plus_model": 4,
+            "reverse_four_plus_model": 4,
+            "reverse_ranked_five": 4,
+        }[name]
+        selected = reverse_rank[:count]
+        return selected + [key for key in base if key not in selected][:5-count]
     return []
 
 
@@ -286,6 +294,7 @@ def main():
     reverse_total = {key: blank() for key in REVERSE_PAIRS}
     kimarite = Counter()
     by_kimarite = defaultdict(Counter)
+    by_kimarite_second = defaultdict(Counter)
     by_winner_course = defaultdict(Counter)
     by_venue = defaultdict(Counter)
     by_race_no = defaultdict(Counter)
@@ -320,7 +329,9 @@ def main():
                 add(reverse_total[pair], row)
             method = outcome["kimarite"]
             kimarite[method] += 1
-            by_kimarite[method][outcome["winning"].split("-", 1)[0]] += 1
+            winner_frame, second_frame = outcome["winning"].split("-", 1)
+            by_kimarite[method][winner_frame] += 1
+            by_kimarite_second[method][second_frame] += 1
             course = outcome["actual_course"].get(int(outcome["winning"].split("-", 1)[0]))
             by_winner_course[str(course or "unknown")][method] += 1
             venue, race_no = key.split("-", 1)
@@ -340,6 +351,22 @@ def main():
     # Remove internal feature keys from JSON-compatible summaries.
     summary = {name: rates(row) for name, row in method_total.items()}
     reverse_summary = {pair: rates(row) for pair, row in reverse_total.items()}
+    article_rates = {
+        "逃げ": 52.5, "差し": 12.3, "まくり": 15.5,
+        "まくり差し": 12.4, "抜き": 6.5, "恵まれ": 0.8,
+    }
+    total_kimarite = sum(kimarite.values())
+    article_comparison = {
+        key: {
+            "observed_pct": round(100 * kimarite.get(key, 0) / total_kimarite, 2)
+            if total_kimarite else None,
+            "article_pct": value,
+            "difference_pp": round(
+                100 * kimarite.get(key, 0) / total_kimarite - value, 2
+            ) if total_kimarite else None,
+        }
+        for key, value in article_rates.items()
+    }
     report = {
         "policy": "exacta-reverse-kimarite-feature-research-v1",
         "research_only": True,
@@ -356,12 +383,16 @@ def main():
             "by_kimarite_winner_frame": {
                 key: dict(value) for key, value in by_kimarite.items()
             },
+            "by_kimarite_second_frame": {
+                key: dict(value) for key, value in by_kimarite_second.items()
+            },
             "by_winner_actual_course": {
                 key: dict(value) for key, value in by_winner_course.items()
             },
             "by_venue": {key: dict(value) for key, value in by_venue.items()},
             "by_race_no": {key: dict(value) for key, value in by_race_no.items()},
         },
+        "article_comparison": article_comparison,
         "reference_articles": [
             "https://kyoutei-navi.com/beginner/boat-no2/",
             "https://boatbank.jp/column/kyotei-kimarite",
@@ -383,6 +414,7 @@ def main():
         "reverse_pairs": reverse_summary,
         "coverage": dict(feature_coverage),
         "kimarite": dict(kimarite),
+        "article_comparison": article_comparison,
     }, ensure_ascii=False))
 
 
