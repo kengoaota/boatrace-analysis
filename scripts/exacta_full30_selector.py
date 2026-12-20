@@ -223,6 +223,44 @@ def evaluate(tickets, winning, payout):
     return row
 
 
+def fixed_walkforward(days, fixed_daily, warmup_days=3, minimum_settled=100):
+    total = blank()
+    decisions = []
+    for index, day in enumerate(days):
+        if index < warmup_days:
+            decisions.append({"day": day, "decision": "warmup"})
+            continue
+        prior = {config: blank() for config in CONFIGS}
+        for prior_day in days[:index]:
+            for config, row in fixed_daily[prior_day].items():
+                add(prior[config], row)
+        eligible = [
+            (config, row) for config, row in prior.items()
+            if row["settled"] >= minimum_settled
+        ]
+        eligible.sort(
+            key=lambda pair: (
+                rates(pair[1])["hit_pct"] or -1,
+                rates(pair[1])["roi_pct"] or -1,
+                pair[0],
+            ),
+            reverse=True,
+        )
+        if not eligible:
+            decisions.append({"day": day, "decision": "insufficient_history"})
+            continue
+        config = eligible[0][0]
+        result = fixed_daily[day][config]
+        add(total, result)
+        decisions.append({
+            "day": day,
+            "decision": "selected",
+            "config": config,
+            "result": result,
+        })
+    return decisions, total
+
+
 def date_range(start, end):
     return [
         (start + dt.timedelta(days=offset)).isoformat()
@@ -322,6 +360,8 @@ def main():
     hit_lift = best["hit_pct"] - baseline["hit_pct"]
     roi_change = best["roi_pct"] - baseline["roi_pct"]
     learned = rates(learned_total)
+    fixed_forward_decisions, fixed_forward_total = fixed_walkforward(days, fixed_daily)
+    fixed_forward = rates(fixed_forward_total)
     eligible = (
         best["settled"] >= 1000
         and hit_lift >= 2.0
@@ -329,6 +369,9 @@ def main():
         and learned["settled"] >= 500
         and learned["hit_pct"] is not None
         and learned["hit_pct"] >= baseline["hit_pct"]
+        and fixed_forward["settled"] >= 500
+        and fixed_forward["hit_pct"] is not None
+        and fixed_forward["hit_pct"] >= baseline["hit_pct"]
     )
     report = {
         "policy": "exacta-full30-hit-selector-v1",
@@ -339,6 +382,14 @@ def main():
         "available_days": days,
         "reconstruction_candidate_count": dict(sorted(reconstruction.items())),
         "fixed_results": summary,
+        "fixed_daily": {
+            day: {config: rates(row) for config, row in rows.items()}
+            for day, rows in fixed_daily.items()
+        },
+        "fixed_config_walkforward": {
+            "decisions": fixed_forward_decisions,
+            "total": fixed_forward,
+        },
         "best_fixed": {
             "config": best_name,
             "result": best,
@@ -354,6 +405,7 @@ def main():
             "minimum_hit_lift_pp": 2.0,
             "maximum_roi_loss_pp": 3.0,
             "minimum_learned_forward_settled": 500,
+            "minimum_fixed_forward_settled": 500,
             "eligible": eligible,
             "decision": "manual_review_required" if eligible else "research_continue",
         },
@@ -370,6 +422,7 @@ def main():
         "days": len(days),
         "best": report["best_fixed"],
         "learned": learned,
+        "fixed_forward": fixed_forward,
         "gate": report["adoption_gate"],
     }, ensure_ascii=False))
 
