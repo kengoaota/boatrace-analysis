@@ -8,7 +8,7 @@
 ./scripts/x20_research_bridge.py:401:            if saved.get("policy")!="exacta-x20-marginal-v1" or saved.get("key")!=key or timestamp(saved["cutoff"])!=cut or saved.get("source_sha256")!=sha(path) or not source_at<=saved_at<cut or not 540<=(cut-saved_at).total_seconds()<=660 or saved.get("virtual_only") is not True or saved.get("retrospective") is not False:
 ./scripts/x20_research_bridge.py:403:            summary["research_exacta_x20"]=saved
 ./scripts/x20_research_bridge.py:405:        summary["research_exacta_x20_status"]=f"{type(exc).__name__}: {exc}"
-./scripts/exacta_reverse_kimarite_research.py:429:                key: {"research_exacta_x20": {}}
+./scripts/exacta_reverse_kimarite_research.py:440:                key: {"research_exacta_x20": {}}
 ./scripts/test_exacta_reference.py:101:assert model_pair_rank(probs,order)[0]=={"combination":"3-1","model_probability":1.,"odds":None}
 ./scripts/exacta_full30_selector.py:156:    independent = x20_summary.get("research_exacta_x20", {})
 ./scripts/x20_settlement.py:2204:        if (s['policy']!='exacta-x20-marginal-v1' or count not in (1,3,5)
