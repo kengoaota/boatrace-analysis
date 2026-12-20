@@ -109,15 +109,16 @@ def settled_exacta(result):
 
 
 def metrics_from_independent_hybrid(day: str):
-    """One-ticket diversification only when frozen X20 strongly disagrees.
-
-    This preserves four market tickets and replaces the lowest market 1st-boat
-    ticket with the top independent non-1st-boat ticket.  It is research-only.
-    """
+    """Forward-test fixed X20 disagreement thresholds without tuning on results."""
     market = git_json(LIVE_REF, f"live/{day}/exacta_latest.json") or {}
     x20 = git_json(INDEPENDENT_REF, f"{day}/x20_latest.json") or {}
     x20_by_key = {str(row.get("key")): row for row in x20.get("races", []) if isinstance(row, dict)}
-    total = {"settled": 0, "hits": 0, "stake": 0, "revenue": 0}
+    thresholds = (0.20, 0.30, 0.40, 0.50)
+    totals = {
+        f"exacta_hybrid_independent_{int(threshold * 100)}_top5":
+        {"settled": 0, "hits": 0, "stake": 0, "revenue": 0}
+        for threshold in thresholds
+    }
     for race in market.get("races", []):
         key = str(race.get("key", ""))
         base = race.get("methods", {}).get("exacta_market", {}).get("ranked", [])[:5]
@@ -125,38 +126,41 @@ def metrics_from_independent_hybrid(day: str):
         alt = independent.get("ranked", [])[:5] if isinstance(independent, dict) else []
         if len(base) != 5 or len(alt) != 5 or independent.get("retrospective"):
             continue
-        # A one-boat shift is tested only for genuinely concentrated tickets.
+        # Diversify only a truly concentrated five-ticket market set.
         if sum(str(row.get("combination", "")).startswith("1-") for row in base) < 4:
             continue
-        alternatives = [row for row in alt if not str(row.get("combination", "")).startswith("1-")
-                        and row.get("combination") not in {x.get("combination") for x in base}]
+        alternatives = [
+            row for row in alt
+            if not str(row.get("combination", "")).startswith("1-")
+            and row.get("combination") not in {x.get("combination") for x in base}
+        ]
         if not alternatives:
             continue
-        # Avoid a weak tail replacement: independent candidate must be within
-        # 80% of the independent model's top pair probability.
         top_prob = float(alt[0].get("model_probability") or 0)
-        candidate = next((row for row in alternatives
-                          if float(row.get("model_probability") or 0) >= 0.80 * top_prob), None)
-        if not candidate:
-            continue
         replace = next((i for i in range(4, -1, -1)
                         if str(base[i].get("combination", "")).startswith("1-")), None)
-        if replace is None:
-            continue
-        tickets = [row.get("combination") for row in base]
-        tickets[replace] = candidate.get("combination")
-        if len(set(tickets)) != 5:
-            continue
         outcome = settled_exacta(git_json(LIVE_REF, f"live/{day}/results/{key}.json"))
-        if not outcome:
+        if replace is None or not outcome:
             continue
         winning, payout = outcome
-        total["settled"] += 1
-        total["stake"] += 500
-        if winning in tickets:
-            total["hits"] += 1
-            total["revenue"] += payout
-    return {"exacta_hybrid_independent_top5": total} if total["settled"] else {}
+        for threshold in thresholds:
+            candidate = next((
+                row for row in alternatives
+                if float(row.get("model_probability") or 0) >= threshold * top_prob
+            ), None)
+            if not candidate:
+                continue
+            tickets = [row.get("combination") for row in base]
+            tickets[replace] = candidate.get("combination")
+            if len(set(tickets)) != 5:
+                continue
+            row = totals[f"exacta_hybrid_independent_{int(threshold * 100)}_top5"]
+            row["settled"] += 1
+            row["stake"] += 500
+            if winning in tickets:
+                row["hits"] += 1
+                row["revenue"] += payout
+    return {name: row for name, row in totals.items() if row["settled"]}
 
 def metrics_from_display(day: str):
     data = git_json(RESULT_REF, f"{day}/venue_display_daily_v1.json") or {}
