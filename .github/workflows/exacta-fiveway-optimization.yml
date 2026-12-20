@@ -37,8 +37,8 @@ jobs:
       - name: Run forward-only five-way audit
         run: |
           set -euo pipefail
-          rg -n "model_pair_rank|research_exacta_x20|exacta-x20" . \
-            > research/x20_call_sites.txt || true
+          grep -R -n -E "model_pair_rank|research_exacta_x20|exacta-x20" \
+            --include="*.py" . > research/x20_call_sites.txt || true
           python scripts/exacta_fiveway_walkforward.py \
             --start 2026-12-11 \
             --end "$(TZ=Asia/Tokyo date +%F)"
