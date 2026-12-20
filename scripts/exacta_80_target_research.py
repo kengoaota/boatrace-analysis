@@ -188,7 +188,7 @@ def main():
     aggregate = {str(alpha): blank() for alpha in ALPHAS}
     for day in days:
         for alpha in ALPHAS:
-            add(aggregate[alpha], daily[day][alpha])
+            add(aggregate[alpha], daily[day][str(alpha)])
 
     summary = {alpha: rates(row) for alpha, row in aggregate.items()}
     ranked = sorted(
