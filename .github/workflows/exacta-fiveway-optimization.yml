@@ -63,7 +63,7 @@ jobs:
             --end "$(TZ=Asia/Tokyo date +%F)"
           python scripts/exacta_reverse_kimarite_research.py \
             --start 2026-12-06 \
-            --end "$(TZ=Asia/Tokyo date +%F)"
+            --end "$(TZ=Asia/Tokyo date -d 'yesterday' +%F)"
           python scripts/venue_lane_axis_research.py \
             --start 2026-12-06 \
             --end "$(TZ=Asia/Tokyo date +%F)"
