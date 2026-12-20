@@ -5,6 +5,7 @@ import argparse
 import datetime as dt
 import json
 import math
+from itertools import permutations
 from collections import defaultdict
 from pathlib import Path
 
@@ -114,16 +115,52 @@ def ordered(values):
     return sorted(values, key=lambda key: (-values[key], key))
 
 
+def historical_x20_all(day, key, x20_summary, independent):
+    saved = independent.get("research_ranked_all")
+    if isinstance(saved, list) and len(saved) == 30:
+        return {
+            row["combination"]: float(row["model_probability"])
+            for row in saved
+            if row.get("combination") and isinstance(row.get("model_probability"), (int, float))
+        }
+    cutoff = str(x20_summary.get("cutoff") or independent.get("cutoff") or "")
+    rev = cutoff[11:16].replace(":", "") if len(cutoff) >= 16 else ""
+    if not rev:
+        return {}
+    source = hit.common.git_json(
+        INDEPENDENT_REF,
+        f"{day}/x20_predictions/{key}/{rev}/X20_60d_venue_frozen.json",
+    ) or {}
+    probs = source.get("probabilities", [])
+    order = list(permutations(range(6), 3))
+    if len(probs) != 120:
+        return {}
+    pairs = defaultdict(float)
+    for row, probability in zip(order, probs):
+        if not isinstance(probability, (int, float)) or probability < 0:
+            return {}
+        pairs[f"{row[0] + 1}-{row[1] + 1}"] += float(probability)
+    ranked = ordered(pairs)
+    frozen = [
+        row.get("combination") for row in independent.get("ranked", [])[:5]
+    ]
+    if len(pairs) != 30 or frozen and ranked[:5] != frozen:
+        return {}
+    return dict(pairs)
+
+
 def source_rows(day, race, x20_by_key):
     out = reconstructed_methods(day, race)
-    independent = x20_by_key.get(str(race.get("key", "")), {}).get(
-        "research_exacta_x20", {}
-    )
-    out["exacta_x20"] = (
-        hit.normalized_candidates(independent, "model_probability")
-        if isinstance(independent, dict) and not independent.get("retrospective")
-        else {}
-    )
+    key = str(race.get("key", ""))
+    x20_summary = x20_by_key.get(key, {})
+    independent = x20_summary.get("research_exacta_x20", {})
+    if isinstance(independent, dict) and not independent.get("retrospective"):
+        out["exacta_x20"] = (
+            historical_x20_all(day, key, x20_summary, independent)
+            or hit.normalized_candidates(independent, "model_probability")
+        )
+    else:
+        out["exacta_x20"] = {}
     return out
 
 
