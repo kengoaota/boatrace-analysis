@@ -14,6 +14,9 @@ import re
 from collections import Counter, defaultdict
 from itertools import permutations
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import exacta_full30_selector as full
 import exacta_hit_rate_optimizer as hit
