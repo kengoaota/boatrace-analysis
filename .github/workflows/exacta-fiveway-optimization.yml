@@ -26,7 +26,8 @@ jobs:
           set -euo pipefail
           git fetch --quiet --no-tags --depth=1 origin \
             boatrace-live:refs/remotes/origin/boatrace-live \
-            research-x20-results:refs/remotes/origin/research-x20-results
+            research-x20-results:refs/remotes/origin/research-x20-results \
+            research-independent-live:refs/remotes/origin/research-independent-live
       - name: Run forward-only five-way audit
         run: |
           set -euo pipefail
