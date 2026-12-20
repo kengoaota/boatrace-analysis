@@ -439,6 +439,22 @@ def paired_rates(row, confirmed):
     )
 
 
+def rival_conditions(entry, preview, frame):
+    boats = model.boat_data(entry)
+    if set(boats) != set(range(1, 7)):
+        return None
+    points = (preview or {}).get("pages", {}).get("beforeinfo", {}).get("preview", {}).get("boats", [])
+    times = {row.get("boat"): row.get("exhibition_time") for row in points}
+    one, other = boats[1], boats[frame]
+    if times.get(1) is None or times.get(frame) is None:
+        return None
+    try:
+        t1, tx = float(times[1]), float(times[frame])
+    except (TypeError, ValueError):
+        return None
+    return (frame, int(other[2] > one[2]), int(other[4] > one[4]), int(tx < t1))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", default="2026-12-06")
@@ -469,6 +485,12 @@ def main():
     sweep = defaultdict(lambda: {"threshold": None, "weakest": False, "total": blank(), "lost": 0, "gained": 0, "changed": 0, "no_one_win": blank(), "one_win": blank()})
     confirmed = Counter()
     missing_by_status = Counter()
+    rival_stats = defaultdict(Counter)
+    rival_pairs = Counter()
+    rival_trials = Counter()
+    diagnostic = defaultdict(Counter)
+    forward = defaultdict(lambda: defaultdict(blank))
+    forward_changes = defaultdict(Counter)
     attribution_daily = defaultdict(lambda: {
         "market": blank(), "entry": blank(), "exhibition": blank(),
         "agreement": Counter(), "winner_factors": defaultdict(Counter), "market_ranks": Counter()
@@ -584,6 +606,56 @@ def main():
                     if first in times and 1 in times and times[first] is not None and times[1] is not None:
                         factor["exhibition_rival_faster"] += int(times[first] < times[1])
 
+            # Every rival contributes an observation, whether it wins or loses.
+            conditions = {frame: rival_conditions(entry, preview, frame) for frame in range(2, 6)}
+            actual = outcome["winning"]
+            actual_first = int(actual.split("-")[0])
+            for frame, features in conditions.items():
+                if features is None:
+                    continue
+                _, stronger, motor, faster = features
+                rank = "unknown"
+                if exacta:
+                    order = sorted(exacta, key=lambda pair: (-exacta[pair], pair))
+                    pair = f"{frame}-1"
+                    rank = "top5" if pair in order[:5] else ("outside_top5" if len(order) >= 5 else "unknown")
+                labels = [
+                    f"frame:{frame}", f"national_higher:{stronger}",
+                    f"motor_higher:{motor}", f"exhibition_faster:{faster}",
+                    f"national:{stronger}_motor:{motor}_exhibition:{faster}",
+                    f"market_pair:{rank}",
+                ]
+                for label in labels:
+                    diagnostic[label]["rival_opportunities"] += 1
+                    diagnostic[label]["rival_wins"] += int(actual_first == frame)
+                    diagnostic[label]["rival_first_one_second"] += int(actual == f"{frame}-1")
+
+            for multiplier in (1.0, 1.25, 1.5):
+                name = f"conditional_prior_{multiplier:g}"
+                selection = list(reference)
+                probabilities = {}
+                for frame, features in conditions.items():
+                    if features is None or not rival_trials[frame]:
+                        continue
+                    prior = (rival_pairs[frame] + 1) / (rival_trials[frame] + 30)
+                    stats = rival_stats[features]
+                    probabilities[f"{frame}-1"] = (stats["pair_hits"] + 40 * prior) / (stats["n"] + 40)
+                if len(selection) == 5 and probabilities and base_pairs:
+                    candidates = [pair for pair in probabilities if pair not in selection]
+                    if candidates:
+                        best = max(candidates, key=lambda pair: (probabilities[pair], pair))
+                        if probabilities[best] > multiplier * base_pairs.get(selection[-1], 0.0):
+                            selection = selection[:4] + [best]
+                row = evaluate(selection, outcome)
+                for group in ("all", day, reference_kind):
+                    add(forward[group][name], row)
+                    base_hit = int(actual in reference)
+                    forward_changes[group][name + "_changed"] += int(selection != reference)
+                    forward_changes[group][name + "_gained"] += int(row["hits"] > base_hit)
+                    forward_changes[group][name + "_lost"] += int(row["hits"] < base_hit)
+            for group in ("all", day, reference_kind):
+                add(forward[group]["reference"], evaluate(reference, outcome))
+
             predicted_pairs = live_results.pair_probabilities(venue, base_pairs, sources.get("_preview"))
             tickets = {
                 "reference": reference,
@@ -638,6 +710,16 @@ def main():
         for _, key, entry, outcome in sorted(results_to_add, key=lambda row: (row[0], row[1])):
             venue = key.split("-", 1)[0]
             live_results.update(venue, outcome)
+            prior_preview = read_preview(day, key, _)
+            for frame in range(2, 6):
+                features = rival_conditions(entry, prior_preview, frame)
+                if features is None:
+                    continue
+                hit_pair = int(outcome["winning"] == f"{frame}-1")
+                rival_stats[features]["n"] += 1
+                rival_stats[features]["pair_hits"] += hit_pair
+                rival_trials[frame] += 1
+                rival_pairs[frame] += hit_pair
             target.update_stats(venue_stats, global_stats, venue, outcome["winning"])
             for boat, values in model.boat_data(entry).items():
                 finish = outcome["finish"].get(boat)
@@ -687,7 +769,7 @@ def main():
             "agreement": dict(values["agreement"]),
         }
     report = {
-        "policy": "exacta-reverse-kimarite-feature-research-v4",
+        "policy": "exacta-reverse-kimarite-feature-research-v5",
         "research_only": True,
         "date_range": [EVALUATION_START, args.end],
         "history_warmup_start": args.start,
@@ -700,6 +782,18 @@ def main():
         "coverage": dict(feature_coverage),
         "coverage_by_day": evaluation_days,
         "schedule_without_payable_exacta": dict(missing_by_status),
+        "rival_opportunity_diagnostics": {
+            key: dict(value, win_pct=round(100 * value["rival_wins"] / value["rival_opportunities"], 2),
+                      exacta_pct=round(100 * value["rival_first_one_second"] / value["rival_opportunities"], 2))
+            for key, value in sorted(diagnostic.items())
+        },
+        "forward_rival_condition_comparison": {
+            group: {
+                "methods": {name: rates(row) for name, row in rows.items()},
+                "changes": dict(forward_changes[group]),
+            }
+            for group, rows in forward.items()
+        },
         "market_vs_features": {
             "same_race_methods": {name: rates(row) for name, row in overall.items()},
             "by_day": attribution,
