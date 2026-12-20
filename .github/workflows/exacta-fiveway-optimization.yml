@@ -10,6 +10,7 @@ on:
       - scripts/exacta_miss_diagnostic.py
       - scripts/exacta_full30_selector.py
       - scripts/exacta_80_target_research.py
+      - scripts/exacta_reverse_kimarite_research.py
       - scripts/venue_lane_axis_research.py
       - scripts/venue_lane_x20_calibration.py
       - .github/workflows/exacta-fiveway-optimization.yml
@@ -58,6 +59,9 @@ jobs:
           python scripts/exacta_80_target_research.py \
             --start 2026-12-14 \
             --end "$(TZ=Asia/Tokyo date +%F)"
+          python scripts/exacta_reverse_kimarite_research.py \
+            --start 2026-12-06 \
+            --end "$(TZ=Asia/Tokyo date +%F)"
           python scripts/venue_lane_axis_research.py \
             --start 2026-12-06 \
             --end "$(TZ=Asia/Tokyo date +%F)"
@@ -74,6 +78,7 @@ jobs:
             research/exacta_miss_diagnostic_v1.json \
             research/exacta_full30_selector_v1.json \
             research/exacta_80_target_v1.json \
+            research/exacta_reverse_kimarite_v1.json \
             research/venue_lane_axis_research_v1.json \
             research/venue_lane_x20_calibration_v1.json
           if git diff --cached --quiet; then exit 0; fi
