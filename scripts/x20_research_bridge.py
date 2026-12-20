@@ -380,7 +380,7 @@ def tail_snapshot(summary,dest,root,scheduled):
         summary['production_tail_status']=f'{type(exc).__name__}: {exc}'
 
 def x20_exacta_snapshot(summary,row,order,path,dest,key,rev,cut,scheduled):
-    from model.exacta_reference import model_pair_rank
+    from model.exacta_reference import model_pair_rank,model_pair_rank_all
     if row.get("status")!="saved":return
     side=dest/"exacta_x20_predictions"/key/rev/"exacta.json"
     try:
@@ -389,12 +389,13 @@ def x20_exacta_snapshot(summary,row,order,path,dest,key,rev,cut,scheduled):
             raise ValueError("X20 exacta source mismatch")
         saved=read(side,{})
         if not saved and scheduled and source_at<=at and 540<=(cut-at).total_seconds()<=660:
-            ranked=model_pair_rank(row["probabilities"],order)
+            ranked_all=model_pair_rank_all(row["probabilities"],order)
+            ranked=ranked_all[:5]
             at=datetime.now(JST)
             if source_at<=at and 540<=(cut-at).total_seconds()<=660:
                 put(side,dict(policy="exacta-x20-marginal-v1",key=key,cutoff=cut.isoformat(),
                     calculated_at=at.isoformat(),source_calculated_at=row["calculated_at"],source_sha256=sha(path),
-                    ranked=ranked,virtual_only=True,retrospective=False,production_eligible=False,odds_used=False),immutable=True)
+                    ranked=ranked,research_ranked_all=ranked_all,virtual_only=True,retrospective=False,production_eligible=False,odds_used=False),immutable=True)
                 saved=read(side,{})
         if saved:
             saved_at=timestamp(saved["calculated_at"])
