@@ -120,7 +120,7 @@ def source_rows(day, race, x20_by_key):
         "research_exacta_x20", {}
     )
     out["exacta_x20"] = (
-        hit.common.normalized(independent.get("ranked", []), "model_probability")
+        hit.normalized_candidates(independent, "model_probability")
         if isinstance(independent, dict) and not independent.get("retrospective")
         else {}
     )
