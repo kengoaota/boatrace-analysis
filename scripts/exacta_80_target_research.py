@@ -150,7 +150,7 @@ def main():
                 continue
             winning, payout = outcome
             sources = full.source_rows(day, race, x20_by_key)
-            if not sources.get("exacta_market"):
+            if not any(sources.values()):
                 continue
             venue = key.split("-", 1)[0]
             for alpha in ALPHAS:
