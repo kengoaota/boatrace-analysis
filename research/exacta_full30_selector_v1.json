@@ -3,6 +3,7 @@
     "decision": "research_continue",
     "eligible": false,
     "maximum_roi_loss_pp": 3.0,
+    "minimum_fixed_forward_settled": 500,
     "minimum_hit_lift_pp": 2.0,
     "minimum_learned_forward_settled": 500,
     "minimum_settled": 1000
@@ -33,6 +34,538 @@
     "2026-12-14",
     "2026-12-20"
   ],
+  "fixed_config_walkforward": {
+    "decisions": [
+      {
+        "day": "2026-12-14",
+        "decision": "warmup"
+      },
+      {
+        "day": "2026-12-15",
+        "decision": "warmup"
+      },
+      {
+        "day": "2026-12-16",
+        "decision": "warmup"
+      },
+      {
+        "config": "marginal3_market2",
+        "day": "2026-12-17",
+        "decision": "selected",
+        "result": {
+          "hits": 37,
+          "revenue": 16590,
+          "settled": 64,
+          "stake": 32000
+        }
+      },
+      {
+        "config": "linear_consensus",
+        "day": "2026-12-18",
+        "decision": "selected",
+        "result": {
+          "hits": 30,
+          "revenue": 14470,
+          "settled": 43,
+          "stake": 21500
+        }
+      },
+      {
+        "config": "linear_consensus",
+        "day": "2026-12-19",
+        "decision": "selected",
+        "result": {
+          "hits": 94,
+          "revenue": 48840,
+          "settled": 143,
+          "stake": 71500
+        }
+      },
+      {
+        "config": "marginal3_market2",
+        "day": "2026-12-20",
+        "decision": "selected",
+        "result": {
+          "hits": 115,
+          "revenue": 60350,
+          "settled": 166,
+          "stake": 83000
+        }
+      }
+    ],
+    "total": {
+      "hit_pct": 66.35,
+      "hits": 276,
+      "revenue": 140250,
+      "roi_pct": 67.43,
+      "settled": 416,
+      "stake": 208000
+    }
+  },
+  "fixed_daily": {
+    "2026-12-14": {
+      "baseline_exacta_market": {
+        "hit_pct": 73.02,
+        "hits": 46,
+        "revenue": 27720,
+        "roi_pct": 88.0,
+        "settled": 63,
+        "stake": 31500
+      },
+      "borda_consensus": {
+        "hit_pct": 74.6,
+        "hits": 47,
+        "revenue": 29300,
+        "roi_pct": 93.02,
+        "settled": 63,
+        "stake": 31500
+      },
+      "linear_consensus": {
+        "hit_pct": 74.6,
+        "hits": 47,
+        "revenue": 29300,
+        "roi_pct": 93.02,
+        "settled": 63,
+        "stake": 31500
+      },
+      "marginal3_market2": {
+        "hit_pct": 76.19,
+        "hits": 48,
+        "revenue": 29670,
+        "roi_pct": 94.19,
+        "settled": 63,
+        "stake": 31500
+      },
+      "market3_consensus2": {
+        "hit_pct": 73.02,
+        "hits": 46,
+        "revenue": 28280,
+        "roi_pct": 89.78,
+        "settled": 63,
+        "stake": 31500
+      },
+      "market4_x20one": {
+        "hit_pct": 74.6,
+        "hits": 47,
+        "revenue": 29100,
+        "roi_pct": 92.38,
+        "settled": 63,
+        "stake": 31500
+      },
+      "sqrt_consensus": {
+        "hit_pct": 76.19,
+        "hits": 48,
+        "revenue": 30680,
+        "roi_pct": 97.4,
+        "settled": 63,
+        "stake": 31500
+      },
+      "top10_vote": {
+        "hit_pct": 76.19,
+        "hits": 48,
+        "revenue": 30680,
+        "roi_pct": 97.4,
+        "settled": 63,
+        "stake": 31500
+      }
+    },
+    "2026-12-15": {
+      "baseline_exacta_market": {
+        "hit_pct": 64.06,
+        "hits": 82,
+        "revenue": 52540,
+        "roi_pct": 82.09,
+        "settled": 128,
+        "stake": 64000
+      },
+      "borda_consensus": {
+        "hit_pct": 64.84,
+        "hits": 83,
+        "revenue": 49990,
+        "roi_pct": 78.11,
+        "settled": 128,
+        "stake": 64000
+      },
+      "linear_consensus": {
+        "hit_pct": 64.84,
+        "hits": 83,
+        "revenue": 50390,
+        "roi_pct": 78.73,
+        "settled": 128,
+        "stake": 64000
+      },
+      "marginal3_market2": {
+        "hit_pct": 65.62,
+        "hits": 84,
+        "revenue": 53800,
+        "roi_pct": 84.06,
+        "settled": 128,
+        "stake": 64000
+      },
+      "market3_consensus2": {
+        "hit_pct": 64.06,
+        "hits": 82,
+        "revenue": 48610,
+        "roi_pct": 75.95,
+        "settled": 128,
+        "stake": 64000
+      },
+      "market4_x20one": {
+        "hit_pct": 64.06,
+        "hits": 82,
+        "revenue": 51380,
+        "roi_pct": 80.28,
+        "settled": 128,
+        "stake": 64000
+      },
+      "sqrt_consensus": {
+        "hit_pct": 63.28,
+        "hits": 81,
+        "revenue": 48580,
+        "roi_pct": 75.91,
+        "settled": 128,
+        "stake": 64000
+      },
+      "top10_vote": {
+        "hit_pct": 65.62,
+        "hits": 84,
+        "revenue": 52890,
+        "roi_pct": 82.64,
+        "settled": 128,
+        "stake": 64000
+      }
+    },
+    "2026-12-16": {
+      "baseline_exacta_market": {
+        "hit_pct": 75.79,
+        "hits": 72,
+        "revenue": 44500,
+        "roi_pct": 93.68,
+        "settled": 95,
+        "stake": 47500
+      },
+      "borda_consensus": {
+        "hit_pct": 76.84,
+        "hits": 73,
+        "revenue": 45740,
+        "roi_pct": 96.29,
+        "settled": 95,
+        "stake": 47500
+      },
+      "linear_consensus": {
+        "hit_pct": 78.95,
+        "hits": 75,
+        "revenue": 48150,
+        "roi_pct": 101.37,
+        "settled": 95,
+        "stake": 47500
+      },
+      "marginal3_market2": {
+        "hit_pct": 76.84,
+        "hits": 73,
+        "revenue": 46410,
+        "roi_pct": 97.71,
+        "settled": 95,
+        "stake": 47500
+      },
+      "market3_consensus2": {
+        "hit_pct": 77.89,
+        "hits": 74,
+        "revenue": 46500,
+        "roi_pct": 97.89,
+        "settled": 95,
+        "stake": 47500
+      },
+      "market4_x20one": {
+        "hit_pct": 76.84,
+        "hits": 73,
+        "revenue": 45460,
+        "roi_pct": 95.71,
+        "settled": 95,
+        "stake": 47500
+      },
+      "sqrt_consensus": {
+        "hit_pct": 77.89,
+        "hits": 74,
+        "revenue": 46720,
+        "roi_pct": 98.36,
+        "settled": 95,
+        "stake": 47500
+      },
+      "top10_vote": {
+        "hit_pct": 76.84,
+        "hits": 73,
+        "revenue": 45740,
+        "roi_pct": 96.29,
+        "settled": 95,
+        "stake": 47500
+      }
+    },
+    "2026-12-17": {
+      "baseline_exacta_market": {
+        "hit_pct": 59.38,
+        "hits": 38,
+        "revenue": 17300,
+        "roi_pct": 54.06,
+        "settled": 64,
+        "stake": 32000
+      },
+      "borda_consensus": {
+        "hit_pct": 56.25,
+        "hits": 36,
+        "revenue": 15130,
+        "roi_pct": 47.28,
+        "settled": 64,
+        "stake": 32000
+      },
+      "linear_consensus": {
+        "hit_pct": 59.38,
+        "hits": 38,
+        "revenue": 17710,
+        "roi_pct": 55.34,
+        "settled": 64,
+        "stake": 32000
+      },
+      "marginal3_market2": {
+        "hit_pct": 57.81,
+        "hits": 37,
+        "revenue": 16590,
+        "roi_pct": 51.84,
+        "settled": 64,
+        "stake": 32000
+      },
+      "market3_consensus2": {
+        "hit_pct": 56.25,
+        "hits": 36,
+        "revenue": 14910,
+        "roi_pct": 46.59,
+        "settled": 64,
+        "stake": 32000
+      },
+      "market4_x20one": {
+        "hit_pct": 54.69,
+        "hits": 35,
+        "revenue": 13870,
+        "roi_pct": 43.34,
+        "settled": 64,
+        "stake": 32000
+      },
+      "sqrt_consensus": {
+        "hit_pct": 57.81,
+        "hits": 37,
+        "revenue": 16450,
+        "roi_pct": 51.41,
+        "settled": 64,
+        "stake": 32000
+      },
+      "top10_vote": {
+        "hit_pct": 56.25,
+        "hits": 36,
+        "revenue": 15130,
+        "roi_pct": 47.28,
+        "settled": 64,
+        "stake": 32000
+      }
+    },
+    "2026-12-18": {
+      "baseline_exacta_market": {
+        "hit_pct": 72.09,
+        "hits": 31,
+        "revenue": 16270,
+        "roi_pct": 75.67,
+        "settled": 43,
+        "stake": 21500
+      },
+      "borda_consensus": {
+        "hit_pct": 67.44,
+        "hits": 29,
+        "revenue": 12900,
+        "roi_pct": 60.0,
+        "settled": 43,
+        "stake": 21500
+      },
+      "linear_consensus": {
+        "hit_pct": 69.77,
+        "hits": 30,
+        "revenue": 14470,
+        "roi_pct": 67.3,
+        "settled": 43,
+        "stake": 21500
+      },
+      "marginal3_market2": {
+        "hit_pct": 67.44,
+        "hits": 29,
+        "revenue": 14860,
+        "roi_pct": 69.12,
+        "settled": 43,
+        "stake": 21500
+      },
+      "market3_consensus2": {
+        "hit_pct": 69.77,
+        "hits": 30,
+        "revenue": 14470,
+        "roi_pct": 67.3,
+        "settled": 43,
+        "stake": 21500
+      },
+      "market4_x20one": {
+        "hit_pct": 67.44,
+        "hits": 29,
+        "revenue": 12900,
+        "roi_pct": 60.0,
+        "settled": 43,
+        "stake": 21500
+      },
+      "sqrt_consensus": {
+        "hit_pct": 67.44,
+        "hits": 29,
+        "revenue": 12900,
+        "roi_pct": 60.0,
+        "settled": 43,
+        "stake": 21500
+      },
+      "top10_vote": {
+        "hit_pct": 67.44,
+        "hits": 29,
+        "revenue": 12900,
+        "roi_pct": 60.0,
+        "settled": 43,
+        "stake": 21500
+      }
+    },
+    "2026-12-19": {
+      "baseline_exacta_market": {
+        "hit_pct": 69.93,
+        "hits": 100,
+        "revenue": 57140,
+        "roi_pct": 79.92,
+        "settled": 143,
+        "stake": 71500
+      },
+      "borda_consensus": {
+        "hit_pct": 66.43,
+        "hits": 95,
+        "revenue": 50880,
+        "roi_pct": 71.16,
+        "settled": 143,
+        "stake": 71500
+      },
+      "linear_consensus": {
+        "hit_pct": 65.73,
+        "hits": 94,
+        "revenue": 48840,
+        "roi_pct": 68.31,
+        "settled": 143,
+        "stake": 71500
+      },
+      "marginal3_market2": {
+        "hit_pct": 72.73,
+        "hits": 104,
+        "revenue": 60420,
+        "roi_pct": 84.5,
+        "settled": 143,
+        "stake": 71500
+      },
+      "market3_consensus2": {
+        "hit_pct": 67.13,
+        "hits": 96,
+        "revenue": 50780,
+        "roi_pct": 71.02,
+        "settled": 143,
+        "stake": 71500
+      },
+      "market4_x20one": {
+        "hit_pct": 67.83,
+        "hits": 97,
+        "revenue": 51780,
+        "roi_pct": 72.42,
+        "settled": 143,
+        "stake": 71500
+      },
+      "sqrt_consensus": {
+        "hit_pct": 66.43,
+        "hits": 95,
+        "revenue": 50880,
+        "roi_pct": 71.16,
+        "settled": 143,
+        "stake": 71500
+      },
+      "top10_vote": {
+        "hit_pct": 67.13,
+        "hits": 96,
+        "revenue": 52160,
+        "roi_pct": 72.95,
+        "settled": 143,
+        "stake": 71500
+      }
+    },
+    "2026-12-20": {
+      "baseline_exacta_market": {
+        "hit_pct": 68.67,
+        "hits": 114,
+        "revenue": 60630,
+        "roi_pct": 73.05,
+        "settled": 166,
+        "stake": 83000
+      },
+      "borda_consensus": {
+        "hit_pct": 70.48,
+        "hits": 117,
+        "revenue": 63430,
+        "roi_pct": 76.42,
+        "settled": 166,
+        "stake": 83000
+      },
+      "linear_consensus": {
+        "hit_pct": 68.07,
+        "hits": 113,
+        "revenue": 57660,
+        "roi_pct": 69.47,
+        "settled": 166,
+        "stake": 83000
+      },
+      "marginal3_market2": {
+        "hit_pct": 69.28,
+        "hits": 115,
+        "revenue": 60350,
+        "roi_pct": 72.71,
+        "settled": 166,
+        "stake": 83000
+      },
+      "market3_consensus2": {
+        "hit_pct": 68.07,
+        "hits": 113,
+        "revenue": 57850,
+        "roi_pct": 69.7,
+        "settled": 166,
+        "stake": 83000
+      },
+      "market4_x20one": {
+        "hit_pct": 68.07,
+        "hits": 113,
+        "revenue": 59610,
+        "roi_pct": 71.82,
+        "settled": 166,
+        "stake": 83000
+      },
+      "sqrt_consensus": {
+        "hit_pct": 69.28,
+        "hits": 115,
+        "revenue": 61810,
+        "roi_pct": 74.47,
+        "settled": 166,
+        "stake": 83000
+      },
+      "top10_vote": {
+        "hit_pct": 69.88,
+        "hits": 116,
+        "revenue": 64950,
+        "roi_pct": 78.25,
+        "settled": 166,
+        "stake": 83000
+      }
+    }
+  },
   "fixed_results": {
     "baseline_exacta_market": {
       "hit_pct": 68.8,
