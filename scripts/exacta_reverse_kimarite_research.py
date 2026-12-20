@@ -253,6 +253,18 @@ def evaluate(tickets, outcome):
     return row
 
 
+def evaluate_pair(pair, outcome):
+    row = blank()
+    if not outcome:
+        return row
+    row["settled"] = 1
+    row["stake"] = 100
+    if outcome["winning"] == pair:
+        row["hits"] = 1
+        row["revenue"] = outcome["payout"]
+    return row
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", default="2026-12-06")
@@ -304,7 +316,7 @@ def main():
                 add(day_total[name], row)
                 add(method_total[name], row)
             for pair in REVERSE_PAIRS:
-                row = evaluate([pair], outcome)
+                row = evaluate_pair(pair, outcome)
                 add(reverse_total[pair], row)
             method = outcome["kimarite"]
             kimarite[method] += 1
