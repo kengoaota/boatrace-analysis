@@ -1,0 +1,174 @@
+"""Forward-only selection audit for the five exacta reference methods.
+
+This is research-only.  It reads immutable daily saved forecasts and settlements
+from Git refs, chooses a candidate using *only preceding days*, and never writes
+or changes a live prediction.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import subprocess
+from collections import defaultdict
+from pathlib import Path
+
+LIVE_REF = "origin/boatrace-live"
+RESULT_REF = "origin/research-x20-results"
+PREFIXES = (
+    "exacta_market",
+    "trifecta_market_marginal",
+    "exacta_market_15m",
+    "trifecta_market_marginal_15m",
+    "exacta_x20_top5",
+    "exacta_exclusion_review",
+)
+
+
+def git_json(ref: str, path: str):
+    run = subprocess.run(
+        ["git", "show", f"{ref}:{path}"], capture_output=True, text=True, check=False
+    )
+    return json.loads(run.stdout) if run.returncode == 0 else None
+
+
+def metrics_from_exacta(day: str):
+    data = git_json(LIVE_REF, f"live/{day}/exacta_backtest_day.json") or {}
+    out = {}
+    for name, value in data.get("metrics", {}).items():
+        if not name.startswith(PREFIXES[:-2]) or not name.endswith(("_top1", "_top3", "_top5")):
+            continue
+        out[name] = {
+            "settled": int(value.get("settled") or 0),
+            "hits": int(value.get("hits") or 0),
+            "stake": int(value.get("stake") or 0),
+            "revenue": int(value.get("revenue") or 0),
+        }
+    return out
+
+
+def metrics_from_display(day: str):
+    data = git_json(RESULT_REF, f"{day}/venue_display_daily_v1.json") or {}
+    total = {"settled": 0, "hits": 0, "stake": 0, "revenue": 0}
+    for venue in data.get("by_venue", {}).values():
+        row = venue.get("methods", {}).get("exacta_x20_top5")
+        if not isinstance(row, dict):
+            continue
+        total["settled"] += int(row.get("n") or 0)
+        total["hits"] += int(row.get("hits") or 0)
+        total["stake"] += int(row.get("stake") or 0)
+        total["revenue"] += int(row.get("paid") or 0)
+    return {"exacta_x20_top5": total} if total["settled"] else {}
+
+
+def add(a, b):
+    for key in ("settled", "hits", "stake", "revenue"):
+        a[key] += b.get(key, 0)
+    return a
+
+
+def rate(row):
+    return round(100 * row["revenue"] / row["stake"], 2) if row["stake"] else None
+
+
+def hit_rate(row):
+    return round(100 * row["hits"] / row["settled"], 2) if row["settled"] else None
+
+
+def totals(history):
+    out = defaultdict(lambda: {"settled": 0, "hits": 0, "stake": 0, "revenue": 0})
+    for rows in history:
+        for name, row in rows.items():
+            add(out[name], row)
+    return dict(out)
+
+
+def choose(history, minimum_settled: int):
+    candidates = totals(history)
+    eligible = [
+        (name, row) for name, row in candidates.items()
+        if row["settled"] >= minimum_settled and row["stake"] > 0 and rate(row) >= 100.0
+    ]
+    if not eligible:
+        return None
+    eligible.sort(key=lambda pair: (rate(pair[1]), pair[1]["settled"], hit_rate(pair[1]), pair[0]), reverse=True)
+    return eligible[0][0]
+
+
+def day_range(start: dt.date, end: dt.date):
+    return [(start + dt.timedelta(days=n)).isoformat() for n in range((end - start).days + 1)]
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--start", default="2026-12-11")
+    parser.add_argument("--end", default=dt.date.today().isoformat())
+    parser.add_argument("--warmup-days", type=int, default=3)
+    parser.add_argument("--minimum-settled", type=int, default=80)
+    parser.add_argument("--out", default="research/exacta_fiveway_walkforward_v1.json")
+    args = parser.parse_args()
+
+    days = day_range(dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end))
+    daily = {}
+    for day in days:
+        rows = metrics_from_exacta(day)
+        rows.update(metrics_from_display(day))
+        if rows:
+            daily[day] = rows
+
+    ordered = sorted(daily)
+    walk = []
+    selected = {"settled": 0, "hits": 0, "stake": 0, "revenue": 0}
+    for index, day in enumerate(ordered):
+        prior_days = ordered[:index]
+        if len(prior_days) < args.warmup_days:
+            walk.append({"day": day, "decision": "warmup"})
+            continue
+        name = choose([daily[x] for x in prior_days], args.minimum_settled)
+        if not name or name not in daily[day]:
+            walk.append({"day": day, "decision": "no_eligible_method"})
+            continue
+        add(selected, daily[day][name])
+        walk.append({"day": day, "decision": "selected", "method": name, "result": daily[day][name]})
+
+    aggregate = totals(daily.values())
+    summary = {
+        name: dict(row, roi_pct=rate(row), hit_pct=hit_rate(row))
+        for name, row in sorted(aggregate.items())
+    }
+    adoption = [
+        name for name, row in aggregate.items()
+        if row["settled"] >= 300 and row["stake"] and rate(row) >= 100.0
+    ]
+    report = {
+        "policy": "exacta-fiveway-walkforward-v1",
+        "research_only": True,
+        "production_eligible": False,
+        "scope": "all saved and settled races; no race filtering",
+        "date_range": [args.start, args.end],
+        "available_days": ordered,
+        "minimum_settled_for_walkforward": args.minimum_settled,
+        "daily": daily,
+        "aggregate": summary,
+        "walkforward": walk,
+        "walkforward_total": dict(selected, roi_pct=rate(selected), hit_pct=hit_rate(selected)),
+        "adoption_gate": {
+            "minimum_settled": 300,
+            "minimum_roi_pct": 100.0,
+            "eligible_methods": sorted(adoption),
+            "decision": "no_production_change" if not adoption else "manual_review_required",
+        },
+        "limitations": [
+            "Uses only forecasts saved before each race cutoff and settled official outcomes.",
+            "A method is selected only from earlier days; same-day outcomes never select it.",
+            "This report does not change the five live methods or their ticket counts.",
+        ],
+    }
+    target = Path(args.out)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+    print(json.dumps({"days": len(ordered), "methods": len(summary), "gate": report["adoption_gate"]}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
