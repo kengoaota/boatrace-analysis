@@ -62,6 +62,7 @@ def parse_result(result):
     kimarite = None
     finish = {}
     actual_course = {}
+    start_time = {}
     for table in result.get("tables", []):
         if not table:
             continue
@@ -79,7 +80,12 @@ def parse_result(result):
                     continue
                 m = re.match(r"\s*([1-6])\s+([.Ff0-9]+)", str(row[0]))
                 if m:
-                    actual_course[int(m.group(1))] = index
+                    boat = int(m.group(1))
+                    actual_course[boat] = index
+                    try:
+                        start_time[boat] = float(m.group(2))
+                    except (TypeError, ValueError):
+                        start_time[boat] = None
         elif header == "勝式":
             for row in table[1:]:
                 if len(row) < 3 or str(row[0]).strip() != "2連単":
@@ -100,6 +106,7 @@ def parse_result(result):
         "kimarite": kimarite or "unknown",
         "finish": finish,
         "actual_course": actual_course,
+        "start_time": start_time,
     }
 
 
@@ -156,34 +163,42 @@ def normalized(values):
     return {key: max(float(value), 0.0) / total for key, value in values.items()} if total else {}
 
 
-def model_pair_sources(entry, exhibition, venue, weights):
+def model_pair_sources(entry, exhibition, venue, weights, history):
     boats = model.boat_data(entry)
-    if set(boats) != set(range(1, 7)) or not exhibition:
+    if set(boats) != set(range(1, 7)):
         return {}
     preview = (
         exhibition.get("pages", {})
         .get("beforeinfo", {})
         .get("preview", {})
-    )
+    ) if isinstance(exhibition, dict) else {}
     if not isinstance(preview, dict) or len(preview.get("boats", [])) != 6:
-        return {}
-    weather = preview.get("weather", {}) or {}
-    wind = weather.get("wind_m_s")
-    wave = weather.get("wave_cm")
+        preview = None
+    weather = (0.0, 0.0, None)
+    if preview:
+        raw_weather = preview.get("weather", {}) or {}
+        try:
+            wind = float(raw_weather.get("wind_m_s") or 0.0)
+            wave = float(raw_weather.get("wave_cm") or 0.0)
+        except (TypeError, ValueError):
+            wind, wave = 0.0, 0.0
+        weather = (wind, wave, None)
     try:
-        wind = float(wind) if wind is not None else 0.0
-        wave = float(wave) if wave is not None else 0.0
         ba, ex, full_x = model.features(
-            boats, int(venue), {}, preview, (wind, wave, None)
+            boats, int(venue), history or {}, preview, weather
         )
     except (TypeError, ValueError, KeyError, IndexError, FloatingPointError):
         return {}
     out = {}
     base_w, base_name = weight_for(weights, ba.shape[1], "late_base_global")
-    ex_w, ex_name = weight_for(weights, ex.shape[1] if ex is not None else -1,
-                               "late_exhibition_%s" % venue)
-    full_w, full_name = weight_for(weights, full_x.shape[1] if full_x is not None else -1,
-                                   "odds_full_global")
+    ex_w, ex_name = weight_for(
+        weights, ex.shape[1] if ex is not None else -1,
+        "late_exhibition_%s" % venue,
+    )
+    full_w, full_name = weight_for(
+        weights, full_x.shape[1] if full_x is not None else -1,
+        "odds_full_global",
+    )
     if base_w is not None:
         out["model_base"] = pair_probabilities(ba, base_w)
     if ex is not None and ex_w is not None:
@@ -194,6 +209,12 @@ def model_pair_sources(entry, exhibition, venue, weights):
         "base": base_name,
         "exhibition": ex_name,
         "weather_exhibition": full_name,
+    }
+    out["_feature_flags"] = {
+        "entry": True,
+        "exhibition": bool(ex is not None),
+        "weather": bool(full_x is not None),
+        "history_rows": sum(len(value) for value in (history or {}).values()),
     }
     out["_preview"] = preview
     return out
@@ -304,10 +325,13 @@ def main():
     by_race_no = defaultdict(Counter)
     feature_coverage = Counter()
     latest_details = []
+    history = defaultdict(list)
 
     for day in date_range(dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end)):
         market = hit.common.git_json(full.LIVE_REF, "live/%s/exacta_latest.json" % day) or {}
         day_total = {name: blank() for name in methods}
+        history_snapshot = {key: tuple(values[-20:]) for key, values in history.items()}
+        day_history_updates = []
         for race in market.get("races", []):
             key = str(race.get("key", ""))
             result = hit.common.git_json(full.LIVE_REF, "live/%s/results/%s.json" % (day, key)) or {}
@@ -316,10 +340,31 @@ def main():
                 continue
             entry = read_entry(day, key)
             exhibition = read_preview(day, key, race)
-            sources = model_pair_sources(entry, exhibition, key.split("-", 1)[0], weights)
-            if not sources:
-                feature_coverage["missing_entry_or_exhibition"] += 1
+            boats = model.boat_data(entry)
+            if not boats:
+                feature_coverage["missing_entry"] += 1
                 continue
+            for boat, values in boats.items():
+                rider = values[0]
+                finish = outcome["finish"].get(boat)
+                course = outcome["actual_course"].get(boat)
+                if finish is not None and course is not None:
+                    day_history_updates.append(
+                        ((int(key.split("-", 1)[0]), rider),
+                         (boat, finish, course, outcome["start_time"].get(boat)))
+                    )
+            if exhibition is None:
+                feature_coverage["missing_exhibition"] += 1
+            else:
+                feature_coverage["exhibition_available"] += 1
+            sources = model_pair_sources(
+                entry, exhibition, key.split("-", 1)[0], weights, history_snapshot
+            )
+            if not sources:
+                feature_coverage["invalid_features"] += 1
+                continue
+            if sources.get("_feature_flags", {}).get("history_rows", 0):
+                feature_coverage["history_rows_used"] += sources["_feature_flags"]["history_rows"]
             market_sources = full.source_rows(day, race, {
                 key: {"research_exacta_x20": {}}
             })
@@ -349,6 +394,8 @@ def main():
                     "kimarite": method,
                     "hit": outcome["winning"] in tickets_for("reverse_ranked_five", sources),
                 })
+        for history_key, history_row in day_history_updates:
+            history[history_key].append(history_row)
         if any(row["settled"] for row in day_total.values()):
             daily[day] = {name: rates(row) for name, row in day_total.items()}
 
@@ -405,7 +452,7 @@ def main():
         "limitations": [
             "The current saved live exhibition format does not include a complete pre-race racer-history panel for every race.",
             "The v0.3 weights are used as an independent research baseline. They are not retrained by this script.",
-            "Reverse methods are evaluated on all confirmed races with valid pre-cutoff entry and exhibition inputs.",
+            "Base-model evaluation also accepts valid pre-cutoff entry without exhibition; exhibition-specific models use exhibition rows only.",
             "Kimarite is an official post-race label used only for outcome stratification, never as a forecast input.",
         ],
     }
