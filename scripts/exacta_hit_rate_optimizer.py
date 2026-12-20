@@ -89,11 +89,25 @@ def rates(row):
     )
 
 
+def normalized_candidates(method, probability_key):
+    rows = method.get("research_ranked_all") or method.get("ranked", [])
+    values = {}
+    for index, row in enumerate(rows):
+        combination = row.get("combination")
+        value = row.get(probability_key)
+        if combination and isinstance(value, (int, float)) and value >= 0:
+            values[combination] = float(value)
+        elif combination:
+            values[combination] = 1.0 / (index + 1)
+    peak = max(values.values(), default=0)
+    return {key: value / peak for key, value in values.items()} if peak else {}
+
+
 def source_maps(race, x20_by_key):
     methods = race.get("methods", {})
     out = {
-        name: common.normalized(
-            methods.get(name, {}).get("ranked", []), "market_probability"
+        name: normalized_candidates(
+            methods.get(name, {}), "market_probability"
         )
         for name in SOURCE_ORDER
         if name != "exacta_x20"
