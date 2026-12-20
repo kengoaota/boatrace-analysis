@@ -1,0 +1,51 @@
+name: Venue lane axis research daily
+
+on:
+  schedule:
+    - cron: "10 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: venue-lane-axis-research-daily
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+        with:
+          ref: research-exacta-fiveway-opt-20261220
+          fetch-depth: 0
+      - name: Fetch frozen forecast and settlement refs
+        run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags origin \
+            boatrace-live:refs/remotes/origin/boatrace-live \
+            research-independent-live:refs/remotes/origin/research-independent-live
+      - name: Rebuild venue lane and X20 calibration reports
+        run: |
+          set -euo pipefail
+          END_DAY="$(TZ=Asia/Tokyo date +%F)"
+          python scripts/venue_lane_axis_research.py \
+            --start 2026-12-06 \
+            --end "$END_DAY"
+          python scripts/venue_lane_x20_calibration.py \
+            --start 2026-12-06 \
+            --end "$END_DAY"
+      - name: Publish research reports only
+        run: |
+          set -euo pipefail
+          git add \
+            research/venue_lane_axis_research_v1.json \
+            research/venue_lane_x20_calibration_v1.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions \
+            -c user.email=github-actions@github.com \
+            commit -m "Publish daily venue lane axis research"
+          git push origin HEAD:research-exacta-fiveway-opt-20261220
