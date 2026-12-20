@@ -288,6 +288,10 @@ def main():
         "model_market_blend",
         "reverse_four_plus_model",
         "reverse_ranked_five",
+        "reverse_top1_plus_model",
+        "reverse_top2_plus_model",
+        "reverse_top3_plus_model",
+        "reverse_top4_plus_model",
     )
     daily = {}
     method_total = {name: blank() for name in methods}
