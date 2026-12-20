@@ -1,0 +1,250 @@
+{
+  "adoption_gate": {
+    "decision": "research_continue",
+    "eligible": false,
+    "minimum_pair_top3_lift_pp": 1.0,
+    "minimum_races": 1000,
+    "minimum_roi_lift_pp": 2.0,
+    "no_first_axis_degradation": true
+  },
+  "alpha_definition": {
+    "0.0": "unmodified X20 baseline",
+    "positive": "X20 pair probability multiplied by venue first-lane factor^alpha and second-lane top2 factor^(alpha/2)"
+  },
+  "available_days": [
+    "2026-12-14",
+    "2026-12-15",
+    "2026-12-16",
+    "2026-12-17",
+    "2026-12-18",
+    "2026-12-19",
+    "2026-12-20"
+  ],
+  "best_nonzero_fixed_alpha": {
+    "alpha": 0.25,
+    "pair_top3_lift_pp": -0.49,
+    "result": {
+      "exacta_hit_pct": 24.06,
+      "exacta_hits": 198,
+      "first_axis_hit_pct": 59.05,
+      "first_axis_hits": 486,
+      "pair_both_top2": 280,
+      "pair_both_top2_pct": 34.02,
+      "pair_both_top3": 472,
+      "pair_both_top3_pct": 57.35,
+      "races": 823,
+      "revenue": 70360,
+      "roi_pct": 85.49,
+      "stake": 82300
+    },
+    "roi_lift_pp": 0.45
+  },
+  "coverage": {
+    "2026-12-14": {
+      "evaluated": 142,
+      "official": 154,
+      "x20": 142
+    },
+    "2026-12-15": {
+      "evaluated": 142,
+      "official": 147,
+      "x20": 142
+    },
+    "2026-12-16": {
+      "evaluated": 116,
+      "official": 155,
+      "x20": 116
+    },
+    "2026-12-17": {
+      "evaluated": 70,
+      "official": 145,
+      "x20": 70
+    },
+    "2026-12-18": {
+      "evaluated": 100,
+      "official": 145,
+      "x20": 100
+    },
+    "2026-12-19": {
+      "evaluated": 107,
+      "official": 132,
+      "x20": 107
+    },
+    "2026-12-20": {
+      "evaluated": 146,
+      "official": 154,
+      "x20": 146
+    }
+  },
+  "date_range": [
+    "2026-12-06",
+    "2026-12-20"
+  ],
+  "fixed_alpha_results": {
+    "0.0": {
+      "exacta_hit_pct": 23.82,
+      "exacta_hits": 196,
+      "first_axis_hit_pct": 59.05,
+      "first_axis_hits": 486,
+      "pair_both_top2": 274,
+      "pair_both_top2_pct": 33.29,
+      "pair_both_top3": 476,
+      "pair_both_top3_pct": 57.84,
+      "races": 823,
+      "revenue": 69990,
+      "roi_pct": 85.04,
+      "stake": 82300
+    },
+    "0.25": {
+      "exacta_hit_pct": 24.06,
+      "exacta_hits": 198,
+      "first_axis_hit_pct": 59.05,
+      "first_axis_hits": 486,
+      "pair_both_top2": 280,
+      "pair_both_top2_pct": 34.02,
+      "pair_both_top3": 472,
+      "pair_both_top3_pct": 57.35,
+      "races": 823,
+      "revenue": 70360,
+      "roi_pct": 85.49,
+      "stake": 82300
+    },
+    "0.5": {
+      "exacta_hit_pct": 23.57,
+      "exacta_hits": 194,
+      "first_axis_hit_pct": 58.81,
+      "first_axis_hits": 484,
+      "pair_both_top2": 277,
+      "pair_both_top2_pct": 33.66,
+      "pair_both_top3": 470,
+      "pair_both_top3_pct": 57.11,
+      "races": 823,
+      "revenue": 69180,
+      "roi_pct": 84.06,
+      "stake": 82300
+    },
+    "0.75": {
+      "exacta_hit_pct": 23.09,
+      "exacta_hits": 190,
+      "first_axis_hit_pct": 58.81,
+      "first_axis_hits": 484,
+      "pair_both_top2": 272,
+      "pair_both_top2_pct": 33.05,
+      "pair_both_top3": 465,
+      "pair_both_top3_pct": 56.5,
+      "races": 823,
+      "revenue": 65890,
+      "roi_pct": 80.06,
+      "stake": 82300
+    },
+    "1.0": {
+      "exacta_hit_pct": 23.09,
+      "exacta_hits": 190,
+      "first_axis_hit_pct": 59.42,
+      "first_axis_hits": 489,
+      "pair_both_top2": 272,
+      "pair_both_top2_pct": 33.05,
+      "pair_both_top3": 465,
+      "pair_both_top3_pct": 56.5,
+      "races": 823,
+      "revenue": 66810,
+      "roi_pct": 81.18,
+      "stake": 82300
+    }
+  },
+  "limitations": [
+    "Calibration only reorders the five frozen X20 pairs; it creates no unseen pair.",
+    "Venue factors are updated after each full day, never within the predicted day.",
+    "Wind, tide and individual race conditions remain in the underlying X20 model."
+  ],
+  "policy": "venue-lane-x20-relative-calibration-v1",
+  "production_changed": false,
+  "research_only": true,
+  "scope": "all matched frozen X20 forecasts and confirmed official results",
+  "walkforward": {
+    "decisions": [
+      {
+        "day": "2026-12-14",
+        "decision": "warmup"
+      },
+      {
+        "day": "2026-12-15",
+        "decision": "warmup"
+      },
+      {
+        "day": "2026-12-16",
+        "decision": "warmup"
+      },
+      {
+        "alpha": 0.5,
+        "day": "2026-12-17",
+        "decision": "selected",
+        "result": {
+          "exacta_hits": 14,
+          "first_axis_hits": 37,
+          "pair_both_top2": 26,
+          "pair_both_top3": 43,
+          "races": 70,
+          "revenue": 3690,
+          "stake": 7000
+        }
+      },
+      {
+        "alpha": 0.5,
+        "day": "2026-12-18",
+        "decision": "selected",
+        "result": {
+          "exacta_hits": 18,
+          "first_axis_hits": 51,
+          "pair_both_top2": 30,
+          "pair_both_top3": 58,
+          "races": 100,
+          "revenue": 5700,
+          "stake": 10000
+        }
+      },
+      {
+        "alpha": 0.0,
+        "day": "2026-12-19",
+        "decision": "selected",
+        "result": {
+          "exacta_hits": 19,
+          "first_axis_hits": 64,
+          "pair_both_top2": 27,
+          "pair_both_top3": 59,
+          "races": 107,
+          "revenue": 6790,
+          "stake": 10700
+        }
+      },
+      {
+        "alpha": 0.25,
+        "day": "2026-12-20",
+        "decision": "selected",
+        "result": {
+          "exacta_hits": 39,
+          "first_axis_hits": 85,
+          "pair_both_top2": 55,
+          "pair_both_top3": 90,
+          "races": 146,
+          "revenue": 14860,
+          "stake": 14600
+        }
+      }
+    ],
+    "total": {
+      "exacta_hit_pct": 21.28,
+      "exacta_hits": 90,
+      "first_axis_hit_pct": 56.03,
+      "first_axis_hits": 237,
+      "pair_both_top2": 138,
+      "pair_both_top2_pct": 32.62,
+      "pair_both_top3": 250,
+      "pair_both_top3_pct": 59.1,
+      "races": 423,
+      "revenue": 31040,
+      "roi_pct": 73.38,
+      "stake": 42300
+    }
+  }
+}
