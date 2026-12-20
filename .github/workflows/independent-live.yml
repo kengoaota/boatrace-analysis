@@ -4,11 +4,12 @@ on:
     branches: [main]
     paths: ['scripts/race_alert.py','scripts/independent_live.py','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/axis_eight.py','scripts/research_monitor_window.py','scripts/monitor_input_signature.py','scripts/monitor_delta.sh','model/**']
   schedule:
-    # Fallback only. The active worker polls for 180 minutes.
+    # Fallback only. The active worker polls for 5.5 hours; this also
+    # recovers late 8-minute exhibition snapshots after an earlier miss.
     - cron: '6,26,46 0-13,20-23 * * *'
   workflow_dispatch:
   workflow_run:
-    workflows: ['Independent A-H live feature parity and state export','Historical exhibition and actual course recovery','Q T2 T3 U context live parity']
+    workflows: ['Independent A-H live feature parity and state export','Historical exhibition and actual course recovery','Q T2 T3 U context live parity','BOAT RACE intraday collection']
     types: [completed]
 permissions:
   contents: write
@@ -21,7 +22,7 @@ jobs:
   monitor:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 200
+    timeout-minutes: 360
     env:
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
@@ -98,9 +99,10 @@ jobs:
           fi
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
-          # Manual and scheduled runs both keep the 180-minute polling window.
-          # A 60-second manual run can miss the 20-minute predeadline slot.
-          end=$((SECONDS+10800))
+          # Manual, scheduled, and collector-completion runs keep a long
+          # polling window so late 8-minute exhibition data is reprocessed.
+          # A short window can end before the final afternoon races.
+          end=$((SECONDS+19800))
           source scripts/monitor_delta.sh
           last_ok='' last_failed='' retry_after=0
           last_x_ok='' last_x_failed='' x_retry_after=0
