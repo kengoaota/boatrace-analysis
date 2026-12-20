@@ -67,8 +67,8 @@ def build(record,key,cut,now,slot=10):
     return dict(policy=POLICY,key=key,date=cut.date().isoformat(),cutoff=cut.isoformat(),calculated_at=now.isoformat(),slot=8 if slot==8 else 10,
                 virtual_only=True,retrospective=False,odds_at=q.get("fetched_at") if quotes else None,
                 publisher_at=q.get("publisher_at") if quotes else None,methods=result)
-def model_pair_rank(probabilities, order):
-    """Marginalize a validated 120-way model distribution, independent of odds."""
+def model_pair_rank_all(probabilities, order):
+    """Marginalize a validated 120-way model distribution to all 30 exacta pairs."""
     rows=list(order);probs=list(probabilities)
     if len(rows)!=120 or len(probs)!=120:raise ValueError("invalid X20 size")
     keys=["-".join(str(int(i)+1) for i in row) for row in rows]
@@ -76,7 +76,12 @@ def model_pair_rank(probabilities, order):
         raise ValueError("invalid X20 distribution")
     pairs={k:0. for k in PAIRS}
     for key,v in zip(keys,probs):pairs[key[:3]]+=float(v)
-    return [{"combination":k,"model_probability":pairs[k],"odds":None} for k in sorted(pairs,key=lambda k:(-pairs[k],k))[:5]]
+    return [{"combination":k,"model_probability":pairs[k],"odds":None}
+            for k in sorted(pairs,key=lambda k:(-pairs[k],k))]
+
+def model_pair_rank(probabilities, order):
+    """Preserve the production/reference top five."""
+    return model_pair_rank_all(probabilities,order)[:5]
 def tick(root,clock=lambda:datetime.now(JST)):
     entries=[]
     production=[]
