@@ -7,6 +7,7 @@ on:
       - scripts/exacta_fiveway_walkforward.py
       - scripts/exacta_method_optimizer.py
       - scripts/exacta_hit_rate_optimizer.py
+      - scripts/exacta_miss_diagnostic.py
       - scripts/venue_lane_axis_research.py
       - scripts/venue_lane_x20_calibration.py
       - .github/workflows/exacta-fiveway-optimization.yml
@@ -44,6 +45,9 @@ jobs:
           python scripts/exacta_hit_rate_optimizer.py \
             --start 2026-12-14 \
             --end "$(TZ=Asia/Tokyo date +%F)"
+          python scripts/exacta_miss_diagnostic.py \
+            --start 2026-12-14 \
+            --end "$(TZ=Asia/Tokyo date +%F)"
           python scripts/venue_lane_axis_research.py \
             --start 2026-12-06 \
             --end "$(TZ=Asia/Tokyo date +%F)"
@@ -56,6 +60,7 @@ jobs:
           git add research/exacta_fiveway_walkforward_v1.json \
             research/exacta_method_optimization_v1.json \
             research/exacta_hit_rate_optimizer_v1.json \
+            research/exacta_miss_diagnostic_v1.json \
             research/venue_lane_axis_research_v1.json \
             research/venue_lane_x20_calibration_v1.json
           if git diff --cached --quiet; then exit 0; fi
