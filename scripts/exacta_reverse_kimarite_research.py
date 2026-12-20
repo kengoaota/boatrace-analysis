@@ -144,6 +144,17 @@ def recovered_reference_sources(prediction):
     entry_ref = prediction.get("entry_only_reference")
     if not isinstance(entry_ref, dict) or entry_ref.get("odds_used"):
         return {}
+    try:
+        cutoff = dt.datetime.fromisoformat(str(entry_ref["cutoff"]))
+        timestamps = [entry_ref.get("entry_at"), entry_ref.get("calculated_at")]
+        holder_for_time = prediction.get("odds_free_trifecta")
+        if isinstance(holder_for_time, dict):
+            timestamps.append(holder_for_time.get("calculated_at"))
+            timestamps.append(holder_for_time.get("exhibition_at"))
+        if any(value and dt.datetime.fromisoformat(str(value)) > cutoff for value in timestamps):
+            return {}
+    except (KeyError, TypeError, ValueError):
+        return {}
     holder = prediction.get("odds_free_trifecta")
     arrays = holder.get("expert_trio_probabilities") if isinstance(holder, dict) else None
     if isinstance(arrays, dict):
