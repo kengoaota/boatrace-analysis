@@ -132,6 +132,51 @@ def read_entry(day, key):
     ) or {}
 
 
+def recovered_reference_sources(prediction):
+    """Recover a pre-cutoff entry-only distribution when raw entry JSON is absent.
+
+    The saved reference contains unordered trio probabilities. We distribute each
+    trio equally over its six orders to obtain a conservative exacta marginal.
+    This is explicitly marked as recovered and is never written to production.
+    """
+    if not isinstance(prediction, dict):
+        return {}
+    entry_ref = prediction.get("entry_only_reference")
+    if not isinstance(entry_ref, dict) or entry_ref.get("odds_used"):
+        return {}
+    holder = prediction.get("odds_free_trifecta")
+    arrays = holder.get("expert_trio_probabilities") if isinstance(holder, dict) else None
+    if isinstance(arrays, dict):
+        arrays = list(arrays.values())
+    if not isinstance(arrays, list) or not arrays:
+        return {}
+    if isinstance(arrays[0], (int, float)):
+        arrays = [arrays]
+    arrays = [
+        [float(value) for value in row]
+        for row in arrays
+        if isinstance(row, list) and len(row) == len(model.COMBOS)
+    ]
+    if not arrays:
+        return {}
+    pair = {key: 0.0 for key in PAIR_KEYS}
+    for combo, probability in zip(model.COMBOS, zip(*arrays)):
+        value = sum(probability) / len(probability)
+        for order in permutations(combo):
+            pair["%d-%d" % (order[0], order[1])] += value / 6.0
+    pair = normalized(pair)
+    return {
+        "model_base": pair,
+        "_feature_flags": {
+            "entry": False,
+            "entry_reference": True,
+            "exhibition": False,
+            "weather": False,
+            "history_rows": 0,
+        },
+    }
+
+
 def weight_for(weights, dimension, preferred):
     names = [preferred] + sorted(weights)
     for name in names:
@@ -326,6 +371,7 @@ def main():
     feature_coverage = Counter()
     latest_details = []
     history = defaultdict(list)
+    prediction_cache = {}
 
     for day in date_range(dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end)):
         market = hit.common.git_json(full.LIVE_REF, "live/%s/exacta_latest.json" % day) or {}
@@ -341,9 +387,23 @@ def main():
             entry = read_entry(day, key)
             exhibition = read_preview(day, key, race)
             boats = model.boat_data(entry)
+            recovered = {}
             if not boats:
-                feature_coverage["missing_entry"] += 1
-                continue
+                if day not in prediction_cache:
+                    prediction_cache[day] = hit.common.git_json(
+                        full.LIVE_REF, "live/%s/predictions_latest.json" % day
+                    ) or {}
+                pred = next(
+                    (row for row in prediction_cache[day].get("races", [])
+                     if str(row.get("key", "")) == key),
+                    None,
+                )
+                recovered = recovered_reference_sources(pred)
+                if recovered:
+                    feature_coverage["recovered_entry_reference"] += 1
+                else:
+                    feature_coverage["missing_entry"] += 1
+                    continue
             for boat, values in boats.items():
                 rider = values[0]
                 finish = outcome["finish"].get(boat)
@@ -357,7 +417,7 @@ def main():
                 feature_coverage["missing_exhibition"] += 1
             else:
                 feature_coverage["exhibition_available"] += 1
-            sources = model_pair_sources(
+            sources = recovered or model_pair_sources(
                 entry, exhibition, key.split("-", 1)[0], weights, history_snapshot
             )
             if not sources:
