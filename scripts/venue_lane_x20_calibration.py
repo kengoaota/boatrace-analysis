@@ -188,6 +188,7 @@ def main():
     global_stats = defaultdict(base.blank)
     daily = {}
     coverage = {}
+    shadow_by_day = {}
 
     for day in days:
         official = base.day_results(day)
@@ -196,6 +197,7 @@ def main():
         day_metrics = {alpha: metric_blank() for alpha in ALPHAS}
         counts = {"official": len(official), "x20": 0, "evaluated": 0}
         factor_cache = {}
+        day_shadow = []
 
         for race in x20.get("races", []):
             key = str(race.get("key", ""))
@@ -205,27 +207,44 @@ def main():
             ranked = method.get("ranked", []) if isinstance(method, dict) else []
             if (
                 venue not in base.VENUES
-                or not official_row
                 or len(ranked) != 5
                 or method.get("retrospective")
             ):
                 continue
             counts["x20"] += 1
+            if venue not in factor_cache:
+                factor_cache[venue] = lane_factors(
+                    venue_stats, global_stats, venue
+                )
+            baseline_prediction = calibrated_top(
+                ranked, factor_cache[venue], 0.0
+            )
+            calibrated_prediction = calibrated_top(
+                ranked, factor_cache[venue], 0.25
+            )
+            day_shadow.append({
+                "key": key,
+                "venue": venue,
+                "venue_name": base.VENUES[venue],
+                "baseline_x20": baseline_prediction,
+                "venue_calibrated_025": calibrated_prediction,
+                "changed": baseline_prediction != calibrated_prediction,
+            })
+            if not official_row:
+                continue
             result = base.git_json(base.LIVE_REF, f"live/{day}/results/{key}.json")
             outcome = exacta_payout(result)
             if not outcome:
                 continue
             counts["evaluated"] += 1
-            if venue not in factor_cache:
-                factor_cache[venue] = lane_factors(
-                    venue_stats, global_stats, venue
-                )
             for alpha in ALPHAS:
                 prediction = calibrated_top(ranked, factor_cache[venue], alpha)
                 evaluate(
                     day_metrics[alpha], prediction, outcome, official_row["finish"]
                 )
 
+        if day_shadow:
+            shadow_by_day[day] = day_shadow
         if any(row["races"] for row in day_metrics.values()):
             daily[day] = day_metrics
             coverage[day] = counts
@@ -266,6 +285,8 @@ def main():
         and top3_lift is not None and top3_lift >= 1.0
         and best["first_axis_hit_pct"] >= baseline["first_axis_hit_pct"]
     )
+    latest_shadow_day = max(shadow_by_day, default=None)
+    latest_shadow = shadow_by_day.get(latest_shadow_day, [])
     report = {
         "policy": "venue-lane-x20-relative-calibration-v1",
         "research_only": True,
@@ -278,6 +299,13 @@ def main():
             "positive": "X20 pair probability multiplied by venue first-lane factor^alpha and second-lane top2 factor^(alpha/2)",
         },
         "coverage": coverage,
+        "shadow_latest": {
+            "day": latest_shadow_day,
+            "races": latest_shadow,
+            "race_count": len(latest_shadow),
+            "changed_count": sum(row["changed"] for row in latest_shadow),
+            "policy": "venue-calibrated-alpha-0.25 research shadow; no production write",
+        },
         "fixed_alpha_results": summary,
         "best_nonzero_fixed_alpha": {
             "alpha": best_alpha,
