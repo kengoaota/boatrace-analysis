@@ -98,5 +98,8 @@ with TemporaryDirectory() as d:
     assert all(final[k]==v for k,v in first.items())
 order=list(itertools.permutations(range(6),3))
 probs=[.25 if row[:2]==(2,0) else 0. for row in order]
-assert model_pair_rank(probs,order)[0]=={"combination":"3-1","model_probability":1.,"odds":None}
+ranked_all=model_pair_rank_all(probs,order)
+assert len(ranked_all)==30 and len({row["combination"] for row in ranked_all})==30
+assert model_pair_rank(probs,order)==ranked_all[:5]
+assert ranked_all[0]=={"combination":"3-1","model_probability":1.,"odds":None}
 print("exacta forward freeze, complete book, cutoff and payout tests passed")
