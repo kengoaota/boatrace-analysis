@@ -37,6 +37,8 @@ jobs:
       - name: Run forward-only five-way audit
         run: |
           set -euo pipefail
+          rg -n "model_pair_rank|research_exacta_x20|exacta-x20" . \
+            > research/x20_call_sites.txt || true
           python scripts/exacta_fiveway_walkforward.py \
             --start 2026-12-11 \
             --end "$(TZ=Asia/Tokyo date +%F)"
@@ -61,7 +63,8 @@ jobs:
       - name: Publish research report only
         run: |
           set -euo pipefail
-          git add research/exacta_fiveway_walkforward_v1.json \
+          git add research/x20_call_sites.txt \
+            research/exacta_fiveway_walkforward_v1.json \
             research/exacta_method_optimization_v1.json \
             research/exacta_hit_rate_optimizer_v1.json \
             research/exacta_miss_diagnostic_v1.json \
