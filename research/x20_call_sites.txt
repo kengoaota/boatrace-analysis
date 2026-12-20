@@ -1,18 +1,19 @@
-./scripts/x20_settlement.py:2204:        if (s['policy']!='exacta-x20-marginal-v1' or count not in (1,3,5)
-./scripts/x20_settlement.py:2268:                s=p.get('research_exacta_x20')
-./scripts/x20_settlement.py:2508:    ex=dict(s,policy='exacta-x20-marginal-v1',source_calculated_at=s['calculated_at'],
-./scripts/exacta_full30_selector.py:156:    independent = x20_summary.get("research_exacta_x20", {})
-./scripts/venue_lane_x20_calibration.py:206:            method = race.get("research_exacta_x20", {})
-./scripts/test_exacta_reference.py:101:assert model_pair_rank(probs,order)[0]=={"combination":"3-1","model_probability":1.,"odds":None}
+./model/exacta_reference.py:67:def model_pair_rank(probabilities, order):
+./model/next_races.py:19:              "production_tail","research_high_forward","research_exacta_x20",
+./scripts/exacta_method_optimizer.py:130:        x20_row = x20_by_key.get(key, {}).get("research_exacta_x20", {})
+./scripts/venue_display_summary.py:134:                                      ("exacta_x20_top5", "research_exacta_x20")):
 ./scripts/x20_research_bridge.py:383:    from model.exacta_reference import model_pair_rank
 ./scripts/x20_research_bridge.py:392:            ranked=model_pair_rank(row["probabilities"],order)
 ./scripts/x20_research_bridge.py:395:                put(side,dict(policy="exacta-x20-marginal-v1",key=key,cutoff=cut.isoformat(),
 ./scripts/x20_research_bridge.py:401:            if saved.get("policy")!="exacta-x20-marginal-v1" or saved.get("key")!=key or timestamp(saved["cutoff"])!=cut or saved.get("source_sha256")!=sha(path) or not source_at<=saved_at<cut or not 540<=(cut-saved_at).total_seconds()<=660 or saved.get("virtual_only") is not True or saved.get("retrospective") is not False:
 ./scripts/x20_research_bridge.py:403:            summary["research_exacta_x20"]=saved
 ./scripts/x20_research_bridge.py:405:        summary["research_exacta_x20_status"]=f"{type(exc).__name__}: {exc}"
-./scripts/venue_display_summary.py:134:                                      ("exacta_x20_top5", "research_exacta_x20")):
-./scripts/exacta_method_optimizer.py:130:        x20_row = x20_by_key.get(key, {}).get("research_exacta_x20", {})
+./scripts/exacta_reverse_kimarite_research.py:299:                key: {"research_exacta_x20": {}}
+./scripts/test_exacta_reference.py:101:assert model_pair_rank(probs,order)[0]=={"combination":"3-1","model_probability":1.,"odds":None}
+./scripts/exacta_full30_selector.py:156:    independent = x20_summary.get("research_exacta_x20", {})
+./scripts/x20_settlement.py:2204:        if (s['policy']!='exacta-x20-marginal-v1' or count not in (1,3,5)
+./scripts/x20_settlement.py:2268:                s=p.get('research_exacta_x20')
+./scripts/x20_settlement.py:2508:    ex=dict(s,policy='exacta-x20-marginal-v1',source_calculated_at=s['calculated_at'],
 ./scripts/exacta_hit_rate_optimizer.py:116:        "research_exacta_x20", {}
 ./scripts/exacta_fiveway_walkforward.py:125:        independent = x20_by_key.get(key, {}).get("research_exacta_x20", {})
-./model/exacta_reference.py:67:def model_pair_rank(probabilities, order):
-./model/next_races.py:19:              "production_tail","research_high_forward","research_exacta_x20",
+./scripts/venue_lane_x20_calibration.py:206:            method = race.get("research_exacta_x20", {})
