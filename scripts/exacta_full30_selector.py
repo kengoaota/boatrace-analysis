@@ -410,6 +410,19 @@ def main():
         and fixed_forward["hit_pct"] is not None
         and fixed_forward["hit_pct"] >= baseline["hit_pct"]
     )
+    last_day = days[-1] if days else None
+    last_day_details = []
+    if last_day:
+        for race in races_by_day[last_day]:
+            tickets = tickets_for("marginal3_market2", race["sources"])
+            last_day_details.append({
+                "key": race["key"],
+                "tickets": tickets,
+                "winning": race["winning"],
+                "hit": race["winning"] in tickets,
+                "payout": race["payout"],
+            })
+
     report = {
         "policy": "exacta-full30-hit-selector-v1",
         "research_only": True,
@@ -417,6 +430,7 @@ def main():
         "objective": "select five from reconstructed frozen 30-way books",
         "date_range": [args.start, args.end],
         "available_days": days,
+        "last_day_details": last_day_details,
         "reconstruction_candidate_count": dict(sorted(reconstruction.items())),
         "fixed_results": summary,
         "fixed_daily": {
