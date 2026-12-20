@@ -1,0 +1,186 @@
+{
+  "adoption_gate": {
+    "decision": "research_continue",
+    "eligible": false,
+    "maximum_roi_loss_pp": 3.0,
+    "minimum_hit_lift_pp": 2.0,
+    "minimum_learned_forward_settled": 500,
+    "minimum_settled": 1000
+  },
+  "available_days": [
+    "2026-12-14",
+    "2026-12-15",
+    "2026-12-16",
+    "2026-12-17",
+    "2026-12-18",
+    "2026-12-19",
+    "2026-12-20"
+  ],
+  "best_fixed": {
+    "config": "marginal3_market2",
+    "hit_lift_pp": 1.0,
+    "result": {
+      "hit_pct": 69.8,
+      "hits": 490,
+      "revenue": 282100,
+      "roi_pct": 80.37,
+      "settled": 702,
+      "stake": 351000
+    },
+    "roi_change_pp": 1.71
+  },
+  "date_range": [
+    "2026-12-14",
+    "2026-12-20"
+  ],
+  "fixed_results": {
+    "baseline_exacta_market": {
+      "hit_pct": 68.8,
+      "hits": 483,
+      "revenue": 276100,
+      "roi_pct": 78.66,
+      "settled": 702,
+      "stake": 351000
+    },
+    "borda_consensus": {
+      "hit_pct": 68.38,
+      "hits": 480,
+      "revenue": 267370,
+      "roi_pct": 76.17,
+      "settled": 702,
+      "stake": 351000
+    },
+    "linear_consensus": {
+      "hit_pct": 68.38,
+      "hits": 480,
+      "revenue": 266520,
+      "roi_pct": 75.93,
+      "settled": 702,
+      "stake": 351000
+    },
+    "marginal3_market2": {
+      "hit_pct": 69.8,
+      "hits": 490,
+      "revenue": 282100,
+      "roi_pct": 80.37,
+      "settled": 702,
+      "stake": 351000
+    },
+    "market3_consensus2": {
+      "hit_pct": 67.95,
+      "hits": 477,
+      "revenue": 261400,
+      "roi_pct": 74.47,
+      "settled": 702,
+      "stake": 351000
+    },
+    "market4_x20one": {
+      "hit_pct": 67.81,
+      "hits": 476,
+      "revenue": 264100,
+      "roi_pct": 75.24,
+      "settled": 702,
+      "stake": 351000
+    },
+    "sqrt_consensus": {
+      "hit_pct": 68.23,
+      "hits": 479,
+      "revenue": 268020,
+      "roi_pct": 76.36,
+      "settled": 702,
+      "stake": 351000
+    },
+    "top10_vote": {
+      "hit_pct": 68.66,
+      "hits": 482,
+      "revenue": 274450,
+      "roi_pct": 78.19,
+      "settled": 702,
+      "stake": 351000
+    }
+  },
+  "learned_rank_forward": {
+    "daily": [
+      {
+        "day": "2026-12-14",
+        "decision": "warmup"
+      },
+      {
+        "day": "2026-12-15",
+        "decision": "warmup"
+      },
+      {
+        "day": "2026-12-16",
+        "decision": "warmup"
+      },
+      {
+        "day": "2026-12-17",
+        "decision": "evaluated",
+        "result": {
+          "hits": 36,
+          "revenue": 14910,
+          "settled": 64,
+          "stake": 32000
+        }
+      },
+      {
+        "day": "2026-12-18",
+        "decision": "evaluated",
+        "result": {
+          "hits": 28,
+          "revenue": 11820,
+          "settled": 43,
+          "stake": 21500
+        }
+      },
+      {
+        "day": "2026-12-19",
+        "decision": "evaluated",
+        "result": {
+          "hits": 98,
+          "revenue": 52440,
+          "settled": 143,
+          "stake": 71500
+        }
+      },
+      {
+        "day": "2026-12-20",
+        "decision": "evaluated",
+        "result": {
+          "hits": 116,
+          "revenue": 62060,
+          "settled": 166,
+          "stake": 83000
+        }
+      }
+    ],
+    "total": {
+      "hit_pct": 66.83,
+      "hits": 278,
+      "revenue": 141230,
+      "roi_pct": 67.9,
+      "settled": 416,
+      "stake": 208000
+    }
+  },
+  "limitations": [
+    "X20 currently contributes its frozen top five; market sources contribute up to all 30 pairs.",
+    "Historical full books are reconstructed only from saved pre-cutoff snapshots.",
+    "The learned selector updates rank statistics after each complete day."
+  ],
+  "objective": "select five from reconstructed frozen 30-way books",
+  "policy": "exacta-full30-hit-selector-v1",
+  "production_changed": false,
+  "reconstruction_candidate_count": {
+    "22": 1,
+    "23": 2,
+    "24": 4,
+    "25": 2,
+    "26": 10,
+    "27": 14,
+    "28": 23,
+    "29": 65,
+    "30": 581
+  },
+  "research_only": true
+}
