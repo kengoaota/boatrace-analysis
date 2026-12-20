@@ -55,8 +55,11 @@ def build(record,key,cut,now,slot=10):
     result={}
     for name,(probs,source) in methods.items():
         rank=sorted(probs,key=lambda k:(-probs[k],k))
-        result[name if slot in (8,10) else name+"_15m"]={"source_slot":slot,"ranked":[{"combination":k,"market_probability":probs[k],
-                                "odds":quotes[k] if valid_quote(quotes.get(k)) else None} for k in rank[:5]],
+        rows=[{"combination":k,"market_probability":probs[k],
+               "odds":quotes[k] if valid_quote(quotes.get(k)) else None} for k in rank]
+        result[name if slot in (8,10) else name+"_15m"]={"source_slot":slot,
+                      "ranked":rows[:5],
+                      "research_ranked_all":rows,
                       "calculated_at":now.isoformat(),"source_odds_at":source["fetched_at"],
                       "source_publisher_at":source["publisher_at"],
                       "exacta_odds_at":q.get("fetched_at") if quotes else None,
