@@ -1,0 +1,43 @@
+name: Exacta five-way forward optimization
+
+on:
+  push:
+    branches: [research-exacta-fiveway-opt-20261220]
+    paths:
+      - scripts/exacta_fiveway_walkforward.py
+      - .github/workflows/exacta-fiveway-optimization.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: exacta-fiveway-forward-optimization
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch immutable forecast and settlement refs
+        run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags --depth=1 origin \
+            boatrace-live:refs/remotes/origin/boatrace-live \
+            research-x20-results:refs/remotes/origin/research-x20-results
+      - name: Run forward-only five-way audit
+        run: |
+          set -euo pipefail
+          python scripts/exacta_fiveway_walkforward.py \
+            --start 2026-12-11 \
+            --end "$(TZ=Asia/Tokyo date +%F)"
+      - name: Publish research report only
+        run: |
+          set -euo pipefail
+          git add research/exacta_fiveway_walkforward_v1.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions -c user.email=github-actions@github.com \
+            commit -m "Publish exacta five-way forward optimization audit"
+          git push origin HEAD:research-exacta-fiveway-opt-20261220
