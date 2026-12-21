@@ -5,7 +5,7 @@ import re
 
 JST = timezone(timedelta(hours=9))
 POLICY = 'adaptive-one-v1'
-MODES = ('I', 'X20', 'odds_free', 'exhibition14')
+MODES = ('I', 'X20')
 VENUES = {'05','07','09','10','17','20','23'}
 
 
@@ -21,12 +21,9 @@ def read(path):
 
 
 def sources(root):
-    def index(name):
-        data = read(root / (name + '_latest.json'))
-        if data.get('date') != root.name:
-            return {}
-        return {x['key']: x for x in data['races'] if 'key' in x}
-    return index('odds_free_trifecta'), index('exhibition14_dual')
+    # Stable return shape for the X20 bridge; retired three-boat methods are
+    # no longer live inputs.
+    return {}, {}
 
 
 def candidate(mode, x, indexes, limit, historical=False):
@@ -185,3 +182,4 @@ def freeze(row, report, indexes, sha):
         row['adaptive_one'] = dict(policy=POLICY, slot=report['slot'], mode=mode,
             selected=report['mode'], ticket=pick[0], source_at=pick[1], source_sha=sha,
             calculated_at=now.isoformat(), virtual_only=True)
+
