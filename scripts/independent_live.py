@@ -11,6 +11,12 @@ from model.trifecta import settle
 from model.exhibition14_dual import settle_trio
 POLICY='independent-AH-live-v1'
 NAMES=('A_current14','B_skill_course','C_exhibition','D_equipment','E_venue','F_recent_form','G_independent_positions','H_ensemble','K_conditional','N_two_head','O4_venue','Q','T1','T2','T3','U','V')
+CHAIN_MODELS=frozenset(('Q','T1','T2','T3','U','V'))
+def selected_models(raw):
+    names=tuple(x.strip() for x in (raw or '').split(',') if x.strip()) or NAMES
+    unknown=set(names)-set(NAMES)
+    if unknown:raise ValueError('unknown model selection: '+','.join(sorted(unknown)))
+    return names
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def norm(x):return unicodedata.normalize('NFKC',str(x)).strip()
 def winners(raw):
@@ -106,6 +112,7 @@ def append_history(st,base,live,today,now,recovered=None):
 def run(a):
     sys.path.insert(0,str(a.adapter.resolve()/'analysis'))
     from independent_live_features import indices,build,predict,base,ORD,rel
+    active=selected_models(getattr(a,'models',''))
     today=datetime.now(JST).date();root=a.live/str(today);dest=a.out/str(today)
     m=read(a.linear/'manifest.json',{});lp=a.linear/'linear.json'
     if sha(lp)!=m['files']['linear.json']:raise ValueError('linear checksum mismatch')
@@ -121,8 +128,12 @@ def run(a):
             idx=indices(st);models=joblib.load(a.state/'G.joblib');state_ready=True
         except (OSError,ValueError,KeyError,TypeError) as e:history_error=str(e)
     else:history_error='full feature parity state not yet exported'
-    from scripts.chain_live_runtime import load_chain, extend_predictions
-    chain=load_chain(a,today)
+    needs_chain=bool(set(active)&CHAIN_MODELS)
+    if needs_chain:
+        from scripts.chain_live_runtime import load_chain, extend_predictions
+        chain=load_chain(a,today)
+    else:
+        chain=dict(status='not_requested',coverage=None,course_incomplete=False)
     sch=read(root/'schedule.json',{}).get('races',{});latest=[]
     def linear_predict(x,w):
         i,j,k=ORD.T;z=np.exp(np.clip(np.asarray(w)@x.T,-30,30));q=z[0,i]/z[0].sum();q*=z[1,j]/(z[1].sum()-z[1,i]);q*=z[2,k]/(z[2].sum()-z[2,i]-z[2,j]);return q
@@ -131,28 +142,29 @@ def run(a):
         try:cut=datetime.fromisoformat(f"{today}T{r['deadline_jst']}:00+09:00");v,n=map(int,key.split('-'))
         except (KeyError,TypeError,ValueError):continue
         rev=cut.strftime('%H%M');now=datetime.now(JST);saved={};reason='waiting for predeadline observations'
-        for name in NAMES:
+        for name in active:
             p=dest/'predictions'/key/rev/(name+'.json')
             s=read(p,{})
             if s:saved[name]=s
-        if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut and len(saved)<len(NAMES):
+        if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut and len(saved)<len(active):
             rr=records(root,key,rev);b,e=entry(root,key,rr,now);preview=select_preview(rr,cut,now)
             if b:
                 x=base(b,v);q={}
-                if 'E_venue' in verified:q['E_venue']=linear_predict(np.concatenate([x[:,:6],x[:,13:157]],axis=1),weights['E_venue'])
+                if 'E_venue' in active and 'E_venue' in verified:q['E_venue']=linear_predict(np.concatenate([x[:,:6],x[:,13:157]],axis=1),weights['E_venue'])
                 if preview:
                     times=np.array([float(z['exhibition_time']) for z in sorted(preview['preview']['boats'],key=lambda z:int(z['boat']))])
                     raw=(times.mean()-times)/.1
-                    if 'D_equipment' in verified:q['D_equipment']=linear_predict(np.concatenate([x[:,:6],rel(x[:,11:13]),raw[:,None]],axis=1),weights['D_equipment'])
+                    if 'D_equipment' in active and 'D_equipment' in verified:q['D_equipment']=linear_predict(np.concatenate([x[:,:6],rel(x[:,11:13]),raw[:,None]],axis=1),weights['D_equipment'])
                     if state_ready:
                         zz=build(b,v,times,idx,today.toordinal())
                         full=predict(zz,weights,models)
                         for name in state_manifest['verified']:
-                            if name in full:q[name]=full[name]
-                        try:
-                            q.update(extend_predictions(chain,full,b,v,n,times,preview['preview'],today))
-                        except (ValueError,KeyError,TypeError,ArithmeticError) as ex:
-                            reason='downstream: '+str(ex)
+                            if name in active and name in full:q[name]=full[name]
+                        if needs_chain:
+                            try:
+                                q.update({name:value for name,value in extend_predictions(chain,full,b,v,n,times,preview['preview'],today).items() if name in active})
+                            except (ValueError,KeyError,TypeError,ArithmeticError) as ex:
+                                reason='downstream: '+str(ex)
                     else:reason=history_error
                 else:reason='exhibition not saved'
                 at=datetime.now(JST)
@@ -171,9 +183,9 @@ def run(a):
             if prev.get('cutoff')==cut.isoformat():
                 old=prev.get('methods',{}).get('G_independent_positions',{}).get('reason')
                 if old and old!='waiting for predeadline observations':reason=old
-        latest.append(dict(key=key,cutoff=cut.isoformat(),methods={n:({k:v for k,v in saved[n].items() if k!='probabilities'} if n in saved else dict(status='pending' if now<cut else 'unavailable',reason=reason)) for n in NAMES}))
+        latest.append(dict(key=key,cutoff=cut.isoformat(),methods={n:({k:v for k,v in saved[n].items() if k!='probabilities'} if n in saved else dict(status='pending' if now<cut else 'unavailable',reason=reason)) for n in active}))
     put(dest/'latest.json',dict(date=str(today),policy=POLICY,virtual_only=True,history_coverage=coverage,feature_state_ready=state_ready,history_error=history_error,chain_status=chain.get('status'),course_coverage=chain.get('coverage'),races=sorted(latest,key=lambda x:(x['cutoff'],x['key']))))
-    print(json.dumps(dict(date=str(today),feature_state_ready=state_ready,history_error=history_error,coverage=coverage,saved={n:sum(r['methods'][n]['status']=='saved' for r in latest) for n in NAMES}),ensure_ascii=False))
+    print(json.dumps(dict(date=str(today),active_models=active,feature_state_ready=state_ready,history_error=history_error,coverage=coverage,saved={n:sum(r['methods'][n]['status']=='saved' for r in latest) for n in active}),ensure_ascii=False))
     for dd in (today-timedelta(days=1),today):
         day=dest.parent/str(dd);rr=a.live/str(dd);selected={};duplicates=0;conflicts=0
         for file in sorted(day.glob('predictions/*/*/*.json')):
@@ -198,9 +210,12 @@ def run(a):
         def met(xs):
             n=len(xs);t=sum(x['trifecta_paid'] for x in xs);f=sum(x['trio_paid'] for x in xs)
             return dict(n=n,stake_each=n*100,trifecta_profit=t-n*100,trio_profit=f-n*100,trifecta_hits=sum(x['trifecta_hit'] for x in xs),trio_hits=sum(x['trio_hit'] for x in xs),trifecta_paid=t,trio_paid=f,trifecta_roi=t/n if n else None,trio_roi=f/n if n else None)
-        if day.exists():put(day/'score.json',dict(date=str(dd),virtual_only=True,duplicate_rows_removed=duplicates,conflicting_duplicates=conflicts,models={n:met([x for x in rows if x['model']==n and x['history_status']!='coverage_limited_reference']) for n in NAMES},coverage_limited={n:met([x for x in rows if x['model']==n and x['history_status']=='coverage_limited_reference']) for n in NAMES},races=rows))
+        if day.exists():put(day/'score.json',dict(date=str(dd),virtual_only=True,active_models=active,duplicate_rows_removed=duplicates,conflicting_duplicates=conflicts,models={n:met([x for x in rows if x['model']==n and x['history_status']!='coverage_limited_reference']) for n in active},coverage_limited={n:met([x for x in rows if x['model']==n and x['history_status']=='coverage_limited_reference']) for n in active},races=rows))
 if __name__=='__main__':
     p=argparse.ArgumentParser()
-    for k in ('adapter','state','linear','live','out','recovered','chain','context_parity','t1','vstate'):p.add_argument('--'+k.replace('_','-'),dest=k,type=Path,required=True)
+    for k in ('adapter','state','linear','live','out','recovered'):p.add_argument('--'+k.replace('_','-'),dest=k,type=Path,required=True)
+    for k in ('chain','context_parity','t1','vstate'):p.add_argument('--'+k.replace('_','-'),dest=k,type=Path)
     p.add_argument('--source-sha',required=True)
+    p.add_argument('--models',default='')
     run(p.parse_args())
+
