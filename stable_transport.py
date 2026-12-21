@@ -19,6 +19,7 @@ _pause_until=0.0
 _pause_reason=''
 _loaded=False
 _counts={}
+_page_stats={}
 _failures=0
 _browser_until=0.0
 _browser_by_page={}
@@ -149,7 +150,8 @@ def snapshot():
                 'pause_until_epoch':_pause_until,'reason':_pause_reason,'max_concurrent':4,
                 'preferred_transport':'browser' if os.environ.get('BOATRACE_PREFER_BROWSER')=='1' or time.time()<_browser_until else 'http',
                 'browser_configured_pages':sorted(_configured_browser_pages()),
-                'browser_until_epoch':_browser_until,'browser_by_page':{k:v for k,v in _browser_by_page.items() if v>time.time()}}
+                'browser_until_epoch':_browser_until,'browser_by_page':{k:v for k,v in _browser_by_page.items() if v>time.time()},
+                'page_transport':{p:{mode:dict(values) for mode,values in modes.items()} for p,modes in _page_stats.items()}}
 
 def _admit():
     global _next_start
@@ -269,6 +271,22 @@ def _browser(url):
         _inc('browser_success')
     return body
 
+def _measured_request(page,mode,request,url):
+    started=time.monotonic()
+    outcome='success'
+    try:
+        return request(url)
+    except Exception as exc:
+        outcome='http_403' if 'HTTP 403' in str(exc) else 'error'
+        raise
+    finally:
+        elapsed=time.monotonic()-started
+        with _lock:
+            stats=_page_stats.setdefault(page,{}).setdefault(mode,{'success':0,'error':0,'http_403':0,'seconds':0.0,'max_seconds':0.0})
+            stats[outcome]+=1
+            stats['seconds']+=elapsed
+            stats['max_seconds']=max(stats['max_seconds'],elapsed)
+
 def fetch(url,needs_render):
     if urlsplit(url).scheme!='https' or urlsplit(url).hostname!='www.boatrace.jp':
         raise ValueError('unexpected public source')
@@ -279,15 +297,15 @@ def fetch(url,needs_render):
         _remaining(50)
         page=urlsplit(url).path.rsplit('/',1)[-1]
         if _browser_preferred(page):
-            return _browser(url)
+            return _measured_request(page,'browser',_browser,url)
         try:
-            body=_http(url)
+            body=_measured_request(page,'http',_http,url)
         except ConnectionFailure:
             # Transport failures only; never use an alternative to bypass explicit access denial.
             if not allowed():raise
             _prefer_browser(page)
             _admit()
-            return _browser(url)
+            return _measured_request(page,'browser',_browser,url)
         except TemporaryFailure as exc:
             if str(exc) != 'official HTTP 403':
                 raise
@@ -296,12 +314,13 @@ def fetch(url,needs_render):
             _prefer_browser(page,seconds=300)
             with _lock:_inc('http_403_browser_fallback')
             _admit()
-            return _browser(url)
+            return _measured_request(page,'browser',_browser,url)
         if needs_render(body):
             _prefer_browser(page,seconds=300)
             _admit()
-            return _browser(url)
+            return _measured_request(page,'browser',_browser,url)
         with _lock:_inc("http_direct")
         return body
     finally:
         _gate.release()
+
