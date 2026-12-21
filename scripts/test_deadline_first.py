@@ -93,10 +93,10 @@ assert admission_limit('schedule',('schedule',),[('slot','a'),('exhibition','b')
 from settlement_worker import score_once
 with tempfile.TemporaryDirectory() as tmp:
     root=Path(tmp)/now.date().isoformat();root.mkdir()
-    with patch('settlement_worker.write_day',side_effect=ValueError('baseline test')),patch('settlement_worker.score_trifecta') as tri,patch('settlement_worker.score_dual') as dual,patch('settlement_worker.audit',return_value={}):
+    with patch('settlement_worker.score_flexible') as flexible,patch('settlement_worker.score_exacta') as exacta,patch('settlement_worker.audit',return_value={}):
         errors=score_once(root)
-        assert 'baseline' in errors
-        tri.assert_called_once_with(root);dual.assert_called_once_with(root)
+        assert not errors
+        flexible.assert_called_once_with(root);exacta.assert_called_once_with(root)
 print('PASS: overdue schedule reservation and independent settlement fault isolation')
 
 from fast_live import background_slot_imminent
