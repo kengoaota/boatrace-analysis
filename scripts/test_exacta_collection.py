@@ -29,16 +29,16 @@ deadline=datetime(2026,12,14,12,0,tzinfo=s.JST)
 received=deadline-timedelta(minutes=10)
 assert exacta_observation(html())['valid_quotes']==30
 assert exacta_observation(html(True))['status']=='partial'
-# The production fast collector owns the mandatory eight-minute exacta
+# The production fast collector owns the mandatory nine-minute exacta
 # observation; the separate legacy scheduler owns preview/entry in full mode.
-assert 'odds2tf' in f.slot_pages(8) and not f.optional_page(8,'odds2tf')
-assert set(f.SLOTS)=={8,15} and 'odds2tf' in f.slot_pages(15) and 'odds2tf' in f.slot_pages(8)
+assert 'odds2tf' in f.slot_pages(9) and not f.optional_page(9,'odds2tf')
+assert set(f.SLOTS)=={8,9,15} and 'odds2tf' in f.slot_pages(15) and 'odds2tf' in f.slot_pages(9)
 assert s.SLOTS[8]==('beforeinfo',)
 assert f.group('odds2tf')=='two_boat' and f.LIMITS['two_boat']==4
-for slot in (8,15):
+for slot in (9,15):
     assert f.exacta_retry_needed(slot,'odds2tf',{'exacta':{'status':'partial'}})
     assert not f.exacta_retry_needed(slot,'odds2tf',{'exacta':{'status':'saved'}})
-assert f.exacta_retry_needed(8,'odds2tf',{})
+assert f.exacta_retry_needed(9,'odds2tf',{})
 def due(slot,page):
     return (slot!=8,deadline-timedelta(minutes=slot),f.optional_page(slot,page),
             ('slot','01-01',deadline,slot,page),{},page,deadline)
@@ -81,19 +81,20 @@ print('exacta collection regression passed')
 # A usable unordered quote must not suppress retries of the ordered book.
 planned=datetime.fromisoformat('2026-12-14T16:00:00+09:00')
 end=planned+timedelta(minutes=8)
-assert f.ordered_due(8,'odds2tf',{'exacta':{'status':'partial'}},planned,1)
+assert f.ordered_due(9,'odds2tf',{'exacta':{'status':'partial'}},planned,1)
 q=dict(publisher_at=(planned-timedelta(minutes=2)).isoformat(),status='saved',valid_quotes=30,
        fetched_at=planned.isoformat(),deadline=end.isoformat(),closing=False)
-assert f.ordered_due(8,'odds2tf',{'exacta':q},planned,2)
-assert f.ordered_due(8,'odds2tf',{'exacta':q},planned,3)
-assert not f.ordered_due(8,'odds2tf',{'exacta':q},planned,5)
+stale9=dict(q,publisher_at=(planned-timedelta(minutes=3)).isoformat())
+assert f.ordered_due(9,'odds2tf',{'exacta':stale9},planned,2)
+assert f.ordered_due(9,'odds2tf',{'exacta':stale9},planned,3)
+assert not f.ordered_due(9,'odds2tf',{'exacta':stale9},planned,5)
 assert not f.ordered_due(15,'odds2tf',{'exacta':q},planned,1)
 fresh=dict(q,publisher_at=planned.isoformat())
 assert f.choose_exacta_observation(q,fresh,planned,end)==fresh
 assert f.choose_exacta_observation(fresh,q,planned,end)==fresh
-assert not f.ordered_due(8,'odds2tf',{'exacta':fresh},planned,1)
+assert not f.ordered_due(9,'odds2tf',{'exacta':fresh},planned,1)
 assert f.ordered_due(15,'odds2tf',{'exacta':{'status':'partial'}},planned,2)
-assert f.ordered_due(8,'odds2tf',{},planned,1)
+assert f.ordered_due(9,'odds2tf',{},planned,1)
 
 # Strictly in-window stale 3T retries, no relaxation of publisher time or host cap.
 assert f.ordered_due(8,'odds3t',q,planned,1)
@@ -101,7 +102,7 @@ assert not f.ordered_due(8,'odds3t',q,planned,3)
 assert f.fresh_trifecta(fresh,planned,end)
 assert not f.ordered_due(8,'odds3t',fresh,planned,1)
 assert not f.fresh_trifecta(dict(fresh,fetched_at=end.isoformat()),planned,end)
-assert f.attempt_limit(8,'odds2tf')==5
+assert f.attempt_limit(9,'odds2tf')==5
 
 # Use real parsers with offline responses. A valid or partially populated
 # market is parsed once. Only a known unrendered official shell needs a DOM.
