@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not (root/'results'/'19-03.json').exists()
 print('PASS: final result reservation, independent writes, identity and no duplicate retrieval')
 
-assert admission_limit('exhibition',('exhibition','d'),[('slot','a'),('result','b'),('reference','c')],False,True,True)
+assert not admission_limit('exhibition',('exhibition','d'),[('slot','a'),('result','b'),('reference','c')],False,True,True)
 assert admission_limit('schedule',('schedule',),[('slot','a'),('exhibition','b')],False,False,True)
 from settlement_worker import score_once
 with tempfile.TemporaryDirectory() as tmp:
