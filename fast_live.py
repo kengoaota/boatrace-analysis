@@ -510,6 +510,10 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                     for page in pages_needed:
                         ident=('slot',key,deadline,slot,page)
                         exacta_retry=ordered_due(slot,page,pages.get(page,{}),planned,attempts[ident])
+                        if page=='odds2tf' and not exacta_retry and attempts[ident] and not eligible(pages.get(page,{}),planned,deadline):
+                            # A valid ordered book is already saved. Retrying just the
+                            # legacy quinella matrix must not crowd out first captures.
+                            if protected or any(i[0]=='slot' for i in tasks):continue
                         if (eligible(pages.get(page,{}),planned,deadline) and not exacta_retry) or attempts[ident]>=attempt_limit(slot,page) or tick<retry_at.get(ident,0):continue
                         if optional_page(slot,page) and attempts[ident] and not exacta_retry:continue
                         if same_page_busy(tasks,key,page):continue
@@ -544,7 +548,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
             # If a live slot was missed, recover genuine current odds in an
             # independent low-priority queue. No extra concurrency or backdating.
             if not background_blocked:
-                for (key,deadline,page),(slot,row) in sorted(delayed.items(),key=lambda x:(x[0][1],('odds3t','odds2tf','odds3f').index(x[0][2]))):
+                for (key,deadline,page),(slot,row) in sorted(delayed.items(),key=lambda x:(x[0][1],('odds2tf','odds3t','odds3f').index(x[0][2]))):
                     target,attempt_path=delayed_paths(key,deadline,page)
                     previous,attempt=read(target,{}),read_json(attempt_path,{})
                     if page in ('odds3f','odds3t') and previous.get('status')!='saved':

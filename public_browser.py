@@ -65,6 +65,17 @@ def _ensure():
             _loop,_thread=loop,th
         return _loop
 
+def _exacta_render_quality(doc):
+    """Rank a single rendered snapshot; never merge odds across observations."""
+    from exacta_odds import exacta_observation
+    from odds_metadata import odds_metadata
+    final, updated = odds_metadata(doc)
+    if not final and updated is None:
+        return -1
+    q = exacta_observation(doc)
+    return q['valid_quotes'] if q['matrix_complete'] else -1
+
+
 async def _body(url):
     global _restricted
     from playwright.async_api import TimeoutError as BrowserTimeout
@@ -98,6 +109,9 @@ async def _body(url):
             if not r or r.status!=200: raise OSError('public browser HTTP '+str(r.status if r else None))
             if urlsplit(page.url).path!=urlsplit(url).path or parse_qs(urlsplit(page.url).query)!=parse_qs(urlsplit(url).query):
                 raise ValueError('unexpected browser page identity')
+            best_exacta=None
+            best_quality=-1
+            partial_seen=0
             for _ in range(14):
                 if _restricted: raise _restricted
                 raw=(await page.content()).encode('utf-8')
@@ -110,11 +124,21 @@ async def _body(url):
                             final, updated=odds_metadata(doc)
                             if final or updated is not None:return raw
                         except ValueError: pass
+                    elif kind=='odds2tf':
+                        # The first table cell can appear before all 30 ordered
+                        # quotes render. Observe the same page, not another request.
+                        quality=_exacta_render_quality(doc)
+                        if quality==30:return raw
+                        if quality>=0:
+                            if quality>best_quality:
+                                best_exacta,best_quality=raw,quality
+                            partial_seen+=1
+                            if partial_seen>=4:return best_exacta
                     elif kind=='pay':
                         if doc.select('td[data-href]'):return raw
                     elif doc.select('.contentsFrame1 table tr td'):return raw
                 await page.wait_for_timeout(1000)
-            return raw
+            return best_exacta if best_exacta is not None else raw
         except BrowserTimeout as exc:
             if _restricted:raise _restricted from exc
             raise OSError('public browser page timed out') from exc

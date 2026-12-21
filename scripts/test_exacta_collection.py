@@ -128,3 +128,17 @@ with patch.dict(os.environ, BOATRACE_TRANSPORT='http_first',BOATRACE_PREFER_BROW
     else:raise AssertionError('unexpected content accepted')
     assert render.call_count==1
 print('PASS: parse HTTP once, render known empty shell, reject unknown response')
+
+# 8-minute exacta gets the same critical admission as trifecta.
+from collection_timing import critical
+from public_browser import _exacta_render_quality
+assert critical(8,'odds2tf')
+assert f.timed_priority(due(8,'odds2tf')) < f.timed_priority(due(8,'odds3t'))
+assert f.timed_priority(due(15,'odds2tf')) < f.timed_priority(due(15,'odds3t'))
+assert f.timed_priority(due(8,'odds3t')) < f.timed_priority(due(8,'odds2tf'),{due(8,'odds2tf')[3]:1})
+with patch('odds_metadata.odds_metadata',return_value=(False,'11:50')):
+    assert _exacta_render_quality(html(True))==29
+    assert _exacta_render_quality(html())==30
+with patch('odds_metadata.odds_metadata',return_value=(False,None)):
+    assert _exacta_render_quality(html())==-1
+print('PASS: exacta rendering quality and same-window priority')

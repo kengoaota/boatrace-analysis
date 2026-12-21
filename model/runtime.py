@@ -576,7 +576,7 @@ def audit(root, races, issues):
                         if ok:
                             a['complete_positive']+=1
                             try:
-                                t=datetime.fromisoformat(page['fetched_at'])
+                                t=datetime.fromisoformat(page['exacta']['fetched_at'])
                                 a['complete_before_deadline']+=int(t<deadline)
                                 a['complete_in_window']+=int(planned<=t<=planned+timedelta(seconds=55) and t<deadline)
                             except (KeyError,TypeError,ValueError):

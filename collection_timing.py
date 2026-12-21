@@ -7,7 +7,7 @@ MARKETS = ('odds3t', 'odds3f', 'odds2tf')
 
 
 def critical(slot, page):
-    return ((slot == 8 and page in ('odds3t', 'odds3f', 'beforeinfo')) or
+    return ((slot == 8 and page in ('odds3t', 'odds3f', 'odds2tf', 'beforeinfo')) or
             (slot in (10, 15) and page in MARKETS))
 
 
@@ -23,7 +23,8 @@ def timed_priority(item, attempts=None):
         if page == 'beforeinfo':
             return (int(count > 0), planned, 2, slot, ident[1], 0)
         tier = 0 if slot == 8 else 1 if page in ('odds3t', 'odds2tf') else 2
-        return (int(count > 0), planned, tier, slot, ident[1], MARKETS.index(page))
+        rank = -1 if page == 'odds2tf' and slot in (8, 15) else MARKETS.index(page)
+        return (int(count > 0), planned, tier, slot, ident[1], rank)
     return (3 + int(optional), planned, count, slot, ident[1], int(page not in MARKETS))
 
 
