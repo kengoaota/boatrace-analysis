@@ -488,6 +488,9 @@ def main():
     rival_stats = defaultdict(Counter)
     rival_pairs = Counter()
     rival_trials = Counter()
+    segment_history = defaultdict(lambda: defaultdict(blank))
+    segment_results = defaultdict(lambda: defaultdict(blank))
+    segment_choices = Counter()
     ensemble = defaultdict(lambda: defaultdict(blank))
     ensemble_history = defaultdict(blank)
     ensemble_choice = Counter()
@@ -510,6 +513,7 @@ def main():
         results_to_add = []
         day_details = []
         ensemble_day = defaultdict(blank)
+        segment_day = defaultdict(lambda: defaultdict(blank))
         midnight_next = dt.datetime.combine(
             dt.date.fromisoformat(day) + dt.timedelta(days=1), dt.time.min, JST
         )
@@ -669,6 +673,22 @@ def main():
                 candidate_sets["blend_" + str(model_weight)] = (
                     sorted(scores, key=lambda p: (-scores[p], p))[:5] if scores else reference)
             candidate_sets["reference"] = reference
+            # Build race-state candidates only from pre-deadline entry and exhibition.
+            challenged = [f for f, x in conditions.items() if x and sum(x[1:]) >= 2]
+            segment = "challenged" if challenged else ("normal" if any(conditions.values()) else "missing")
+            reverse_pool = [f"{f}-1" for f in challenged if f"{f}-1" not in reference]
+            replacement = max(reverse_pool, key=lambda p: base_pairs.get(p, 0.0)) if reverse_pool and base_pairs else None
+            candidate_sets["conditional_reverse"] = reference[:4] + [replacement] if replacement and len(reference) == 5 else reference
+            hist = segment_history[segment]
+            candidates = [n for n in ("reference", "blend_0.15", "blend_0.35", "blend_0.65", "conditional_reverse")
+                          if hist[n]["settled"] >= 40]
+            segment_method = max(candidates, key=lambda n: (hist[n]["hits"] / hist[n]["settled"], n)) if candidates else "reference"
+            candidate_sets["segment_adaptive"] = candidate_sets[segment_method]
+            segment_choices[segment + ":" + segment_method] += 1
+            for name in ("reference", "blend_0.15", "blend_0.35", "blend_0.65", "conditional_reverse", "segment_adaptive"):
+                add(segment_day[segment][name], evaluate(candidate_sets[name], outcome))
+                add(segment_results[segment][name], evaluate(candidate_sets[name], outcome))
+
             eligible = [n for n, v in ensemble_history.items() if v["settled"] >= 100]
             chosen = max(eligible, key=lambda n: (ensemble_history[n]["hits"] / ensemble_history[n]["settled"], n)) if eligible else "reference"
             candidate_sets["adaptive"] = candidate_sets[chosen]
@@ -736,6 +756,10 @@ def main():
                 "winning": outcome["winning"], "tickets": tickets,
             })
 
+        for segment, methods in segment_day.items():
+            for name, row in methods.items():
+                if name != "segment_adaptive":
+                    add(segment_history[segment][name], row)
         for name, row in ensemble_day.items():
             if name != "adaptive":
                 add(ensemble_history[name], row)
@@ -802,6 +826,13 @@ def main():
             "agreement": dict(values["agreement"]),
         }
     report = {
+        "conditional_selection_research": {
+            "segments": {segment: {name: rates(row) for name, row in methods.items()}
+                         for segment, methods in segment_results.items()},
+            "choices": dict(segment_choices),
+            "definition": "challenged when any 2-5 rival beats boat 1 on at least two of national win rate, motor rate and exhibition time; missing otherwise handled separately",
+            "note": "Comparisons are associations, not proven race developments; candidate and threshold selection are exploratory."
+        },
         "ensemble_research": {
             "groups": {group: {name: rates(row) for name, row in rows.items()}
                        for group, rows in ensemble.items()},
