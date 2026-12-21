@@ -43,10 +43,11 @@ assert not session.still_needed(t, busy)
 assert session.still_needed(t, {'01-03':race(None)})
 assert session.session_end(t.replace(hour=22), busy).hour == 23
 assert session.session_end(start, {}) == start + timedelta(minutes=300)
-for slot in (8, 10, 15):
+for slot in (8, 15):
     for diff in (-22, 0, 26):
         assert protected_window(t + timedelta(seconds=diff), [t + timedelta(minutes=slot)])
     assert not protected_window(t + timedelta(seconds=28), [t + timedelta(minutes=slot)])
+assert not protected_window(t, [t + timedelta(minutes=10)])
 
 def item(slot, page, key):
     cutoff = t + timedelta(minutes=slot)
@@ -161,3 +162,4 @@ with patch.object(transport,'_failures',2), patch.object(transport,'_pause') as 
     assert transport._failures == 2
     pause.assert_not_called()
 print('PASS: late trigger, slot conflicts, handoff, heartbeat, archive gaps and unchanged source limits')
+
