@@ -488,6 +488,10 @@ def main():
     rival_stats = defaultdict(Counter)
     rival_pairs = Counter()
     rival_trials = Counter()
+    swap_history = defaultdict(Counter)
+    swap_diagnostics = defaultdict(Counter)
+    gate_summary = defaultdict(blank)
+    gate_choices = Counter()
     segment_history = defaultdict(lambda: defaultdict(blank))
     segment_results = defaultdict(lambda: defaultdict(blank))
     segment_choices = Counter()
@@ -513,6 +517,7 @@ def main():
         results_to_add = []
         day_details = []
         ensemble_day = defaultdict(blank)
+        swap_day = defaultdict(Counter)
         segment_day = defaultdict(lambda: defaultdict(blank))
         midnight_next = dt.datetime.combine(
             dt.date.fromisoformat(day) + dt.timedelta(days=1), dt.time.min, JST
@@ -684,6 +689,38 @@ def main():
                           if hist[n]["settled"] >= 40]
             segment_method = max(candidates, key=lambda n: (hist[n]["hits"] / hist[n]["settled"], n)) if candidates else "reference"
             candidate_sets["segment_adaptive"] = candidate_sets[segment_method]
+            proposed = candidate_sets["conditional_reverse"]
+            changed = proposed != reference
+            gain = int(changed and outcome["winning"] in proposed and outcome["winning"] not in reference)
+            loss = int(changed and outcome["winning"] in reference and outcome["winning"] not in proposed)
+            # Explanatory labels are descriptive; only pre-race labels are used for the gate.
+            winner, second = map(int, outcome["winning"].split("-"))
+            selected_rival = int(replacement.split("-")[0]) if replacement else None
+            feat = conditions.get(selected_rival) if selected_rival else None
+            group = "signals_" + str(sum(feat[1:])) if feat else "no_candidate"
+            labels = ["all", "venue:" + venue, group, "candidate:" + str(selected_rival),
+                      "actual_winner:" + str(winner), "actual_second:" + str(second),
+                      "kimarite:" + outcome["kimarite"], "market:" + reference_kind,
+                      "entry:" + entry_kind]
+            if feat:
+                labels += ["national:" + str(feat[1]), "motor:" + str(feat[2]), "exhibition:" + str(feat[3])]
+            for label in labels:
+                row = swap_diagnostics[label]
+                row["races"] += 1
+                row["changed"] += int(changed)
+                row["gained"] += gain
+                row["lost"] += loss
+                row["reference_hits"] += int(outcome["winning"] in reference)
+            if changed:
+                swap_day[group]["changed"] += 1
+                swap_day[group]["gained"] += gain
+                swap_day[group]["lost"] += loss
+            hist_gate = swap_history[group]
+            use_swap = changed and hist_gate["changed"] >= 30 and hist_gate["gained"] > hist_gate["lost"]
+            candidate_sets["history_gate"] = proposed if use_swap else reference
+            gate_choices["swapped" if use_swap else "reference"] += 1
+            add(gate_summary["all"], evaluate(candidate_sets["history_gate"], outcome))
+            add(gate_summary[day], evaluate(candidate_sets["history_gate"], outcome))
             segment_choices[segment + ":" + segment_method] += 1
             for name in ("reference", "blend_0.15", "blend_0.35", "blend_0.65", "conditional_reverse", "segment_adaptive"):
                 add(segment_day[segment][name], evaluate(candidate_sets[name], outcome))
@@ -756,6 +793,8 @@ def main():
                 "winning": outcome["winning"], "tickets": tickets,
             })
 
+        for group, row in swap_day.items():
+            swap_history[group].update(row)
         for segment, methods in segment_day.items():
             for name, row in methods.items():
                 if name != "segment_adaptive":
@@ -826,6 +865,16 @@ def main():
             "agreement": dict(values["agreement"]),
         }
     report = {
+        "swap_error_analysis": {
+            "diagnostics": {name: dict(row) for name, row in swap_diagnostics.items()},
+            "prior_day_history_gate": {name: rates(row) for name, row in gate_summary.items()},
+            "gate_choices": dict(gate_choices),
+            "notes": [
+                "Winner, second and kimarite are retrospective diagnostics only and are never gate inputs.",
+                "Signals use pre-cutoff inputs; gate requires 30 prior-day changed races and more gains than losses in its signal-count group.",
+                "Descriptive associations do not establish causation; feature and model training date require audit."
+            ],
+        },
         "conditional_selection_research": {
             "segments": {segment: {name: rates(row) for name, row in methods.items()}
                          for segment, methods in segment_results.items()},
