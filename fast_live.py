@@ -192,6 +192,20 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
         write_json(policy,{'version':policy_version,'slots':{n:slot_pages(n) for n in SLOTS},'required_pages':{n:[p for p in slot_pages(n) if not optional_page(n,p)] for n in SLOTS},'flexible_preview_window_minutes':20,'started_at':stamp(datetime.now(JST))})
     active=read(root/'schedule.json',{}).get('races',{})
     limits=LIMITS.copy()
+    # Only dedicated market lanes use the permissioned secondary source; the
+    # full collector must not duplicate their external requests.
+    external_enabled=ODDS_ONLY_PAGE in ('odds2tf','odds3t','odds3f') and os.environ.get('BOATRACE_BOATMAN_FALLBACK','1')=='1'
+    if external_enabled:limits['external']=1
+    external_pause_path=root/'external_source_status'/f'{ODDS_ONLY_PAGE}.json'
+    def external_paused():
+        # A provider denial survives collector restarts. Separate per-market
+        # markers avoid cross-runner write conflicts; any denial pauses all lanes.
+        for folder in (root,root.parent/(day-timedelta(days=1)).isoformat()):
+            for p in (folder/'external_source_status').glob('*.json'):
+                try:
+                    if datetime.fromisoformat(read_json(p,{})['pause_until'])>datetime.now(JST):return True
+                except (KeyError,ValueError,TypeError):pass
+        return False
     jobs={}; tasks=set(); attempts=defaultdict(int); retry_at={}; cache={}; errors={}
     from uuid import uuid4
     diagnostic_ids={}
@@ -207,11 +221,12 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
     recovering=False
     metrics=defaultdict(int)
     def submit(g,ident,fn,*args):
-        if http_first and g!='archive':
+        if g=='external' and (not external_enabled or external_paused()):return False
+        if http_first and g not in ('archive','external'):
             if not transport_allowed():return False
             if recovering and ident[0]!='schedule':return False
             # Four total official workers, two reserved for timed slots.
-            official=[i for i in tasks if i[0]!='archive']
+            official=[i for i in tasks if i[0]!='archive' and not any(j[0]=='external' and j[1]==i for j in jobs.values())]
             # A running historical recovery worker occupies one shared HTTP place.
             recovery_busy=past_future is not None and not past_future.done()
             if not admission_limit(g,ident,official,recovery_busy,result_due,schedule_due,
@@ -261,6 +276,9 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
         # One slow connection may not occupy the whole 55-second capture window.
         with request_budget(min(30,remaining)):
             return fetch_page(day,row['venue'],row['race'],page,deadline,planned)
+    def fetch_external(row,page,deadline,planned=None):
+        from boatman_odds import fetch
+        return fetch(day,row['venue'],row['race'],page,deadline,planned)
     def delayed_paths(key,deadline,page):
         base=Path(key)/f'{deadline:%H%M}'/f'{page}.json'
         return root/'delayed_odds'/base,root/'delayed_odds_attempts'/base
@@ -287,6 +305,10 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
             try:
                 value=future.result()
                 phase='processing'
+                if g=='external' and value.get('source_access_denied'):
+                    write_json(external_pause_path,{'provider':'boatman-ai','page':ODDS_ONLY_PAGE,
+                        'pause_until':stamp(datetime.now(JST)+timedelta(hours=24)),
+                        'reason':value.get('reason'),'recorded_at':stamp(datetime.now(JST))})
                 if diagnostic_id:
                     write_slot_diagnostic(root,ident,diagnostic_id,'returned',
                                           str(value.get('status','unknown')) if isinstance(value,dict) else 'unexpected_type')
@@ -352,6 +374,8 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                         if nested and pages.get(page,{}).get('exacta')!=nested:
                             pages[page]=dict(pages.get(page,{}),exacta=nested)
                     if eligible(value,planned,deadline):metrics[f'on_time_{slot}_{page}']+=1
+                    if value.get('source_provider')=='boatman-ai':
+                        metrics['external_timed_'+value.get('status','missing')]+=1
                     log.append({k:v for k,v in value.items() if k not in ('odds','tables','preview','exacta')})
                     record(root,day,key,deadline,slot,pages,log)
                 elif ident[0]=='result':
@@ -520,6 +544,19 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                         if protected and slot==20:continue
                         due.append((slot!=8,planned,optional_page(slot,page),ident,row,page,deadline))
             for _,planned,_,ident,row,page,deadline in sorted(due,key=lambda item:timed_priority(item,attempts)):
+                pages,log,_=slot_data(ident[1],deadline,ident[3])
+                # Try the alternative once, only after official failure or a
+                # paused official transport. It has its own bounded worker and
+                # cannot consume an official request place. Retain provenance.
+                official_unavailable=external_enabled and http_first and (recovering or not transport_allowed())
+                alternative_tried=any(a.get('page')==page and a.get('source_provider')=='boatman-ai' for a in log)
+                if (external_enabled and page.startswith('odds') and not alternative_tried
+                        and (attempts[ident]>0 or official_unavailable)
+                        and (planned+WINDOW-datetime.now(JST)).total_seconds()>=12):
+                    if submit('external',ident,fetch_external,row,page,deadline,planned):
+                        attempts[ident]+=1
+                        metrics['external_timed_started']+=1
+                        continue
                 if submit(group(page),ident,fetch_guard,row,page,deadline,planned):
                     if attempts[ident]:metrics['timed_retries']+=1
                     attempts[ident]+=1
@@ -558,8 +595,15 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                     if not recovery_due(previous,attempt,now,deadline):continue
                     ident=('delayed',key,deadline,slot,page)
                     if same_page_busy(tasks,key,page):continue
-                    if submit('delayed',ident,fetch_delayed,row,page,deadline):
-                        write_json(attempt_path,{'attempts':int(attempt.get('attempts',0))+1,'attempted_at':stamp(now),'missed_slot':slot})
+                    # External recovery outside the formal window stays in the
+                    # delayed-reference ledger, never backdated to that slot.
+                    alternate=(external_enabled and not external_paused() and not attempt.get('external_attempted') and
+                               (int(attempt.get('attempts',0))>0 or (http_first and (recovering or not transport_allowed()))))
+                    started=(submit('external',ident,fetch_external,row,page,deadline) if alternate else
+                             submit('delayed',ident,fetch_delayed,row,page,deadline))
+                    if started:
+                        write_json(attempt_path,{'attempts':int(attempt.get('attempts',0))+1,'attempted_at':stamp(now),'missed_slot':slot,
+                                                 'external_attempted':bool(alternate or attempt.get('external_attempted'))})
                         break
             # A bounded independent reference queue uses at most two browser requests.
             # Timed submissions go first; references never write timed records.
