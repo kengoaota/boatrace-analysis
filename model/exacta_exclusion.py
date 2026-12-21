@@ -132,7 +132,7 @@ def prepare(root, key, race, cut, now):
                for folder in ("morning_entries", "recovery_entries")]
     entries.append(read_json(revision_entry(root,key,cut),{}))
     previews = [read_json(root/"exhibition_live"/key/(rev+".json"), {}).get("pages", {}).get("beforeinfo", {})]
-    for slot in (8, 10, 15, 20):
+    for slot in (8, 9, 10, 15, 20):
         planned = cut - timedelta(minutes=slot)
         if planned > now:
             continue
@@ -155,7 +155,7 @@ def prepare(root, key, race, cut, now):
     try:
         slot = delayed["missed_slot"]
         planned = cut-timedelta(minutes=slot)
-        if (slot in (8,10,15,20) and delayed.get("page") == "odds2tf"
+        if (slot in (8,9,10,15,20) and delayed.get("page") == "odds2tf"
                 and delayed.get("quality") == "delayed_reference_only"
                 and delayed.get("purpose") == "missed_timed_slot_not_a_formal_capture"
                 and delayed.get("status") in ("saved","partial")
@@ -212,7 +212,7 @@ def valid(p, key, cut, now):
                 and p["date"] == str(cut.date()) and stamp(p["cutoff"]) == cut
                 and p["virtual_only"] is True and p["retrospective"] is False and p["display_enabled"] is True
                 and p["quote_count"]==30 and p["reviewed_excluded_count"]==25
-                and slot in (8,10,15,20) and source_ok
+                and slot in (8,9,10,15,20) and source_ok
                 and start<=stamp(p["publisher_at"])<=odds_at<=at<=now and at<cut
                 and at-odds_at<=timedelta(minutes=20)
                 and start<=stamp(p["exhibition_at"])<=at and start<=stamp(p["entry_at"])<=at
