@@ -4,9 +4,12 @@ import math
 from .runtime import JST,KEYS,ORDERS,read,write_json
 from .preview_policy import select_preview
 from .comparison import build as comparison_build
-from .trifecta import candidate,settle,MODES
+from .trifecta import candidate,settle
 
-POLICY='five-way-flexible-market-reference-v1'
+# Keep only the two lightweight market references required for the seven-minute
+# display.  The other trifecta variants remain historical research only.
+POLICY='two-way-flexible-market-reference-v2'
+MODES=('current','previous')
 MAX_AGE=timedelta(minutes=20)
 MAX_SKEW=timedelta(seconds=120)
 
@@ -50,13 +53,9 @@ def save(root,key,entry,records,base,cutoff,history,through,now,clock=lambda:dat
     if not primary or not primary.get('flexible_market'):return None
     methods={}
     page=record['pages']['odds3t']
-    for mode in MODES[:3]:
+    for mode in MODES:
         methods[mode]=candidate(mode,primary['methods'].get(mode),page['odds'],now.isoformat(),record['slot'])
-    # The independent quant source still needs its own verified input adapter.
-    # Do not falsely label a substituted probability as the historical quant model.
-    for mode in MODES[3:]:
-        methods[mode]=dict(combination=None,reason='verified flexible quant source unavailable')
-    if not all(methods[m].get('combination') for m in ('current','previous')):return None
+    if not all(methods[m].get('combination') for m in MODES):return None
     at=clock()
     if not now<=at<cutoff:return None
     p=dict(key=key,policy=POLICY,cutoff=cutoff.isoformat(),calculated_at=at.isoformat(),
@@ -107,3 +106,4 @@ def score(root):
     f=root/'flexible_market_trifecta_backtest_day.json'
     data=dict(date=root.name,policy=POLICY,virtual_only=True,metrics=total,provisional_metrics=provisional,venue=venue,races=settled)
     if read(f)!=data:write_json(f,data)
+

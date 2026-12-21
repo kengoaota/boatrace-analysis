@@ -3,8 +3,7 @@ export function resolveSavedForecasts(input, now) {
   const day=input.schedule?.date;
   if(!day||!Number.isFinite(Date.parse(now))) throw Error("date/time required");
   const list=(doc)=>doc?.date===day?(Array.isArray(doc.races)?doc.races:Object.entries(doc.races??{}).map(([key,v])=>({key,...v}))):[];
-  const docs=Object.fromEntries(["prediction","exact","flex","quant","entry","research","weekly"].map(n=>[n,new Map(list(input[n]).map(r=>[r.key,r]))]));
-  const names=["A_current14","B_skill_course","C_exhibition","D_equipment","E_venue","F_recent_form","G_independent_positions","H_ensemble","K_conditional","N_two_head","O4_venue","Q","T1","T2","T3","U","V"];
+  const docs=Object.fromEntries(["prediction","flex"].map(n=>[n,new Map(list(input[n]).map(r=>[r.key,r]))]));
   const t=Date.parse(now);
   const start=Date.parse(day+"T00:00:00+09:00");
   if(!(start<=t && t<start+86400000))return [];
@@ -17,7 +16,7 @@ export function resolveSavedForecasts(input, now) {
   const live=compact(input.liveView??(research.size?input.researchView.live_fallback:null),"live");
   const five= new Map(list(input.exacta?.production_exclusion5).map(row=>[row.key,row]));
   return Object.entries(input.schedule.races??{}).filter(([key,r])=>r.status==="scheduled"&&!r.result_posted&&Date.parse(day+"T"+r.deadline_jst+":00+09:00")>t).sort((a,b)=>a[1].deadline_jst.localeCompare(b[1].deadline_jst)).slice(0,3).map(([key,r])=>{
-    const cut=Date.parse(day+"T"+r.deadline_jst+":00+09:00"), p=docs.prediction.get(key), e=docs.exact.get(key), f=docs.flex.get(key), q=docs.quant.get(key), en=docs.entry.get(key), re=docs.research.get(key);
+    const cut=Date.parse(day+"T"+r.deadline_jst+":00+09:00"), p=docs.prediction.get(key), f=docs.flex.get(key);
     function candidate(row,v,source){
       if(!row||!v||Date.parse(row.cutoff)!==cut||row.key!==key||row.retrospective||v.retrospective||v.display_enabled===false)return null;
       const at=v.recorded_at??v.calculated_at??row.calculated_at;
@@ -30,31 +29,15 @@ export function resolveSavedForecasts(input, now) {
     const missing=(reason,status="pending")=>({combination:null,status,reason});
     const newest=(items)=>items.filter(Boolean).sort((a,b)=>Date.parse(b.calculated_at)-Date.parse(a.calculated_at))[0];
     const m={};
-    for(const mode of ["current","previous","new"]){
-      m[mode]=newest([candidate(e,e?.methods?.[mode],"exact8_market"),candidate(f,f?.methods?.[mode],"flex_market"),candidate(p?.flexible_market_trifecta,p?.flexible_market_trifecta?.methods?.[mode],"flex_market_embedded")])??missing("waiting for saved market reference");
-      if(mode!=="new")m[mode+"_odds_free"]=candidate(p?.odds_free_trifecta,p?.odds_free_trifecta?.methods?.[mode],"odds_free_native")??missing("waiting for saved odds-free reference");
-    }
-    m.quant_fixed=candidate(q,q,"verified_quant_fixed")??missing(q?.reason??"waiting for verified quant source");
-    const wk=docs.weekly.get(key);
-    m.quant_weekly=candidate(wk,wk,"verified_weekly_flex")??newest([candidate(e,e?.methods?.quant_weekly,"exact8_market"),candidate(f,f?.methods?.quant_weekly,"flex_market")])??missing(wk?.reason??wk?.status??e?.methods?.quant_weekly?.reason??f?.methods?.quant_weekly?.reason??"verified weekly source unavailable",wk?.status??"source_unavailable");
-    m.exhibition14=candidate(p?.primary_exhibition14_dual,p?.primary_exhibition14_dual,"exhibition14")??missing("waiting for saved exhibition forecast");
-    const old=p?.entry_only_reference;
-    m.entry_old=candidate(old?{...old,key}:null,old,"entry_old")??missing("waiting for saved entry reference");
-    m.entry_verified=candidate(en,en,"entry_verified")??missing(en?.reason??"waiting for verified entry reference");
-    for(const n of names)m[n]=candidate(re,re?.methods?.[n],"independent_research")??missing(re?.methods?.[n]?.reason??"waiting for saved research forecast");
+    for(const mode of ["current","previous"])
+      m[mode]=newest([candidate(f,f?.methods?.[mode],"flex_market"),candidate(p?.flexible_market_trifecta,p?.flexible_market_trifecta?.methods?.[mode],"flex_market_embedded")])??missing("waiting for saved market reference");
     const getView=map=>{
       const row=map.get(key);
       return row?.status==="scheduled" && Date.parse(row.cutoff)===cut ? row : null;
     };
     const a=getView(live), b=getView(research);
-    for(const mode of ["current","previous","new","quant_fixed","quant_weekly"]){
-      m[mode]=newest([m[mode].combination?m[mode]:null,candidate(a,a?.trifecta?.[mode],"exact8_market"),
-        candidate(a,a?.flexible?.[mode],"flex_market")])??m[mode];
-      if(mode==="current"||mode==="previous")
-        m[mode+"_odds_free"]=candidate(a,a?.odds_free?.[mode],"odds_free_native")??m[mode+"_odds_free"];
-    }
-    m.exhibition14=candidate(a,a?.exhibition14,"exhibition14")??m.exhibition14;
-    for(const name of names)m[name]=candidate(b,b?.independent?.[name],"independent_research")??m[name];
+    for(const mode of ["current","previous"])
+      m[mode]=newest([m[mode].combination?m[mode]:null,candidate(a,a?.flexible?.[mode],"flex_market")])??m[mode];
     const out={key,deadline_jst:r.deadline_jst,methods:m};
     const v=a?.production_exclusion5??five.get(key);
     const savedAt=value=>start<=Date.parse(value)&&Date.parse(value)<cut&&Date.parse(value)<=t;
@@ -90,3 +73,4 @@ export function resolveSavedForecasts(input, now) {
     return out;
   });
 }
+

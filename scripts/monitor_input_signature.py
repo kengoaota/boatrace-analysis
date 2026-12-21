@@ -46,9 +46,7 @@ def signature(repo,now,state,mode):
     payload=[1,mode,inputs,state,phase(schedule,now)]
     if mode == "independent":payload.append([now.hour,now.minute//30])
     return hashlib.sha256(json.dumps(payload,separators=(",",":"),sort_keys=True).encode()).hexdigest()
-SETTLEMENT_INPUTS=("schedule.json","results","prediction_timed","venue_fixed",
-                   "research_selected","research_venue_only","trifecta_reference",
-                   "flexible_market_trifecta","exhibition14_dual")
+SETTLEMENT_INPUTS=("schedule.json","results","flexible_market_trifecta")
 def local_settlement_signature(root):
     """Local atomic observation revisions; no file contents or generated score files."""
     parts=[]
@@ -93,6 +91,9 @@ def test():
         assert local_settlement_signature(day)==local
         (day/"prediction_timed").mkdir()
         (day/"prediction_timed"/"22-01.json").write_text("{}")
+        assert local_settlement_signature(day)==local
+        (day/"flexible_market_trifecta").mkdir()
+        (day/"flexible_market_trifecta"/"22-01.json").write_text("{}")
         assert local_settlement_signature(day)!=local
     print("PASS: shared input digest, status-only no-op, clock transition, state and result changes")
 if __name__=="__main__":
@@ -104,3 +105,4 @@ if __name__=="__main__":
     a=p.parse_args()
     if a.self_test:test()
     else:print(signature(a.repo,datetime.now(JST),a.state,a.mode))
+

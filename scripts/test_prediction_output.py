@@ -1,4 +1,4 @@
-"""Verify explicit holds, immutable formal files, and skip candidate semantics."""
+"""Verify compact exacta-priority output and skip candidate semantics."""
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,14 +14,14 @@ cutoff=now+timedelta(minutes=7)
 with TemporaryDirectory() as directory:
     root=Path(directory)/now.date().isoformat()
     revision=cutoff.strftime('%H%M')
-    output=root/'prediction_timed'/'19-12'
     write_json(root/'schedule.json',{'races':{'19-12':{'venue':19,'race':12,'status':'scheduled','deadline_jst':cutoff.strftime('%H:%M')}}})
     with patch('model.runtime.history_state',return_value=('20261130',{})), patch('model.runtime.datetime',wraps=datetime) as clock:
         clock.now.return_value=now
         publish_day(root,only_key='19-12')
-        assert read(output/f'reference-{revision}.json')['display']['decision']=='hold'
         publish_day(root)
-        assert read(root/'predictions_latest.json')['races'][0]['prediction']['display']['decision']=='hold'
+        row=read(root/'predictions_latest.json')['races'][0]
+        assert row['prediction'] is None and row['flexible_market_trifecta'] is None
+    output=root/'prediction_timed'/'19-12'
     formal=output/f'formal-{revision}.json'
     write_json(formal,{'quality':'formal'})
     write_hold(output,'19-12',cutoff,now,'must not replace')
@@ -60,3 +60,4 @@ with patch('model.runtime.assets',return_value=(w,{}, {},{})):
     assert entry_only_reference(entry,'19-01',cut,{},'20261205',cut,'recovery') is None
     assert entry_only_reference(dict(entry,fetched_at='2026-12-07T10:00:00+09:00'),'19-01',cut,{},'20261205',late,'recovery') is None
 print('entry-only reference timestamps and native probabilities PASS')
+

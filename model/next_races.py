@@ -11,9 +11,8 @@ from . import exacta_exclusion as review
 from race_json import read_json
 
 SCHEMA = "next-races-v1"
-LIVE = {"trifecta":"trifecta_latest", "flexible":"flexible_market_trifecta_latest",
-        "odds_free":"odds_free_trifecta_latest", "exhibition14":"exhibition14_dual_latest",
-        "exacta":"exacta_latest", "exacta_score":"exacta_backtest_day"}
+LIVE = {"flexible":"flexible_market_trifecta_latest", "exacta":"exacta_latest",
+        "exacta_score":"exacta_backtest_day"}
 RESEARCH = {"independent":"latest", "x20":"x20_latest"}
 X20_FIELDS = ("production_fixed_axis","production_variable2","production_third2",
               "production_tail","research_high_forward","research_exacta_x20",
@@ -187,13 +186,10 @@ def assemble(folder, day, upcoming_rows, now, research=False, live_root=None):
             if live_root is not None:
                 row["trifecta_prices"] = odds_for(live_root,key,cut,now,wanted_odds)
         else:
-            for name in ("trifecta","flexible","odds_free","exacta"):
+            for name in ("flexible","exacta"):
                 row[name] = methods(indices[name].get(key),key,cut,now,name=="exacta")
-            dual = indices["exhibition14"].get(key,{})
-            if dual.get("cutoff")==cut.isoformat() and eligible(dual,key,cut,now):
-                row["exhibition14"] = selection(dual,dual)
-            selections = [m for n in ("trifecta","flexible","odds_free") for m in row[n].values()]
-            row["trifecta_prices"] = odds_for(folder,key,cut,now,selections+[row.get("exhibition14")])
+            selections = list(row["flexible"].values())
+            row["trifecta_prices"] = odds_for(folder,key,cut,now,selections)
             p = lookup.get(key)
             if p and review.valid(p,key,cut,now):
                 row["production_exclusion5"] = p
@@ -261,3 +257,4 @@ if __name__=="__main__":
     at = datetime.now(review.JST)
     if publish(args.live/str(at.date()),at,args.independent):
         print("updated")
+

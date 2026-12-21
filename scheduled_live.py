@@ -315,15 +315,7 @@ def main():
     results_pending = {}
     entry_pending = {}
     entry_attempts = {}
-    research_future=None
-    research_at=start
-    def refresh_research(races):
-        from model.runtime import boat_data
-        from model.venue_research import publish as publish_research
-        publish_research(root,races,os.environ.get('BOATRACE_RAW'),read,write_json,
-                         boat_data,datetime.now(JST),os.environ.get('BOATRACE_HISTORICAL_ODDS'),
-                         clock=lambda:datetime.now(JST))
-    with ThreadPoolExecutor(max_workers=6) as threads, ThreadPoolExecutor(max_workers=2) as results_pool, ThreadPoolExecutor(max_workers=6) as page_pool, ThreadPoolExecutor(max_workers=2) as entry_pool, ThreadPoolExecutor(max_workers=1) as research_pool:
+    with ThreadPoolExecutor(max_workers=6) as threads, ThreadPoolExecutor(max_workers=2) as results_pool, ThreadPoolExecutor(max_workers=6) as page_pool, ThreadPoolExecutor(max_workers=2) as entry_pool:
         while True:
             now = datetime.now(JST)
             if now >= refresh:
@@ -426,20 +418,7 @@ def main():
                 publish_day(root,summary_only=True)
                 if command := os.environ.get('BOATRACE_PUBLISH'):
                     subprocess.run(shlex.split(command),check=True)
-            research_ready=False
-            if research_future is not None and research_future.done():
-                try:
-                    research_future.result()
-                    errors.pop('venue_research',None)
-                    research_ready=True
-                except Exception as exc:
-                    errors['venue_research']=f'{type(exc).__name__}: {exc}'
-                    print('venue research unavailable:',errors['venue_research'],flush=True)
-                research_future=None
-                research_at=datetime.now(JST)+timedelta(seconds=60)
-            if research_future is None and active and datetime.now(JST)>=research_at:
-                research_future=research_pool.submit(refresh_research,dict(active))
-            if tasks or research_ready or now >= publish_at:
+            if tasks or now >= publish_at:
                 publish_day(root)
             if now >= publish_at or now >= end:
                 from model.runtime import audit
@@ -494,3 +473,4 @@ def main():
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

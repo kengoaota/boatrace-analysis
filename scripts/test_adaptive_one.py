@@ -12,12 +12,12 @@ class AdaptiveTests(unittest.TestCase):
         rows[0]['X20'] = 40000
         self.assertEqual(a.decide(rows, 'I')[0], 'I')
         for r in rows[:4]:
-            r['odds_free'] = 800
+            r['X20'] = 800
         self.assertEqual(a.decide(rows[:19], 'I')[0], 'I')
         self.assertEqual(a.decide(rows, 'I')[0], 'I')
         for i, value in [(0,700),(1,700),(2,0),(3,0),(11,720),(12,720)]:
-            rows[i]['odds_free'] = value
-        self.assertEqual(a.decide(rows, 'I')[0], 'odds_free')
+            rows[i]['X20'] = value
+        self.assertEqual(a.decide(rows, 'I')[0], 'X20')
         rows[1]['I'] = 1900
         self.assertEqual(a.decide(rows, 'I')[0], 'I')
 
@@ -58,3 +58,4 @@ class AdaptiveTests(unittest.TestCase):
         self.assertIsNone(a.candidate('X20',x,(),t+timedelta(minutes=2)))
         x['production_axis8']=dict(policy='venue-2pp-zero-excluded-high-odds-v2',tickets=['123'])
         self.assertIsNone(a.candidate('I',x,(),t,True))
+
