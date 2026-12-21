@@ -394,11 +394,13 @@ def publish_day(root, only_key=None, summary_only=False):
             if now>=cutoff-timedelta(minutes=8):
                 write_hold(output,key,cutoff,now,'official entry data missing')
             continue
+        # Reuse one consistent exhibition snapshot for all three calculations.
+        preview_records=[*records,preview10,read_json(root/'exhibition_live'/key/f'{revision}.json',{})]
         # Prioritize the comparison over slower optional research/reference work.
         from .comparison import save as save_comparison
         try:
             save_comparison(root,key,entry,records[0],selected_rows.get(key),cutoff,history,datetime.now(JST),
-                            preview_records=[*records,preview10,read_json(root/'exhibition_live'/key/f'{revision}.json',{})],
+                            preview_records=preview_records,
                             clock=lambda:datetime.now(JST))
         except (OSError, ValueError, KeyError, TypeError) as exc:
             print(f'{key}: comparison unavailable: {exc}',flush=True)
@@ -415,12 +417,12 @@ def publish_day(root, only_key=None, summary_only=False):
         # Separate odds-free variants; never replace the market-assisted policy.
         from .odds_free_trifecta import save as save_odds_free
         try:
-            save_odds_free(root,key,entry,[*records,preview10,read_json(root/'exhibition_live'/key/f'{revision}.json',{})],cutoff,history,through,datetime.now(JST))
+            save_odds_free(root,key,entry,preview_records,cutoff,history,through,datetime.now(JST))
         except (OSError,ValueError,KeyError,TypeError) as exc:
             print(f'{key}: odds-free native reference unavailable: {exc}',flush=True)
         from .flexible_market import save as save_flexible_market
         try:
-            save_flexible_market(root,key,entry,[*records,preview10,read_json(root/'exhibition_live'/key/f'{revision}.json',{})],selected_rows.get(key),cutoff,history,through,datetime.now(JST))
+            save_flexible_market(root,key,entry,preview_records,selected_rows.get(key),cutoff,history,through,datetime.now(JST))
         except (OSError,ValueError,KeyError,TypeError) as exc:
             print(f'{key}: flexible market reference unavailable: {exc}',flush=True)
         if (output/f'formal-{revision}.json').exists():
@@ -629,3 +631,4 @@ def audit(root, races, issues):
     return {'date':root.name,'race_count':len(races),'slots':totals,'coverage':coverage,
             'missing_slots':missing,'issues':issues,
             'results_saved':len(list((root/'results').glob('*.json')))}
+
