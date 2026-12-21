@@ -109,7 +109,8 @@ if __name__=='__main__':
     assert live.slot_pages(15)==('odds3f','odds3t','odds2tf')
     obs,calls=collision(live)
     assert obs[0][0]=='complete' and {'odds3t','odds3f'}<=set(obs[0][1]),(obs,calls)
-    assert [(k,page) for k,page,_ in calls[:2]]==[(1,'odds3t'),(1,'odds3f')]
+    assert [(k,page) for k,page,_ in calls[:3]]==[(1,'odds2tf'),(1,'odds3t'),(1,'odds3f')]
+    assert 'odds2tf' in obs[0][1], (obs,calls)
     assert len(set((k,p) for k,p,_ in calls))==len(calls)
     fast,_=collision(live,(8,15),12)
     assert all(s=='complete' for s,_ in fast), fast
