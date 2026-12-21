@@ -193,8 +193,16 @@ jobs:
           (
             last_refresh=""
             while kill -0 "$publisher" 2>/dev/null; do
-              result_sha="$(git -C "$data_dir" rev-parse --verify "origin/boatrace-live:live/$jst_day/results" 2>/dev/null || true)"
-              exacta_sha="$(git -C "$data_dir" rev-parse --verify "origin/boatrace-live:live/$jst_day/exacta_backtest_day.json" 2>/dev/null || true)"
+              # Read the collector's current commit, not the stale origin tracking ref.
+              # Dispatch only after that commit is confirmed on boatrace-live.
+              live_head="$(git -C "$data_dir" rev-parse --verify HEAD 2>/dev/null || true)"
+              remote_head="$(git -C "$data_dir" ls-remote origin refs/heads/boatrace-live 2>/dev/null | awk 'NR==1 {print $1}')"
+              if [[ -z "$live_head" || "$live_head" != "$remote_head" ]]; then
+                sleep 60
+                continue
+              fi
+              result_sha="$(git -C "$data_dir" rev-parse --verify "$live_head:live/$jst_day/results" 2>/dev/null || true)"
+              exacta_sha="$(git -C "$data_dir" rev-parse --verify "$live_head:live/$jst_day/exacta_backtest_day.json" 2>/dev/null || true)"
               input_signature="$result_sha|$exacta_sha"
               if [[ -n "$result_sha" && -n "$exacta_sha" && "$input_signature" != "$last_refresh" ]]; then
                 published="$(gh api "repos/$GITHUB_REPOSITORY/contents/$jst_day/forward_input_v1.json?ref=research-x20-results" --jq .content 2>/dev/null | base64 -d | "$python" -c 'import json,sys; d=json.load(sys.stdin); print(d["results_sha"]+"|"+d["exacta_sha"])' 2>/dev/null || true)"
@@ -212,7 +220,7 @@ jobs:
                   fi
                 fi
               fi
-              sleep 300
+              # Recheck every minute; this is read-only until a changed result is published.\n              sleep 60
             done
           ) &
           refresh=$!
