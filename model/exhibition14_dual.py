@@ -48,7 +48,7 @@ def tick(root,ref,clock=lambda:datetime.now(JST)):
         if not p and r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
             if not state:reason='same-day verified model/history state unavailable'
             else:
-                records=[read(root/'timed'/key/f'{rev}-{s:02}.json',{}) for s in (20,15,10,8)]+[read(root/'exhibition_live'/key/f'{rev}.json',{})]
+                records=[read(root/'timed'/key/f'{rev}-{s:02}.json',{}) for s in (20,15,10,9,8)]+[read(root/'exhibition_live'/key/f'{rev}.json',{})]
                 preview=select_preview(records,cut,now)
                 choices=[read(root/f/f'{key}.json',{}) for f in ('morning_entries','recovery_entries')]+[a.get('pages',{}).get('racelist',{}) for a in records]
                 boats={}
