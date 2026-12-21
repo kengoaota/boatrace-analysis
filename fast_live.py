@@ -197,7 +197,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
         end=min(end,until)
     root.mkdir(parents=True,exist_ok=True)
     policy=root/'collection_policy.json'
-    policy_version=f'exhibition-first-v4-exacta-priority:{ODDS_ONLY_PAGE or "full"}'
+    policy_version=f'exhibition-first-v5-deadline7:{ODDS_ONLY_PAGE or "full"}'
     if read(policy,{}).get('version')!=policy_version:
         write_json(policy,{'version':policy_version,'slots':{n:slot_pages(n) for n in SLOTS},'required_pages':{n:[p for p in slot_pages(n) if not optional_page(n,p)] for n in SLOTS},'flexible_preview_window_minutes':20,'started_at':stamp(datetime.now(JST))})
     active=read(root/'schedule.json',{}).get('races',{})
@@ -696,7 +696,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                         if p in stats:stats[p][status]+=1
                     for p in stats:stats[p]['not_attempted']=max(0,len(active)-sum(stats[p].values()))
                     write_json(root/'current_odds_reference'/'status.json',{'at':stamp(now),'scope':'actual_capture_time_reference_only','total_races':len(active),'by_page':stats,'active_requests':sum(i[0]=='reference' for i in tasks)})
-                write_json(root/'collector_status.json',{'policy':'exhibition-first-v4-exacta-priority','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'session_counts':dict(metrics),'session_end':stamp(end),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
+                write_json(root/'collector_status.json',{'policy':'exhibition-first-v5-deadline7','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'session_counts':dict(metrics),'session_end':stamp(end),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
                 status_at=tick+45
             if any(row.get('status')=='scheduled' and (not row.get('deadline_jst') or clock_at(day,row['deadline_jst'])>=now-timedelta(minutes=15)) for row in active.values()) or results:
                 last_work=tick
@@ -706,7 +706,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
         for pool in pools.values():pool.shutdown(wait=True)
         poll()
         recovery_pool.shutdown(wait=True)
-        write_json(root/'collector_status.json',{'policy':'exhibition-first-v4-exacta-priority','at':stamp(datetime.now(JST)),'status':'finished','races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'session_counts':dict(metrics),'session_end':stamp(end),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
+        write_json(root/'collector_status.json',{'policy':'exhibition-first-v5-deadline7','at':stamp(datetime.now(JST)),'status':'finished','races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'session_counts':dict(metrics),'session_end':stamp(end),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('destination',type=Path);p.add_argument('--minutes',type=int,default=180);p.add_argument('--venue',type=int);p.add_argument('--recover-days',type=int,default=0)
