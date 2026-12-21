@@ -1,15 +1,6 @@
 name: Exhibition14 daily model state
+# Retired from the live path; retained only for explicit historical maintenance.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'scripts/exhibition14_build.py'
-      - 'scripts/exhibition14_recovery.py'
-      - 'model/exhibition14_features.py'
-      - '.github/workflows/exhibition14-state.yml'
-  schedule:
-    - cron: '30 17 * * *'
-    - cron: '30 20 * * *'
   workflow_dispatch:
 permissions:
   contents: write
