@@ -119,11 +119,31 @@ async def _body(url):
             if _restricted:raise _restricted from exc
             raise OSError('public browser page timed out') from exc
 
+def _permit_index_recovery(url):
+    """Retry a public index in the existing browser only after the 403 pause.
+
+    The transport's persisted cooldown is binding; never reset 401/429,
+    never retry before expiry, and never switch identity or browser context.
+    The collector still requires a verified index before releasing other pages.
+    """
+    global _restricted
+    if urlsplit(url).path.rsplit('/',1)[-1]!='pay':
+        return
+    from stable_transport import snapshot
+    state=snapshot()
+    until=float(state.get('pause_until_epoch') or 0)
+    if state.get('reason')!='HTTP 403' or state.get('paused') or not until or time.time()<until:
+        return
+    with _lock:
+        if isinstance(_restricted,BrowserAccessDenied) and _restricted.status==403:
+            _restricted=False
+
 def response_body(url,timeout_s=50):
     if urlsplit(url).scheme!='https' or urlsplit(url).hostname!='www.boatrace.jp':
         raise ValueError('unexpected public source')
     try:
         end=time.monotonic()+max(0,timeout_s)
+        _permit_index_recovery(url)
         loop=_ensure()
         remaining=end-time.monotonic()
         if remaining<=0:
