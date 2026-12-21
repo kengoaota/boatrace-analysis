@@ -83,7 +83,7 @@ def entry_request(root,key,deadline,now):
     target=revision_entry(root,key,deadline)
     state=read_json(target,{})
     if not recovery_due(state,state,now,deadline):return None
-    for slot in (20,8):
+    for slot in (8,):
         if now<deadline-timedelta(minutes=slot):continue
         timed=read_json(root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json',{})
         card=timed.get('pages',{}).get('racelist',{})
@@ -109,29 +109,29 @@ def exacta_retry_needed(slot,page,row):
     # The eight-minute exacta snapshot is the final live capture. Retry a
     # partial ordered book immediately; otherwise the 2連単 method never
     # becomes eligible even though the page itself was saved.
-    return slot in (8,10,15) and page=='odds2tf' and row.get('exacta',{}).get('status','missing') in ('partial','unavailable','missing')
+    return slot in (8,15) and page=='odds2tf' and row.get('exacta',{}).get('status','missing') in ('partial','unavailable','missing')
 
 def attempt_limit(slot,page):
-    return 5 if page=='odds2tf' and slot in (8,10,15) else 5 if slot in (10,15) and page=='odds3t' else 3
+    return 5 if page=='odds2tf' and slot in (8,15) else 5 if slot==15 and page=='odds3t' else 3
 
 def fresh_trifecta(row,planned,deadline):
     try:
         at,pub,cut=(datetime.fromisoformat(row[k]) for k in ('fetched_at','publisher_at','deadline'))
-        lower=planned-timedelta(minutes=1 if deadline-planned==timedelta(minutes=10) else 2)
+        lower=planned-timedelta(minutes=1 if deadline-planned==timedelta(minutes=8) else 2)
         return (row.get('status')=='saved' and cut==deadline and
                 planned<=at<=planned+WINDOW and lower<=pub<=at<deadline)
     except (TypeError,ValueError,KeyError):return False
 
 def ordered_due(slot,page,row,planned,attempts):
     if page=='odds3t':
-        if slot not in (10,15) or attempts>=attempt_limit(slot,page):return False
+        if slot not in (8,15) or attempts>=attempt_limit(slot,page):return False
         return not fresh_trifecta(row,planned,planned+timedelta(minutes=slot))
-    if slot not in (8,10,15) or page!='odds2tf' or attempts>=attempt_limit(slot,page):return False
+    if slot not in (8,15) or page!='odds2tf' or attempts>=attempt_limit(slot,page):return False
     q=row.get('exacta') or {}
     if exacta_retry_needed(slot,page,row):return True
     try:
         pub=datetime.fromisoformat(q['publisher_at'])
-        return pub < planned-timedelta(minutes=1 if slot==10 else 2)
+        return pub < planned-timedelta(minutes=1 if slot==8 else 2)
     except (TypeError,KeyError,ValueError):
         return True
 
@@ -150,7 +150,7 @@ def choose_exacta_observation(old,new,planned,deadline):
         try:
             at,pub,cut=(datetime.fromisoformat(q[k]) for k in ('fetched_at','publisher_at','deadline'))
             if cut!=deadline or not planned<=at<=planned+WINDOW or not pub<=at<deadline or q.get('closing') is not False:return -1
-            fresh = pub >= planned-timedelta(minutes=1 if deadline-planned==timedelta(minutes=10) else 2)
+            fresh = pub >= planned-timedelta(minutes=1 if deadline-planned==timedelta(minutes=8) else 2)
             count=int(q.get('valid_quotes',0))
             return count+int(fresh and count==30 and q.get('status')=='saved')
         except (TypeError,ValueError,KeyError):return -1
@@ -371,9 +371,9 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                         value.update(status='missing',reason='arrived after timed window; not a formal observation')
                     if not eligible(previous,planned,deadline):
                         pages[page]=choose_timed_quote(previous,value,planned,deadline,WINDOW) if page.startswith('odds') else value
-                    if page=='odds3t' and slot in (8,10,15) and not fresh_trifecta(previous,planned,deadline) and fresh_trifecta(value,planned,deadline):
+                    if page=='odds3t' and slot in (8,15) and not fresh_trifecta(previous,planned,deadline) and fresh_trifecta(value,planned,deadline):
                         pages[page]=value
-                    if page=='odds2tf' and slot in (8,10,15):
+                    if page=='odds2tf' and slot in (8,15):
                         nested=choose_exacta_observation(previous.get('exacta',{}),value.get('exacta',{}),planned,deadline)
                         if nested and pages.get(page,{}).get('exacta')!=nested:
                             pages[page]=dict(pages.get(page,{}),exacta=nested)
@@ -404,7 +404,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                     write_slot_diagnostic(root,ident,diagnostic_id,
                                           'exception' if phase=='future' else 'processing_exception',
                                           type(exc).__name__)
-            if ident[0]=='slot' and ident[3] in (10,15) and ident[4] in ('odds2tf','odds3t'):
+            if ident[0]=='slot' and ident[3] in (8,15) and ident[4] in ('odds2tf','odds3t'):
                 retry_at[ident]=monotonic()+5
                 continue
             retry_at[ident]=monotonic()+ (exhibition_retry_delay(ident[2],datetime.now(JST)) if ident[0]=='exhibition' else 2 if ident[0]=='slot' else 60 if ident[0] in ('timetable','result','closing') else 30)
@@ -466,7 +466,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                 ident=('exhibition',key,deadline)
                 saved=read_json(root/'exhibition_live'/key/f'{deadline:%H%M}.json',{}).get('pages',{}).get('beforeinfo',{})
                 if flexible_saved(saved,deadline,now):continue
-                if any(flexible_saved(slot_data(key,deadline,slot)[0].get('beforeinfo',{}),deadline,now) for slot in (20,10,8)):continue
+                if any(flexible_saved(slot_data(key,deadline,slot)[0].get('beforeinfo',{}),deadline,now) for slot in (8,)):continue
                 if tick<retry_at.get(ident,0) or same_page_busy(tasks,key,'beforeinfo'):continue
                 # The strict preview queue can serve both consumers. Avoid a
                 # second fetch just before or during the 8-minute observation.
@@ -505,6 +505,20 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                 if row['status']=='result_posted':
                     if not (root/'results'/f'{key}.json').exists() or any(not (root/'closing'/key/f'{p}.json').exists() for p in closing_pages(day)):
                         results.append((key,row))
+                    # Post-race backfill is allowed only after a confirmed result
+                    # (or a conservative six-minute fallback). It never feeds a
+                    # live prediction and is stored as delayed evidence only.
+                    if deadline and ((root/'results'/f'{key}.json').is_file() or now >= deadline+timedelta(minutes=6)):
+                        for slot in SLOTS:
+                            pages_needed=slot_pages(slot)
+                            planned=deadline-timedelta(minutes=slot)
+                            if now<=planned+WINDOW:continue
+                            pages,log,old=slot_data(key,deadline,slot)
+                            for page in ('odds3t','odds3f','odds2tf'):
+                                if page not in pages_needed or (eligible(pages.get(page,{}),planned,deadline) and not (page=='odds2tf' and pages.get(page,{}).get('exacta',{}).get('status')!='saved')):continue
+                                if any(eligible(slot_data(key,deadline,later)[0].get(page,{}),deadline-timedelta(minutes=later),deadline)
+                                       and (page!='odds2tf' or slot_data(key,deadline,later)[0].get(page,{}).get('exacta',{}).get('status')=='saved') for later in SLOTS if later<slot):continue
+                                delayed[key,deadline,page]=(slot,row)
                     continue
                 if row['status']!='scheduled' or not deadline:continue
                 need=None if ODDS_ONLY_PAGE else entry_request(root,key,deadline,now)
@@ -545,9 +559,15 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                         if (eligible(pages.get(page,{}),planned,deadline) and not exacta_retry) or attempts[ident]>=attempt_limit(slot,page) or tick<retry_at.get(ident,0):continue
                         if optional_page(slot,page) and attempts[ident] and not exacta_retry:continue
                         if same_page_busy(tasks,key,page):continue
-                        if protected and slot==20:continue
                         due.append((slot!=8,planned,optional_page(slot,page),ident,row,page,deadline))
-            for _,planned,_,ident,row,page,deadline in sorted(due,key=lambda item:timed_priority(item,attempts)):
+            for _,planned,_,ident,row,page,deadline in sorted(
+                due,
+                key=lambda item: (
+                    int(item[6] <= now),
+                    (item[6]-now).total_seconds() if item[6] > now else abs((item[6]-now).total_seconds()),
+                    timed_priority(item,attempts),
+                ),
+            ):
                 pages,log,_=slot_data(ident[1],deadline,ident[3])
                 # Try the alternative once, only after official failure or a
                 # paused official transport. It has its own bounded worker and
@@ -571,7 +591,6 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                 # Missing entry data can block every method. Use a gap for
                 # urgent entries even when another slot is less than 55s away.
                 if background_blocked and (protected or due or deadline-now>timedelta(minutes=20)):break
-                if slot_data(key,deadline,20)[0].get('racelist',{}).get('status')=='saved':continue
                 if same_page_busy(tasks,key,'racelist') or (row['race']==1 and ('timetable',row['venue']) in tasks):continue
                 if key in revised:
                     ident=('entry',key,'revision',deadline)
@@ -590,6 +609,9 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
             # independent low-priority queue. No extra concurrency or backdating.
             if not background_blocked:
                 for (key,deadline,page),(slot,row) in sorted(delayed.items(),key=lambda x:(x[0][1],('odds2tf','odds3t','odds3f').index(x[0][2]))):
+                    # Backfill never competes with a live race. A saved result is
+                    # the normal release signal; six minutes is only a fallback.
+                    if not (root/'results'/f'{key}.json').is_file() and now < deadline+timedelta(minutes=6):continue
                     target,attempt_path=delayed_paths(key,deadline,page)
                     previous,attempt=read(target,{}),read_json(attempt_path,{})
                     if page in ('odds3f','odds3t') and previous.get('status')!='saved':
