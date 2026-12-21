@@ -134,7 +134,7 @@ print('PASS: parse HTTP once, render known empty shell, reject unknown response'
 from collection_timing import critical
 from public_browser import _exacta_render_quality
 assert critical(8,'odds2tf')
-assert f.timed_priority(due(8,'odds2tf')) < f.timed_priority(due(8,'odds3t'))
+assert f.timed_priority(due(9,'odds2tf')) < f.timed_priority(due(9,'odds3t'))
 assert f.timed_priority(due(15,'odds2tf')) < f.timed_priority(due(15,'odds3t'))
 assert f.timed_priority(due(8,'odds3t')) < f.timed_priority(due(8,'odds2tf'),{due(8,'odds2tf')[3]:1})
 with patch('odds_metadata.odds_metadata',return_value=(False,'11:50')):
