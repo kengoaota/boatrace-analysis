@@ -1,4 +1,4 @@
-name: Independent A-H prospective live references
+name: X20 dependent G-source live monitor
 on:
   push:
     branches: [main]
@@ -34,10 +34,9 @@ jobs:
       - run: |
           python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
           python scripts/research_monitor_window.py --self-test
-          python -m py_compile scripts/independent_live.py scripts/x20_research_bridge.py scripts/axis_eight.py
-          python scripts/axis_eight.py --self-test
+          python -m py_compile scripts/independent_live.py scripts/x20_research_bridge.py
           python -c 'import scripts.independent_live; print("live module import passed")'
-          python scripts/independent_live.py --help | grep -- --context-parity
+          python scripts/independent_live.py --help | grep -- --models
       - uses: actions/checkout@v4
         with:
           ref: c4b374d49fd49a248fb21bf347774e46426350a9
@@ -53,18 +52,6 @@ jobs:
           sparse-checkout: live
       - uses: actions/checkout@v4
         with:
-          ref: research-chain-state
-          path: chain
-      - uses: actions/checkout@v4
-        with:
-          ref: research-shadow-model-state
-          path: t1
-      - uses: actions/checkout@v4
-        with:
-          ref: research-v-course-state
-          path: vstate
-      - uses: actions/checkout@v4
-        with:
           ref: dda524a261d4f25b310e40f85b8bb7503a539ab6
           path: x-adapter
       - name: Restore verified X20 state and history
@@ -78,7 +65,7 @@ jobs:
           if gh run download 48098647853 -n x-frozen-state-report -D "$RUNNER_TEMP/x-state" && gh run download 48102499529 -n x-adapter-parity-report -D "$RUNNER_TEMP/x-history"; then
             touch "$RUNNER_TEMP/x-ready"
           else
-            echo "::warning::X20 frozen inputs unavailable; existing A-H research continues"
+            echo "::warning::X20 frozen inputs unavailable; G source remains available but X20 waits"
           fi
       - name: Publish predeadline independent forecasts without changing production
         env:
@@ -88,8 +75,7 @@ jobs:
           out="$RUNNER_TEMP/independent-output"
           state="$RUNNER_TEMP/independent-state"
           recovered="$RUNNER_TEMP/recovered-history"
-          context="$RUNNER_TEMP/context-parity"
-          mkdir -p "$state" "$recovered" "$context"
+          mkdir -p "$state" "$recovered"
           if git ls-remote --exit-code --heads origin research-independent-live >/dev/null; then
             git fetch --depth=1 origin research-independent-live:refs/remotes/origin/research-independent-live
             git worktree add --detach "$out" origin/research-independent-live
@@ -116,7 +102,7 @@ jobs:
           last_code_check=-60
           restart_requested=0
           while (( SECONDS < end )); do
-            if ! tips="$(timeout 15s git ls-remote --heads origin main boatrace-live research-independent-live-state research-history-recovered research-context-live-parity)"; then
+            if ! tips="$(timeout 15s git ls-remote --heads origin main boatrace-live research-independent-live-state research-history-recovered)"; then
               echo 'Remote ref check failed; waiting before retry'; sleep 60; continue
             fi
             if (( SECONDS - last_code_check >= 60 )); then
@@ -125,7 +111,7 @@ jobs:
               if [[ -n "$remote_main" && "$remote_main" != "$checked_main" ]]; then
                 if timeout 30s git fetch --quiet --no-tags --depth=1 origin refs/heads/main; then
                   incoming="$(git rev-parse FETCH_HEAD)"
-                  if git diff --quiet "$source_head" "$incoming" -- scripts/race_alert.py scripts/independent_live.py scripts/chain_live_runtime.py scripts/x20_research_bridge.py scripts/axis_eight.py scripts/research_monitor_window.py scripts/monitor_input_signature.py scripts/monitor_delta.sh model .github/workflows/independent-live.yml; then
+                  if git diff --quiet "$source_head" "$incoming" -- scripts/race_alert.py scripts/independent_live.py scripts/x20_research_bridge.py scripts/research_monitor_window.py scripts/monitor_input_signature.py scripts/monitor_delta.sh model .github/workflows/independent-live.yml; then
                     checked_main="$incoming"
                   else
                     restart_requested=1
@@ -155,8 +141,8 @@ jobs:
             fi
             if (( SECONDS - last_state_check >= 60 )); then
               last_state_check=$SECONDS
-              if delta_fetch_changed_refs "$tips" research-independent-live-state research-history-recovered research-context-live-parity; then
-                for item in "research-independent-live-state:$state" "research-history-recovered:$recovered" "research-context-live-parity:$context"; do
+              if delta_fetch_changed_refs "$tips" research-independent-live-state research-history-recovered; then
+                for item in "research-independent-live-state:$state" "research-history-recovered:$recovered"; do
                   branch="${item%%:*}"; folder="${item#*:}"
                   if [[ -n "$(delta_remote_sha "$tips" "$branch")" ]]; then
                     delta_archive_if_changed "origin/$branch" "$folder"
@@ -175,7 +161,7 @@ jobs:
                 if delta_ready "$signature" "$last_ok" "$last_failed" "$retry_after"; then
                   g_generation=$((g_generation+1))
                   DELTA_DIRTY=1
-                  if python scripts/independent_live.py --adapter adapter --state "$state" --linear linear --recovered "$recovered" --context-parity "$context" --chain chain --t1 t1 --vstate vstate --live live-snapshot/live --out "$out" --source-sha "$live_sha" | tee -a "$GITHUB_STEP_SUMMARY"; then
+                  if python scripts/independent_live.py --adapter adapter --state "$state" --linear linear --recovered "$recovered" --live live-snapshot/live --out "$out" --source-sha "$live_sha" --models G_independent_positions | tee -a "$GITHUB_STEP_SUMMARY"; then
                     last_ok="$signature"
                     last_failed=''
                   else

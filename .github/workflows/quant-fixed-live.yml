@@ -1,15 +1,7 @@
 name: Quant fixed prospective verified-history monitor
+# Retired from the live path; retained only for explicit historical maintenance.
 on:
-  push:
-    branches: [main]
-    paths: ['scripts/quant_fixed_live.py','scripts/test_quant_fixed_live.py','scripts/quant_weekly_recovery.py','scripts/test_quant_weekly_recovery.py','scripts/research_monitor_window.py']
-  schedule:
-    # Fallback only. The active worker polls for 180 minutes.
-    - cron: '12,32,52 0-13,23 * * *'
   workflow_dispatch:
-  workflow_run:
-    workflows: ['Quant fixed verified history recovery']
-    types: [completed]
 permissions:
   contents: write
 concurrency:

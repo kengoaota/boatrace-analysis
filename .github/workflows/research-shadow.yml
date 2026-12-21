@@ -1,13 +1,6 @@
 name: Prospective research shadow
+# Retired from the live path; retained only for explicit historical maintenance.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'scripts/research_shadow.py'
-      - 'scripts/research_shadow_export.py'
-      - 'scripts/test_research_shadow.py'
-  schedule:
-    - cron: '1,11,21,31,41,51 0-12,23 * * *'
   workflow_dispatch:
 permissions:
   contents: write
