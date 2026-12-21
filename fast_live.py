@@ -16,8 +16,11 @@ from stable_transport import recovery_required, index_verified
 from delay_recovery import delayed_record,recovery_due
 from collection_timing import critical, maintenance_allowed, protected_window, same_page_busy, timed_priority
 
-SLOTS={20:('racelist','beforeinfo'),
-       15:('odds3f','odds3t','odds2tf'),10:('beforeinfo'),
+# Only prediction-effective timed captures run during live collection.
+# 10-minute and 20-minute snapshots remain in the archive but are no longer
+# scheduled, so they cannot consume request slots needed by the 15/8-minute
+# 2連単・3連単・3連複 captures.
+SLOTS={15:('odds3f','odds3t','odds2tf'),
        8:('odds3f','odds3t','beforeinfo','odds2tf')}
 ODDS_ONLY_PAGE = (
     os.environ.get('BOATRACE_ODDS_PAGE')
@@ -28,7 +31,7 @@ def slot_pages(slot):
     return tuple(p for p in pages if ODDS_ONLY_PAGE is None or p==ODDS_ONLY_PAGE)
 OPTIONAL=set()
 def optional_page(slot,page):
-    return page in OPTIONAL or (slot==10 and page=='beforeinfo')
+    return page in OPTIONAL
 LIMITS={'odds3f':4,'odds3t':4,'two_boat':4,'preview':2,'exhibition':2,'entry':2,'result':1,'closing':1,'schedule':1,'timetable':2,'archive':1,'delayed':1}
 def group(page):
     return page if page in ('odds3f','odds3t') else 'two_boat' if page=='odds2tf' else 'entry' if page=='racelist' else 'preview'
