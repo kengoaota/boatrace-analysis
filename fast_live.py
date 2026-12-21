@@ -20,6 +20,7 @@ from collection_timing import critical, maintenance_allowed, protected_window, s
 # 10-minute and 20-minute snapshots remain in the archive but are no longer
 # scheduled, so they cannot consume request slots needed by the 15/8-minute
 # 2連単・3連単・3連複 captures.
+# This schedule is applied by the live restart commit below.
 SLOTS={15:('odds3f','odds3t','odds2tf'),
        8:('odds3f','odds3t','beforeinfo','odds2tf')}
 ODDS_ONLY_PAGE = (
