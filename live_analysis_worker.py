@@ -50,6 +50,13 @@ def analysis_priority(item,now):
     exact8=deadline-timedelta(minutes=8)<=now<deadline
     return (not exact8,deadline)
 
+def file_revision(path):
+    """Read one file timestamp; files may appear or disappear between scans."""
+    try:
+        return path.stat().st_mtime_ns
+    except FileNotFoundError:
+        return 0
+
 
 def run_core(root,stop,external_dual=False,external_score=False):
     signatures={}; retry_at={}; last_attempt={}; summary_at=score_at=status_at=0
@@ -83,7 +90,7 @@ def run_core(root,stop,external_dual=False,external_score=False):
                 paths.append(revision_entry(root,key,d))
                 paths.append(root/'exhibition_live'/key/f'{hhmm}.json')
                 source=research_rows.get(key,{})
-                sig=tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in paths)+(source.get('calculated_at'),source.get('combination'),source.get('probability'),source.get('training_through'))
+                sig=tuple(file_revision(p) for p in paths)+(source.get('calculated_at'),source.get('combination'),source.get('probability'),source.get('training_through'))
                 in_window=d-timedelta(minutes=8)<=now<d
                 pending=False
                 if in_window:
@@ -156,3 +163,4 @@ def run_core(root,stop,external_dual=False,external_score=False):
         sleep(1)
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('root',type=Path);p.add_argument('stop',type=Path);p.add_argument('--external-dual',action='store_true');p.add_argument('--external-score',action='store_true');a=p.parse_args();run(a.root,a.stop,a.external_dual,a.external_score)
+
