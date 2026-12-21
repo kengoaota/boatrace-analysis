@@ -22,7 +22,7 @@ def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def pair(rec,cut,now,keys):
     try:
         if not cut-timedelta(minutes=20)<=now<cut or datetime.fromisoformat(rec['deadline'])!=cut:return False
-        if rec.get('slot') not in (8,10,15,20):return False
+        if rec.get('slot') not in (8,9,10,15,20):return False
         pub=[];fetch=[]
         for name,expected in keys.items():
             x=rec['pages'][name];p=datetime.fromisoformat(x['publisher_at']);f=datetime.fromisoformat(x['fetched_at'])
@@ -74,7 +74,7 @@ def run(a,clock=lambda:datetime.now(JST)):
         if not saved and not status:reason='prior-day history not verified'
         wp=dest/'weekly_candidates'/key/f'{rev}.json';ws=read(wp,{})
         if (not saved or not ws) and status and r.get('status')=='scheduled' and cut-timedelta(minutes=12)<=now<cut:
-            records=[read(root/'timed'/key/f'{rev}-{slot:02}.json',{}) for slot in (8,10,15,20)]
+            records=[read(root/'timed'/key/f'{rev}-{slot:02}.json',{}) for slot in (8,9,10,15,20)]
             usable=[x for x in records if pair(x,cut,now,keys)]
             if usable:
                 rec=max(usable,key=lambda x:min(datetime.fromisoformat(x['pages'][k]['publisher_at']) for k in keys))

@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from fast_live import SLOTS,LIMITS,group,eligible,record,JST,read
 from model.runtime import audit
-assert set(SLOTS)=={15,8}
+assert set(SLOTS)=={15,9,8}
 assert all('odds3f' in SLOTS[n] and 'odds3t' in SLOTS[n] for n in SLOTS)
 assert group('odds3f')!=group('odds3t')!=group('beforeinfo')
 assert group('odds3f')!=group('racelist') and LIMITS['odds3f']>=3
@@ -37,7 +37,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert set(a['coverage']['10']['by_page'])=={'odds3f','odds3t','beforeinfo'}
     write_json(root/'collection_policy.json',{'version':'current','slots':SLOTS,'required_pages':SLOTS})
     a=audit(root,{key:{'deadline_jst':cutoff.strftime('%H:%M'),'status':'scheduled'}},{})
-    assert set(a['slots'])=={'15','8'}
+    assert set(a['slots'])=={'15','9','8'}
+    assert set(a['coverage']['9']['by_page'])==set(SLOTS[9])
     assert set(a['coverage']['8']['by_page'])==set(SLOTS[8])
 # Ensure the collector itself does not import prediction, scoring or subprocess.
 tree=ast.parse((Path(__file__).resolve().parents[1]/'fast_live.py').read_text())

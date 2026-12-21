@@ -43,7 +43,7 @@ assert not session.still_needed(t, busy)
 assert session.still_needed(t, {'01-03':race(None)})
 assert session.session_end(t.replace(hour=22), busy).hour == 23
 assert session.session_end(start, {}) == start + timedelta(minutes=300)
-for slot in (8, 15):
+for slot in (9, 8, 15):
     for diff in (-22, 0, 26):
         assert protected_window(t + timedelta(seconds=diff), [t + timedelta(minutes=slot)])
     assert not protected_window(t + timedelta(seconds=28), [t + timedelta(minutes=slot)])

@@ -18,11 +18,17 @@ from collection_timing import critical, maintenance_allowed, protected_window, s
 
 # Only prediction-effective timed captures run during live collection.
 # 10-minute and 20-minute snapshots remain in the archive but are no longer
-# scheduled, so they cannot consume request slots needed by the 15/8-minute
+# scheduled, so they cannot consume request slots needed by the 15/9-minute
 # 2連単・3連単・3連複 captures.
 # This schedule is applied by the live restart commit below.
 SLOTS={15:('odds3f','odds3t','odds2tf'),
-       8:('odds3f','odds3t','beforeinfo','odds2tf')}
+       # This protected first-pass snapshot is deliberately one minute ahead
+       # of the display SLO. A 55-second acquisition window still leaves
+       # time for inference, next_races assembly and publication by -7 min.
+       9:('odds3f','odds3t','beforeinfo','odds2tf'),
+       # Keep the established exact-8 market refresh, but it never blocks the
+       # -7-minute forecast already derived from the 9-minute observation.
+       8:('odds3f','odds3t')}
 ODDS_ONLY_PAGE = (
     os.environ.get('BOATRACE_ODDS_PAGE')
     if os.environ.get('BOATRACE_ODDS_ONLY') == '1' else None
@@ -83,7 +89,7 @@ def entry_request(root,key,deadline,now):
     target=revision_entry(root,key,deadline)
     state=read_json(target,{})
     if not recovery_due(state,state,now,deadline):return None
-    for slot in (8,):
+    for slot in (9,8):
         if now<deadline-timedelta(minutes=slot):continue
         timed=read_json(root/'timed'/key/f'{deadline:%H%M}-{slot:02}.json',{})
         card=timed.get('pages',{}).get('racelist',{})
@@ -106,13 +112,13 @@ def finish_revision(root,key,deadline,value):
     return False
 
 def exacta_retry_needed(slot,page,row):
-    # The eight-minute exacta snapshot is the final live capture. Retry a
+    # The nine-minute exacta snapshot is the deadline-safe live capture. Retry a
     # partial ordered book immediately; otherwise the 2連単 method never
     # becomes eligible even though the page itself was saved.
-    return slot in (8,15) and page=='odds2tf' and row.get('exacta',{}).get('status','missing') in ('partial','unavailable','missing')
+    return slot in (9,15) and page=='odds2tf' and row.get('exacta',{}).get('status','missing') in ('partial','unavailable','missing')
 
 def attempt_limit(slot,page):
-    return 5 if page=='odds2tf' and slot in (8,15) else 5 if slot==15 and page=='odds3t' else 3
+    return 5 if page=='odds2tf' and slot in (9,15) else 5 if slot in (9,15) and page=='odds3t' else 3
 
 def fresh_trifecta(row,planned,deadline):
     try:
@@ -124,9 +130,9 @@ def fresh_trifecta(row,planned,deadline):
 
 def ordered_due(slot,page,row,planned,attempts):
     if page=='odds3t':
-        if slot not in (8,15) or attempts>=attempt_limit(slot,page):return False
+        if slot not in (8,9,15) or attempts>=attempt_limit(slot,page):return False
         return not fresh_trifecta(row,planned,planned+timedelta(minutes=slot))
-    if slot not in (8,15) or page!='odds2tf' or attempts>=attempt_limit(slot,page):return False
+    if slot not in (9,15) or page!='odds2tf' or attempts>=attempt_limit(slot,page):return False
     q=row.get('exacta') or {}
     if exacta_retry_needed(slot,page,row):return True
     try:
@@ -191,7 +197,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
         end=min(end,until)
     root.mkdir(parents=True,exist_ok=True)
     policy=root/'collection_policy.json'
-    policy_version=f'exhibition-first-v4-exacta-priority:{ODDS_ONLY_PAGE or "full"}'
+    policy_version=f'exhibition-first-v5-deadline7:{ODDS_ONLY_PAGE or "full"}'
     if read(policy,{}).get('version')!=policy_version:
         write_json(policy,{'version':policy_version,'slots':{n:slot_pages(n) for n in SLOTS},'required_pages':{n:[p for p in slot_pages(n) if not optional_page(n,p)] for n in SLOTS},'flexible_preview_window_minutes':20,'started_at':stamp(datetime.now(JST))})
     active=read(root/'schedule.json',{}).get('races',{})
@@ -371,9 +377,9 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                         value.update(status='missing',reason='arrived after timed window; not a formal observation')
                     if not eligible(previous,planned,deadline):
                         pages[page]=choose_timed_quote(previous,value,planned,deadline,WINDOW) if page.startswith('odds') else value
-                    if page=='odds3t' and slot in (8,15) and not fresh_trifecta(previous,planned,deadline) and fresh_trifecta(value,planned,deadline):
+                    if page=='odds3t' and slot in (8,9,15) and not fresh_trifecta(previous,planned,deadline) and fresh_trifecta(value,planned,deadline):
                         pages[page]=value
-                    if page=='odds2tf' and slot in (8,15):
+                    if page=='odds2tf' and slot in (9,15):
                         nested=choose_exacta_observation(previous.get('exacta',{}),value.get('exacta',{}),planned,deadline)
                         if nested and pages.get(page,{}).get('exacta')!=nested:
                             pages[page]=dict(pages.get(page,{}),exacta=nested)
@@ -404,7 +410,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                     write_slot_diagnostic(root,ident,diagnostic_id,
                                           'exception' if phase=='future' else 'processing_exception',
                                           type(exc).__name__)
-            if ident[0]=='slot' and ident[3] in (8,15) and ident[4] in ('odds2tf','odds3t'):
+            if ident[0]=='slot' and ident[3] in (8,9,15) and ident[4] in ('odds2tf','odds3t'):
                 retry_at[ident]=monotonic()+5
                 continue
             retry_at[ident]=monotonic()+ (exhibition_retry_delay(ident[2],datetime.now(JST)) if ident[0]=='exhibition' else 2 if ident[0]=='slot' else 60 if ident[0] in ('timetable','result','closing') else 30)
@@ -466,12 +472,12 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                 ident=('exhibition',key,deadline)
                 saved=read_json(root/'exhibition_live'/key/f'{deadline:%H%M}.json',{}).get('pages',{}).get('beforeinfo',{})
                 if flexible_saved(saved,deadline,now):continue
-                if any(flexible_saved(slot_data(key,deadline,slot)[0].get('beforeinfo',{}),deadline,now) for slot in (8,)):continue
+                if any(flexible_saved(slot_data(key,deadline,slot)[0].get('beforeinfo',{}),deadline,now) for slot in (9,8)):continue
                 if tick<retry_at.get(ident,0) or same_page_busy(tasks,key,'beforeinfo'):continue
                 # The strict preview queue can serve both consumers. Avoid a
-                # second fetch just before or during the 8-minute observation.
-                seconds=(deadline-now).total_seconds()-480
-                if -WINDOW.total_seconds() <= seconds <= 25 and attempts['slot',key,deadline,8,'beforeinfo']<3:continue
+                # second fetch just before or during the deadline-safe observation.
+                seconds=(deadline-now).total_seconds()-540
+                if -WINDOW.total_seconds() <= seconds <= 25 and attempts['slot',key,deadline,9,'beforeinfo']<3:continue
                 # Leave at least three places for critical pages in the first wave.
                 if protected and any(i[0]=='exhibition' for i in tasks):break
                 if not submit('exhibition',ident,fetch_exhibition,day,row['venue'],row['race'],deadline):
@@ -559,7 +565,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                         if (eligible(pages.get(page,{}),planned,deadline) and not exacta_retry) or attempts[ident]>=attempt_limit(slot,page) or tick<retry_at.get(ident,0):continue
                         if optional_page(slot,page) and attempts[ident] and not exacta_retry:continue
                         if same_page_busy(tasks,key,page):continue
-                        due.append((slot!=8,planned,optional_page(slot,page),ident,row,page,deadline))
+                        due.append((slot not in (8,9),planned,optional_page(slot,page),ident,row,page,deadline))
             for _,planned,_,ident,row,page,deadline in sorted(
                 due,
                 key=lambda item: (
@@ -690,7 +696,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
                         if p in stats:stats[p][status]+=1
                     for p in stats:stats[p]['not_attempted']=max(0,len(active)-sum(stats[p].values()))
                     write_json(root/'current_odds_reference'/'status.json',{'at':stamp(now),'scope':'actual_capture_time_reference_only','total_races':len(active),'by_page':stats,'active_requests':sum(i[0]=='reference' for i in tasks)})
-                write_json(root/'collector_status.json',{'policy':'exhibition-first-v4-exacta-priority','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'session_counts':dict(metrics),'session_end':stamp(end),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
+                write_json(root/'collector_status.json',{'policy':'exhibition-first-v5-deadline7','at':stamp(now),'active_requests':len(jobs),'due_pages':len(due),'races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'session_counts':dict(metrics),'session_end':stamp(end),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
                 status_at=tick+45
             if any(row.get('status')=='scheduled' and (not row.get('deadline_jst') or clock_at(day,row['deadline_jst'])>=now-timedelta(minutes=15)) for row in active.values()) or results:
                 last_work=tick
@@ -700,7 +706,7 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
         for pool in pools.values():pool.shutdown(wait=True)
         poll()
         recovery_pool.shutdown(wait=True)
-        write_json(root/'collector_status.json',{'policy':'exhibition-first-v4-exacta-priority','at':stamp(datetime.now(JST)),'status':'finished','races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'session_counts':dict(metrics),'session_end':stamp(end),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
+        write_json(root/'collector_status.json',{'policy':'exhibition-first-v5-deadline7','at':stamp(datetime.now(JST)),'status':'finished','races':len(active),'issues':errors,'result_coverage':result_status(),'queues':queue_status(),'session_counts':dict(metrics),'session_end':stamp(end),'transport':transport_snapshot() if http_first else {'mode':'legacy'}})
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('destination',type=Path);p.add_argument('--minutes',type=int,default=180);p.add_argument('--venue',type=int);p.add_argument('--recover-days',type=int,default=0)

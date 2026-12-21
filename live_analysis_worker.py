@@ -46,9 +46,10 @@ def run(root,stop,external_dual=False,external_score=False):
 
 def analysis_priority(item,now):
     deadline=item[0]
-    # Active exact-8 window first, followed by other upcoming deadlines.
-    exact8=deadline-timedelta(minutes=8)<=now<deadline
-    return (not exact8,deadline)
+    # The protected nine-minute first-display window comes before all other
+    # upcoming work; exact-8 remains the later formal refresh.
+    deadline_ready=deadline-timedelta(minutes=9)<=now<deadline
+    return (not deadline_ready,deadline)
 
 def file_revision(path):
     """Read one file timestamp; files may appear or disappear between scans."""
@@ -107,7 +108,7 @@ def run_core(root,stop,external_dual=False,external_score=False):
                 next_scan_at[key]=tick+analysis_scan_interval(d,now)
                 scan_checks+=1
                 hhmm=cutoff.replace(':','')
-                paths=[root/'timed'/key/f'{hhmm}-{n:02}.json' for n in (20,15,10,8)]
+                paths=[root/'timed'/key/f'{hhmm}-{n:02}.json' for n in (20,15,10,9,8)]
                 paths.extend(root/f/f'{key}.json' for f in ('morning_entries','recovery_entries'))
                 paths.append(revision_entry(root,key,d))
                 paths.append(root/'exhibition_live'/key/f'{hhmm}.json')

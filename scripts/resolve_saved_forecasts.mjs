@@ -65,7 +65,7 @@ export function resolveSavedForecasts(input, now) {
     if(v && v.key===key && v.date===day && v.policy==="exacta-exclusion-review-live-v1" &&
        v.virtual_only===true && v.display_enabled===true && v.retrospective===false && v.status==="saved" &&
        Date.parse(v.cutoff)===cut && savedAt(v.calculated_at) && savedAt(v.publisher_at) &&
-       savedAt(v.entry_at) && savedAt(v.exhibition_at) && [8,10,15,20].includes(v.source_slot) &&
+       savedAt(v.entry_at) && savedAt(v.exhibition_at) && [8,9,10,15,20].includes(v.source_slot) &&
        sourceOk &&
        Date.parse(v.calculated_at)-Date.parse(v.odds_at)<=1200000 &&
        Date.parse(v.publisher_at)<=Date.parse(v.odds_at) && Date.parse(v.odds_at)<=Date.parse(v.calculated_at) &&

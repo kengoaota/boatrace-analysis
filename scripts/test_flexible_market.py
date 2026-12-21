@@ -21,6 +21,8 @@ bad=copy.deepcopy(r);bad['pages']['odds3t']['publisher_at']=(cut-timedelta(minut
 assert not market_pair(bad,cut,now)
 bad=copy.deepcopy(r);bad['deadline']=(cut+timedelta(minutes=1)).isoformat()
 assert not market_pair(bad,cut,now)
+early=copy.deepcopy(r);early['slot']=9;early['planned_at']=(cut-timedelta(minutes=9)).isoformat()
+assert market_pair(early,cut,now)
 from tempfile import TemporaryDirectory
 entry={'source_kind':'official_B_program','archive_boats':{str(i):[5000+i,'A1',6,6,35,35] for i in range(1,7)}}
 with TemporaryDirectory() as d:

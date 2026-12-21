@@ -366,7 +366,10 @@ def publish_day(root, only_key=None, summary_only=False):
             continue
         revision=cutoff.strftime('%H%M')
         output=root/'prediction_timed'/key
-        records=[read_json(root/'timed'/key/f'{revision}-{slot:02}.json',{}) for slot in (8,15,20)]
+         # Slot 9 is the protected first-display input. Slot 8 stays as the
+        # immutable exact-8 record for the existing formal/evaluation policy.
+        records=[read_json(root/'timed'/key/f'{revision}-{slot:02}.json',{}) for slot in (9,8,15,20)]
+        exact8_record=records[1]
         preview10=read_json(root/'timed'/key/f'{revision}-10.json',{})
         update_aligned(root,key,selected_rows.get(key),records,cutoff,now,read,write_json)
         archived=read_json(root/'morning_entries'/f'{key}.json',{})
@@ -376,7 +379,8 @@ def publish_day(root, only_key=None, summary_only=False):
         if entry.get('deadline') and entry['deadline']!=cutoff.isoformat():
             revised=read_json(revision_entry(root,key,cutoff),{})
             for candidate,kind in ((recovered,'recovery'),(records[-1].get('pages',{}).get('racelist',{}),'20-minute entry'),
-                                   (revised,'recovery'),(records[0].get('pages',{}).get('racelist',{}),'8-minute entry')):
+                                   (revised,'recovery'),(records[0].get('pages',{}).get('racelist',{}),'9-minute entry'),
+                                   (records[1].get('pages',{}).get('racelist',{}),'8-minute entry')):
                 if candidate.get('status')=='saved' and candidate.get('deadline')==cutoff.isoformat():
                     entry,source=candidate,kind
                     break
@@ -389,6 +393,9 @@ def publish_day(root, only_key=None, summary_only=False):
             source='20-minute entry'
         if entry.get('status')!='saved':
             entry=records[0].get('pages',{}).get('racelist',{})
+            source='9-minute entry'
+        if entry.get('status')!='saved':
+            entry=records[1].get('pages',{}).get('racelist',{})
             source='8-minute entry'
         if entry.get('status')!='saved':
             if now>=cutoff-timedelta(minutes=8):
@@ -399,7 +406,7 @@ def publish_day(root, only_key=None, summary_only=False):
         # Prioritize the comparison over slower optional research/reference work.
         from .comparison import save as save_comparison
         try:
-            save_comparison(root,key,entry,records[0],selected_rows.get(key),cutoff,history,datetime.now(JST),
+            save_comparison(root,key,entry,exact8_record,selected_rows.get(key),cutoff,history,datetime.now(JST),
                             preview_records=preview_records,
                             clock=lambda:datetime.now(JST))
         except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -430,7 +437,7 @@ def publish_day(root, only_key=None, summary_only=False):
         if (output/'morning.json').is_file() and now < cutoff-timedelta(minutes=15):
             continue
         try:
-            prediction=make_prediction(root,key,entry,records,cutoff,history,now,preview_records=[preview10])
+            prediction=make_prediction(root,key,entry,records[1:],cutoff,history,now,preview_records=[preview10])
         except ValueError as exc:
             if now>=cutoff-timedelta(minutes=8):
                 write_hold(output,key,cutoff,now,str(exc))
@@ -440,7 +447,7 @@ def publish_day(root, only_key=None, summary_only=False):
             write_json(morning_path, {k:prediction[k] for k in ('venue','race','cutoff','calculated_at','model','morning_candidate')})
         for test_slot in (15,):
             file = output/f'audit-{revision}-{test_slot}.json'
-            quote = records[(8,15,20).index(test_slot)]
+            quote = records[(9,8,15,20).index(test_slot)]
             if not file.exists() and quote.get('publisher_skew_seconds') is not None:
                 sample = make_prediction(root,key,entry,[quote,records[-1]],cutoff,history,now,test_slot)
                 if sample['quality']=='formal':
@@ -452,6 +459,11 @@ def publish_day(root, only_key=None, summary_only=False):
                                 previous.get('source_odds')!=prediction.get('source_odds')):
                 write_json(path,prediction)
     if only_key is not None:
+        # The compact display consumes this small aggregate. Publish the
+        # just-saved 9-minute fallback immediately instead of waiting for the
+        # ten-second full-day heartbeat.
+        from .flexible_market import publish as publish_flexible_market
+        publish_flexible_market(root,races)
         return
     from .odds_free_trifecta import publish as publish_odds_free
     publish_odds_free(root,races)
@@ -498,9 +510,9 @@ def history_state(raw):
 def audit(root, races, issues):
     """Count every scheduled race, including unknown cutoffs and late observations."""
     now=datetime.now(JST)
-    slots=(20,15,8)
+    slots=(20,15,9,8)
     required={20:('racelist','beforeinfo'),15:('odds3f','odds3t'),
-              8:('odds3f','odds3t','beforeinfo')}
+              9:('odds3f','odds3t','beforeinfo'),8:('odds3f','odds3t')}
     policy=read(root/'collection_policy.json',{})
     if policy.get('version')=='deadline-first-v1':
         slots=(20,15,10,8)

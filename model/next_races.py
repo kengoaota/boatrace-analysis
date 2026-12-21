@@ -96,7 +96,7 @@ def odds_for(root,key,cut,now,values):
     prices = {}
     if not needed:
         return prices
-    for slot in (8,10,15,20):
+    for slot in (8,9,10,15,20):
         planned = cut-timedelta(minutes=slot)
         if not needed or planned>now:
             continue
