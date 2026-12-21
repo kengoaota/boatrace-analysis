@@ -16,8 +16,8 @@ def usable_method(value):
 
 def stamp(x):return datetime.fromisoformat(x)
 def valid_time(q,cut,now,slot=10):
-    low,high={8:(420,540),10:(540,660),15:(840,960)}[slot]
-    publisher_high=600 if slot==8 else high if slot==10 else 1020
+    low,high={8:(420,540),9:(480,600),10:(540,660),15:(840,960)}[slot]
+    publisher_high=600 if slot==8 else 660 if slot==9 else high if slot==10 else 1020
     try:
         a=stamp(q["fetched_at"]);p=stamp(q["publisher_at"])
         return (q.get("closing",False) is False and stamp(q["deadline"])==cut
@@ -34,9 +34,10 @@ def weights(odds):
     inv={k:1/v for k,v in odds.items()};total=sum(inv.values())
     return {k:v/total for k,v in inv.items()}
 def build(record,key,cut,now,slot=10):
-    if slot not in (8,10,15):return None
+    if slot not in (8,9,10,15):return None
     try:
-        if record["slot"]!=slot or stamp(record["deadline"])!=cut or not (0<(cut-now).total_seconds()<=480 if slot==8 else 540<=(cut-now).total_seconds()<=660):return None
+        remaining=(cut-now).total_seconds()
+        if record["slot"]!=slot or stamp(record["deadline"])!=cut or not (0<remaining<=480 if slot==8 else 0<remaining<=540 if slot==9 else 540<=remaining<=660):return None
         pages=record["pages"]
     except (TypeError,KeyError,ValueError):return None
     q=pages.get("odds2tf",{}).get("exacta",{})
@@ -57,14 +58,14 @@ def build(record,key,cut,now,slot=10):
         rank=sorted(probs,key=lambda k:(-probs[k],k))
         rows=[{"combination":k,"market_probability":probs[k],
                "odds":quotes[k] if valid_quote(quotes.get(k)) else None} for k in rank]
-        result[name if slot in (8,10) else name+"_15m"]={"source_slot":slot,
+        result[name if slot in (8,9,10) else name+"_15m"]={"source_slot":slot,
                       "ranked":rows[:5],
                       "research_ranked_all":rows,
                       "calculated_at":now.isoformat(),"source_odds_at":source["fetched_at"],
                       "source_publisher_at":source["publisher_at"],
                       "exacta_odds_at":q.get("fetched_at") if quotes else None,
                       "probability_kind":"normalized_market_implied_not_calibrated"}
-    return dict(policy=POLICY,key=key,date=cut.date().isoformat(),cutoff=cut.isoformat(),calculated_at=now.isoformat(),slot=8 if slot==8 else 10,
+    return dict(policy=POLICY,key=key,date=cut.date().isoformat(),cutoff=cut.isoformat(),calculated_at=now.isoformat(),slot=slot,
                 virtual_only=True,retrospective=False,odds_at=q.get("fetched_at") if quotes else None,
                 publisher_at=q.get("publisher_at") if quotes else None,methods=result)
 def model_pair_rank_all(probabilities, order):
@@ -126,11 +127,14 @@ def tick(root,clock=lambda:datetime.now(JST)):
                            odds_at=p.get("odds_at") or fresh.get("odds_at"),
                            publisher_at=p.get("publisher_at") or fresh.get("publisher_at"))
                         write_json(path,p)
-        # Use the verified final slot only for still-missing regular methods.
-        # Preserve the first 10/15-minute record and distinguish slot provenance.
-        if r.get("status")=="scheduled" and 0<(cut-clock()).total_seconds()<=480:
+        # Use the verified nine-minute slot for the deadline-safe first
+        # display. The old eight-minute capture is a fallback if that slot
+        # was incomplete; preserve 10/15-minute records and provenance.
+        if r.get("status")=="scheduled" and 0<(cut-clock()).total_seconds()<=540:
             if any(not usable_method(p.get("methods",{}).get(m)) for m in METHODS[:2]):
-                fresh=build(read_json(root/"timed"/key/f"{rev}-08.json",{}),key,cut,clock(),slot=8)
+                fresh=build(read_json(root/"timed"/key/f"{rev}-09.json",{}),key,cut,clock(),slot=9)
+                if not fresh and 0<(cut-clock()).total_seconds()<=480:
+                    fresh=build(read_json(root/"timed"/key/f"{rev}-08.json",{}),key,cut,clock(),slot=8)
                 if fresh and clock()<cut:
                     if not p:
                         p=fresh
