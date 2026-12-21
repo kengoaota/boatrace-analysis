@@ -4,8 +4,8 @@ on:
     branches: [main]
     paths: ['scripts/x20_settlement.py','scripts/venue_display_summary.py','model/exacta_score.py']
   schedule:
-    - cron: '7,27,47 0-13,23 * * *' # Current-day settlement only
-    - cron: '7,27,57 14 * * *' # Current-day settlement only
+    - cron: '*/5 0-13,23 * * *' # Current-day settlement fallback every five minutes
+    - cron: '*/5 14 * * *' # Current-day settlement fallback every five minutes
     - cron: '47 14 * * *' # 23:47 JST: full historical settlement once nightly
   workflow_dispatch:
     inputs:
