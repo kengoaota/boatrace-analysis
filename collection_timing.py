@@ -8,7 +8,7 @@ MARKETS = ('odds3t', 'odds3f', 'odds2tf')
 
 def critical(slot, page):
     return ((slot == 8 and page in ('odds3t', 'odds3f', 'odds2tf', 'beforeinfo')) or
-            (slot in (10, 15) and page in MARKETS))
+            (slot == 15 and page in MARKETS))
 
 
 def timed_priority(item, attempts=None):
@@ -19,7 +19,7 @@ def timed_priority(item, attempts=None):
         # Give each race its first attempt before a stale quote is retried.
         # Keep the pair for one race adjacent during multi-venue collisions.
         # The 8-minute preview is mandatory. Place it after the ordered
-        # books and before the remaining unordered 10/15-minute pages.
+        # books and before any remaining 15-minute pages.
         if page == 'beforeinfo':
             return (int(count > 0), planned, 2, slot, ident[1], 0)
         tier = 0 if slot == 8 else 1 if page in ('odds3t', 'odds2tf') else 2
