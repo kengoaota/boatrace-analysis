@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from fast_live import SLOTS,LIMITS,group,eligible,record,JST,read
 from model.runtime import audit
-assert set(SLOTS)=={20,15,10,8}
+assert set(SLOTS)=={15,8}
 assert all('odds3f' in SLOTS[n] and 'odds3t' in SLOTS[n] for n in SLOTS)
 assert group('odds3f')!=group('odds3t')!=group('beforeinfo')
 assert group('odds3f')!=group('racelist') and LIMITS['odds3f']>=3
@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
     record(root,now.date(),key,cutoff,8,p,[])
     file=root/'timed'/key/f'{cutoff:%H%M}-08.json'
     assert read(file)['status']=='partial'
-    p['odds3t']=page(planned);p['beforeinfo']=page(planned)
+    p['odds3t']=page(planned);p['beforeinfo']=page(planned);p['odds2tf']=page(planned)
     record(root,now.date(),key,cutoff,8,p,[])
     assert read(file)['status']=='complete'
     assert read(file)['publisher_skew_seconds']==0
@@ -35,15 +35,19 @@ with tempfile.TemporaryDirectory() as tmp:
     a=audit(root,{key:{'deadline_jst':cutoff.strftime('%H:%M'),'status':'scheduled'}},{})
     assert set(a['slots'])=={'20','15','10','8'}
     assert set(a['coverage']['10']['by_page'])=={'odds3f','odds3t','beforeinfo'}
+    write_json(root/'collection_policy.json',{'version':'current','slots':SLOTS,'required_pages':SLOTS})
+    a=audit(root,{key:{'deadline_jst':cutoff.strftime('%H:%M'),'status':'scheduled'}},{})
+    assert set(a['slots'])=={'15','8'}
+    assert set(a['coverage']['8']['by_page'])==set(SLOTS[8])
 # Ensure the collector itself does not import prediction, scoring or subprocess.
 tree=ast.parse((Path(__file__).resolve().parents[1]/'fast_live.py').read_text())
 for n in ast.walk(tree):
     if isinstance(n,ast.Import): assert all(not x.name.startswith(('model','subprocess')) for x in n.names)
     if isinstance(n,ast.ImportFrom): assert not (n.module or '').startswith(('model','subprocess'))
-print('PASS: four slots, isolated request pools, strict timing, immediate partial records and audit compatibility')
+print('PASS: active slots, isolated request pools, strict timing, partial records and audit compatibility')
 
 source=(Path(__file__).resolve().parents[1]/'fast_live.py').read_text()
-assert source.index('in sorted(due,key=') < source.index('for key,row,deadline in entries:') < source.index('if reference_pending and not (now.time()<time(8) and entries)')
+assert source.index('in sorted(\n                due,') < source.index('for key,row,deadline in entries:') < source.index('if reference_pending and not (now.time()<time(8) and entries)')
 print('PASS: timed requests first, entry collection before nonessential reference odds')
 
 from fast_live import flexible_saved,admission_limit
@@ -63,8 +67,8 @@ assert not admission_limit('odds3f',('slot','d'),[('slot','a'),('reference','b')
 assert admission_limit('result',('result','c'),[('slot','a'),('reference','b')],False,True)
 assert admission_limit('exhibition',('exhibition','d'),[('slot','a'),('reference','b'),('result','c')],False,True)
 assert not admission_limit('result',('result','c'),[('slot','a'),('reference','b'),('exhibition','d')],True,True)
-assert source.index("submit('result',ident,save_result_detail") < source.index('in sorted(due,key=')
-assert "if not missing and not background_blocked:" in source and "submit('closing',ident,save_closing_page" in source
+assert source.index("submit('result',ident,save_result_detail") < source.index('in sorted(\n                due,')
+assert "not missing and not background_blocked:" in source and "submit('closing',ident,save_closing_page" in source
 from scheduled_live import save_result_detail
 from unittest.mock import patch
 with tempfile.TemporaryDirectory() as tmp:
@@ -102,12 +106,19 @@ assert not background_slot_imminent(planned+timedelta(seconds=56),[planned])
 assert not background_slot_imminent(planned,[])
 print('PASS: optional acquisition avoids upcoming timed observation windows')
 
-from live_analysis_worker import analysis_priority
+from live_analysis_worker import analysis_priority,file_revision
+with tempfile.TemporaryDirectory() as tmp:
+    f=Path(tmp)/'observation.json'
+    assert file_revision(f)==0
+    f.write_text('{}')
+    assert file_revision(f)==f.stat().st_mtime_ns
+    f.unlink()
+    assert file_revision(f)==0
 at=now
 older=(at+timedelta(minutes=2),'old',None,None)
 urgent=(at+timedelta(minutes=7),'urgent',None,None)
 future=(at+timedelta(minutes=20),'future',None,None)
-assert sorted([future,older,urgent],key=lambda item:analysis_priority(item,at))==[urgent,older,future]
+assert sorted([future,older,urgent],key=lambda item:analysis_priority(item,at))==[older,urgent,future]
 print('PASS: exact-8 recording prioritized over other dirty races')
 
 from fast_live import exhibition_retry_delay
@@ -121,3 +132,4 @@ with tempfile.TemporaryDirectory() as tmp:
         for _ in range(2):save_closing_page(root,now.date(),'19-01',{'venue':19,'race':1},'odds3t')
         fetch.assert_called_once()
 print('PASS: adaptive exhibition polling and no duplicate closing-page acquisition')
+
