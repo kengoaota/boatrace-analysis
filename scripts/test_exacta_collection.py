@@ -80,7 +80,7 @@ print('exacta collection regression passed')
 
 # A usable unordered quote must not suppress retries of the ordered book.
 planned=datetime.fromisoformat('2026-12-14T16:00:00+09:00')
-end=planned+timedelta(minutes=10)
+end=planned+timedelta(minutes=8)
 assert f.ordered_due(8,'odds2tf',{'exacta':{'status':'partial'}},planned,1)
 q=dict(publisher_at=(planned-timedelta(minutes=2)).isoformat(),status='saved',valid_quotes=30,
        fetched_at=planned.isoformat(),deadline=end.isoformat(),closing=False)
