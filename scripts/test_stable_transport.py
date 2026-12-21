@@ -255,3 +255,18 @@ with patch.dict(os.environ,BOATRACE_PREFER_BROWSER='0',BOATRACE_BROWSER_PAGES='p
 configured = next(line.split("'",2)[1] for line in workflow.splitlines() if "BOATRACE_BROWSER_PAGES:" in line)
 assert set(configured.split(","))=={"pay","raceresult","beforeinfo","odds3t","odds2tf","odds3f"}
 print('PASS: scoped browser-first production routes and verified schedule recovery without cooldown bypass')
+
+with patch.object(t,'_page_stats',{}), patch.object(t.time,'monotonic',side_effect=[10,12,20,23]):
+    assert t._measured_request('racelist','http',lambda url:b'ok',url)==b'ok'
+    def denied(url):
+        raise t.TemporaryFailure('official HTTP 403')
+    try:
+        t._measured_request('racelist','http',denied,url)
+    except t.TemporaryFailure:
+        pass
+    else:
+        raise AssertionError('access error was swallowed')
+    metrics=t.snapshot()['page_transport']['racelist']['http']
+    assert metrics=={'success':1,'error':0,'http_403':1,'seconds':5.0,'max_seconds':3}
+print('PASS: per-page transport measurement preserves result and error')
+

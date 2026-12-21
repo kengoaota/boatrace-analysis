@@ -32,10 +32,10 @@ assert exacta_observation(html(True))['status']=='partial'
 # The production fast collector owns the mandatory eight-minute exacta
 # observation; the separate legacy scheduler owns preview/entry in full mode.
 assert 'odds2tf' in f.slot_pages(8) and not f.optional_page(8,'odds2tf')
-assert 'odds2tf' in f.slot_pages(15) and 'odds2tf' not in f.slot_pages(20) and 'odds2tf' not in f.slot_pages(10)
+assert set(f.SLOTS)=={8,15} and 'odds2tf' in f.slot_pages(15) and 'odds2tf' in f.slot_pages(8)
 assert s.SLOTS[8]==('beforeinfo',)
 assert f.group('odds2tf')=='two_boat' and f.LIMITS['two_boat']==4
-for slot in (10,15):
+for slot in (8,15):
     assert f.exacta_retry_needed(slot,'odds2tf',{'exacta':{'status':'partial'}})
     assert not f.exacta_retry_needed(slot,'odds2tf',{'exacta':{'status':'saved'}})
 assert f.exacta_retry_needed(8,'odds2tf',{})
@@ -44,14 +44,14 @@ def due(slot,page):
             ('slot','01-01',deadline,slot,page),{},page,deadline)
 # Distinct minutes keep chronological order. A real collision uses the same
 # planned time with different races and different cutoffs.
-assert f.timed_priority(due(10,'odds2tf')) < f.timed_priority(due(8,'odds3t'))
-other_cutoff = deadline + timedelta(minutes=2)
-other = (True,deadline-timedelta(minutes=8),True,('slot','02-01',other_cutoff,10,'odds2tf'),{},'odds2tf',other_cutoff)
+assert f.timed_priority(due(15,'odds2tf')) < f.timed_priority(due(8,'odds3t'))
+other_cutoff = deadline + timedelta(minutes=7)
+other = (True,deadline-timedelta(minutes=8),True,('slot','02-01',other_cutoff,15,'odds2tf'),{},'odds2tf',other_cutoff)
 assert f.timed_priority(due(8,'odds3t')) < f.timed_priority(other)
 assert f.timed_priority(due(8,'odds3f')) < f.timed_priority(other)
 assert f.timed_priority(other) < f.timed_priority(due(8,'odds3t'),{due(8,'odds3t')[3]:1})
 assert f.timed_priority(due(15,'odds2tf')) < f.timed_priority(due(20,'odds3t'))
-assert f.timed_priority(due(10,'odds3t')) < f.timed_priority(due(10,'odds2tf'))
+assert f.timed_priority(due(15,'odds2tf')) < f.timed_priority(due(15,'odds3t'))
 with patch('scheduled_live.request',return_value=(html(),received,'https://example.invalid/odds2tf')) as req,patch('scheduled_live.odds_metadata',return_value=(False,'11:50')):
     row=s.fetch_page(day,1,1,'odds2tf',deadline,received)
     assert req.call_count==1
@@ -80,26 +80,26 @@ print('exacta collection regression passed')
 
 # A usable unordered quote must not suppress retries of the ordered book.
 planned=datetime.fromisoformat('2026-12-14T16:00:00+09:00')
-end=planned+timedelta(minutes=10)
+end=planned+timedelta(minutes=8)
 assert f.ordered_due(8,'odds2tf',{'exacta':{'status':'partial'}},planned,1)
 q=dict(publisher_at=(planned-timedelta(minutes=2)).isoformat(),status='saved',valid_quotes=30,
        fetched_at=planned.isoformat(),deadline=end.isoformat(),closing=False)
-assert f.ordered_due(10,'odds2tf',{'exacta':q},planned,2)
-assert f.ordered_due(10,'odds2tf',{'exacta':q},planned,3)
-assert not f.ordered_due(10,'odds2tf',{'exacta':q},planned,5)
+assert f.ordered_due(8,'odds2tf',{'exacta':q},planned,2)
+assert f.ordered_due(8,'odds2tf',{'exacta':q},planned,3)
+assert not f.ordered_due(8,'odds2tf',{'exacta':q},planned,5)
 assert not f.ordered_due(15,'odds2tf',{'exacta':q},planned,1)
 fresh=dict(q,publisher_at=planned.isoformat())
 assert f.choose_exacta_observation(q,fresh,planned,end)==fresh
 assert f.choose_exacta_observation(fresh,q,planned,end)==fresh
-assert not f.ordered_due(10,'odds2tf',{'exacta':fresh},planned,1)
+assert not f.ordered_due(8,'odds2tf',{'exacta':fresh},planned,1)
 assert f.ordered_due(15,'odds2tf',{'exacta':{'status':'partial'}},planned,2)
 assert f.ordered_due(8,'odds2tf',{},planned,1)
 
 # Strictly in-window stale 3T retries, no relaxation of publisher time or host cap.
-assert f.ordered_due(10,'odds3t',q,planned,3)
-assert not f.ordered_due(10,'odds3t',q,planned,5)
+assert f.ordered_due(8,'odds3t',q,planned,1)
+assert not f.ordered_due(8,'odds3t',q,planned,3)
 assert f.fresh_trifecta(fresh,planned,end)
-assert not f.ordered_due(10,'odds3t',fresh,planned,1)
+assert not f.ordered_due(8,'odds3t',fresh,planned,1)
 assert not f.fresh_trifecta(dict(fresh,fetched_at=end.isoformat()),planned,end)
 assert f.attempt_limit(8,'odds2tf')==5
 
@@ -142,3 +142,4 @@ with patch('odds_metadata.odds_metadata',return_value=(False,'11:50')):
 with patch('odds_metadata.odds_metadata',return_value=(False,None)):
     assert _exacta_render_quality(html())==-1
 print('PASS: exacta rendering quality and same-window priority')
+

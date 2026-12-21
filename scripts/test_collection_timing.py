@@ -105,7 +105,7 @@ def collision(f, slots=(8,15), latency=20):
         return observations,calls
 
 if __name__=='__main__':
-    assert 'odds3f' not in live.slot_pages(20) and 'odds3f' not in live.slot_pages(10)
+    assert set(live.SLOTS)=={8,15}
     assert live.slot_pages(15)==('odds3f','odds3t','odds2tf')
     obs,calls=collision(live)
     assert obs[0][0]=='complete' and {'odds3t','odds3f'}<=set(obs[0][1]),(obs,calls)
@@ -122,3 +122,4 @@ if __name__=='__main__':
     assert any(p=='odds3f' for _,p,_ in calls), calls
     assert len(set((k,p) for k,p,_ in calls))==len(calls)
     print('PASS: slow concurrent 8/15-minute observations, no duplicate or over-limit requests')
+
