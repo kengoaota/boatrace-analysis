@@ -106,7 +106,7 @@ assert not background_slot_imminent(planned+timedelta(seconds=56),[planned])
 assert not background_slot_imminent(planned,[])
 print('PASS: optional acquisition avoids upcoming timed observation windows')
 
-from live_analysis_worker import analysis_priority,file_revision
+from live_analysis_worker import analysis_priority,analysis_scan_interval,file_revision
 with tempfile.TemporaryDirectory() as tmp:
     f=Path(tmp)/'observation.json'
     assert file_revision(f)==0
@@ -115,11 +115,15 @@ with tempfile.TemporaryDirectory() as tmp:
     f.unlink()
     assert file_revision(f)==0
 at=now
+assert analysis_scan_interval(at+timedelta(minutes=20),at)==1
+assert analysis_scan_interval(at+timedelta(minutes=21),at)==2
+assert analysis_scan_interval(at+timedelta(minutes=60),at)==2
+assert analysis_scan_interval(at+timedelta(minutes=61),at)==10
 older=(at+timedelta(minutes=2),'old',None,None)
 urgent=(at+timedelta(minutes=7),'urgent',None,None)
 future=(at+timedelta(minutes=20),'future',None,None)
 assert sorted([future,older,urgent],key=lambda item:analysis_priority(item,at))==[older,urgent,future]
-print('PASS: exact-8 recording prioritized over other dirty races')
+print('PASS: exact-8 recording prioritized; distant input scans are bounded')
 
 from fast_live import exhibition_retry_delay
 assert exhibition_retry_delay(now+timedelta(minutes=19),now)==30
