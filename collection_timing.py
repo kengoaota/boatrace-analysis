@@ -32,7 +32,7 @@ def protected_window(now, cutoffs):
     """Reserve the minute boundary for the first wave, even if another venue is busy."""
     for cutoff in cutoffs:
         delta = (cutoff - now).total_seconds()
-        if any(-26 <= delta - slot * 60 <= 22 for slot in (8, 10, 15)):
+        if any(-26 <= delta - slot * 60 <= 22 for slot in (8, 15)):
             return True
     return False
 
