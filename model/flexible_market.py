@@ -15,7 +15,7 @@ def market_pair(record,cutoff,now):
     try:
         if cutoff.tzinfo is None or now.tzinfo is None or now>=cutoff:return False
         if datetime.fromisoformat(record['deadline'])!=cutoff:return False
-        if record.get('slot') not in (8,10,15,20):return False
+        if record.get('slot') not in (8,9,10,15,20):return False
         fetch=[];publish=[]
         for kind,expected in [('odds3f',set(KEYS)),('odds3t',{'-'.join(map(str,x)) for x in ORDERS})]:
             p=record['pages'][kind]
@@ -64,7 +64,8 @@ def save(root,key,entry,records,base,cutoff,history,through,now,clock=lambda:dat
            odds_at={k:record['pages'][k]['fetched_at'] for k in ('odds3f','odds3t')},
            publisher_at={k:record['pages'][k]['publisher_at'] for k in ('odds3f','odds3t')},
            history_through=through,history_status='prior_day' if through==(cutoff-timedelta(days=1)).strftime('%Y%m%d') else 'stale_reference',
-           exact8=bool(primary.get('exact8')),virtual_only=True,odds_used=True,methods=methods)
+           exact8=bool(primary.get('exact8')),virtual_only=True,odds_used=True,
+           publication_target='cutoff_minus_7m' if record['slot']==9 else None,methods=methods)
     write_json(path,p)
     return p
 
