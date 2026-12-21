@@ -488,6 +488,9 @@ def main():
     rival_stats = defaultdict(Counter)
     rival_pairs = Counter()
     rival_trials = Counter()
+    ensemble = defaultdict(lambda: defaultdict(blank))
+    ensemble_history = defaultdict(blank)
+    ensemble_choice = Counter()
     diagnostic = defaultdict(Counter)
     forward = defaultdict(lambda: defaultdict(blank))
     forward_changes = defaultdict(Counter)
@@ -506,6 +509,7 @@ def main():
         day_coverage = Counter()
         results_to_add = []
         day_details = []
+        ensemble_day = defaultdict(blank)
         midnight_next = dt.datetime.combine(
             dt.date.fromisoformat(day) + dt.timedelta(days=1), dt.time.min, JST
         )
@@ -656,6 +660,32 @@ def main():
             for group in ("all", day, reference_kind):
                 add(forward[group]["reference"], evaluate(reference, outcome))
 
+            source_probs = [normalized(v) for v in frozen.values() if len(v) >= 5]
+            candidate_sets = {}
+            for model_weight in (0.15, 0.35, 0.65):
+                scores = {p: (model_weight * base_pairs.get(p, 0.0)
+                              + (1 - model_weight) * sum(v.get(p, 0.0) for v in source_probs) / len(source_probs))
+                          for p in PAIR_KEYS} if source_probs and base_pairs else {}
+                candidate_sets["blend_" + str(model_weight)] = (
+                    sorted(scores, key=lambda p: (-scores[p], p))[:5] if scores else reference)
+            candidate_sets["reference"] = reference
+            eligible = [n for n, v in ensemble_history.items() if v["settled"] >= 100]
+            chosen = max(eligible, key=lambda n: (ensemble_history[n]["hits"] / ensemble_history[n]["settled"], n)) if eligible else "reference"
+            candidate_sets["adaptive"] = candidate_sets[chosen]
+            ensemble_choice[chosen] += 1
+            common = all(len(frozen.get(n, {})) >= 5 for n in full.SOURCES)
+            for name, selection in candidate_sets.items():
+                row = evaluate(selection, outcome)
+                add(ensemble["all"][name], row)
+                add(ensemble[day][name], row)
+                add(ensemble_day[name], row)
+                if common:
+                    add(ensemble["common_five"][name], row)
+            if common:
+                for name in full.SOURCES:
+                    selection = sorted(frozen[name], key=lambda p: (-frozen[name][p], p))[:5]
+                    add(ensemble["common_five"][name], evaluate(selection, outcome))
+
             predicted_pairs = live_results.pair_probabilities(venue, base_pairs, sources.get("_preview"))
             tickets = {
                 "reference": reference,
@@ -706,6 +736,9 @@ def main():
                 "winning": outcome["winning"], "tickets": tickets,
             })
 
+        for name, row in ensemble_day.items():
+            if name != "adaptive":
+                add(ensemble_history[name], row)
         # Finish the day's predictions before exposing any of its settled races.
         for _, key, entry, outcome in sorted(results_to_add, key=lambda row: (row[0], row[1])):
             venue = key.split("-", 1)[0]
@@ -769,7 +802,17 @@ def main():
             "agreement": dict(values["agreement"]),
         }
     report = {
-        "policy": "exacta-reverse-kimarite-feature-research-v5",
+        "ensemble_research": {
+            "groups": {group: {name: rates(row) for name, row in rows.items()}
+                       for group, rows in ensemble.items()},
+            "adaptive_choices": dict(ensemble_choice),
+            "limitations": [
+                "Frozen market rankings may be incomplete and omitted values are not actual zero probabilities.",
+                "Fixed blends are exploratory; pretrained model training period requires audit.",
+                "Adaptive choices use earlier complete days only."
+            ],
+        },
+        "policy": "exacta-reverse-kimarite-feature-research-v6",
         "research_only": True,
         "date_range": [EVALUATION_START, args.end],
         "history_warmup_start": args.start,
