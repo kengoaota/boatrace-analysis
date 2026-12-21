@@ -58,8 +58,21 @@ def file_revision(path):
         return 0
 
 
+def analysis_scan_interval(deadline, now):
+    """Bound source polling away from the live window without delaying it."""
+    remaining=(deadline-now).total_seconds()
+    if remaining<=20*60:
+        return 1
+    if remaining<=60*60:
+        return 2
+    return 10
+
+
 def run_core(root,stop,external_dual=False,external_score=False):
-    signatures={}; retry_at={}; last_attempt={}; summary_at=score_at=status_at=0
+    signatures={}; retry_at={}; last_attempt={}; next_scan_at={}; dirty={}
+    summary_at=score_at=status_at=0
+    scan_checks=scan_deferred=0
+    research_revision=None; research_rows={}
     quant=QuantRef(enabled=True)
     dual=None if external_dual else StateRef();dual_at=0
     notifier=Notifier(root)
@@ -68,22 +81,31 @@ def run_core(root,stop,external_dual=False,external_score=False):
         tick=monotonic(); now=datetime.now(JST)
         races=read_json(root/'schedule.json',{}).get('races',{})
         try:
-            if tick>=status_at:
-                write_json(root/'analysis_worker_status.json',{'at':now.isoformat(),'status':'running','scheduled':len(races)})
-                status_at=monotonic()+15
             if dual is not None and tick>=dual_at:
                 try:dual_tick(root,dual)
                 except (OSError, ValueError, KeyError, TypeError) as exc:print(f'exhibition14 unavailable: {exc}',flush=True)
                 dual_at=monotonic()+5
-            changed=[]
             # Research can arrive independently of collection. Detect a new
-            # source candidate without replacing any already-frozen method.
-            research_rows={r.get('key'):r for r in read_json(root/'research_venue_latest_v2.json',{}).get('races',[])}
+            # source candidate without rereading an unchanged daily summary.
+            research_path=root/'research_venue_latest_v2.json'
+            current_research_revision=file_revision(research_path)
+            if current_research_revision!=research_revision:
+                research_rows={r.get('key'):r for r in read_json(research_path,{}).get('races',[])}
+                research_revision=current_research_revision
+            active_keys=set()
             for key,row in races.items():
                 cutoff=row.get('deadline_jst')
                 if not cutoff or row.get('status')!='scheduled':continue
                 d=datetime.fromisoformat(f'{root.name}T{cutoff}:00+09:00')
-                if datetime.now(JST)>=d:continue
+                if now>=d:
+                    dirty.pop(key,None);next_scan_at.pop(key,None)
+                    continue
+                active_keys.add(key)
+                if tick<next_scan_at.get(key,0):
+                    scan_deferred+=1
+                    continue
+                next_scan_at[key]=tick+analysis_scan_interval(d,now)
+                scan_checks+=1
                 hhmm=cutoff.replace(':','')
                 paths=[root/'timed'/key/f'{hhmm}-{n:02}.json' for n in (20,15,10,8)]
                 paths.extend(root/f/f'{key}.json' for f in ('morning_entries','recovery_entries'))
@@ -96,13 +118,29 @@ def run_core(root,stop,external_dual=False,external_score=False):
                 if in_window:
                     primary=read_json(root/'comparison_weather_free'/key/f'{hhmm}.json',{})
                     pending=not primary.get('exact8') or any(not primary.get('methods',{}).get(m,{}).get('combination') for m in ('previous','current','new'))
-                if (signatures.get(key)!=(cutoff,sig) or (pending and tick>=last_attempt.get(key,0)+15)) and tick>=retry_at.get(key,0):changed.append((d,key,cutoff,sig))
+                if signatures.get(key)!=(cutoff,sig) or (pending and tick>=last_attempt.get(key,0)+15):
+                    dirty[key]=(d,key,cutoff,sig)
+                elif key in dirty:
+                    dirty.pop(key,None)
+            for key in tuple(dirty):
+                if key not in active_keys:
+                    dirty.pop(key,None);next_scan_at.pop(key,None);retry_at.pop(key,None)
+            if tick>=status_at:
+                write_json(root/'analysis_worker_status.json',{
+                    'at':now.isoformat(),'status':'running','scheduled':len(races),
+                    'input_scan':{'race_checks':scan_checks,'deferred_race_checks':scan_deferred,
+                                  'queued_recompute':len(dirty),
+                                  'cadence_seconds':{'within_20m':1,'within_60m':2,'beyond_60m':10}}
+                })
+                status_at=monotonic()+15
             # At startup many future races are dirty. Bound each batch so they
             # cannot starve the narrow exact-8 recording window.
-            for d,key,cutoff,sig in sorted(changed,key=lambda item:analysis_priority(item,now))[:4]:
-                if datetime.now(JST)<d:
+            ready=[item for item in dirty.values() if tick>=retry_at.get(item[1],0)]
+            for d,key,cutoff,sig in sorted(ready,key=lambda item:analysis_priority(item,now))[:4]:
+                if now<d:
                     try:
                         publish_day(root,only_key=key);signatures[key]=(cutoff,sig)
+                        dirty.pop(key,None)
                         retry_at.pop(key,None)
                         last_attempt[key]=monotonic()
                         notifier.consider(key,races[key])
