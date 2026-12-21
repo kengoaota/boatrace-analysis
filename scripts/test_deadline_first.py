@@ -106,7 +106,14 @@ assert not background_slot_imminent(planned+timedelta(seconds=56),[planned])
 assert not background_slot_imminent(planned,[])
 print('PASS: optional acquisition avoids upcoming timed observation windows')
 
-from live_analysis_worker import analysis_priority
+from live_analysis_worker import analysis_priority,file_revision
+with tempfile.TemporaryDirectory() as tmp:
+    f=Path(tmp)/'observation.json'
+    assert file_revision(f)==0
+    f.write_text('{}')
+    assert file_revision(f)==f.stat().st_mtime_ns
+    f.unlink()
+    assert file_revision(f)==0
 at=now
 older=(at+timedelta(minutes=2),'old',None,None)
 urgent=(at+timedelta(minutes=7),'urgent',None,None)
