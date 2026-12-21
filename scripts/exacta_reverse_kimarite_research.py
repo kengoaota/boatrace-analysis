@@ -488,6 +488,7 @@ def main():
     rival_stats = defaultdict(Counter)
     rival_pairs = Counter()
     rival_trials = Counter()
+    additional_stats = defaultdict(lambda: {"settled": 0, "hits": 0, "stake": 0, "revenue": 0, "additional_races": 0, "additional_hits": 0, "additional_revenue": 0})
     swap_history = defaultdict(Counter)
     swap_diagnostics = defaultdict(Counter)
     gate_summary = defaultdict(blank)
@@ -691,6 +692,18 @@ def main():
             candidate_sets["segment_adaptive"] = candidate_sets[segment_method]
             proposed = candidate_sets["conditional_reverse"]
             changed = proposed != reference
+            for g in ("all", day, "venue:" + venue):
+                stat = additional_stats[g]
+                stat["settled"] += 1
+                stat["stake"] += 500 + (100 if changed else 0)
+                stat["additional_races"] += int(changed)
+                hit_any = outcome["winning"] in reference or (changed and outcome["winning"] == replacement)
+                if hit_any:
+                    stat["hits"] += 1
+                    stat["revenue"] += outcome["payout"]
+                if changed and outcome["winning"] == replacement:
+                    stat["additional_hits"] += 1
+                    stat["additional_revenue"] += outcome["payout"]
             gain = int(changed and outcome["winning"] in proposed and outcome["winning"] not in reference)
             loss = int(changed and outcome["winning"] in reference and outcome["winning"] not in proposed)
             # Explanatory labels are descriptive; only pre-race labels are used for the gate.
@@ -865,6 +878,10 @@ def main():
             "agreement": dict(values["agreement"]),
         }
     report = {
+        "additional_ticket_research": {
+            "groups": {name: rates(row) for name, row in additional_stats.items()},
+            "scope": "five-ticket reference plus at most one pre-deadline eligible reverse ticket; 100 yen per ticket; observational retrospective simulation; no ticket refund adjustment"
+        },
         "swap_error_analysis": {
             "diagnostics": {name: dict(row) for name, row in swap_diagnostics.items()},
             "prior_day_history_gate": {name: rates(row) for name, row in gate_summary.items()},
