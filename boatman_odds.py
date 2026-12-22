@@ -14,8 +14,9 @@ from early_odds_policy import quote_coverage
 
 JST = ZoneInfo('Asia/Tokyo')
 LABELS = {'odds3t': '3連単', 'odds3f': '3連複', 'odds2tf': '2連単・2連複'}
-VENUES = ('桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江',
-          '尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村')
+from venue_identity import VENUE_NAMES
+
+VENUES = VENUE_NAMES
 PROVIDER = 'boatman-ai'
 _blocked = False
 
@@ -185,3 +186,4 @@ def fetch(day, venue, race, market, deadline, planned=None, seconds=22):
         # Failure is an audit event only. Do not emit an apparent quote.
         return dict(value, reason=f'{type(exc).__name__}: {exc}'[:250], finished_at=stamp(datetime.now(JST)),
                     source_access_denied=_blocked)
+
