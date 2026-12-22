@@ -38,10 +38,16 @@ jobs:
           python="$RUNNER_TEMP/boat-venv/bin/python"
           git fetch --no-tags --depth=1 origin refs/heads/boatrace-live:refs/remotes/origin/boatrace-live
 
+          # Odds-only cycles use today and yesterday (external source status).
+          # Keep the full Git tree/index so publishing preserves historical files.
+          today=$(TZ=Asia/Tokyo date +%F)
+          yesterday=$(TZ=Asia/Tokyo date -d yesterday +%F)
           declare -A lane_pids=()
           for lane in odds2tf odds3t odds3f; do
             data_dir="$RUNNER_TEMP/boatrace-live-$lane"
-            git worktree add --detach "$data_dir" origin/boatrace-live
+            git worktree add --detach --no-checkout "$data_dir" origin/boatrace-live
+            git -C "$data_dir" sparse-checkout set --cone "live/$today" "live/$yesterday"
+            git -C "$data_dir" reset --hard HEAD
           done
 
           run_lane() {
