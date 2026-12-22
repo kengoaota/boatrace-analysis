@@ -120,6 +120,7 @@ def fetch_exhibition(day, venue, race, deadline):
 
 def schedule(root, day, previous):
     from race_timetable import enrich
+    from venue_identity import validate_race_identity
     index, received, url = request('pay', day)
     races = race_index(index, day)
     # The first successful morning index is independent of later payout-only rows.
@@ -130,9 +131,12 @@ def schedule(root, day, previous):
         old = previous.get(key, {})
         # The official payout index switches completed races from clock to payout.
         cutoff = enrich(root,day,key,row,old,morning.get(key,{}),received,read)
-        found[key] = dict(row, **cutoff,
+        candidate = dict(row, **cutoff,
                           start_jst=None, start_status='official source only exposes betting cutoff',
                           status='result_posted' if row.get('result_posted') else 'scheduled')
+        # Never publish a race under a different venue code or display identity.
+        validate_race_identity(key, candidate)
+        found[key] = candidate
     for key in previous.keys()-found.keys():
         found[key] = dict(previous[key], status='removed_from_official_index')
     payload = {'date': day.isoformat(), 'source': url, 'updated_at': stamp(received), 'races': found}
