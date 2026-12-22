@@ -40,7 +40,9 @@ def text(path):
         free(archive)
 
 MARKETS = ('単勝','複勝','２連単','２連複','３連単','３連複','拡連複')
-VENUES = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split()
+from venue_identity import VENUE_NAMES
+
+VENUES = VENUE_NAMES
 DIGITS = str.maketrans('０１２３４５６７８９Ｒ：','0123456789R:')
 NUMBER = r'(\d{1,3}\.\d{2})'
 PROGRAM_LINE = re.compile(r'^([1-6])\s+(\d{4})(.*?)\d{2}.{2}\s*\d{2}([AB][12])\s*'
@@ -132,3 +134,4 @@ def validate(boats, lanes, pay):
     if any(set(pay.get(k,{}))!=e or min(pay[k].values())<70 for k,e in zip(MARKETS,expected)):
         return '7券種の通常払戻未照合'
     return '分析対象'
+
