@@ -1,4 +1,8 @@
 """Regression tests for the independent exact-third model."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from model.third_place_independent import predict
 
 
