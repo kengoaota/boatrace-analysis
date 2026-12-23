@@ -1,6 +1,6 @@
 """Research additive exacta candidates linked to third-place top-two forecasts."""
 from __future__ import annotations
-import argparse, json
+import argparse, json, math, re
 from collections import Counter, defaultdict
 from pathlib import Path
 from exacta_full30_selector import reconstructed_methods
@@ -10,7 +10,27 @@ from third_exacta_conditional import (
 
 THRESHOLDS = (0.35, 0.40, 0.45, 0.50)
 K_VALUES = (1, 2)
-BASE_STAKE = 500
+\ndef timed_odds(day, race):
+    cutoff = str(race.get("cutoff", ""))
+    hhmm = cutoff[11:16].replace(":", "") if len(cutoff) >= 16 else ""
+    if not hhmm:
+        return {}
+    for slot in (15, 9):
+        raw = git_json(BASE_REF, f"live/{day}/timed/{race.get('key')}/{hhmm}-{slot:02d}.json") or {}
+        odds = raw.get("pages", {}).get("odds2tf", {}).get("exacta", {}).get("odds", {})
+        if isinstance(odds, dict) and odds:
+            out = {}
+            for key, value in odds.items():
+                digits = re.findall(r"[1-6]", str(key))
+                if len(digits) >= 2 and digits[0] != digits[1]:
+                    try:
+                        out[f"{digits[0]}-{digits[1]}"] = float(value)
+                    except (TypeError, ValueError):
+                        pass
+            if out:
+                return out
+    return {}
+BASE_
 ADD_STAKE = 100
 
 
@@ -103,11 +123,14 @@ def main():
             else:
                 full = base_values
             third_prob = {int(boat): float(probs.get(str(boat), 0) or 0) for boat in range(1, 7)}
+            market_odds = timed_odds(day, race)
             def soft_score(pair):
-                # Third-place candidates are evidence, not hard exclusions:
-                # either candidate can still finish 1st/2nd in an upset.
+                # Third-place candidates are evidence, not hard exclusions.
                 residual = sum(third_prob.get(int(boat), 0.0) for boat in pair.split("-"))
-                return full[pair]["probability"] / (1.0 + 2.0 * residual)
+                probability_score = full[pair]["probability"] / (1.0 + 2.0 * residual)
+                odds = min(max(market_odds.get(pair, 0.0), 0.0), 100.0)
+                value_bonus = 1.0 + 0.25 * math.log1p(odds)
+                return probability_score * value_bonus
             pool = [pair for pair in full if pair not in base]
             pool.sort(key=lambda pair: (-soft_score(pair), full[pair]["rank"], pair))
             base_hit = outcome[0] in base
