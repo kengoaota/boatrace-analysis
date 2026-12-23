@@ -2,7 +2,7 @@ name: X20 dependent G-source live monitor
 on:
   push:
     branches: [main]
-    paths: ['scripts/race_alert.py','scripts/independent_live.py','scripts/research_shadow.py','fast_live.py','.github/workflows/independent-live.yml','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/axis_eight.py','scripts/research_monitor_window.py','scripts/monitor_input_signature.py','scripts/monitor_delta.sh','model/**']
+    paths: ['scripts/race_alert.py','scripts/independent_live.py','scripts/research_shadow.py','scripts/merge_third_place_today.py','fast_live.py','.github/workflows/independent-live.yml','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/axis_eight.py','scripts/research_monitor_window.py','scripts/monitor_input_signature.py','scripts/monitor_delta.sh','model/**']
   schedule:
     # Fallback only. The active worker polls for 5.5 hours; this also
     # recovers late 8-minute exhibition snapshots after an earlier miss.
@@ -114,7 +114,7 @@ jobs:
               if [[ -n "$remote_main" && "$remote_main" != "$checked_main" ]]; then
                 if timeout 30s git fetch --quiet --no-tags --depth=1 origin refs/heads/main; then
                   incoming="$(git rev-parse FETCH_HEAD)"
-                  if git diff --quiet "$source_head" "$incoming" -- scripts/race_alert.py scripts/independent_live.py scripts/x20_research_bridge.py scripts/research_monitor_window.py scripts/monitor_input_signature.py scripts/monitor_delta.sh model .github/workflows/independent-live.yml; then
+                  if git diff --quiet "$source_head" "$incoming" -- scripts/race_alert.py scripts/independent_live.py scripts/research_shadow.py scripts/merge_third_place_today.py scripts/x20_research_bridge.py scripts/research_monitor_window.py scripts/monitor_input_signature.py scripts/monitor_delta.sh model .github/workflows/independent-live.yml; then
                     checked_main="$incoming"
                   else
                     restart_requested=1
@@ -172,6 +172,9 @@ jobs:
                     last_failed="$signature"
                     retry_after=$((SECONDS+90))
                   fi
+                fi
+                if [[ "$(python scripts/merge_third_place_today.py "$out")" == updated ]]; then
+                  DELTA_DIRTY=1
                 fi
                 # X20 must see newly recorded G even when the live inputs have not changed.
                 x_signature="$signature:$g_generation"
