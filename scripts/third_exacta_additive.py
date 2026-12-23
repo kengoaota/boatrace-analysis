@@ -10,7 +10,8 @@ from third_exacta_conditional import (
 
 THRESHOLDS = (0.35, 0.40, 0.45, 0.50)
 K_VALUES = (1, 2)
-\ndef timed_odds(day, race):
+
+def timed_odds(day, race):
     cutoff = str(race.get("cutoff", ""))
     hhmm = cutoff[11:16].replace(":", "") if len(cutoff) >= 16 else ""
     if not hhmm:
@@ -190,7 +191,8 @@ def main():
     }
     target = Path(args.out)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+    target.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "
+")
     print(json.dumps({"baseline": report["baseline"], "additive": report["additive"], "diagnostics": report["diagnostics"]}, ensure_ascii=False))
 
 
