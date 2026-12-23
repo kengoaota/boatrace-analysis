@@ -55,6 +55,7 @@ def main():
     diagnostics = Counter()
     daily = defaultdict(lambda: {name: blank() for name in totals})
     examples = []
+    high_examples = []
 
     for day in days(args.start, args.end):
         exacta_day = git_json(BASE_REF, f"live/{day}/exacta_latest.json") or {}
@@ -107,6 +108,17 @@ def main():
             ]
             pool.sort(key=lambda pair: (-full[pair]["probability"], full[pair]["rank"], pair))
             base_hit = outcome[0] in base
+            if outcome[1] in ranked and not base_hit and outcome[2] >= 10000:
+                high_examples.append({
+                    "day": day, "key": key, "winning": outcome[0], "payout": outcome[2],
+                    "third_boats": ranked, "base": base,
+                    "winning_in_union": outcome[0] in full,
+                    "union_rank": full.get(outcome[0], {}).get("rank"),
+                    "union_top5": list(full)[:5],
+                    "source_presence": [name for name, values in reconstructed.items()
+                                        if outcome[0] in values],
+                    "candidate_pool_top5": pool[:5],
+                })
             third_hit = outcome[1] in ranked
             diagnostics["settled"] += 1
             diagnostics["third_top2_hits"] += int(third_hit)
@@ -147,6 +159,7 @@ def main():
         "diagnostics": dict(diagnostics),
         "daily": {d: {k: rates(v) for k, v in rows.items()} for d, rows in sorted(daily.items())},
         "examples": examples,
+        "high_payout_examples": high_examples,
         "adoption_gate": "research only; retain the original five unless forward validation confirms added ROI and no unacceptable hit-rate dilution",
     }
     target = Path(args.out)
