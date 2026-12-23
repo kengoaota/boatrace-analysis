@@ -39,7 +39,11 @@ def slot_pages(slot):
 OPTIONAL=set()
 def optional_page(slot,page):
     return page in OPTIONAL
-LIMITS={'odds3f':4,'odds3t':4,'two_boat':4,'preview':2,'exhibition':2,'entry':2,'result':1,'closing':1,'schedule':1,'timetable':2,'archive':1,'delayed':1}
+# Keep a dedicated exhibition lane for the three nearest races.  The old
+# two-worker cap could leave the protected 9-minute snapshot waiting behind a
+# slow request from another venue; the global admission limit still bounds
+# official-site concurrency.
+LIMITS={'odds3f':4,'odds3t':4,'two_boat':4,'preview':2,'exhibition':3,'entry':2,'result':1,'closing':1,'schedule':1,'timetable':2,'archive':1,'delayed':1}
 def group(page):
     return page if page in ('odds3f','odds3t') else 'two_boat' if page=='odds2tf' else 'entry' if page=='racelist' else 'preview'
 
