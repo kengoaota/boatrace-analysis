@@ -1,5 +1,6 @@
 """Read-only prospective A-H reference inference, with explicit per-family history coverage."""
 import argparse,sys,json,gzip,hashlib,re,unicodedata
+from collections import defaultdict
 from pathlib import Path
 from datetime import date,datetime,timedelta
 import numpy as np,joblib
@@ -7,6 +8,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from scripts.research_shadow import records,entry,parse_results,put,read,summarize
 from model.preview_policy import select_preview
 from model.runtime import JST
+from model.third_place_independent import predict as predict_third_place
 from model.trifecta import settle
 from model.exhibition14_dual import settle_trio
 POLICY='independent-AH-live-v1'
@@ -19,6 +21,36 @@ def selected_models(raw):
     return names
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def norm(x):return unicodedata.normalize('NFKC',str(x)).strip()
+
+def third_place_history(state):
+    """Convert the saved finish history into the independent G-model shape."""
+    history=defaultdict(list)
+    for record in (state or {}).get('finishes',[]):
+        try:
+            _,venue,_,rows=record
+            for row in rows:
+                lane,registration,finish,start=(list(row)+[None]*4)[:4]
+                history[(int(venue),int(registration))].append(
+                    (int(lane),int(finish),None,float(start) if start is not None else None)
+                )
+        except (TypeError,ValueError,IndexError):
+            continue
+    return history
+
+def third_place_payload(prediction):
+    """Serialize the entry-only fallback without pretending it is a 120-order model."""
+    return {
+        'ranked_boats':[int(x) for x in prediction.get('ranked_boats',[])[:2]],
+        'candidate':prediction.get('candidate'),
+        'decision':prediction.get('decision'),
+        'probabilities':prediction.get('probabilities'),
+        'evidence':prediction.get('evidence'),
+    }
+
+def prediction_payload(name,prediction):
+    if name=='G_independent_positions' and isinstance(prediction,dict):
+        return third_place_payload(prediction)
+    return summarize(prediction)
 def winners(raw):
     """Return unique positive 3t/3f winners; no inferred winners from finishes."""
     out={'3連単':set(),'3連複':set()}
@@ -117,7 +149,7 @@ def run(a):
     m=read(a.linear/'manifest.json',{});lp=a.linear/'linear.json'
     if sha(lp)!=m['files']['linear.json']:raise ValueError('linear checksum mismatch')
     weights=read(lp);verified=set(m['verified'])
-    state_manifest=read(a.state/'manifest.json',{});state_ready=False;models=None;idx=None;coverage={};history_error=None
+    state_manifest=read(a.state/'manifest.json',{});state_ready=False;models=None;idx=None;coverage={};history_error=None;third_history={}
     if state_manifest:
         try:
             for name in ('history.json.gz','linear.json','G.joblib'):
@@ -125,6 +157,7 @@ def run(a):
             if sha(a.state/'linear.json')!=sha(lp):raise ValueError('linear state differs')
             st=json.loads(gzip.decompress((a.state/'history.json.gz').read_bytes()))
             coverage=append_history(st,date.fromisoformat(state_manifest['history_through']),a.live,today,datetime.now(JST),a.recovered)
+            third_history=third_place_history(st)
             idx=indices(st);models=joblib.load(a.state/'G.joblib');state_ready=True
         except (OSError,ValueError,KeyError,TypeError) as e:history_error=str(e)
     else:history_error='full feature parity state not yet exported'
@@ -149,8 +182,20 @@ def run(a):
         if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut and len(saved)<len(active):
             rr=records(root,key,rev);b,e=entry(root,key,rr,now);preview=select_preview(rr,cut,now)
             if b:
-                x=base(b,v);q={}
+                x=base(b,v);q={};entry_only_third=False
                 if 'E_venue' in active and 'E_venue' in verified:q['E_venue']=linear_predict(np.concatenate([x[:,:6],x[:,13:157]],axis=1),weights['E_venue'])
+                # Do not make the user wait for the optional exhibition pass.
+                # The independent third-place model can produce a prospective
+                # entry/history-only forecast before the eight-minute point;
+                # replace it with the exhibition-aware result when available.
+                if 'G_independent_positions' in active and state_ready and not preview:
+                    try:
+                        fallback=predict_third_place(b, v, third_history, preview=None, weather=None)
+                        if fallback.get('ranked_boats'):
+                            q['G_independent_positions']=fallback
+                            entry_only_third=True
+                    except (KeyError,TypeError,ValueError,ArithmeticError) as ex:
+                        reason='entry-only third-place fallback failed: '+str(ex)
                 if preview:
                     times=np.array([float(z['exhibition_time']) for z in sorted(preview['preview']['boats'],key=lambda z:int(z['boat']))])
                     raw=(times.mean()-times)/.1
@@ -175,7 +220,9 @@ def run(a):
                         history_dependent=name not in ('E_venue','D_equipment')
                         incomplete=history_dependent and any(c['result_missing'] or c['entry_missing'] or c['exhibition_missing'] or c['payout_missing'] for c in coverage.values())
                         if name in ('Q','T1','T2','T3','U','V') and chain.get('course_incomplete'):incomplete=True
-                        row=dict(key=key,model=name,policy=POLICY,status='saved',virtual_only=True,odds_used=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex,history_through=str(today-timedelta(days=1)) if history_dependent and not incomplete else state_manifest.get('history_through') if history_dependent else None,history_status='coverage_limited_reference' if incomplete else 'verified_prior_day' if history_dependent else 'not_required',history_coverage=coverage if history_dependent else {},source_sha=a.source_sha,**summarize(p))
+                        history_status='entry_only_fallback' if name=='G_independent_positions' and entry_only_third else 'coverage_limited_reference' if incomplete else 'verified_prior_day' if history_dependent else 'not_required'
+                        row=dict(key=key,model=name,policy=POLICY,status='saved',virtual_only=True,odds_used=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex,history_through=str(today-timedelta(days=1)) if history_dependent and not incomplete else state_manifest.get('history_through') if history_dependent else None,history_status=history_status,history_coverage=coverage if history_dependent else {},source_sha=a.source_sha,**prediction_payload(name,p))
+                        if entry_only_third and name=='G_independent_positions':row['forecast_mode']='entry_history_only_fallback'
                         put(dest/'predictions'/key/rev/(name+'.json'),row,immutable=True);saved[name]=row
             else:reason='entry unavailable'
         if reason=='waiting for predeadline observations' and now>=cut:
