@@ -174,13 +174,18 @@ def evaluate_day(day_root: Path, history) -> dict:
     reference_counts = defaultdict(int)
     archive_source = None
     archive_entries = {}
-    if not (day_root / "morning_entries").is_dir():
+    scheduled_races = race_keys(day_root)
+    needs_archive = any(
+        not (day_root / "morning_entries" / f"{key}.json").is_file()
+        for key, _, _ in scheduled_races
+    )
+    if needs_archive:
         try:
             archive_source, archive_entries = official_archive_boats(day)
         except Exception as exc:
             archive_source = f"unavailable: {type(exc).__name__}: {exc}"
 
-    for key, schedule_row, cutoff in race_keys(day_root):
+    for key, schedule_row, cutoff in scheduled_races:
         venue_text, race_text = key.split("-", 1)
         venue, race = int(venue_text), int(race_text)
         entry_path = day_root / "morning_entries" / f"{key}.json"
