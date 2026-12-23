@@ -153,7 +153,7 @@ jobs:
             if delta_sync_snapshot live-snapshot boatrace-live "$tips"; then
               if ! python scripts/research_monitor_window.py live-snapshot/live; then echo 'Race window finished'; break; fi
               live_sha="$(git -C live-snapshot rev-parse HEAD)"
-              if signature="$(python scripts/monitor_input_signature.py --repo live-snapshot --mode independent --state "$(cat "$state/.delta-source" 2>/dev/null || true)" --state "$(cat "$recovered/.delta-source" 2>/dev/null || true)" --state "$(cat "$context/.delta-source" 2>/dev/null || true)")"; then
+              if signature="$(python scripts/monitor_input_signature.py --repo live-snapshot --mode independent --state "$(cat "$state/.delta-source" 2>/dev/null || true)" --state "$(cat "$recovered/.delta-source" 2>/dev/null || true)")"; then
                 # Re-evaluate every minute so the 20-minute predeadline window
                 # is not skipped when no new input file arrives.
                 window_tick="$(TZ=Asia/Tokyo date +%Y%m%d%H%M)"
