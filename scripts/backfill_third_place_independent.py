@@ -14,6 +14,8 @@ import unicodedata
 from collections import defaultdict, deque
 from datetime import date, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.request import urlopen
 
 from model.history import load_history
 from model.third_place_independent import predict
@@ -39,6 +41,14 @@ def parse_cutoff(day: str, value: object) -> datetime | None:
 
 
 def parse_entry_boats(entry: dict) -> dict:
+    if entry.get("source_kind") == "official_B_program":
+        try:
+            boats = {int(lane): tuple(values) for lane, values in entry.get("archive_boats", {}).items()}
+            if set(boats) == set(range(1, 7)) and all(len(values) == 6 for values in boats.values()):
+                return boats
+        except (TypeError, ValueError):
+            pass
+        return {}
     boats = {}
     tables = entry.get("tables") or []
     if not tables or not tables[0]:
@@ -60,6 +70,28 @@ def parse_entry_boats(entry: dict) -> dict:
             int(match.group(1)), match.group(2), n, local, motor, hull
         )
     return boats
+
+
+def official_archive_boats(day: str) -> tuple[str, dict]:
+    url = f"https://www.boatrace.jp/owpc/pc/race/B/{day[:7].replace('-', '')}/b{day[2:].replace('-', '')}.lzh"
+    from model.archives import program, text
+    with TemporaryDirectory() as temp:
+        path = Path(temp) / "program.lzh"
+        with urlopen(url, timeout=30) as response:
+            raw = response.read(2_000_001)
+        if len(raw) > 2_000_000:
+            raise ValueError("official B program exceeded size limit")
+        path.write_bytes(raw)
+        programs = program(text(path))
+    converted = {}
+    for (venue, race), boats in programs.items():
+        if set(boats) != set(range(1, 7)):
+            continue
+        converted[f"{venue:02}-{race:02}"] = {
+            str(lane): [values[0], values[2], values[3], values[4], values[5], values[6]]
+            for lane, values in boats.items()
+        }
+    return url, converted
 
 
 def parse_result(result: dict) -> tuple[int | None, dict[int, float]]:
@@ -139,6 +171,14 @@ def evaluate_day(day_root: Path, history) -> dict:
     day = day_root.name
     rows = []
     counts = defaultdict(int)
+    reference_counts = defaultdict(int)
+    archive_source = None
+    archive_entries = {}
+    if not (day_root / "morning_entries").is_dir():
+        try:
+            archive_source, archive_entries = official_archive_boats(day)
+        except Exception as exc:
+            archive_source = f"unavailable: {type(exc).__name__}: {exc}"
 
     for key, schedule_row, cutoff in race_keys(day_root):
         venue_text, race_text = key.split("-", 1)
@@ -146,6 +186,8 @@ def evaluate_day(day_root: Path, history) -> dict:
         entry_path = day_root / "morning_entries" / f"{key}.json"
         result_path = day_root / "results" / f"{key}.json"
         entry = read_json(entry_path)
+        if not entry and key in archive_entries:
+            entry = {"source": archive_source, "source_kind": "official_B_program", "status": "reference", "archive_boats": archive_entries[key]}
         result = read_json(result_path)
         third, starts = parse_result(result)
 
@@ -178,6 +220,29 @@ def evaluate_day(day_root: Path, history) -> dict:
             record["excluded_reason"] = "official_result_missing"
         elif third is None:
             record["excluded_reason"] = "official_third_place_unavailable"
+        elif entry.get("source_kind") == "official_B_program" and len(boats) == 6:
+            prediction = predict(boats, venue, history, preview=None, weather=None)
+            candidate = prediction.get("candidate")
+            decision = prediction.get("decision")
+            hit = bool(candidate is not None and candidate == third)
+            record.update({
+                "status": "reference_only",
+                "model": prediction.get("model"),
+                "decision": decision,
+                "candidate": candidate,
+                "ranked_boats": prediction.get("ranked_boats"),
+                "probabilities": prediction.get("probabilities"),
+                "history_evidence": prediction.get("evidence"),
+                "hit": hit,
+                "reference_reason": "official B-program has no preserved pre-cutoff fetch timestamp",
+            })
+            reference_counts["evaluated"] += 1
+            reference_counts["candidate_hit"] += int(hit)
+            if decision == "watch":
+                reference_counts["watch"] += 1
+                reference_counts["watch_hit"] += int(hit)
+            else:
+                reference_counts["skip"] += 1
         elif not pre_cutoff:
             record["excluded_reason"] = "entry_not_before_cutoff"
         elif len(boats) != 6:
@@ -219,6 +284,8 @@ def evaluate_day(day_root: Path, history) -> dict:
 
     evaluated = counts["evaluated"]
     watch = counts["watch"]
+    reference_evaluated = reference_counts["evaluated"]
+    reference_watch = reference_counts["watch"]
     return {
         "date": day,
         "mode": "walk_forward_entry_only",
@@ -238,6 +305,15 @@ def evaluate_day(day_root: Path, history) -> dict:
             "watch_hit_rate_pct": round(100 * counts["watch_hit"] / watch, 2) if watch else None,
             "candidate_hits": counts["candidate_hit"],
             "watch_hits": counts["watch_hit"],
+        },
+        "reference_metrics": {
+            "evaluated_races": reference_evaluated,
+            "watch_predictions": reference_watch,
+            "candidate_hit_rate_pct": round(100 * reference_counts["candidate_hit"] / reference_evaluated, 2) if reference_evaluated else None,
+            "watch_hit_rate_pct": round(100 * reference_counts["watch_hit"] / reference_watch, 2) if reference_watch else None,
+            "candidate_hits": reference_counts["candidate_hit"],
+            "watch_hits": reference_counts["watch_hit"],
+            "archive_source": archive_source,
         },
         "exclusion_counts": {
             key.removeprefix("excluded_"): value
@@ -269,6 +345,10 @@ def main() -> None:
     candidate_hits = sum(item["metrics"]["candidate_hits"] for item in reports)
     watch = sum(item["metrics"]["watch_predictions"] for item in reports)
     watch_hits = sum(item["metrics"]["watch_hits"] for item in reports)
+    reference_evaluated = sum(item["reference_metrics"]["evaluated_races"] for item in reports)
+    reference_candidate_hits = sum(item["reference_metrics"]["candidate_hits"] for item in reports)
+    reference_watch = sum(item["reference_metrics"]["watch_predictions"] for item in reports)
+    reference_watch_hits = sum(item["reference_metrics"]["watch_hits"] for item in reports)
     payload = {
         "generated_at": datetime.now().astimezone().isoformat(),
         "start": args.start,
@@ -284,6 +364,15 @@ def main() -> None:
             "watch_hit_rate_pct": round(100 * watch_hits / watch, 2) if watch else None,
             "candidate_hits": candidate_hits,
             "watch_hits": watch_hits,
+        },
+        "reference_metrics": {
+            "evaluated_races": reference_evaluated,
+            "candidate_hit_rate_pct": round(100 * reference_candidate_hits / reference_evaluated, 2) if reference_evaluated else None,
+            "watch_predictions": reference_watch,
+            "watch_hit_rate_pct": round(100 * reference_watch_hits / reference_watch, 2) if reference_watch else None,
+            "candidate_hits": reference_candidate_hits,
+            "watch_hits": reference_watch_hits,
+            "not_in_formal_denominator": True,
         },
         "days": reports,
     }
