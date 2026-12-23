@@ -10,6 +10,7 @@ import argparse
 import datetime as dt
 import json
 import re
+import unicodedata
 import subprocess
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -39,7 +40,8 @@ def days(start: str, end: str):
 
 
 def digits(value):
-    return re.sub(r"[^0-9]", "", str(value or ""))
+    normalized = unicodedata.normalize("NFKC", str(value or ""))
+    return re.sub(r"[^0-9]", "", normalized)
 
 
 def parse_result(raw):
