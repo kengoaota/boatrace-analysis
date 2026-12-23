@@ -40,9 +40,7 @@ jobs:
       - name: Optimize accuracy-first policy
         run: |
           set -euo pipefail
-          PYTHONPATH=. python scripts/optimize_third_place_policy.py \\
-            --input research/third_place_independent_backfill_20261223.json \\
-            --output research/third_place_independent_policy_20261223.json
+          PYTHONPATH=. python scripts/optimize_third_place_policy.py --input research/third_place_independent_backfill_20261223.json --output research/third_place_independent_policy_20261223.json
       - name: Publish report
         run: |
           set -euo pipefail
