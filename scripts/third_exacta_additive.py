@@ -131,7 +131,8 @@ def main():
                 probability_score = full[pair]["probability"] / (1.0 + 2.0 * residual)
                 odds = min(max(market_odds.get(pair, 0.0), 0.0), 100.0)
                 value_bonus = 1.0 + 0.25 * math.log1p(odds)
-                return probability_score * value_bonus
+                reverse_bonus = 1.75 if int(pair[0]) != 1 else 1.0
+                return probability_score * value_bonus * reverse_bonus
             pool = [pair for pair in full if pair not in base]
             pool.sort(key=lambda pair: (-soft_score(pair), full[pair]["rank"], pair))
             base_hit = outcome[0] in base
