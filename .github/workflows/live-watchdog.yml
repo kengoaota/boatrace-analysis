@@ -30,9 +30,48 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          # Never interrupt an active monitor or queue a duplicate.
-          active="$(gh run list --workflow collect-live.yml --limit 30 --json status --jq '[.[]|select(.status!="completed")]|length')"
-          if [ "$active" != 0 ]; then echo "Collector already active"; exit 0; fi
+          # Keep a healthy live session untouched. Recover only a genuinely stale
+          # scheduled/workflow-run collector; manual probes are never interrupted.
+          runs="$(gh run list --workflow collect-live.yml --limit 30 --json databaseId,status,event,createdAt)"
+          live_run="$(jq -r '[.[] | select(.status=="in_progress" and (.event=="schedule" or .event=="workflow_run")) | .databaseId][0] // empty' <<<"$runs")"
+          if [ -n "$live_run" ]; then
+            day="$(TZ=Asia/Tokyo date +%F)"
+            if gh api "repos/$GH_REPO/contents/live/$day/collector_status.json?ref=boatrace-live" --jq .content | base64 -d > /tmp/collector_status.json; then
+              stale="$(python3 - <<'PY'
+          import datetime as dt,json
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          try:
+              data=json.loads(Path('/tmp/collector_status.json').read_text())
+              stamp=dt.datetime.fromisoformat(str(data.get('at','')))
+              now=dt.datetime.now(ZoneInfo('Asia/Tokyo'))
+              print('1' if (now-stamp).total_seconds()>210 else '0')
+          except (OSError,TypeError,ValueError):
+              print('1')
+          PY
+              )"
+            else
+              stale=1
+            fi
+            if [ "$stale" = 0 ]; then
+              echo "Collector active with fresh heartbeat; queued successor is expected"
+              exit 0
+            fi
+            echo "Collector heartbeat stale; cancelling run $live_run"
+            gh run cancel "$live_run" || true
+            exit 0
+          fi
+          queued_run="$(jq -r '[.[] | select(.status!="completed") | .databaseId][0] // empty' <<<"$runs")"
+          if [ -n "$queued_run" ]; then
+            created="$(jq -r --arg id "$queued_run" '.[] | select((.databaseId|tostring)==$id) | .createdAt' <<<"$runs")"
+            age=$(( $(date +%s) - $(date -d "$created" +%s) ))
+            if [ "$age" -lt 900 ]; then
+              echo "Collector successor queued for ${age}s"
+              exit 0
+            fi
+            echo "Stale queued collector; cancelling run $queued_run"
+            gh run cancel "$queued_run" || true
+          fi
           day="$(TZ=Asia/Tokyo date +%F)"
           if ! gh api "repos/$GH_REPO/contents/live/$day/schedule.json?ref=boatrace-live" --jq .content | base64 -d > /tmp/races.json; then
             echo '{}' > /tmp/races.json
