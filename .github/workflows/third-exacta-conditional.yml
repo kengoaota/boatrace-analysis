@@ -1,0 +1,48 @@
+name: Third-place linked exacta research
+
+on:
+  push:
+    branches:
+      - codex/third-exacta-conditional-v1-20261223
+    paths:
+      - scripts/third_exacta_conditional.py
+      - .github/workflows/third-exacta-conditional.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: third-place-linked-exacta-research
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+        with:
+          ref: codex/third-exacta-conditional-v1-20261223
+          fetch-depth: 0
+      - name: Fetch frozen live inputs
+        run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags origin \
+            boatrace-live:refs/remotes/origin/boatrace-live \
+            research-independent-live:refs/remotes/origin/research-independent-live
+      - name: Run all-race conditional backtest
+        run: |
+          set -euo pipefail
+          python scripts/third_exacta_conditional.py \
+            --start 2026-12-14 --end 2026-12-23
+      - name: Publish research report only
+        run: |
+          set -euo pipefail
+          git add research/third_exacta_conditional_v1.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions \
+            -c user.email=github-actions@github.com \
+            commit -m "Publish third-place linked exacta backtest"
+          git push origin HEAD:codex/third-exacta-conditional-v1-20261223
