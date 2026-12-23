@@ -17,10 +17,10 @@ permissions:
   issues: write
 concurrency:
   group: independent-ah-prospective
-  # A stalled monitor must not block the corrected monitor indefinitely.
-  # Forecast files are published incrementally, so replacing the monitor is
-  # safe and lets the latest collector inputs be processed immediately.
-  cancel-in-progress: true
+  # Keep one long-lived monitor alive so collector completion events cannot
+  # cancel it before the next predeadline forecast is published. GitHub keeps
+  # only one pending replacement for this group.
+  cancel-in-progress: false
 jobs:
   monitor:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
