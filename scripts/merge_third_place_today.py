@@ -39,6 +39,14 @@ def write_if_changed(path: Path, payload: dict) -> bool:
 
 
 def ranked_from_probabilities(values: object) -> list[int]:
+    if isinstance(values, dict):
+        try:
+            return [int(boat) for boat, _ in sorted(
+                ((int(boat), float(probability)) for boat, probability in values.items()),
+                key=lambda item: (-item[1], item[0])
+            )[:2]]
+        except (TypeError, ValueError):
+            return []
     if not isinstance(values, list) or len(values) != len(ORDERS):
         return []
     marginal = [0.0] * 6
@@ -48,6 +56,18 @@ def ranked_from_probabilities(values: object) -> list[int]:
     except (TypeError, ValueError):
         return []
     return sorted(range(1, 7), key=lambda boat: (-marginal[boat - 1], boat))[:2]
+
+
+def ranked_from_source(source: dict) -> list[int]:
+    saved = source.get("ranked_boats")
+    if isinstance(saved, list):
+        try:
+            ranked = [int(boat) for boat in saved if 1 <= int(boat) <= 6]
+            if len(ranked) >= 2:
+                return ranked[:2]
+        except (TypeError, ValueError):
+            pass
+    return ranked_from_probabilities(source.get("probabilities"))
 
 
 def main() -> int:
@@ -82,7 +102,7 @@ def main() -> int:
             continue
         revision = str(cutoff)[11:16].replace(":", "")
         source = read(day_root / "predictions" / key / revision / "G_independent_positions.json")
-        ranked = ranked_from_probabilities(source.get("probabilities"))
+        ranked = ranked_from_source(source)
         if len(ranked) != 2:
             continue
         row = {
@@ -91,8 +111,8 @@ def main() -> int:
             "race": int(key[3:]),
             "cutoff": cutoff,
             "ranked_boats": ranked,
-            "candidate": None,
-            "decision": "watch",
+            "candidate": source.get("candidate"),
+            "decision": source.get("decision", "watch"),
             "status": "saved",
             "model": "G_independent_positions",
             "source": "research-independent-live",
@@ -101,6 +121,8 @@ def main() -> int:
             "exhibition_fetched_at": g.get("exhibition_fetched_at"),
             "virtual_only": True,
         }
+        if source.get("forecast_mode"):
+            row["forecast_mode"] = source["forecast_mode"]
         by_key[key] = row
         added += 1
     if not added:
