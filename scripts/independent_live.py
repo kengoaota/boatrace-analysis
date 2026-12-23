@@ -230,10 +230,15 @@ def run(a):
             if prev.get('cutoff')==cut.isoformat():
                 old=prev.get('methods',{}).get('G_independent_positions',{}).get('reason')
                 if old and old!='waiting for predeadline observations':reason=old
-        latest.append(dict(key=key,cutoff=cut.isoformat(),methods={n:(
-            saved[n] if n=='G_independent_positions' and isinstance(saved[n].get('probabilities'),dict)
-            else {k:v for k,v in saved[n].items() if k!='probabilities'}
-        ) if n in saved else dict(status='pending' if now<cut else 'unavailable',reason=reason)) for n in active}))
+        methods={}
+        for n in active:
+            if n not in saved:
+                methods[n]=dict(status='pending' if now<cut else 'unavailable',reason=reason)
+            elif n=='G_independent_positions' and isinstance(saved[n].get('probabilities'),dict):
+                methods[n]=saved[n]
+            else:
+                methods[n]={k:v for k,v in saved[n].items() if k!='probabilities'}
+        latest.append(dict(key=key,cutoff=cut.isoformat(),methods=methods))
     put(dest/'latest.json',dict(date=str(today),policy=POLICY,virtual_only=True,history_coverage=coverage,feature_state_ready=state_ready,history_error=history_error,chain_status=chain.get('status'),course_coverage=chain.get('coverage'),races=sorted(latest,key=lambda x:(x['cutoff'],x['key']))))
     print(json.dumps(dict(date=str(today),active_models=active,feature_state_ready=state_ready,history_error=history_error,coverage=coverage,saved={n:sum(r['methods'][n]['status']=='saved' for r in latest) for n in active}),ensure_ascii=False))
     for dd in (today-timedelta(days=1),today):
@@ -268,4 +273,5 @@ if __name__=='__main__':
     p.add_argument('--source-sha',required=True)
     p.add_argument('--models',default='')
     run(p.parse_args())
+
 
