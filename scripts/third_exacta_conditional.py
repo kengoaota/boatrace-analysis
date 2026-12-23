@@ -184,7 +184,7 @@ def main():
             third = third_by_key.get(key)
             if not outcome or not third:
                 continue
-            ranked_boats = [int(x) for x in third.get("ranked_boats", []) if str(x).isdigit() and 1 <= int(x) <= 6]
+            ranked_boats = [int(x) for x in third.get("ranked_boats") or [] if str(x).isdigit() and 1 <= int(x) <= 6]
             if len(ranked_boats) < 2:
                 continue
             ranked_boats = ranked_boats[:2]
