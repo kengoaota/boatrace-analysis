@@ -37,10 +37,16 @@ jobs:
             --start 2026-12-01 \
             --end 2026-12-23 \
             --output research/third_place_independent_backfill_20261223.json
+      - name: Optimize accuracy-first policy
+        run: |
+          set -euo pipefail
+          PYTHONPATH=. python scripts/optimize_third_place_policy.py \\
+            --input research/third_place_independent_backfill_20261223.json \\
+            --output research/third_place_independent_policy_20261223.json
       - name: Publish report
         run: |
           set -euo pipefail
-          git add research/third_place_independent_backfill_20261223.json
+          git add research/third_place_independent_backfill_20261223.json research/third_place_independent_policy_20261223.json
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name=github-actions \
             -c user.email=github-actions@github.com \
