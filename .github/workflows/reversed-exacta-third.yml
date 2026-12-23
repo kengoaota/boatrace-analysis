@@ -1,0 +1,48 @@
+name: Reversed exacta plus predicted third research
+
+on:
+  push:
+    branches:
+      - codex/reversed-exacta-third-v1-20261223
+    paths:
+      - scripts/reversed_exacta_third.py
+      - .github/workflows/reversed-exacta-third.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: reversed-exacta-third-research
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+        with:
+          ref: codex/reversed-exacta-third-v1-20261223
+          fetch-depth: 0
+      - name: Fetch frozen inputs
+        run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags origin \
+            boatrace-live:refs/remotes/origin/boatrace-live \
+            research-independent-live:refs/remotes/origin/research-independent-live
+      - name: Run reversed exacta third research
+        run: |
+          set -euo pipefail
+          python scripts/reversed_exacta_third.py \
+            --start 2026-12-14 --end 2026-12-23
+      - name: Publish report
+        run: |
+          set -euo pipefail
+          git add research/reversed_exacta_third_v1.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions \
+            -c user.email=github-actions@github.com \
+            commit -m "Publish reversed exacta third research"
+          git push origin HEAD:codex/reversed-exacta-third-v1-20261223
