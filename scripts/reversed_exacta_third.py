@@ -180,8 +180,10 @@ def main():
             diagnostics["reverse_pair_and_third_hit"] += int(pattern)
             diagnostics["high_payout_races"] += int(outcome["trifecta_payout"] >= 10000)
             diagnostics["high_payout_pattern_hits"] += int(pattern and outcome["trifecta_payout"] >= 10000)
+            probabilities = third.get("probabilities") or {}
             third_confidence = sum(
-                float(value or 0) for value in (third.get("probabilities") or [])[:2]
+                float(probabilities.get(str(boat), probabilities.get(boat, 0)) or 0)
+                for boat in ranked
             )
             example = {
                 "day": day, "key": key, "base_exacta": base,
