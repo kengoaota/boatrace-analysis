@@ -122,12 +122,19 @@ def main():
     parser.add_argument("--out", default="research/reversed_exacta_third_v1.json")
     args = parser.parse_args()
 
+    # threshold is the summed probability of the two saved third-place candidates.
+    # None keeps the original unfiltered candidate set.
     configs = {
-        "reverse_top1_third1": (1, 1),
-        "reverse_top3_third1": (3, 1),
-        "reverse_top5_third1": (5, 1),
-        "reverse_top3_third2": (3, 2),
-        "reverse_top5_third2": (5, 2),
+        "reverse_top1_third1": (1, 1, None),
+        "reverse_top3_third1": (3, 1, None),
+        "reverse_top5_third1": (5, 1, None),
+        "reverse_top3_third2": (3, 2, None),
+        "reverse_top5_third2": (5, 2, None),
+        "reverse_top3_third2_t45": (3, 2, 0.45),
+        "reverse_top3_third2_t50": (3, 2, 0.50),
+        "reverse_top3_third2_t55": (3, 2, 0.55),
+        "reverse_top3_third2_t60": (3, 2, 0.60),
+        "reverse_top5_third2_t50": (5, 2, 0.50),
     }
     totals = {name: blank() for name in configs}
     daily = defaultdict(lambda: {name: blank() for name in configs})
@@ -173,15 +180,22 @@ def main():
             diagnostics["reverse_pair_and_third_hit"] += int(pattern)
             diagnostics["high_payout_races"] += int(outcome["trifecta_payout"] >= 10000)
             diagnostics["high_payout_pattern_hits"] += int(pattern and outcome["trifecta_payout"] >= 10000)
+            third_confidence = sum(
+                float(value or 0) for value in (third.get("probabilities") or [])[:2]
+            )
+            example = {
+                "day": day, "key": key, "base_exacta": base,
+                "third_boats": ranked, "third_confidence": round(third_confidence, 4),
+                "winning_trifecta": outcome["trifecta"],
+                "trifecta_payout": outcome["trifecta_payout"],
+            }
             if pattern and len(pattern_examples) < 40:
-                pattern_examples.append({
-                    "day": day, "key": key, "base_exacta": base,
-                    "third_boats": ranked, "winning_trifecta": outcome["trifecta"],
-                    "trifecta_payout": outcome["trifecta_payout"],
-                })
+                pattern_examples.append(example)
             if pattern and outcome["trifecta_payout"] >= 10000 and len(high_examples) < 40:
-                high_examples.append(pattern_examples[-1])
-            for name, (pair_count, third_count) in configs.items():
+                high_examples.append(example)
+            for name, (pair_count, third_count, threshold) in configs.items():
+                if threshold is not None and third_confidence < threshold:
+                    continue
                 picks = unique_reverse_candidates(base, ranked, pair_count, third_count)
                 result = evaluate(picks, outcome)
                 add(totals[name], result)
