@@ -16,6 +16,7 @@ from collect_live import JST, stamp, write_json
 from .history import load_history
 from .wind import reference_weather
 from .preview_policy import select_preview
+from .third_place_independent import predict as predict_independent_third
 
 DIR = Path(__file__).parent
 COMBOS = list(combinations(range(1, 7), 3))
@@ -257,7 +258,9 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
     preview=preview_page['preview'] if preview_page else None
     # Wind direction is reference metadata; speed and wave are still inputs.
     weather,weather_status,wind_reference=reference_weather(root,venue,race,preview)
-    ba,ex,full=features(boat_data(entry),venue,history,preview,weather)
+    boats=boat_data(entry)
+    ba,ex,full=features(boats,venue,history,preview,weather)
+    third_place_independent=predict_independent_third(boats,venue,history,preview,weather)
     late=choices.get(venue,'base_global').split('_')[-1]
     mix=float(late) if late!='global' else 0.0
     morning=(1-mix)*probabilities(ba,w['late_base_global'])+mix*probabilities(ba,w[f'late_base_{venue}'])
@@ -301,6 +304,7 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
     record={
         'venue':venue,'race':race,'cutoff':stamp(cutoff),'calculated_at':stamp(now),
         'model':'v0.3','model_policy':'fixed, E_soft_combo shadow (independent holdout pending)',
+        'third_place_independent':third_place_independent,
         'weather_input_status':weather_status,
         'wind_direction_reference':wind_reference,
         'feature_policy':'v0.3-direction-neutral-v1',
