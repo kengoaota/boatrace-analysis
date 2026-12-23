@@ -254,3 +254,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# trigger research workflow after workflow installation
