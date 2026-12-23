@@ -31,7 +31,7 @@ def timed_odds(day, race):
             if out:
                 return out
     return {}
-BASE_
+BASE_STAKE = 500
 ADD_STAKE = 100
 
 
