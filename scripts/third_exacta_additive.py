@@ -191,8 +191,7 @@ def main():
     }
     target = Path(args.out)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "
-")
+    target.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\\n")
     print(json.dumps({"baseline": report["baseline"], "additive": report["additive"], "diagnostics": report["diagnostics"]}, ensure_ascii=False))
 
 
