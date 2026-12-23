@@ -1,0 +1,42 @@
+name: Independent exact-third backfill
+
+on:
+  push:
+    branches:
+      - "codex/third-place-backfill-20261223"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: independent-third-backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch official live data branch
+        run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags origin boatrace-live:refs/remotes/origin/boatrace-live
+          git worktree add --detach ../boatrace-live-data origin/boatrace-live
+      - name: Install numeric dependency
+        run: python -m pip install --disable-pip-version-check --quiet numpy
+      - name: Run walk-forward backfill
+        run: |
+          set -euo pipefail
+          python scripts/backfill_third_place_independent.py             --data-root ../boatrace-live-data/live             --start 2026-12-01             --end 2026-12-23             --output research/third_place_independent_backfill_20261223.json
+      - name: Publish report
+        run: |
+          set -euo pipefail
+          git add research/third_place_independent_backfill_20261223.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=github-actions             -c user.email=github-actions@github.com             commit -m "Publish independent exact-third backfill"
+          git push origin HEAD
