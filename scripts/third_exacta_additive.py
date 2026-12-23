@@ -81,9 +81,22 @@ def main():
             if len(base) != 5:
                 continue
             reconstructed = reconstructed_methods(day, race)
-            reconstructed_values = reconstructed.get("exacta_market_15m") or reconstructed.get("exacta_market") or {}
-            if reconstructed_values:
-                ordered_values = sorted(reconstructed_values.items(), key=lambda item: (-float(item[1]), item[0]))
+            union_scores = defaultdict(float)
+            union_support = Counter()
+            for source_values in reconstructed.values():
+                if not source_values:
+                    continue
+                peak = max(float(value) for value in source_values.values())
+                if peak <= 0:
+                    continue
+                for pair, value in source_values.items():
+                    union_scores[pair] += float(value) / peak
+                    union_support[pair] += 1
+            if union_scores:
+                ordered_values = sorted(
+                    union_scores.items(),
+                    key=lambda item: (-item[1], -union_support[item[0]], item[0])
+                )
                 full = {pair: {"probability": float(value), "rank": rank}
                         for rank, (pair, value) in enumerate(ordered_values)}
             else:
