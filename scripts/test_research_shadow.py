@@ -22,4 +22,8 @@ with tempfile.TemporaryDirectory() as d:
     p=Path(d)/'saved.json';put(p,{'a':1},True);put(p,{'a':2},True);assert read(p)=={'a':1}
     try:advance({},date(2026,12,6),Path(d),date(2026,12,8));raise AssertionError('missing history admitted')
     except ValueError:pass
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d);(root/'timed'/'01-01').mkdir(parents=True)
+    (root/'timed'/'01-01'/'1200-09.json').write_text('{"slot":9}')
+    assert records(root,'01-01','1200')[3].get('slot')==9
 print('shadow cutoff, immutable save, normalization, parsing and missing-history tests OK')
