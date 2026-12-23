@@ -16,6 +16,7 @@ from collect_live import JST, stamp, write_json
 from .history import load_history
 from .wind import reference_weather
 from .preview_policy import select_preview
+from .third_place_precision import third_marginals, select as select_third_place
 
 DIR = Path(__file__).parent
 COMBOS = list(combinations(range(1, 7), 3))
@@ -293,6 +294,10 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
     p['fixed']=p[EXPERTS[default]] if rule else None
     p['E']=weights@np.stack([p[k] for k in EXPERTS[:4]]) if all_experts else None
     expert={k:choose(prob,odds,ratio,rule) for k,prob in p.items()}
+    # Independent third-place-only shadow output; existing tickets are unchanged.
+    third_ordered = ordered_probabilities(ba, w['late_base_global'])
+    third_probability = third_marginals(third_ordered, ORDERS)
+    third_shadow = select_third_place(third_probability)
     formal=bool(selected and selected.get('slot')==prediction_slot and all(
         0<=selected['pages'][page].get('delay_seconds',999)<=55 for page in ('odds3f','odds3t')
     ) and datetime.fromisoformat(selected['planned_at']) <= now
@@ -315,6 +320,8 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
         'exhibition_reference':None if probs_B_ref is None else KEYS[int(probs_B_ref.argmax())],
         'experts':expert,'adaptive_weights':dict(zip(EXPERTS[:4],weights.tolist())),
         'adaptive_observations':counts,'venue_rule':rule and {k:rule[k] for k in ('type','kind','adj','cap','cutoff')},
+        'third_place_precision':dict(third_shadow, model='third-place-marginal-v1', shadow_only=True,
+                                    probabilities=[float(x) for x in third_probability]),
     }
     if not formal:
         record['display']=dict(expert['fixed'],decision='hold',
@@ -422,10 +429,17 @@ def publish_day(root, only_key=None, summary_only=False):
     latest=[]
     for key,row in races.items():
         deadline=(row.get('deadline_jst') or '').replace(':','')
+        prediction=None
+        if deadline:
+            for name in (f'formal-{deadline}.json', f'reference-{deadline}.json'):
+                candidate=read_json(root/'prediction_timed'/key/name,{})
+                if candidate:
+                    prediction=candidate
+                    break
         latest.append({**row,'key':key,
                        'flexible_market_trifecta':read_json(root/'flexible_market_trifecta'/key/f'{deadline}.json') if deadline else None,
                        'comparison_weather_free':read_json(root/'comparison_weather_free'/key/f'{deadline}.json') if deadline else None,
-                       'prediction':None})
+                       'prediction':prediction})
     payload={'date':root.name,'model':'exacta-priority-live-v1',
              'active_trifecta_methods':['current','previous'],'feature_history_through':through,
              'entry_only_coverage':{'scheduled':0,
