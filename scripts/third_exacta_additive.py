@@ -102,11 +102,14 @@ def main():
                         for rank, (pair, value) in enumerate(ordered_values)}
             else:
                 full = base_values
-            pool = [
-                pair for pair, row in full.items()
-                if pair not in base and not any(int(x) in set(ranked) for x in pair.split("-"))
-            ]
-            pool.sort(key=lambda pair: (-full[pair]["probability"], full[pair]["rank"], pair))
+            third_prob = {int(boat): float(probs.get(str(boat), 0) or 0) for boat in range(1, 7)}
+            def soft_score(pair):
+                # Third-place candidates are evidence, not hard exclusions:
+                # either candidate can still finish 1st/2nd in an upset.
+                residual = sum(third_prob.get(int(boat), 0.0) for boat in pair.split("-"))
+                return full[pair]["probability"] / (1.0 + 2.0 * residual)
+            pool = [pair for pair in full if pair not in base]
+            pool.sort(key=lambda pair: (-soft_score(pair), full[pair]["rank"], pair))
             base_hit = outcome[0] in base
             if outcome[1] in ranked and not base_hit and outcome[2] >= 10000:
                 high_examples.append({
