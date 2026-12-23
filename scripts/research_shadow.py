@@ -49,7 +49,11 @@ def parse_results(raw):
     if set(finish)!=LANES or {x[1] for x in finish.values()}!=LANES:return None
     return {l:(reg,f,starts.get(l)) for l,(reg,f) in finish.items()}
 def records(root,key,rev):
-    return [read(root/'timed'/key/f'{rev}-{s:02}.json',{}) for s in (20,15,10,8)]+[read(root/'exhibition_live'/key/f'{rev}.json',{})]
+    # The live collector's protected first-pass exhibition is the 9-minute
+    # snapshot.  Keep it in the shared reader so the independent G model can
+    # publish as soon as that snapshot arrives instead of waiting for the
+    # optional standalone exhibition request or the later 8-minute pass.
+    return [read(root/'timed'/key/f'{rev}-{s:02}.json',{}) for s in (20,15,10,9,8)]+[read(root/'exhibition_live'/key/f'{rev}.json',{})]
 def entry(root,key,rec,limit):
     choices=[read(root/f/f'{key}.json',{}) for f in ('morning_entries','recovery_entries')]+[x.get('pages',{}).get('racelist',{}) for x in rec]
     for a in choices:
