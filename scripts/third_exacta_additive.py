@@ -3,13 +3,15 @@ from __future__ import annotations
 import argparse, json
 from collections import Counter, defaultdict
 from pathlib import Path
+from exacta_full30_selector import reconstructed_methods
 from third_exacta_conditional import (
     BASE_REF, THIRD_REF, days, git_json, parse_result, rows_to_values
 )
 
 THRESHOLDS = (0.35, 0.40, 0.45, 0.50)
 K_VALUES = (1, 2)
-STAKE = 500
+BASE_STAKE = 500
+ADD_STAKE = 100
 
 
 def blank():
@@ -26,7 +28,7 @@ def eval_picks(picks, outcome):
     if not outcome:
         return row
     row["settled"] = 1
-    row["stake"] = len(picks) * STAKE
+    row["stake"] = BASE_STAKE + max(0, len(picks) - 5) * ADD_STAKE
     if outcome[0] in picks:
         row["hits"] = 1
         row["revenue"] = outcome[2]
@@ -74,10 +76,18 @@ def main():
             probs = third.get("probabilities") or {}
             confidence = sum(float(probs.get(str(x), 0) or 0) for x in ranked)
             method = race.get("methods", {}).get("exacta_market_15m") or race.get("methods", {}).get("exacta_market") or {}
-            full = rows_to_values(method)
-            base = list(full)[:5]
+            base_values = rows_to_values(method)
+            base = list(base_values)[:5]
             if len(base) != 5:
                 continue
+            reconstructed = reconstructed_methods(day, race)
+            reconstructed_values = reconstructed.get("exacta_market_15m") or reconstructed.get("exacta_market") or {}
+            if reconstructed_values:
+                ordered_values = sorted(reconstructed_values.items(), key=lambda item: (-float(item[1]), item[0]))
+                full = {pair: {"probability": float(value), "rank": rank}
+                        for rank, (pair, value) in enumerate(ordered_values)}
+            else:
+                full = base_values
             pool = [
                 pair for pair, row in full.items()
                 if pair not in base and not any(int(x) in set(ranked) for x in pair.split("-"))
@@ -118,7 +128,7 @@ def main():
         "production_changed": False,
         "date_range": [args.start, args.end],
         "scope": "all settled races with saved exacta top-five and saved independent third-place top-two",
-        "parameters": {"thresholds": THRESHOLDS, "added_ticket_counts": K_VALUES, "stake_per_ticket": STAKE},
+        "parameters": {"thresholds": THRESHOLDS, "added_ticket_counts": K_VALUES, "base_stake": BASE_STAKE, "added_ticket_stake": ADD_STAKE},
         "baseline": rates(totals["baseline_5"]),
         "additive": {k: rates(v) for k, v in totals.items() if k != "baseline_5"},
         "diagnostics": dict(diagnostics),
