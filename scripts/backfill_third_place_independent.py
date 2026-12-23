@@ -73,7 +73,7 @@ def parse_entry_boats(entry: dict) -> dict:
 
 
 def official_archive_boats(day: str) -> tuple[str, dict]:
-    url = f"https://www.boatrace.jp/owpc/pc/race/B/{day[:7].replace('-', '')}/b{day[2:].replace('-', '')}.lzh"
+    url = f"https://www1.mbrace.or.jp/od2/B/{day[:7].replace('-', '')}/b{day[2:].replace('-', '')}.lzh"
     from model.archives import program, text
     with TemporaryDirectory() as temp:
         path = Path(temp) / "program.lzh"
