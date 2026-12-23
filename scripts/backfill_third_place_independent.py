@@ -221,6 +221,22 @@ def evaluate_day(day_root: Path, history) -> dict:
 
         if not entry:
             record["excluded_reason"] = "morning_entry_missing"
+        elif (not result or third is None) and len(boats) == 6 and (
+            entry.get("source_kind") == "official_B_program" or pre_cutoff
+        ):
+            prediction = predict(boats, venue, history, preview=None, weather=None)
+            record.update({
+                "status": "prediction_only",
+                "model": prediction.get("model"),
+                "decision": prediction.get("decision"),
+                "candidate": prediction.get("candidate"),
+                "ranked_boats": prediction.get("ranked_boats"),
+                "probabilities": prediction.get("probabilities"),
+                "history_evidence": prediction.get("evidence"),
+                "hit": None,
+                "prediction_only": True,
+                "prediction_only_reason": "official_result_missing" if not result else "official_third_place_unavailable",
+            })
         elif not result:
             record["excluded_reason"] = "official_result_missing"
         elif third is None:
