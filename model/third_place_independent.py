@@ -4,7 +4,7 @@ This model intentionally excludes odds, the five exacta methods, x20, and
 the existing trifecta models.  It is a shadow-only output until walk-forward
 evaluation demonstrates stable precision.
 """
-from math import exp, sqrt
+from math import exp, log, sqrt
 
 
 def _clip(value, lower=0.0, upper=1.0):
@@ -72,7 +72,7 @@ def _weather_middle_adjustment(weather, boat):
         return .5
 
 
-def predict(boats, venue, history, preview=None, weather=None):
+def predict(boats, venue, history, preview=None, weather=None, trifecta_odds=None):
     """Return an independent exact-third-place shadow prediction."""
     if set(boats) != set(range(1, 7)):
         return {"status": "unavailable", "reason": "six_boats_required"}
@@ -108,6 +108,43 @@ def predict(boats, venue, history, preview=None, weather=None):
     top, second = ranked[:2]
     enough_history = evidence[top]["history_rows"] >= 8
     qualified = probabilities[top] >= .25 and probabilities[top] - probabilities[second] >= .035 and enough_history
+
+    # Balance precision with payout quality only when a complete 3T book exists.
+    # The probability model remains dominant; this is a modest value correction,
+    # never an odds-only long-shot selector.
+    payout_proxy = {boat: None for boat in range(1, 7)}
+    value_scores = dict(probabilities)
+    odds_used = False
+    if isinstance(trifecta_odds, dict):
+        buckets = {boat: [] for boat in range(1, 7)}
+        for key, quote in trifecta_odds.items():
+            try:
+                parts = tuple(int(x) for x in str(key).split("-"))
+                if len(parts) == 3 and len(set(parts)) == 3 and parts[-1] in buckets and 1 <= float(quote):
+                    buckets[parts[-1]].append(float(quote))
+            except (TypeError, ValueError):
+                continue
+        if all(len(values) >= 10 for values in buckets.values()):
+            logs = {boat: sum(log(value) for value in values) / len(values)
+                    for boat, values in buckets.items()}
+            center = sum(logs.values()) / 6
+            payout_proxy = {boat: exp(logs[boat] - center) for boat in buckets}
+            # 20% value weight / 80% probability weight.
+            value_scores = {
+                boat: probabilities[boat] ** .80 * payout_proxy[boat] ** .20
+                for boat in probabilities
+            }
+            odds_used = True
+    balanced_ranked = sorted(value_scores, key=lambda boat: (-value_scores[boat], boat))
+    balanced_top = balanced_ranked[0]
+    # Do not move to a payout-favored boat unless its probability remains close
+    # to the probability leader.
+    selected = balanced_top if (
+        odds_used and probabilities[balanced_top] >= probabilities[top] * .80
+    ) else top
+    selection_mode = "probability_only"
+    if odds_used and selected == balanced_top and selected != top:
+        selection_mode = "probability_value_balanced"
     return {
         "status": "ready",
         "model": "exact-third-independent-v1",
@@ -115,12 +152,17 @@ def predict(boats, venue, history, preview=None, weather=None):
         "inputs": {
             "five_way_used": False,
             "x20_used": False,
-            "market_odds_used": False,
+            "market_odds_used": odds_used,
             "trifecta_model_used": False,
         },
         "probabilities": {str(boat): round(probabilities[boat], 6) for boat in range(1, 7)},
+        "payout_proxy": {str(boat): None if payout_proxy[boat] is None else round(payout_proxy[boat], 6)
+                         for boat in range(1, 7)},
+        "value_scores": {str(boat): round(value_scores[boat], 8) for boat in range(1, 7)},
         "ranked_boats": ranked,
-        "candidate": top if qualified else None,
+        "balanced_ranked_boats": balanced_ranked,
+        "selection_mode": selection_mode,
+        "candidate": selected if qualified else None,
         "decision": "watch" if qualified else "skip",
         "reason": "exact-third threshold met" if qualified else "confidence, margin, or history threshold unmet",
         "evidence": {str(boat): evidence[boat] for boat in range(1, 7)},
