@@ -113,8 +113,11 @@ def predict(boats, venue, history, preview=None, weather=None, trifecta_odds=Non
     # The probability model remains dominant; this is a modest value correction,
     # never an odds-only long-shot selector.
     payout_proxy = {boat: None for boat in range(1, 7)}
+    target_band_proxy = {boat: None for boat in range(1, 7)}
+    target_band_share = {boat: None for boat in range(1, 7)}
     value_scores = dict(probabilities)
     odds_used = False
+    target_band_used = False
     if isinstance(trifecta_odds, dict):
         buckets = {boat: [] for boat in range(1, 7)}
         for key, quote in trifecta_odds.items():
@@ -135,6 +138,36 @@ def predict(boats, venue, history, preview=None, weather=None, trifecta_odds=Non
                 for boat in probabilities
             }
             odds_used = True
+            # The observed failure is concentrated in the 10-99x payout band.
+            # Use only quotes in that band for the value correction when every
+            # third-place bucket has enough observations.  This keeps the
+            # under-10x behavior probability-led instead of chasing long shots.
+            band_buckets = {
+                boat: [value for value in values if 10 <= value < 100]
+                for boat, values in buckets.items()
+            }
+            if all(len(values) >= 4 for values in band_buckets.values()):
+                band_logs = {
+                    boat: sum(log(value) for value in values) / len(values)
+                    for boat, values in band_buckets.items()
+                }
+                band_center = sum(band_logs.values()) / 6
+                target_band_proxy = {
+                    boat: exp(band_logs[boat] - band_center)
+                    for boat in band_buckets
+                }
+                target_band_share = {
+                    boat: len(band_buckets[boat]) / len(buckets[boat])
+                    for boat in buckets
+                }
+                # Band fit is capped to a modest 20% weight; probability
+                # remains dominant and the existing 80% safety gate applies.
+                value_scores = {
+                    boat: probabilities[boat] ** .80
+                    * target_band_proxy[boat] ** .20
+                    for boat in probabilities
+                }
+                target_band_used = True
     balanced_ranked = sorted(value_scores, key=lambda boat: (-value_scores[boat], boat))
     balanced_top = balanced_ranked[0]
     # Do not move to a payout-favored boat unless its probability remains close
@@ -143,7 +176,9 @@ def predict(boats, venue, history, preview=None, weather=None, trifecta_odds=Non
         odds_used and probabilities[balanced_top] >= probabilities[top] * .80
     ) else top
     selection_mode = "probability_only"
-    if odds_used and selected == balanced_top and selected != top:
+    if target_band_used and selected == balanced_top and selected != top:
+        selection_mode = "probability_target_band_balanced"
+    elif odds_used and selected == balanced_top and selected != top:
         selection_mode = "probability_value_balanced"
     return {
         "status": "ready",
@@ -153,11 +188,19 @@ def predict(boats, venue, history, preview=None, weather=None, trifecta_odds=Non
             "five_way_used": False,
             "x20_used": False,
             "market_odds_used": odds_used,
+            "target_payout_band": "10-99x",
+            "target_band_odds_used": target_band_used,
             "trifecta_model_used": False,
         },
         "probabilities": {str(boat): round(probabilities[boat], 6) for boat in range(1, 7)},
         "payout_proxy": {str(boat): None if payout_proxy[boat] is None else round(payout_proxy[boat], 6)
                          for boat in range(1, 7)},
+        "target_band_proxy": {str(boat): None if target_band_proxy[boat] is None
+                              else round(target_band_proxy[boat], 6)
+                              for boat in range(1, 7)},
+        "target_band_share": {str(boat): None if target_band_share[boat] is None
+                              else round(target_band_share[boat], 6)
+                              for boat in range(1, 7)},
         "value_scores": {str(boat): round(value_scores[boat], 8) for boat in range(1, 7)},
         "ranked_boats": ranked,
         "balanced_ranked_boats": balanced_ranked,
@@ -167,3 +210,4 @@ def predict(boats, venue, history, preview=None, weather=None, trifecta_odds=Non
         "reason": "exact-third threshold met" if qualified else "confidence, margin, or history threshold unmet",
         "evidence": {str(boat): evidence[boat] for boat in range(1, 7)},
     }
+
