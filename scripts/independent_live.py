@@ -38,15 +38,46 @@ def third_place_history(state):
             continue
     return history
 
+def third_place_odds(root, key, cutoff, now):
+    """Return only a complete, pre-cutoff 3T quote book.
+
+    The value correction must never consume a quote captured after the race
+    cutoff.  Missing or partial books deliberately fall back to the
+    probability-only third-place rank.
+    """
+    payload=read(root/'current_odds_reference'/key/'odds3t.json',{})
+    if not isinstance(payload,dict) or payload.get('status')!='saved':
+        return None
+    if payload.get('matrix_complete') is not True:
+        return None
+    try:
+        fetched=datetime.fromisoformat(str(payload.get('fetched_at')))
+    except (TypeError,ValueError):
+        return None
+    if not (fetched < cutoff and fetched <= now):
+        return None
+    odds=payload.get('odds')
+    if not isinstance(odds,dict) or len(odds)!=120:
+        return None
+    return odds
+
 def third_place_payload(prediction):
     """Serialize the entry-only fallback without pretending it is a 120-order model."""
-    return {
-        'ranked_boats':[int(x) for x in prediction.get('ranked_boats',[])[:2]],
+    payload={
+        'ranked_boats':[int(x) for x in prediction.get('ranked_boats',[])[:3]],
         'candidate':prediction.get('candidate'),
         'decision':prediction.get('decision'),
         'probabilities':prediction.get('probabilities'),
         'evidence':prediction.get('evidence'),
     }
+    for name in (
+        'probability_ranked_boats', 'balanced_ranked_boats', 'roi_ranked_boats',
+        'value_scores', 'payout_proxy', 'target_band_proxy',
+        'target_band_share', 'inputs', 'selection_mode', 'model', 'reason',
+    ):
+        if name in prediction:
+            payload[name]=prediction[name]
+    return payload
 
 def third_linked_recovery(root, key, cutoff, third):
     """Select one additional exacta pick from the frozen same-race exacta book."""
@@ -194,6 +225,7 @@ def run(a):
             if s:saved[name]=s
         if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut and len(saved)<len(active):
             rr=records(root,key,rev);b,e=entry(root,key,rr,now);preview=select_preview(rr,cut,now)
+            third_odds=third_place_odds(root,key,cut,now)
             if b:
                 x=base(b,v);q={};entry_only_third=False
                 if 'E_venue' in active and 'E_venue' in verified:q['E_venue']=linear_predict(np.concatenate([x[:,:6],x[:,13:157]],axis=1),weights['E_venue'])
@@ -203,7 +235,7 @@ def run(a):
                 # replace it with the exhibition-aware result when available.
                 if 'G_independent_positions' in active and state_ready and not preview:
                     try:
-                        fallback=predict_third_place(b, v, third_history, preview=None, weather=None)
+                        fallback=predict_third_place(b, v, third_history, preview=None, weather=None, trifecta_odds=third_odds)
                         if fallback.get('ranked_boats'):
                             q['G_independent_positions']=fallback
                             entry_only_third=True
@@ -216,6 +248,11 @@ def run(a):
                     if state_ready:
                         zz=build(b,v,times,idx,today.toordinal())
                         full=predict(zz,weights,models)
+                        if 'G_independent_positions' in active:
+                            q['G_independent_positions']=predict_third_place(
+                                b, v, third_history, preview=preview['preview'],
+                                weather=None, trifecta_odds=third_odds,
+                            )
                         for name in state_manifest['verified']:
                             if name in active and name in full:q[name]=full[name]
                         if needs_chain:
@@ -236,7 +273,7 @@ def run(a):
                         if name in ('Q','T1','T2','T3','U','V') and chain.get('course_incomplete'):incomplete=True
                         history_status='entry_only_fallback' if name=='G_independent_positions' and entry_only_third else 'coverage_limited_reference' if incomplete else 'verified_prior_day' if history_dependent else 'not_required'
                         payload=prediction_payload(name,p,linked=linked if name=='G_independent_positions' else None)
-                        row=dict(key=key,model=name,policy=POLICY,status='saved',virtual_only=True,odds_used=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex,history_through=str(today-timedelta(days=1)) if history_dependent and not incomplete else state_manifest.get('history_through') if history_dependent else None,history_status=history_status,history_coverage=coverage if history_dependent else {},source_sha=a.source_sha,**payload)
+                        row=dict(key=key,model=name,policy=POLICY,status='saved',virtual_only=True,odds_used=bool(third_odds) if name=='G_independent_positions' else False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex,history_through=str(today-timedelta(days=1)) if history_dependent and not incomplete else state_manifest.get('history_through') if history_dependent else None,history_status=history_status,history_coverage=coverage if history_dependent else {},source_sha=a.source_sha,**payload)
                         if entry_only_third and name=='G_independent_positions':row['forecast_mode']='entry_history_only_fallback'
                         put(dest/'predictions'/key/rev/(name+'.json'),row,immutable=True);saved[name]=row
             else:reason='entry unavailable'

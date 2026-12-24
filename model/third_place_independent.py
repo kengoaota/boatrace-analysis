@@ -1,8 +1,10 @@
 """Independent exact-third-place model.
 
-This model intentionally excludes odds, the five exacta methods, x20, and
-the existing trifecta models.  It is a shadow-only output until walk-forward
-evaluation demonstrates stable precision.
+This model remains independent of the five exacta methods, x20, and the
+existing trifecta models.  When a complete pre-cutoff 3T quote book is
+available, the displayed third-lane rank receives a capped market-value
+correction.  Probability remains the main signal so the model does not chase
+long shots solely because their odds are high.
 """
 from math import exp, log, sqrt
 
@@ -109,9 +111,9 @@ def predict(boats, venue, history, preview=None, weather=None, trifecta_odds=Non
     enough_history = evidence[top]["history_rows"] >= 8
     qualified = probabilities[top] >= .25 and probabilities[top] - probabilities[second] >= .035 and enough_history
 
-    # Balance precision with payout quality only when a complete 3T book exists.
-    # The probability model remains dominant; this is a modest value correction,
-    # never an odds-only long-shot selector.
+    # Balance precision with payout quality only when a complete pre-cutoff 3T
+    # book exists.  The probability model remains dominant; this is a capped
+    # value correction, never an odds-only long-shot selector.
     payout_proxy = {boat: None for boat in range(1, 7)}
     target_band_proxy = {boat: None for boat in range(1, 7)}
     target_band_share = {boat: None for boat in range(1, 7)}
@@ -161,7 +163,8 @@ def predict(boats, venue, history, preview=None, weather=None, trifecta_odds=Non
                     for boat in buckets
                 }
                 # Band fit is capped to a modest 20% weight; probability
-                # remains dominant and the existing 80% safety gate applies.
+                # remains dominant and the candidate safety gate still
+                # requires the probability leader to be sufficiently close.
                 value_scores = {
                     boat: probabilities[boat] ** .80
                     * target_band_proxy[boat] ** .20
@@ -171,18 +174,19 @@ def predict(boats, venue, history, preview=None, weather=None, trifecta_odds=Non
     balanced_ranked = sorted(value_scores, key=lambda boat: (-value_scores[boat], boat))
     balanced_top = balanced_ranked[0]
     # Do not move to a payout-favored boat unless its probability remains close
-    # to the probability leader.
+    # to the probability leader.  The displayed rank still uses all three
+    # value-ranked candidates when the quote book is complete.
     selected = balanced_top if (
-        odds_used and probabilities[balanced_top] >= probabilities[top] * .80
+        odds_used and probabilities[balanced_top] >= probabilities[top] * .70
     ) else top
     selection_mode = "probability_only"
-    if target_band_used and selected == balanced_top and selected != top:
-        selection_mode = "probability_target_band_balanced"
-    elif odds_used and selected == balanced_top and selected != top:
-        selection_mode = "probability_value_balanced"
+    display_ranked = ranked
+    if odds_used:
+        display_ranked = balanced_ranked
+        selection_mode = "roi_target_band_balanced" if target_band_used else "roi_market_balanced"
     return {
         "status": "ready",
-        "model": "exact-third-independent-v1",
+        "model": "exact-third-independent-v2-roi-balanced",
         "shadow_only": True,
         "inputs": {
             "five_way_used": False,
@@ -191,6 +195,8 @@ def predict(boats, venue, history, preview=None, weather=None, trifecta_odds=Non
             "target_payout_band": "10-99x",
             "target_band_odds_used": target_band_used,
             "trifecta_model_used": False,
+            "roi_priority": odds_used,
+            "roi_value_weight": .20,
         },
         "probabilities": {str(boat): round(probabilities[boat], 6) for boat in range(1, 7)},
         "payout_proxy": {str(boat): None if payout_proxy[boat] is None else round(payout_proxy[boat], 6)
@@ -202,12 +208,18 @@ def predict(boats, venue, history, preview=None, weather=None, trifecta_odds=Non
                               else round(target_band_share[boat], 6)
                               for boat in range(1, 7)},
         "value_scores": {str(boat): round(value_scores[boat], 8) for boat in range(1, 7)},
-        "ranked_boats": ranked,
+        "ranked_boats": display_ranked,
+        "probability_ranked_boats": ranked,
         "balanced_ranked_boats": balanced_ranked,
+        "roi_ranked_boats": display_ranked,
         "selection_mode": selection_mode,
         "candidate": selected if qualified else None,
         "decision": "watch" if qualified else "skip",
-        "reason": "exact-third threshold met" if qualified else "confidence, margin, or history threshold unmet",
+        "reason": (
+            "ROI-balanced exact-third threshold met" if qualified and odds_used
+            else "exact-third threshold met" if qualified
+            else "confidence, margin, or history threshold unmet"
+        ),
         "evidence": {str(boat): evidence[boat] for boat in range(1, 7)},
     }
 

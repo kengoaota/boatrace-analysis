@@ -44,7 +44,7 @@ def ranked_from_probabilities(values: object) -> list[int]:
             return [int(boat) for boat, _ in sorted(
                 ((int(boat), float(probability)) for boat, probability in values.items()),
                 key=lambda item: (-item[1], item[0])
-            )[:2]]
+            )[:3]]
         except (TypeError, ValueError):
             return []
     if not isinstance(values, list) or len(values) != len(ORDERS):
@@ -55,16 +55,16 @@ def ranked_from_probabilities(values: object) -> list[int]:
             marginal[order[2] - 1] += float(probability)
     except (TypeError, ValueError):
         return []
-    return sorted(range(1, 7), key=lambda boat: (-marginal[boat - 1], boat))[:2]
+    return sorted(range(1, 7), key=lambda boat: (-marginal[boat - 1], boat))[:3]
 
 
 def ranked_from_source(source: dict) -> list[int]:
-    saved = source.get("ranked_boats")
+    saved = source.get("roi_ranked_boats") or source.get("ranked_boats")
     if isinstance(saved, list):
         try:
             ranked = [int(boat) for boat in saved if 1 <= int(boat) <= 6]
-            if len(ranked) >= 2:
-                return ranked[:2]
+            if len(ranked) >= 1:
+                return list(dict.fromkeys(ranked))[:3]
         except (TypeError, ValueError):
             pass
     return ranked_from_probabilities(source.get("probabilities"))
@@ -111,6 +111,8 @@ def main() -> int:
             "race": int(key[3:]),
             "cutoff": cutoff,
             "ranked_boats": ranked,
+            "roi_ranked_boats": source.get("roi_ranked_boats", ranked),
+            "probability_ranked_boats": source.get("probability_ranked_boats"),
             "candidate": source.get("candidate"),
             "decision": source.get("decision", "watch"),
             "status": "saved",
@@ -121,8 +123,9 @@ def main() -> int:
             "exhibition_fetched_at": g.get("exhibition_fetched_at"),
             "virtual_only": True,
         }
-        if source.get("forecast_mode"):
-            row["forecast_mode"] = source["forecast_mode"]
+        for name in ("forecast_mode", "selection_mode", "value_scores", "payout_proxy", "target_band_proxy", "inputs"):
+            if source.get(name) is not None:
+                row[name] = source[name]
         by_key[key] = row
         added += 1
     if not added:
