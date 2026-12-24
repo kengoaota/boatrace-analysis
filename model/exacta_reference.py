@@ -33,6 +33,32 @@ def valid_book(q,keys,cut,now,slot=10):
 def weights(odds):
     inv={k:1/v for k,v in odds.items()};total=sum(inv.values())
     return {k:v/total for k,v in inv.items()}
+
+def high_odds_candidate(probabilities, odds):
+    """Save one non-replacing high-payout alert; never changes the five picks."""
+    if not isinstance(odds,dict) or set(odds)!=PAIRS:
+        return None
+    ranked=sorted(probabilities,key=lambda k:(-probabilities[k],k))
+    if len(ranked)<5:
+        return None
+    fifth=probabilities[ranked[4]]
+    top3=set(ranked[:3])
+    candidates=[]
+    for key in ranked[5:]:
+        reverse="-".join(reversed(key.split("-")))
+        if (odds.get(key,0)>=20 and probabilities[key]>=0.2*fifth
+                and reverse in top3):
+            candidates.append((probabilities[key]*odds[key],probabilities[key],odds[key],key))
+    if not candidates:
+        return None
+    _,probability,quote,key=max(candidates,key=lambda x:(x[0],x[1],x[2],x[3]))
+    return {"status":"ready","combination":key,"odds":quote,
+            "market_probability":probability,"minimum_odds":20,
+            "minimum_probability_ratio":0.2,
+            "reverse_of": "-".join(reversed(key.split("-"))),
+            "replaces_primary":False,
+            "policy":"high-odds-reverse-alert-v1"}
+
 def build(record,key,cut,now,slot=10):
     if slot not in (8,9,10,15):return None
     try:
@@ -58,8 +84,11 @@ def build(record,key,cut,now,slot=10):
         rank=sorted(probs,key=lambda k:(-probs[k],k))
         rows=[{"combination":k,"market_probability":probs[k],
                "odds":quotes[k] if valid_quote(quotes.get(k)) else None} for k in rank]
-        result[name if slot in (8,9,10) else name+"_15m"]={"source_slot":slot,
+        display_name=name if slot in (8,9,10) else name+"_15m"
+        result[display_name]={"source_slot":slot,
                       "ranked":rows[:5],
+                      "high_odds_candidate":high_odds_candidate(probs,
+                          q.get("odds",{}) if valid_book(q,PAIRS,cut,now,slot) else {}),
                       "research_ranked_all":rows,
                       "calculated_at":now.isoformat(),"source_odds_at":source["fetched_at"],
                       "source_publisher_at":source["publisher_at"],
