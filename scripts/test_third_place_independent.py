@@ -22,8 +22,14 @@ def main():
     }
     preview = {"boats": [{"boat": boat, "exhibition_time": 6.70 + boat / 100}
                          for boat in range(1, 7)]}
-    result = predict(boats, 1, history, preview, (3.0, 1.0, None))
+    trifecta_odds = {
+        f"{a}-{b}-{c}": 10.0 + a + b + c
+        for a in range(1, 7) for b in range(1, 7) for c in range(1, 7)
+        if len({a, b, c}) == 3
+    }
+    result = predict(boats, 1, history, preview, (3.0, 1.0, None), trifecta_odds)
     assert result["status"] == "ready"
+    assert result["inputs"]["market_odds_used"] is True
     assert result["shadow_only"] is True
     assert not any(result["inputs"].values())
     assert set(result["probabilities"]) == {str(n) for n in range(1, 7)}
