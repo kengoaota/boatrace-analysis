@@ -33,11 +33,18 @@ jobs:
           # Keep a healthy live session untouched. Recover only a genuinely stale
           # scheduled/workflow-run collector; manual probes are never interrupted.
           runs="$(gh run list --workflow collect-live.yml --limit 30 --json databaseId,status,event,createdAt)"
-          live_run="$(jq -r '[.[] | select(.status=="in_progress" and (.event=="schedule" or .event=="workflow_run")) | .databaseId][0] // empty' <<<"$runs")"
+          live_run="$(jq -r '[.[] | select(.status=="in_progress") | .databaseId][0] // empty' <<<"$runs")"
+          live_event="$(jq -r --arg id "$live_run" '.[] | select((.databaseId|tostring)==$id) | .event' <<<"$runs")"
           if [ -n "$live_run" ]; then
-            day="$(TZ=Asia/Tokyo date +%F)"
-            if gh api "repos/$GH_REPO/contents/live/$day/collector_status.json?ref=boatrace-live" --jq .content | base64 -d > /tmp/collector_status.json; then
-              stale="$(python3 - <<'PY'
+            # A workflow_dispatch collector is also a real production session.
+            # Keep it intact, but cancel automatic successors queued behind it.
+            if [ "$live_event" = "workflow_dispatch" ]; then
+              stale=0
+              echo "Manually dispatched collector is active; preserving it"
+            else
+              day="$(TZ=Asia/Tokyo date +%F)"
+              if gh api "repos/$GH_REPO/contents/live/$day/collector_status.json?ref=boatrace-live" --jq .content | base64 -d > /tmp/collector_status.json; then
+                stale="$(python3 - <<'PY'
           import datetime as dt,json
           from pathlib import Path
           from zoneinfo import ZoneInfo
@@ -49,9 +56,10 @@ jobs:
           except (OSError,TypeError,ValueError):
               print('1')
           PY
-              )"
-            else
-              stale=1
+                )"
+              else
+                stale=1
+              fi
             fi
             if [ "$stale" = 0 ]; then
               echo "Collector active with fresh heartbeat; no second automatic session is needed"
