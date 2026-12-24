@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   restart:
-    if: github.repository == 'kengoaota/boatrace-analysis' && github.event_name != 'push'
+    if: github.repository == 'kengoaota/boatrace-analysis'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -54,14 +54,19 @@ jobs:
               stale=1
             fi
             if [ "$stale" = 0 ]; then
-              echo "Collector active with fresh heartbeat; queued successor is expected"
+              echo "Collector active with fresh heartbeat; no second automatic session is needed"
+              queued_ids="$(jq -r --arg active "$live_run" '[.[] | select((.status!="completed" and .status!="in_progress") and (.event=="schedule" or .event=="workflow_run") and (.databaseId|tostring)!=$active) | .databaseId] | .[]' <<<"$runs")"
+              for queued_run in $queued_ids; do
+                echo "Cancelling duplicate queued collector $queued_run"
+                gh run cancel "$queued_run" || true
+              done
               exit 0
             fi
             echo "Collector heartbeat stale; cancelling run $live_run"
             gh run cancel "$live_run" || true
             exit 0
           fi
-          queued_run="$(jq -r '[.[] | select(.status!="completed") | .databaseId][0] // empty' <<<"$runs")"
+          queued_run="$(jq -r '[.[] | select(.status!="completed" and .status!="in_progress" and (.event=="schedule" or .event=="workflow_run")) | .databaseId][0] // empty' <<<"$runs")"
           if [ -n "$queued_run" ]; then
             created="$(jq -r --arg id "$queued_run" '.[] | select((.databaseId|tostring)==$id) | .createdAt' <<<"$runs")"
             age=$(( $(date +%s) - $(date -d "$created" +%s) ))
