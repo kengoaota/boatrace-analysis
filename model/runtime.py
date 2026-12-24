@@ -260,7 +260,6 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
     weather,weather_status,wind_reference=reference_weather(root,venue,race,preview)
     boats=boat_data(entry)
     ba,ex,full=features(boats,venue,history,preview,weather)
-    third_place_independent=predict_independent_third(boats,venue,history,preview,weather)
     late=choices.get(venue,'base_global').split('_')[-1]
     mix=float(late) if late!='global' else 0.0
     morning=(1-mix)*probabilities(ba,w['late_base_global'])+mix*probabilities(ba,w[f'late_base_{venue}'])
@@ -291,6 +290,8 @@ def make_prediction(root, key, entry, records, cutoff, history, now, prediction_
                     beta=coeff['global_weights'][family] if rule['kind']=='global' else co[family]
                     p[expert]=normalization(np.log(np.maximum(np.column_stack((original,market,p3)),1e-12))@np.array(beta))
         break
+    third_odds = selected.get('pages',{}).get('odds3t',{}).get('odds') if selected else None
+    third_place_independent=predict_independent_third(boats,venue,history,preview,weather,third_odds)
     weights,counts=adaptation(root,key,default,now)
     all_experts=all(prob is not None for prob in p.values())
     p['fixed']=p[EXPERTS[default]] if rule else None
