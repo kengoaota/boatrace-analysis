@@ -8,15 +8,6 @@ POLICY="exacta-market-marginal-shadow-v1"
 PAIRS={"-".join(x) for x in itertools.permutations("123456",2)}
 TRIPLES={"-".join(x) for x in itertools.permutations("123456",3)}
 METHODS=("exacta_market","trifecta_market_marginal","exacta_market_15m","trifecta_market_marginal_15m")
-# Fixed, pre-registered blends selected from the same nine-day saved cohort.
-# These are independent market sources; no X20 field is read here.
-CALIBRATION_POLICY="market-consensus-calibrated-v1"
-CALIBRATION_CONFIG={
-    "exacta_market":(0.72,0.28,0.035),
-    "trifecta_market_marginal":(0.28,0.72,0.035),
-    "exacta_market_15m":(0.35,0.65,0.045),
-    "trifecta_market_marginal_15m":(0.15,0.85,0.045),
-}
 def usable_method(value):
     ranks=value.get("ranked",[]) if isinstance(value,dict) else []
     return (isinstance(ranks,list) and len(ranks)==5
@@ -42,38 +33,6 @@ def valid_book(q,keys,cut,now,slot=10):
 def weights(odds):
     inv={k:1/v for k,v in odds.items()};total=sum(inv.values())
     return {k:v/total for k,v in inv.items()}
-
-def calibrated_rank(base, companion, method, odds):
-    """Return calibrated probability and a conservative selection score."""
-    if not companion or set(companion)!=set(base):
-        return base, base
-    direct_weight, marginal_weight, value_weight=CALIBRATION_CONFIG.get(method,(1.0,0.0,0.0))
-    # Geometric blending prevents a single noisy source from dominating.
-    blended={k:math.exp(direct_weight*math.log(max(base[k],1e-12))
-                         +marginal_weight*math.log(max(companion[k],1e-12)))
-             for k in base}
-    probability=weights({k:1/max(v,1e-12) for k,v in blended.items()})
-    # A small, capped value tilt improves payout quality without turning the
-    # method into a long-shot picker. It is applied only to a complete exacta
-    # book and never changes the stored market probability.
-    if odds and set(odds)==set(base):
-        ordered=sorted(odds.values())
-        median=ordered[len(ordered)//2]
-        selection={}
-        for k,v in blended.items():
-            log_value=max(-0.9,min(0.9,math.log(max(odds[k],1.0)/median)))
-            selection[k]=v*math.exp(value_weight*log_value)
-        selection=normalize_probabilities(selection)
-    else:
-        selection=normalize_probabilities(blended)
-    return probability,selection
-
-def normalize_probabilities(values):
-    total=sum(values.values())
-    if not total or not math.isfinite(total):
-        return {k:1/len(values) for k in values}
-    return {k:v/total for k,v in values.items()}
-
 def build(record,key,cut,now,slot=10):
     if slot not in (8,9,10,15):return None
     try:
@@ -95,24 +54,17 @@ def build(record,key,cut,now,slot=10):
         methods["trifecta_market_marginal"]=(marginal,t)
     if not methods:return None
     result={}
-    direct=methods.get("exacta_market",(None,None))[0]
-    marginal=methods.get("trifecta_market_marginal",(None,None))[0]
     for name,(probs,source) in methods.items():
-        display_name=name if slot in (8,9,10) else name+"_15m"
-        companion=marginal if name=="exacta_market" else direct if name=="trifecta_market_marginal" else None
-        calibrated,selection=calibrated_rank(probs,companion,display_name,
-                                             q.get("odds",{}) if valid_book(q,PAIRS,cut,now,slot) else {})
-        rank=sorted(selection,key=lambda k:(-selection[k],-calibrated[k],k))
-        rows=[{"combination":k,"market_probability":calibrated[k],
-               "selection_score":selection[k],
+        rank=sorted(probs,key=lambda k:(-probs[k],k))
+        rows=[{"combination":k,"market_probability":probs[k],
                "odds":quotes[k] if valid_quote(quotes.get(k)) else None} for k in rank]
-        result[display_name]={"source_slot":slot,
+        result[name if slot in (8,9,10) else name+"_15m"]={"source_slot":slot,
                       "ranked":rows[:5],
                       "research_ranked_all":rows,
                       "calculated_at":now.isoformat(),"source_odds_at":source["fetched_at"],
                       "source_publisher_at":source["publisher_at"],
                       "exacta_odds_at":q.get("fetched_at") if quotes else None,
-                      "probability_kind":CALIBRATION_POLICY}
+                      "probability_kind":"normalized_market_implied_not_calibrated"}
     return dict(policy=POLICY,key=key,date=cut.date().isoformat(),cutoff=cut.isoformat(),calculated_at=now.isoformat(),slot=slot,
                 virtual_only=True,retrospective=False,odds_at=q.get("fetched_at") if quotes else None,
                 publisher_at=q.get("publisher_at") if quotes else None,methods=result)
