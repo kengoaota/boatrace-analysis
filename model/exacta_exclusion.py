@@ -83,8 +83,17 @@ def predict(r, now):
     final=list(initial)
     if votes[candidate]>=3 and avg[candidate]>=1.05*avg[weakest] and base[candidate]>=.8*base[weakest]:
         final[final.index(weakest)]=candidate;swap={"out":weakest,"in":candidate}
-    final.sort(key=lambda k:(-avg[k],k))
-    return {"key":r["key"],"policy":POLICY,"calculated_at":now.isoformat(),"cutoff":cut.isoformat(),"odds_at":q["fetched_at"],"exhibition_at":r["exhibition_at"],"quote_count":30,"reviewed_excluded_count":len(excluded),"initial":initial,"swap":swap,"ranked":[{"combination":k,"odds":odds[k],"score":round(avg[k],8)} for k in final],"virtual_only":True,"historical_equivalence":False}
+    # The feature model is allowed to override the market only when it has
+    # a clear multi-scenario signal. Otherwise return the complete market
+    # ranking; weak exhibition noise must not reduce both hit rate and ROI.
+    market_top=top(market)
+    if swap is None:
+        final=market_top
+        selection_mode="market_fallback_weak_signal"
+    else:
+        final.sort(key=lambda k:(-avg[k],k))
+        selection_mode="feature_override_strong_signal"
+    return {"key":r["key"],"policy":POLICY,"calculated_at":now.isoformat(),"cutoff":cut.isoformat(),"odds_at":q["fetched_at"],"exhibition_at":r["exhibition_at"],"quote_count":30,"reviewed_excluded_count":len(excluded),"initial":initial,"market_top":market_top,"swap":swap,"selection_mode":selection_mode,"ranked":[{"combination":k,"odds":odds[k],"score":round(avg[k],8)} for k in final],"virtual_only":True,"historical_equivalence":False}
 
 
 def verified(page, kind, key, cut, now):
