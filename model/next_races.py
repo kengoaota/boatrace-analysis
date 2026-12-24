@@ -81,7 +81,7 @@ def methods(row, key, cut, now, exacta=False):
                     and len({x["combination"] for x in ranks})==5):
                 output[name] = dict(ranked=[slim(x,("combination","odds")) for x in ranks],
                                     calculated_at=value.get("calculated_at") or row.get("calculated_at"),
-                                    **slim(value,("source_slot","exacta_odds_at")))
+                                    **slim(value,("source_slot","exacta_odds_at","high_odds_candidate")))
         else:
             candidate = selection(value,row)
             if candidate:
