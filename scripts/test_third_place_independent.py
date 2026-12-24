@@ -30,8 +30,11 @@ def main():
     result = predict(boats, 1, history, preview, (3.0, 1.0, None), trifecta_odds)
     assert result["status"] == "ready"
     assert result["inputs"]["market_odds_used"] is True
+    assert result["inputs"]["target_band_odds_used"] is True
     assert result["shadow_only"] is True
-    assert not any(result["inputs"].values())
+    assert result["inputs"]["five_way_used"] is False
+    assert result["inputs"]["x20_used"] is False
+    assert result["inputs"]["trifecta_model_used"] is False
     assert set(result["probabilities"]) == {str(n) for n in range(1, 7)}
     assert abs(sum(result["probabilities"].values()) - 1) < 1e-5
     assert result["candidate"] in range(1, 7) or result["candidate"] is None
@@ -39,3 +42,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
