@@ -9,6 +9,7 @@ from scripts.research_shadow import records,entry,parse_results,put,read,summari
 from model.preview_policy import select_preview
 from model.runtime import JST
 from model.third_place_independent import predict as predict_third_place
+from model.third_exacta_link import select_additional_exacta
 from model.trifecta import settle
 from model.exhibition14_dual import settle_trio
 POLICY='independent-AH-live-v1'
@@ -47,9 +48,21 @@ def third_place_payload(prediction):
         'evidence':prediction.get('evidence'),
     }
 
-def prediction_payload(name,prediction):
+def third_linked_recovery(root, key, cutoff, third):
+    """Select one additional exacta pick from the frozen same-race exacta book."""
+    latest=read(root/'exacta_latest.json',{})
+    for race in latest.get('races',[]):
+        if not isinstance(race,dict) or race.get('key')!=key or race.get('cutoff')!=cutoff.isoformat():
+            continue
+        return select_additional_exacta(race.get('methods',{}),third)
+    return None
+
+def prediction_payload(name,prediction,linked=None):
     if name=='G_independent_positions' and isinstance(prediction,dict):
-        return third_place_payload(prediction)
+        payload=third_place_payload(prediction)
+        if linked:
+            payload['third_linked_recovery']=linked
+        return payload
     return summarize(prediction)
 def winners(raw):
     """Return unique positive 3t/3f winners; no inferred winners from finishes."""
@@ -212,6 +225,7 @@ def run(a):
                                 reason='downstream: '+str(ex)
                     else:reason=history_error
                 else:reason='exhibition not saved'
+                linked=third_linked_recovery(root,key,cut,p.get('G_independent_positions',{})) if isinstance(q.get('G_independent_positions'),dict) else None
                 at=datetime.now(JST)
                 if now<=at<cut:
                     for name,p in q.items():
@@ -221,7 +235,8 @@ def run(a):
                         incomplete=history_dependent and any(c['result_missing'] or c['entry_missing'] or c['exhibition_missing'] or c['payout_missing'] for c in coverage.values())
                         if name in ('Q','T1','T2','T3','U','V') and chain.get('course_incomplete'):incomplete=True
                         history_status='entry_only_fallback' if name=='G_independent_positions' and entry_only_third else 'coverage_limited_reference' if incomplete else 'verified_prior_day' if history_dependent else 'not_required'
-                        row=dict(key=key,model=name,policy=POLICY,status='saved',virtual_only=True,odds_used=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex,history_through=str(today-timedelta(days=1)) if history_dependent and not incomplete else state_manifest.get('history_through') if history_dependent else None,history_status=history_status,history_coverage=coverage if history_dependent else {},source_sha=a.source_sha,**prediction_payload(name,p))
+                        payload=prediction_payload(name,p,linked=linked if name=='G_independent_positions' else None)
+                        row=dict(key=key,model=name,policy=POLICY,status='saved',virtual_only=True,odds_used=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex,history_through=str(today-timedelta(days=1)) if history_dependent and not incomplete else state_manifest.get('history_through') if history_dependent else None,history_status=history_status,history_coverage=coverage if history_dependent else {},source_sha=a.source_sha,**payload)
                         if entry_only_third and name=='G_independent_positions':row['forecast_mode']='entry_history_only_fallback'
                         put(dest/'predictions'/key/rev/(name+'.json'),row,immutable=True);saved[name]=row
             else:reason='entry unavailable'

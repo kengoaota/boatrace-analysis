@@ -159,6 +159,11 @@ def assemble(folder, day, upcoming_rows, now, research=False, live_root=None):
         packet["races"].append(row)
         if research:
             row["independent"] = methods(indices["independent"].get(key),key,cut,now)
+            independent_race = indices["independent"].get(key,{})
+            third_method = (independent_race.get("methods",{}) or {}).get("G_independent_positions",{})
+            linked = third_method.get("third_linked_recovery") if isinstance(third_method,dict) else None
+            if isinstance(linked,dict) and linked.get("status") == "ready":
+                row["third_linked_recovery"] = linked
             x = indices["x20"].get(key,{})
             # x20_latest can lag while the independently written per-race file is
             # already complete.  Use the same-day per-race file as a strict
