@@ -4,7 +4,17 @@ on:
     branches: [main]
     paths: ['.github/workflows/live-watchdog.yml', 'scripts/saved_data_status.py']
   workflow_run:
-    workflows: ['BOAT RACE intraday collection']
+    workflows:
+      - 'BOAT RACE intraday collection'
+      - 'BOAT RACE daily collection'
+      - 'BOAT RACE odds scheduler'
+      - 'BOAT RACE exacta and trifecta odds collection'
+      - 'BOAT RACE 2連単 odds collection'
+      - 'BOAT RACE 3連複 odds collection'
+      - 'BOAT RACE 3連単 odds collection'
+      - 'X20 dependent G-source live monitor'
+      - 'Quant fixed prospective verified-history monitor'
+      - 'Entry only verified prior day reference'
     types: [in_progress, completed]
   schedule:
     - cron: '13 18-20 * * *' # Early window recovery at 03:13–05:43 JST, staggered from hour boundary
@@ -186,6 +196,42 @@ jobs:
           path: saved-data-status.json
           retention-days: 7
           if-no-files-found: error
+
+  collection-queue-guard:
+    if: github.repository == 'kengoaota/boatrace-analysis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel duplicate automatic collection runs behind an active session
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          workflows=(
+            collect-live.yml
+            collect.yml
+            odds-scheduler.yml
+            odds-only.yml
+            odds2tf-only.yml
+            odds3f-only.yml
+            odds3t-only.yml
+            independent-live.yml
+            quant-fixed-live.yml
+            entry-only-verified.yml
+          )
+          for workflow in "${workflows[@]}"; do
+            runs="$(gh run list --workflow "$workflow" --limit 30 --json databaseId,status,event,createdAt 2>/dev/null || echo '[]')"
+            active="$(jq -r '[.[] | select(.status=="in_progress") | .databaseId][0] // empty' <<<"$runs")"
+            [ -n "$active" ] || continue
+            queued_ids="$(jq -r --arg active "$active" '[.[] | select((.status!="completed" and .status!="in_progress") and (.event=="schedule" or .event=="workflow_run") and (.databaseId|tostring)!=$active) | .databaseId] | .[]' <<<"$runs")"
+            for queued_run in $queued_ids; do
+              echo "Cancelling duplicate queued run $queued_run for $workflow"
+              gh run cancel "$queued_run" || true
+            done
+          done
 
   history-guard:
     if: github.repository == 'kengoaota/boatrace-analysis' && github.event_name != 'push'
