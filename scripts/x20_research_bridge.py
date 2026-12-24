@@ -11,9 +11,29 @@ from model.preview_policy import select_preview
 from model.runtime import JST
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def timestamp(s):
+    if not isinstance(s,str) or not s:raise ValueError('timestamp must be a non-empty string')
     t=datetime.fromisoformat(s)
     if t.tzinfo is None:raise ValueError('naive timestamp')
     return t
+def order_prior(raw,order):
+    # Current G may be the independent six-lane third-place fallback, while
+    # older G snapshots contain a native 120-order distribution. Keep both
+    # formats valid without treating a missing exhibition timestamp as a
+    # transport failure.
+    if isinstance(raw,dict):
+        values=[raw.get(str(i),raw.get(i)) for i in range(1,7)]
+        if all(v is not None for v in values):raw=values
+    q=np.asarray(raw,dtype=float)
+    if q.shape==(6,):
+        if not np.isfinite(q).all() or (q<0).any() or not np.isclose(q.sum(),1):
+            raise ValueError('invalid six-lane G distribution')
+        q=np.asarray([q[int(o[2])]/20 for o in order],dtype=float)
+        return q,'third_place_marginal_fallback'
+    if q.shape==(120,):
+        if not np.isfinite(q).all() or (q<0).any() or not np.isclose(q.sum(),1):
+            raise ValueError('invalid native G distribution')
+        return q/q.sum(),'native_order_distribution'
+    raise ValueError('unsupported G probability shape')
 def st(raw):
     s=str(raw or '').strip().upper().replace('Ｆ','F')
     try:
@@ -475,17 +495,18 @@ def run(a):
                 gp=dest/'predictions'/key/rev/'G_independent_positions.json'
                 gg=read(gp,{})
                 if gg.get('status')!='saved' or gg.get('model')!='G_independent_positions' or gg.get('key')!=key or not gg.get('virtual_only') or gg.get('odds_used') is not False:raise ValueError('G not saved')
-                gt=timestamp(gg['calculated_at']);et=timestamp(gg['entry_fetched_at']);xt=timestamp(gg['exhibition_fetched_at'])
-                if timestamp(gg['cutoff'])!=cut or not max(et,xt)<=gt<=now<cut:raise ValueError('G timestamp mismatch')
+                gt=timestamp(gg['calculated_at']);et=timestamp(gg['entry_fetched_at'])
+                xt_raw=gg.get('exhibition_fetched_at')
+                xt=timestamp(xt_raw) if xt_raw else None
+                if timestamp(gg['cutoff'])!=cut or not et<=gt<=now<cut:raise ValueError('G timestamp mismatch')
                 rr=records(root,key,rev);b,e=entry(root,key,rr,et)
-                ex=select_preview(rr,cut,xt)
-                if not b or timestamp(e['fetched_at'])!=et or not ex or timestamp(ex['fetched_at'])!=xt:raise ValueError('exact G inputs unavailable')
-                boats=sorted(ex['preview']['boats'],key=lambda x:int(x['boat']))
-                ev=[(float(x['exhibition_time']),st(x.get('exhibition_st_raw'))) for x in boats]
+                ex=select_preview(rr,cut,xt) if xt is not None else None
+                if not b or timestamp(e['fetched_at'])!=et or (xt is not None and (not ex or timestamp(ex['fetched_at'])!=xt)):
+                    raise ValueError('exact G inputs unavailable')
+                ev=None if ex is None else [(float(x['exhibition_time']),st(x.get('exhibition_st_raw'))) for x in sorted(ex['preview']['boats'],key=lambda x:int(x['boat']))]
                 regs=[b[l][0] for l in range(1,7)]
-                p=np.array(gg['probabilities'],float)
-                if p.shape!=(120,) or not np.isclose(p.sum(),1) or not np.isfinite(p).all():raise ValueError('G distribution invalid')
-                if '-'.join(str(x+1) for x in ORDER[p.argmax()])!=gg['trifecta']:raise ValueError('G order mismatch')
+                p,g_source_mode=order_prior(gg['probabilities'],ORDER)
+                if gg.get('trifecta') and '-'.join(str(x+1) for x in ORDER[p.argmax()])!=gg['trifecta']:raise ValueError('G order mismatch')
                 _,out=predict(p,build(regs,ev,idx,today.toordinal()),v,state)
                 q=out['order_60d_venue'];at=datetime.now(JST)
                 if not at<cut:raise ValueError('cutoff elapsed')
@@ -493,13 +514,14 @@ def run(a):
                 positions=[q@(ORDER[:,j,None]!=np.arange(6)).astype(float) for j in range(3)]
                 def best(x):
                     k=int(x.argmax());return {'lane':k+1,'probability':float(x[k])}
-                limited=incomplete or gg.get('history_status')!='verified_prior_day' or any(x[1] is None for x in ev)
+                limited=incomplete or gg.get('history_status')!='verified_prior_day' or ev is None or any(x[1] is None for x in ev or ())
                 row=dict(key=key,model='X20_60d_venue_frozen',policy='X20-fixed-snapshot-research-v1',status='saved',
                     virtual_only=True,odds_used=False,production_eligible=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),
-                    entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex['fetched_at'],g_calculated_at=gg['calculated_at'],
+                    entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex['fetched_at'] if ex else None,g_calculated_at=gg['calculated_at'],
+                    g_source_mode=g_source_mode,
                     source_sha=a.source_sha,g_source_sha=gg.get('source_sha'),g_file_sha256=sha(gp),state_sha256=parity['state_sha256'],
                     history_base=str(base),history_status='coverage_limited_reference' if limited else 'verified_prior_day_reference',
-                    history_coverage=cov,g_history_status=gg.get('history_status'),exhibition_st_missing=sum(x[1] is None for x in ev),
+                    history_coverage=cov,g_history_status=gg.get('history_status'),exhibition_st_missing=6 if ev is None else sum(x[1] is None for x in ev),
                     exclusion={'outside_top3':best(absent),'positions':[best(x) for x in positions]},exclusion24=exclusion_summary(q,ORDER),**summarize(q))
                 first=optimized_i(row,axis_counts,key,cut)
                 if first:row["optimized_i"]=first
