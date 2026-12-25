@@ -1,0 +1,45 @@
+name: Research 15m gate and 10m purchase
+
+on:
+  push:
+    branches:
+      - research/rule-boat1-odds15m-gate-10m-buy-20261225
+    paths:
+      - research/rule_boat1_odds15m_gate_10m_buy_20261225.py
+      - .github/workflows/research-rule-boat1-odds15m-gate-10m-buy-20261225.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/rule-boat1-odds15m-gate-10m-buy-20261225
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - name: Run gate backtest
+        run: |
+          python research/rule_boat1_odds15m_gate_10m_buy_20261225.py \
+            --root live-snapshot/live \
+            --start 2026-12-01 \
+            --end 2026-12-25 \
+            --output research/results/rule_boat1_odds15m_gate_10m_buy_20261225.json
+      - name: Save report
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add research/results/rule_boat1_odds15m_gate_10m_buy_20261225.json
+          if git diff --cached --quiet; then
+            echo "No report change"
+          else
+            git commit -m "Record 15m gate and 10m purchase backtest"
+            git push origin HEAD:research/rule-boat1-odds15m-gate-10m-buy-20261225
+          fi
