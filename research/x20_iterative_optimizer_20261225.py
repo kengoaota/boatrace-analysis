@@ -75,8 +75,10 @@ def validate_days(days: dict[str, dict]) -> None:
                 tickets = [str(x).strip() for x in row.get("tickets", [])]
                 if not actual or not tickets:
                     raise ValueError(f"{day}/{row.get('key')}: unsettled or empty tickets")
-                if any(len(ticket) != 2 or not ticket.isdigit() for ticket in tickets):
-                    raise ValueError(f"{day}/{row.get('key')}: invalid exacta ticket")
+                if any(len(ticket) not in (2, 3) or not ticket.isdigit() for ticket in tickets):
+                    raise ValueError(f"{day}/{row.get('key')}: invalid ticket")
+                if len(actual) not in (2, 3) or not actual.isdigit():
+                    raise ValueError(f"{day}/{row.get('key')}: invalid actual")
                 if not isinstance(row.get("paid", 0), (int, float)):
                     raise ValueError(f"{day}/{row.get('key')}: invalid paid")
                 if not isinstance(row.get("refund", 0), (int, float)):
