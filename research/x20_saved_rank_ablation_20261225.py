@@ -19,7 +19,7 @@ METHOD = "exacta_x20_top5"
 
 def get_rows(root, start, end):
     rows, missing_days = [], []
-    for date in [f"2026-12-{d:02d}" for d in range(14, 25)]:
+    for date in [f"2026-12-{d:02d}" for d in range(14, 26)]:
         if not start <= date <= end: continue
         file = root / date / "x20_forward_daily_v1.json"
         if not file.exists():
