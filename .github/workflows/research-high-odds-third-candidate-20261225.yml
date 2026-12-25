@@ -1,0 +1,25 @@
+name: High odds third candidate backtest
+on:
+  push:
+    branches:
+      - research/high-odds-third-candidate-20261225
+    paths:
+      - research/backtest_high_odds_third_candidate_20261225.py
+      - .github/workflows/research-high-odds-third-candidate-20261225.yml
+  workflow_dispatch:
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: |
+            live
+          sparse-checkout-cone-mode: true
+      - run: |
+          python research/backtest_high_odds_third_candidate_20261225.py \
+            --root live-snapshot/live --start 2026-12-01 --end 2026-12-25 \
+            --iterations 10000 --output research/results/backtest_high_odds_third_candidate_20261225.json
