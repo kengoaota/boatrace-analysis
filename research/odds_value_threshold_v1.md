@@ -3,7 +3,7 @@
 - 研究専用ブランチ: `research/odds-value-threshold-20261225`
 - 対象: 締切前に保存された `trifecta_latest.json`
 - 結果照合: 同日 `trifecta_backtest_day.json`
-- 入力: 各方式の `expected_return)、`observed_odds)、締切前の計算時刻
+- 入力: 各方式の `expected_return`、`observed_odds`、締切前の計算時刻
 - 選択: `expected_return >= threshold` の出目を降順に並べ、重複出目を1件に統合
 - 点数上限: 1／3／5点
 - しきい値: 1.00、1.05、1.10、1.15、1.20、1.25
