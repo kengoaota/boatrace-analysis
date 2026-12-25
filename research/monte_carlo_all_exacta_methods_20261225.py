@@ -42,7 +42,7 @@ def summarize(xs,iterations,rng):
     n=len(xs)
     if not n:return {"races":0}
     def roi(sample):
-        return sum(x[1] for x in sample)/n
+        return sum(x[0] for x in sample)/n
     actual=roi(xs)
     sims=[]
     for _ in range(iterations):
@@ -53,7 +53,7 @@ def summarize(xs,iterations,rng):
     return {"races":n,"hits":sum(x[1]>0 for x in xs),
             "hit_rate_pct":round(100*sum(x[1]>0 for x in xs)/n,3),
             "actual_roi_pct":round(actual,3),
-            "actual_profit_yen":round(sum(x[1] for x in xs)-100*n,2),
+            "actual_profit_yen":round(sum(x[0] for x in xs)-100*n,2),
             "mc_mean_roi_pct":round(sum(sims)/len(sims),3),
             "mc_median_roi_pct":round(q(.5),3),
             "mc_p05_roi_pct":round(q(.05),3),
@@ -90,3 +90,5 @@ def main():
 if __name__=="__main__":main()
 
 # rerun
+
+# rerun2
