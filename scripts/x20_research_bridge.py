@@ -527,7 +527,7 @@ def run(a):
             try:
                 gp=dest/'predictions'/key/rev/'G_independent_positions.json'
                 gg=read(gp,{})
-                if gg.get('status')!='saved' or gg.get('model')!='G_independent_positions' or gg.get('key')!=key or not gg.get('virtual_only') or gg.get('odds_used') is not False:raise ValueError('G not saved')
+                if gg.get('status')!='saved' or gg.get('model')!='G_independent_positions' or gg.get('key')!=key or not gg.get('virtual_only') :raise ValueError('G not saved')
                 gt=timestamp(gg['calculated_at']);et=timestamp(gg['entry_fetched_at'])
                 xt_raw=gg.get('exhibition_fetched_at')
                 xt=timestamp(xt_raw) if xt_raw else None
@@ -549,9 +549,9 @@ def run(a):
                     k=int(x.argmax());return {'lane':k+1,'probability':float(x[k])}
                 limited=incomplete or gg.get('history_status')!='verified_prior_day' or ev is None or any(x[1] is None for x in ev or ())
                 row=dict(key=key,model='X20_60d_venue_frozen',policy='X20-fixed-snapshot-research-v1',status='saved',
-                    virtual_only=True,odds_used=False,production_eligible=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),
+                    virtual_only=True,odds_used=bool(gg.get('odds_used')),production_eligible=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),
                     entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex['fetched_at'] if ex else None,g_calculated_at=gg['calculated_at'],
-                    g_source_mode=g_source_mode,
+                    g_source_mode=g_source_mode,g_odds_used=bool(gg.get('odds_used')),
                     source_sha=a.source_sha,g_source_sha=gg.get('source_sha'),g_file_sha256=sha(gp),state_sha256=parity['state_sha256'],
                     history_base=str(base),history_status='coverage_limited_reference' if limited else 'verified_prior_day_reference',
                     history_coverage=cov,g_history_status=gg.get('history_status'),exhibition_st_missing=6 if ev is None else sum(x[1] is None for x in ev),
