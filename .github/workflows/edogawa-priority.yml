@@ -9,6 +9,11 @@ on:
       - 'scripts/axis_fast_save.py'
       - 'scripts/merge_axis_backfill.py'
   workflow_dispatch:
+  schedule:
+    - cron: '*/2 * * * *'
+  workflow_run:
+    workflows: ['BOAT RACE intraday collection']
+    types: [completed]
 
 permissions:
   contents: write
@@ -22,6 +27,7 @@ jobs:
   save:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
