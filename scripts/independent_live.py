@@ -189,6 +189,7 @@ def run(a):
     sys.path.insert(0,str(a.adapter.resolve()/'analysis'))
     from independent_live_features import indices,build,predict,base,ORD,rel
     active=selected_models(getattr(a,'models',''))
+    backfill=bool(getattr(a,'backfill',False))
     today=datetime.now(JST).date();root=a.live/str(today);dest=a.out/str(today)
     m=read(a.linear/'manifest.json',{});lp=a.linear/'linear.json'
     if sha(lp)!=m['files']['linear.json']:raise ValueError('linear checksum mismatch')
@@ -223,9 +224,15 @@ def run(a):
             p=dest/'predictions'/key/rev/(name+'.json')
             s=read(p,{})
             if s:saved[name]=s
-        if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut and len(saved)<len(active):
-            rr=records(root,key,rev);b,e=entry(root,key,rr,now);preview=select_preview(rr,cut,now)
-            third_odds=third_place_odds(root,key,cut,now)
+        if (((r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut)
+             or (backfill and r.get('status')=='result_posted'))
+                and len(saved)<len(active)):
+            rr=records(root,key,rev)
+            source_limit=cut-timedelta(microseconds=1) if backfill else now
+            b,e=entry(root,key,rr,source_limit)
+            preview_now=source_limit
+            preview=select_preview(rr,cut,preview_now)
+            third_odds=third_place_odds(root,key,cut,preview_now)
             if b:
                 x=base(b,v);q={};entry_only_third=False
                 if 'E_venue' in active and 'E_venue' in verified:q['E_venue']=linear_predict(np.concatenate([x[:,:6],x[:,13:157]],axis=1),weights['E_venue'])
@@ -265,8 +272,16 @@ def run(a):
                 linked=third_linked_recovery(
                     root, key, cut, q.get('G_independent_positions', {})
                 ) if isinstance(q.get('G_independent_positions'), dict) else None
-                at=datetime.now(JST)
-                if now<=at<cut:
+                if backfill:
+                    source_times=[datetime.fromisoformat(e['fetched_at'])]
+                    if preview and preview.get('fetched_at'):
+                        source_times.append(datetime.fromisoformat(preview['fetched_at']))
+                    at=max(source_times)
+                    if at>=cut:
+                        at=cut-timedelta(microseconds=1)
+                else:
+                    at=datetime.now(JST)
+                if (backfill or now<=at<cut):
                     for name,p in q.items():
                         if name in saved:continue
                         ex=preview['fetched_at'] if name!='E_venue' and preview else None
@@ -278,7 +293,7 @@ def run(a):
                         # The envelope owns the model name; prediction payloads
                         # may also carry a descriptive model field.
                         payload.pop('model',None)
-                        row=dict(key=key,model=name,policy=POLICY,status='saved',virtual_only=True,odds_used=bool(third_odds) if name=='G_independent_positions' else False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex,history_through=str(today-timedelta(days=1)) if history_dependent and not incomplete else state_manifest.get('history_through') if history_dependent else None,history_status=history_status,history_coverage=coverage if history_dependent else {},source_sha=a.source_sha,**payload)
+                        row=dict(key=key,model=name,policy=POLICY,status='saved',virtual_only=True,retrospective=backfill,production_eligible=not backfill,display_enabled=True,odds_used=bool(third_odds) if name=='G_independent_positions' else False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex,history_through=str(today-timedelta(days=1)) if history_dependent and not incomplete else state_manifest.get('history_through') if history_dependent else None,history_status=history_status,history_coverage=coverage if history_dependent else {},source_sha=a.source_sha,**payload)
                         if entry_only_third and name=='G_independent_positions':row['forecast_mode']='entry_history_only_fallback'
                         put(dest/'predictions'/key/rev/(name+'.json'),row,immutable=True);saved[name]=row
             else:reason='entry unavailable'
@@ -329,6 +344,8 @@ if __name__=='__main__':
     for k in ('chain','context_parity','t1','vstate'):p.add_argument('--'+k.replace('_','-'),dest=k,type=Path)
     p.add_argument('--source-sha',required=True)
     p.add_argument('--models',default='')
+    p.add_argument('--backfill',action='store_true',
+                    help='rebuild missing same-day forecasts from pre-cutoff snapshots')
     run(p.parse_args())
 
 
