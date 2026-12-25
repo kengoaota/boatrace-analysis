@@ -77,12 +77,13 @@ jobs:
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
           day="$(TZ=Asia/Tokyo date +%Y-%m-%d)"
+          history_source_sha="$(git -C state rev-parse HEAD):$(git -C recovered rev-parse HEAD)"
 
           build_outputs() {
             PYTHONPATH="$GITHUB_WORKSPACE" python scripts/independent_live.py \
               --adapter adapter --state state --linear linear --recovered recovered \
               --live live-snapshot/live --out "$out" --source-sha "$live_sha" \
-              --models G_independent_positions --backfill
+              --history-source-sha "$history_source_sha" --models G_independent_positions --backfill
             PYTHONPATH="$GITHUB_WORKSPACE" python scripts/axis_fast_save.py \
               --live live-snapshot/live --out "$out" --source-sha "$live_sha"
             PYTHONPATH="$GITHUB_WORKSPACE" python scripts/merge_axis_backfill.py \
@@ -98,7 +99,8 @@ jobs:
             fi
             build_outputs
             git -C "$out" add "$day/predictions" "$day/latest.json" "$day/score.json" \
-              "$day/axis_predictions" "$day/x20_latest.json" "$day/next_research.json"
+              "$day/axis_predictions" "$day/x20_latest.json" "$day/next_research.json" \
+              "$day/history_cache.json.gz"
             if git -C "$out" diff --cached --quiet; then
               echo "No all-venue forecast changes"
               exit 0
