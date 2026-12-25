@@ -9,6 +9,59 @@ from scripts.research_shadow import put, read
 from scripts.x20_research_bridge import _THIRD_ORDERS, axis_snapshot_from_g
 import numpy as np
 
+def entry_only_axis_fallback(live: Path, day, key: str, cutoff: datetime, now: datetime):
+    """Build a non-production axis snapshot from a valid same-day entry card."""
+    from model.runtime import assets, boat_data, features, ordered_probabilities
+
+    root = live / str(day)
+    rev = cutoff.strftime("%H%M")
+    candidates = [
+        root / "morning_entries" / f"{key}.json",
+        root / "recovery_entries" / f"{key}.json",
+        root / "timed" / key / f"{rev}-20.json",
+        root / "timed" / key / f"{rev}-15.json",
+        root / "timed" / key / f"{rev}-10.json",
+        root / "timed" / key / f"{rev}-8.json",
+    ]
+    for path in candidates:
+        raw = read(path, {})
+        entry = raw.get("pages", {}).get("racelist", {}) if "timed" in path.parts else raw
+        if not isinstance(entry, dict) or entry.get("status") != "saved":
+            continue
+        try:
+            fetched = datetime.fromisoformat(str(entry["fetched_at"]))
+            if not (fetched < cutoff and fetched <= now):
+                continue
+            boats = boat_data(entry)
+            if set(boats) != set(range(1, 7)):
+                continue
+            venue = int(key.split("-")[0])
+            base, _, _ = features(boats, venue, {})
+            weights, _, _, choices = assets()
+            late = str(choices.get(venue, "base_global")).split("_")[-1]
+            mix = float(late) if late != "global" else 0.0
+            q = ((1 - mix) * ordered_probabilities(base, weights["late_base_global"])
+                 + mix * ordered_probabilities(base, weights[f"late_base_{venue}"]))
+            if not np.isfinite(q).all() or (q < 0).any() or not np.isclose(q.sum(), 1):
+                continue
+            return {
+                "key": key,
+                "model": "G_independent_positions",
+                "status": "saved",
+                "virtual_only": True,
+                "retrospective": False,
+                "production_eligible": False,
+                "cutoff": cutoff.isoformat(),
+                "calculated_at": now.isoformat(),
+                "entry_fetched_at": fetched.isoformat(),
+                "history_status": "entry_only_axis_fallback",
+                "odds_used": False,
+                "probabilities": q.tolist(),
+            }
+        except (KeyError, TypeError, ValueError, OSError, ArithmeticError):
+            continue
+    return None
+
 
 def save(live: Path, out: Path, source_sha: str) -> dict:
     now = datetime.now(JST)
@@ -34,6 +87,7 @@ def save(live: Path, out: Path, source_sha: str) -> dict:
             candidates = [g_path] if g_path.is_file() else sorted(
                 (dest / "predictions" / key).glob("*/G_independent_positions.json")
             )
+            found = False
             for candidate in candidates:
                 g = read(candidate, {})
                 try:
@@ -42,10 +96,15 @@ def save(live: Path, out: Path, source_sha: str) -> dict:
                     if (g.get("key") == key and g.get("status") == "saved"
                             and abs(source_cutoff - cutoff) <= timedelta(minutes=2)
                             and calculated < cutoff):
-                        pending.append((cutoff, key, target, candidate))
+                        pending.append((cutoff, key, target, candidate, None))
+                        found = True
                         break
                 except (KeyError, TypeError, ValueError):
                     continue
+            if not found and datetime.now(JST) < cutoff:
+                fallback = entry_only_axis_fallback(live, day, key, cutoff, datetime.now(JST))
+                if fallback:
+                    pending.append((cutoff, key, target, None, fallback))
         except (KeyError, TypeError, ValueError):
             continue
     if not pending:
@@ -54,8 +113,8 @@ def save(live: Path, out: Path, source_sha: str) -> dict:
     order = np.asarray(_THIRD_ORDERS, dtype=int) - 1
     saved = 0
     errors = 0
-    for cutoff, key, target, g_path in sorted(pending):
-        g = read(g_path, {})
+    for cutoff, key, target, g_path, fallback_g in sorted(pending):
+        g = read(g_path, {}) if g_path is not None else (fallback_g or {})
         if (g.get("status") != "saved" or
             g.get("model") != "G_independent_positions" or
             g.get("key") != key or
