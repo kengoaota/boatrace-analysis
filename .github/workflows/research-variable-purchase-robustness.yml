@@ -1,0 +1,66 @@
+name: Research variable purchase robustness audit
+on:
+  push:
+    branches:
+      - research/odds-value-threshold-20261225
+    paths:
+      - 'research/all_methods_variable_purchase_robustness_20261225.py'
+      - 'research/all_methods_variable_stakes_20261225.py'
+      - 'research/all_races_variable_purchase_backtest_20261225.py'
+      - '.github/workflows/research-variable-purchase-robustness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: research-source
+          sparse-checkout: |
+            /research/all_methods_variable_stakes_20261225.py
+            /research/all_races_variable_purchase_backtest_20261225.py
+            /research/all_methods_variable_purchase_robustness_20261225.py
+            /2026-12-14/x20_forward_daily_v1.json
+            /2026-12-15/x20_forward_daily_v1.json
+            /2026-12-16/x20_forward_daily_v1.json
+            /2026-12-17/x20_forward_daily_v1.json
+            /2026-12-18/x20_forward_daily_v1.json
+            /2026-12-19/x20_forward_daily_v1.json
+            /2026-12-20/x20_forward_daily_v1.json
+            /2026-12-21/x20_forward_daily_v1.json
+            /2026-12-22/x20_forward_daily_v1.json
+            /2026-12-23/x20_forward_daily_v1.json
+            /2026-12-24/x20_forward_daily_v1.json
+            /2026-12-25/x20_forward_daily_v1.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-source
+          sparse-checkout: |
+            /live/2026-12-14/results
+            /live/2026-12-15/results
+            /live/2026-12-16/results
+            /live/2026-12-17/results
+            /live/2026-12-18/results
+            /live/2026-12-19/results
+            /live/2026-12-20/results
+            /live/2026-12-21/results
+            /live/2026-12-22/results
+            /live/2026-12-23/results
+            /live/2026-12-24/results
+            /live/2026-12-25/results
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run robustness audit
+        run: python research-source/research/all_methods_variable_purchase_robustness_20261225.py --source-root research-source --live-root live-source --output research-source/research/results/all_methods_variable_purchase_robustness_20261225.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: variable-purchase-robustness
+          path: research-source/research/results/all_methods_variable_purchase_robustness_20261225.json
+          retention-days: 30
