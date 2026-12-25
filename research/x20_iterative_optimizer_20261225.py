@@ -1,192 +1,253 @@
 #!/usr/bin/env python3
-"""Research-only x20 threshold and band allocation search. No production writes, no synthetic fills.
+"""Research-only x20 five-point band optimizer.
 
-Input CSVs:
- races: date,venue,race_id,winning_combination
- candidates: date,venue,race_id,combination,odds,probability
- Optional candidates: volatility_class, snapshot_at, cutoff_at
- odds and probability MUST be available before cutoff. Candidate odds must be
- a pre-race snapshot; race results must not appear in candidates.
+This script reads settled x20_forward_daily_v1.json files already present in
+the research branch. It never writes production files and never creates
+synthetic races or payouts.
 """
+from __future__ import annotations
+
 import argparse
-import csv
 import itertools
 import json
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
-THRESHOLDS = (0, 1.00, 1.05, 1.10, 1.15, 1.20, 1.30)
-CAPS = (1, 2, 3, 4, 5)
-BANDS = ((20, 50), (50, 100), (100, float("inf")))
-METHODS = ("baseline_221", "ev_top5", "ev_threshold", "band_alloc_ev")
-TRAIN_END = "2026-12-21"
-HOLDOUT_START = "2026-12-22"
-HOLDOUT_END = "2026-12-24"
+BANDS = ("20_50", "50_100", "100_plus")
+DEFAULT_START = "2026-12-14"
+DEFAULT_HOLDOUT_START = "2026-12-22"
+DEFAULT_END = "2026-12-24"
 
 
-def load_csv(path, fields):
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        rd = csv.DictReader(f)
-        missing = set(fields) - set(rd.fieldnames or ())
-        if missing:
-            raise ValueError(f"{path}: missing columns {sorted(missing)}")
-        return list(rd)
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--start", default=DEFAULT_START)
+    parser.add_argument("--holdout-start", default=DEFAULT_HOLDOUT_START)
+    parser.add_argument("--end", default=DEFAULT_END)
+    parser.add_argument(
+        "--output",
+        default="research/results/x20_iterative_20261225.json",
+    )
+    return parser.parse_args()
 
 
-def key(row):
-    return (row["date"], row["venue"], row["race_id"])
-
-
-def validate(races, candidates):
-    race_map = {}
-    for r in races:
-        k = key(r)
-        date.fromisoformat(k[0])
-        if k in race_map:
-            raise ValueError(f"duplicate race in manifest: {k}")
-        win = r["winning_combination"].strip()
-        if not win:
-            raise ValueError(f"unsettled race in evaluation manifest: {k}")
-        race_map[k] = {"combination": win, "winning_payout_yen": float(r.get("winning_payout_yen") or 0)}
-    groups = defaultdict(list)
-    seen = set()
-    for c in candidates:
-        k = key(c)
-        if k not in race_map:
-            raise ValueError(f"candidate absent from race manifest: {k}")
-        pair = (k, c["combination"])
-        if pair in seen:
-            raise ValueError(f"duplicate snapshot candidate: {pair}")
-        seen.add(pair)
-        o, p = float(c["odds"]), float(c["probability"])
-        if not (1 <= o <= 100000 and 0 <= p <= 1):
-            raise ValueError(f"invalid odds/probability at {pair}")
-        if c.get("snapshot_at") and c.get("cutoff_at") and c["snapshot_at"] >= c["cutoff_at"]:
-            raise ValueError(f"post-cutoff odds in {pair}")
-        c["odds_float"], c["ev_float"] = o, o * p
-        groups[k].append(c)
-    return race_map, groups
-
-
-def band_index(odds):
-    return next((i for i, (lo, hi) in enumerate(BANDS) if lo <= odds < hi), None)
-
-
-def choose(rows, method, threshold, cap, volatility_alloc):
-    if method == "baseline_221":
-        alloc = (2, 2, 1)
-    elif method == "band_alloc_ev":
-        alloc = volatility_alloc
-    else:
-        alloc = None
-    eligible = [c for c in rows if band_index(c["odds_float"]) is not None]
-    if method in ("ev_threshold", "band_alloc_ev"):
-        eligible = [c for c in eligible if c["ev_float"] >= threshold]
-    if alloc is None:
-        return sorted(eligible, key=lambda c: (-c["ev_float"], c["combination"]))[:cap]
-    out = []
-    for b, count in enumerate(alloc):
-        subset = sorted((c for c in eligible if band_index(c["odds_float"]) == b),
-                        key=lambda c: (-c["ev_float"], c["combination"]))
-        out.extend(subset[:min(count, cap - len(out))])
-    # B0 uses fixed 5-point budget; missing candidates are reported, not invented.
-    return out[:cap]
-
-
-def evaluate(keys, race_map, groups, method, threshold=0, cap=5, alloc=(2, 2, 1)):
-    bet, payout, hits, bet_races, missing, skipped = 0, 0.0, 0, 0, 0, 0
-    hit_payouts = []
-    per_venue = defaultdict(lambda: [0, 0, 0.0, 0])
-    for k in keys:
-        rows = groups.get(k, [])
-        v = per_venue[k[1]]
-        v[0] += 1
-        if not rows:
-            missing += 1
+def load_days(root: Path, start: str, end: str) -> dict[str, dict]:
+    date.fromisoformat(start)
+    date.fromisoformat(end)
+    days: dict[str, dict] = {}
+    for path in sorted(root.glob("????-??-??/x20_forward_daily_v1.json")):
+        day = path.parent.name
+        if not start <= day <= end:
             continue
-        picks = choose(rows, method, threshold, cap, alloc)
-        if not picks:
-            skipped += 1
-            continue
-        bet_races += 1
-        bet += 100 * len(picks)
-        v[1] += 100 * len(picks)
-        v[3] += 1
-        for c in picks:
-            if c["combination"] == race_map[k]["combination"]:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if payload.get("research_only") is not True:
+            raise ValueError(f"{path}: research_only=true is required")
+        if payload.get("production_eligible") is not False:
+            raise ValueError(f"{path}: production_eligible=false is required")
+        for band in BANDS:
+            rows = payload.get("methods", {}).get(band, {}).get("races")
+            if not isinstance(rows, list) or not rows:
+                raise ValueError(f"{path}: missing settled rows for {band}")
+        days[day] = payload
+    if not days:
+        raise ValueError(f"no x20_forward_daily_v1.json in {start}..{end}")
+    return days
+
+
+def validate_days(days: dict[str, dict]) -> None:
+    for day, payload in days.items():
+        band_rows = {
+            band: payload["methods"][band]["races"] for band in BANDS
+        }
+        keys = [row.get("key") for row in band_rows[BANDS[0]]]
+        if any(not key for key in keys):
+            raise ValueError(f"{day}: empty race key")
+        if len(keys) != len(set(keys)):
+            raise ValueError(f"{day}: duplicate race keys")
+        for band, rows in band_rows.items():
+            row_keys = [row.get("key") for row in rows]
+            if row_keys != keys:
+                raise ValueError(f"{day}: band alignment mismatch for {band}")
+            for row in rows:
+                actual = str(row.get("actual") or "").strip()
+                tickets = [str(x).strip() for x in row.get("tickets", [])]
+                if not actual or not tickets:
+                    raise ValueError(f"{day}/{row.get('key')}: unsettled or empty tickets")
+                if any(len(ticket) != 2 or not ticket.isdigit() for ticket in tickets):
+                    raise ValueError(f"{day}/{row.get('key')}: invalid exacta ticket")
+                if not isinstance(row.get("paid", 0), (int, float)):
+                    raise ValueError(f"{day}/{row.get('key')}: invalid paid")
+                if not isinstance(row.get("refund", 0), (int, float)):
+                    raise ValueError(f"{day}/{row.get('key')}: invalid refund")
+
+
+def allocations(total: int = 5, max_per_band: int = 2) -> list[tuple[int, int, int]]:
+    return [
+        combo
+        for combo in itertools.product(range(max_per_band + 1), repeat=3)
+        if sum(combo) == total
+    ]
+
+
+def race_rows(payload: dict, index: int) -> dict[str, dict]:
+    return {
+        band: payload["methods"][band]["races"][index] for band in BANDS
+    }
+
+
+def evaluate(
+    days: dict[str, dict],
+    selected_days: list[str],
+    allocation: tuple[int, int, int],
+) -> dict:
+    races = bets = hits = payout = duplicate_removed = 0
+    daily = {}
+    band_hits = defaultdict(int)
+    band_payout = defaultdict(float)
+
+    for day in selected_days:
+        payload = days[day]
+        rows0 = payload["methods"][BANDS[0]]["races"]
+        day_races = day_bets = day_hits = day_payout = 0
+        for index in range(len(rows0)):
+            rows = race_rows(payload, index)
+            actual = str(rows[BANDS[0]]["actual"]).strip()
+            picks: list[tuple[str, str, dict]] = []
+            seen: set[str] = set()
+            for band, count in zip(BANDS, allocation):
+                for ticket in rows[band]["tickets"][:count]:
+                    ticket = str(ticket).strip()
+                    if ticket in seen:
+                        duplicate_removed += 1
+                        continue
+                    seen.add(ticket)
+                    picks.append((ticket, band, rows[band]))
+            if not picks:
+                continue
+            races += 1
+            bets += len(picks)
+            day_races += 1
+            day_bets += len(picks)
+            matches = [(band, row) for ticket, band, row in picks if ticket == actual]
+            if matches:
                 hits += 1
-                paid = race_map[k]["winning_payout_yen"] if race_map[k]["winning_payout_yen"] > 0 else 100 * c["odds_float"]
+                day_hits += 1
+                returns = [
+                    float(row.get("paid", 0) or 0) + float(row.get("refund", 0) or 0)
+                    for _, row in matches
+                ]
+                paid = max(returns)
                 payout += paid
-                v[2] += paid
-                hit_payouts.append(paid)
-    ordered = sorted(hit_payouts, reverse=True)
-    result = dict(races_total=len(keys), races_missing=missing, races_skipped=skipped,
-                  races_bet=bet_races, bets=bet // 100, hits=hits, bet_yen=bet,
-                  payout_yen=round(payout, 2), net_yen=round(payout - bet, 2),
-                  roi_pct=round(100 * payout / bet, 3) if bet else None,
-                  hit_rate_bet_races_pct=round(100 * hits / bet_races, 3) if bet_races else None,
-                  coverage_all_races_pct=round(100 * bet_races / len(keys), 3) if keys else None)
-    for n in (1, 3, 5):
-        result[f"roi_without_top{n}"] = round(100 * (payout - sum(ordered[:n])) / bet, 3) if bet else None
-    result["venues"] = {venue: dict(races=x[0], bet_yen=x[1], payout_yen=round(x[2], 2),
-                                     bet_races=x[3], roi_pct=round(100*x[2]/x[1], 3) if x[1] else None)
-                        for venue, x in sorted(per_venue.items())}
-    return result
+                day_payout += paid
+                band = matches[0][0]
+                band_hits[band] += 1
+                band_payout[band] += paid
+        daily[day] = {
+            "races": day_races,
+            "bets": day_bets,
+            "hits": day_hits,
+            "payout_yen": round(day_payout, 2),
+            "stake_yen": day_bets * 100,
+            "roi_pct": round(100 * day_payout / (day_bets * 100), 3)
+            if day_bets else None,
+        }
+
+    stake = bets * 100
+    return {
+        "allocation": list(allocation),
+        "races": races,
+        "bets": bets,
+        "hits": hits,
+        "hit_rate_pct": round(100 * hits / races, 3) if races else None,
+        "stake_yen": stake,
+        "payout_yen": round(payout, 2),
+        "net_yen": round(payout - stake, 2),
+        "roi_pct": round(100 * payout / stake, 3) if stake else None,
+        "duplicate_removed": duplicate_removed,
+        "band_hits": dict(band_hits),
+        "band_payout_yen": {k: round(v, 2) for k, v in band_payout.items()},
+        "daily": daily,
+    }
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--races", required=True)
-    ap.add_argument("--candidates", required=True)
-    ap.add_argument("--output", default="research/results/x20_iterative_20261225.json")
-    args = ap.parse_args()
-    races = load_csv(args.races, ("date", "venue", "race_id", "winning_combination"))
-    candidates = load_csv(args.candidates, ("date", "venue", "race_id", "combination", "odds", "probability"))
-    race_map, groups = validate(races, candidates)
-    training = sorted(k for k in race_map if k[0] <= TRAIN_END)
-    holdout = sorted(k for k in race_map if HOLDOUT_START <= k[0] <= HOLDOUT_END)
-    if not training or not holdout:
-        raise ValueError("Both 12/14-12/21 training and 12/22-12/24 holdout data required")
-    if len(set(k[1] for k in race_map)) < 24:
-        print("WARNING: fewer than 24 venues in manifest; coverage is incomplete")
-    configs = [("baseline_221", 0, 5, (2, 2, 1)),
-               ("ev_top5", 0, 5, (2, 2, 1))]
-    for threshold, cap in itertools.product(THRESHOLDS[1:], CAPS):
-        configs.append(("ev_threshold", threshold, cap, (2, 2, 1)))
-        for alloc in ((3, 1, 1), (2, 2, 1), (1, 2, 2), (1, 3, 1)):
-            configs.append(("band_alloc_ev", threshold, cap, alloc))
-    trials = []
-    for method, threshold, cap, alloc in configs:
-        result = evaluate(training, race_map, groups, method, threshold, cap, alloc)
-        trials.append((result["roi_pct"] if result["roi_pct"] is not None else -1,
-                       result["net_yen"], method, threshold, cap, alloc, result))
-    # Selecting by TRAIN only. Holdout is evaluated exactly once for the selected config.
-    valid = [x for x in trials if x[6]["races_bet"] >= 20]
-    if not valid:
-        raise ValueError("Fewer than 20 eligible betting races; insufficient support for optimization")
-    best = max(valid, key=lambda x: (x[0], x[1]))
-    _, _, method, threshold, cap, alloc, training_metrics = best
-    baseline_train = evaluate(training, race_map, groups, "baseline_221")
-    baseline_holdout = evaluate(holdout, race_map, groups, "baseline_221")
-    selected_holdout = evaluate(holdout, race_map, groups, method, threshold, cap, alloc)
-    report = dict(status="uncalibrated_market_proxy_not_x20", min_train_bet_races=20, selected_on="train_only",
-                  training_dates=[training[0][0], training[-1][0]],
-                  holdout_dates=[holdout[0][0], holdout[-1][0]],
-                  candidate_config=dict(method=method, threshold=threshold,
-                                        max_picks=cap, band_allocation=list(alloc)),
-                  baseline_train=baseline_train, selected_train=training_metrics,
-                  baseline_holdout=baseline_holdout, selected_holdout=selected_holdout,
-                  all_trials_train=[dict(method=x[2], threshold=x[3], max_picks=x[4],
-                                         allocation=list(x[5]), roi_pct=x[6]["roi_pct"],
-                                         races_bet=x[6]["races_bet"]) for x in trials],
-                  caveat="MARKET PROXY, NOT x20 and NOT calibrated; no evidence for x20 adoption. "
-                         "Holdout is not independent again after inspection.")
-    out = Path(args.output)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps({k: report[k] for k in ("candidate_config", "baseline_holdout", "selected_holdout")},
-                     ensure_ascii=False, indent=2))
+def score_train(result: dict) -> tuple:
+    daily_roi = [
+        row["roi_pct"] for row in result["daily"].values()
+        if row["roi_pct"] is not None
+    ]
+    profitable_days = sum(roi >= 100 for roi in daily_roi)
+    median_roi = sorted(daily_roi)[len(daily_roi) // 2] if daily_roi else -1
+    return (
+        profitable_days,
+        median_roi,
+        result["roi_pct"] if result["roi_pct"] is not None else -1,
+        result["hits"],
+    )
+
+
+def main() -> None:
+    args = parse_args()
+    root = Path(args.root)
+    days = load_days(root, args.start, args.end)
+    validate_days(days)
+
+    train_days = sorted(day for day in days if day < args.holdout_start)
+    holdout_days = sorted(day for day in days if day >= args.holdout_start)
+    if not train_days or not holdout_days:
+        raise ValueError("both training and holdout days are required")
+
+    configs = allocations()
+    train_trials = []
+    for allocation in configs:
+        train_trials.append(evaluate(days, train_days, allocation))
+    selected = max(train_trials, key=score_train)
+    selected_allocation = tuple(selected["allocation"])
+
+    report = {
+        "schema": "x20-five-point-band-optimizer-v2",
+        "research_only": True,
+        "production_eligible": False,
+        "data_source": "x20_forward_daily_v1.json",
+        "training_days": train_days,
+        "holdout_days": holdout_days,
+        "allocation_search": [
+            {
+                "allocation": row["allocation"],
+                "roi_pct": row["roi_pct"],
+                "hit_rate_pct": row["hit_rate_pct"],
+                "net_yen": row["net_yen"],
+                "bets": row["bets"],
+                "duplicate_removed": row["duplicate_removed"],
+            }
+            for row in train_trials
+        ],
+        "selected_by_training_only": list(selected_allocation),
+        "baseline_221_train": evaluate(days, train_days, (2, 2, 1)),
+        "selected_train": selected,
+        "baseline_221_holdout": evaluate(days, holdout_days, (2, 2, 1)),
+        "selected_holdout": evaluate(days, holdout_days, selected_allocation),
+        "baseline_221_all": evaluate(days, sorted(days), (2, 2, 1)),
+        "selected_all": evaluate(days, sorted(days), selected_allocation),
+        "caveats": [
+            "No production logic, display, or collection path is changed.",
+            "The holdout is evaluated after selecting only from training days.",
+            "No synthetic races, odds, payouts, or missing rows are created.",
+            "A high result dependent on a single payout is not production-eligible.",
+        ],
+    }
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    print(json.dumps({
+        "selected_by_training_only": report["selected_by_training_only"],
+        "baseline_221_holdout": report["baseline_221_holdout"],
+        "selected_holdout": report["selected_holdout"],
+    }, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
