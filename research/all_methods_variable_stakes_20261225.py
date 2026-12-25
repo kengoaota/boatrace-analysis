@@ -47,10 +47,10 @@ def load_method_rows(root, method):
             if not record.get("official", False):
                 continue
             actual = str(record.get("actual") or "").replace("-", "")
-            if len(actual) != 2:
+            if len(actual) not in (2, 3):
                 continue
             picks = [str(ticket).replace("-", "") for ticket in tickets[:5]]
-            if any(len(ticket) != 2 for ticket in picks):
+            if any(len(ticket) != len(actual) for ticket in picks):
                 continue
             if len(set(picks)) != len(picks):
                 continue
@@ -69,6 +69,7 @@ def load_method_rows(root, method):
                 "venue": str(record.get("key", "")).split("-")[0],
                 "key": record.get("key"),
                 "actual": actual,
+                "legs": len(actual),
                 "tickets": picks,
                 "payout_yen": paid,
             })
@@ -148,38 +149,43 @@ def main():
     methods = sorted(set(probe))
     results = {}
     for method in methods:
-        rows, missing = load_method_rows(args.source_root, method)
+        raw_rows, missing = load_method_rows(args.source_root, method)
         missing_days.update(missing)
-        if not rows:
+        if not raw_rows:
             continue
-        train = [row for row in rows if row["date"] <= TRAIN_END]
-        test = [row for row in rows if TEST_START <= row["date"] <= END]
-        max_count = min(5, min(len(row["tickets"]) for row in rows))
-        by_count = {}
-        for count in range(1, max_count + 1):
-            train_eval = evaluate(train, count)
-            test_eval = evaluate(test, count)
-            by_count[str(count)] = {
-                "train": train_eval,
-                "holdout": test_eval,
+        for legs in sorted({row["legs"] for row in raw_rows}):
+            rows = [row for row in raw_rows if row["legs"] == legs]
+            train = [row for row in rows if row["date"] <= TRAIN_END]
+            test = [row for row in rows if TEST_START <= row["date"] <= END]
+            max_count = min(5, min(len(row["tickets"]) for row in rows))
+            by_count = {}
+            for count in range(1, max_count + 1):
+                train_eval = evaluate(train, count)
+                test_eval = evaluate(test, count)
+                by_count[str(count)] = {
+                    "train": train_eval,
+                    "holdout": test_eval,
+                }
+            choices = []
+            for count, data in by_count.items():
+                train_eval = data["train"]
+                if train_eval["roi_pct"] is not None and train_eval["hit_rate_pct"] is not None:
+                    choices.append((float(train_eval["roi_pct"]) * float(train_eval["hit_rate_pct"]),
+                                    float(train_eval["roi_pct"]),
+                                    float(train_eval["hit_rate_pct"]), int(count)))
+            selected = max(choices)[3] if choices else None
+            result_key = f"{method}_{legs}way"
+            results[result_key] = {
+                "source_method": method,
+                "market_type": f"{legs}-way",
+                "records": len(rows),
+                "train_records": len(train),
+                "holdout_records": len(test),
+                "available_ticket_count": max_count,
+                "counts": by_count,
+                "train_balanced_choice_count": selected,
+                "selected_holdout": evaluate(test, selected) if selected else None,
             }
-        choices = []
-        for count, data in by_count.items():
-            train_eval = data["train"]
-            if train_eval["roi_pct"] is not None and train_eval["hit_rate_pct"] is not None:
-                choices.append((float(train_eval["roi_pct"]) * float(train_eval["hit_rate_pct"]),
-                                float(train_eval["roi_pct"]),
-                                float(train_eval["hit_rate_pct"]), int(count)))
-        selected = max(choices)[3] if choices else None
-        results[method] = {
-            "records": len(rows),
-            "train_records": len(train),
-            "holdout_records": len(test),
-            "available_ticket_count": max_count,
-            "counts": by_count,
-            "train_balanced_choice_count": selected,
-            "selected_holdout": evaluate(test, selected) if selected else None,
-        }
 
     report = {
         "status": "retrospective_research_only",
