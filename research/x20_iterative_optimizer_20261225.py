@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Research-only x20 threshold search. No production writes, no synthetic fills.
+"""Research-only x20 threshold and band allocation search. No production writes, no synthetic fills.
 
 Input CSVs:
  races: date,venue,race_id,winning_combination
@@ -19,7 +19,7 @@ from pathlib import Path
 THRESHOLDS = (0, 1.00, 1.05, 1.10, 1.15, 1.20, 1.30)
 CAPS = (1, 2, 3, 4, 5)
 BANDS = ((20, 50), (50, 100), (100, float("inf")))
-METHODS = ("baseline_221", "ev_top5", "ev_threshold", "volatility_ev")
+METHODS = ("baseline_221", "ev_top5", "ev_threshold", "band_alloc_ev")
 TRAIN_END = "2026-12-21"
 HOLDOUT_START = "2026-12-22"
 HOLDOUT_END = "2026-12-24"
@@ -76,12 +76,12 @@ def band_index(odds):
 def choose(rows, method, threshold, cap, volatility_alloc):
     if method == "baseline_221":
         alloc = (2, 2, 1)
-    elif method == "volatility_ev":
+    elif method == "band_alloc_ev":
         alloc = volatility_alloc
     else:
         alloc = None
     eligible = [c for c in rows if band_index(c["odds_float"]) is not None]
-    if method in ("ev_threshold", "volatility_ev"):
+    if method in ("ev_threshold", "band_alloc_ev"):
         eligible = [c for c in eligible if c["ev_float"] >= threshold]
     if alloc is None:
         return sorted(eligible, key=lambda c: (-c["ev_float"], c["combination"]))[:cap]
@@ -155,7 +155,7 @@ def main():
     for threshold, cap in itertools.product(THRESHOLDS[1:], CAPS):
         configs.append(("ev_threshold", threshold, cap, (2, 2, 1)))
         for alloc in ((3, 1, 1), (2, 2, 1), (1, 2, 2), (1, 3, 1)):
-            configs.append(("volatility_ev", threshold, cap, alloc))
+            configs.append(("band_alloc_ev", threshold, cap, alloc))
     trials = []
     for method, threshold, cap, alloc in configs:
         result = evaluate(training, race_map, groups, method, threshold, cap, alloc)
