@@ -1,0 +1,44 @@
+name: Research variable purchase counts across x20 methods
+on:
+  push:
+    branches:
+      - research/odds-value-threshold-20261225
+    paths:
+      - 'research/all_methods_variable_stakes_20261225.py'
+      - '.github/workflows/research-all-methods-variable-stakes.yml'
+      - '2026-12-*/x20_forward_daily_v1.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /research/all_methods_variable_stakes_20261225.py
+            /2026-12-14/x20_forward_daily_v1.json
+            /2026-12-15/x20_forward_daily_v1.json
+            /2026-12-16/x20_forward_daily_v1.json
+            /2026-12-17/x20_forward_daily_v1.json
+            /2026-12-18/x20_forward_daily_v1.json
+            /2026-12-19/x20_forward_daily_v1.json
+            /2026-12-20/x20_forward_daily_v1.json
+            /2026-12-21/x20_forward_daily_v1.json
+            /2026-12-22/x20_forward_daily_v1.json
+            /2026-12-23/x20_forward_daily_v1.json
+            /2026-12-24/x20_forward_daily_v1.json
+            /2026-12-25/x20_forward_daily_v1.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Evaluate all methods at 1 to 5 picks
+        run: python research/all_methods_variable_stakes_20261225.py --source-root . --output research/results/all_methods_variable_stakes_20261225.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: all-methods-variable-purchase-counts
+          path: research/results/all_methods_variable_stakes_20261225.json
+          retention-days: 30
