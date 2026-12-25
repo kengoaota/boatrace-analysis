@@ -89,6 +89,11 @@ def main():
     official_set, missing_result_days = official_races(args.live_root)
     if not official_set:
         raise SystemExit("No confirmed official races found")
+    official_by_date = {
+        date: sum(1 for race_date, _ in official_set if race_date == date)
+        for date in DATES
+    }
+    official_venue_count = len({key.split("-")[0] for _, key in official_set})
 
     probe = []
     for date in DATES:
@@ -134,6 +139,8 @@ def main():
         "status": "retrospective_research_only",
         "date_range": [START, END],
         "official_confirmed_races": len(official_set),
+        "official_venue_count": official_venue_count,
+        "official_races_by_date": official_by_date,
         "official_result_missing_days": sorted(missing_result_days),
         "prediction_missing_days": sorted(missing_prediction_days),
         "methods": results,
@@ -166,6 +173,8 @@ def main():
             }
     print(json.dumps({
         "official_confirmed_races": len(official_set),
+        "official_venue_count": official_venue_count,
+        "official_races_by_date": official_by_date,
         "methods": summary,
     }, ensure_ascii=False, indent=2))
 
