@@ -42,7 +42,7 @@ def summarize(xs,iterations,rng):
     n=len(xs)
     if not n:return {"races":0}
     def roi(sample):
-        return 100*sum(x[1] for x in sample)/(100*n)
+        return sum(x[1] for x in sample)/n
     actual=roi(xs)
     sims=[]
     for _ in range(iterations):
@@ -88,3 +88,5 @@ def main():
     a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False,indent=2))
 if __name__=="__main__":main()
+
+# rerun
