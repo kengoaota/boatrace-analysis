@@ -1,0 +1,64 @@
+name: Research race-level variable purchase selector
+on:
+  push:
+    branches:
+      - research/odds-value-threshold-20261225
+    paths:
+      - 'research/race_level_variable_purchase_20261225.py'
+      - 'research/all_methods_variable_stakes_20261225.py'
+      - '.github/workflows/research-race-level-variable-purchase.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: research-source
+          sparse-checkout: |
+            /research/all_methods_variable_stakes_20261225.py
+            /research/race_level_variable_purchase_20261225.py
+            /2026-12-14/x20_forward_daily_v1.json
+            /2026-12-15/x20_forward_daily_v1.json
+            /2026-12-16/x20_forward_daily_v1.json
+            /2026-12-17/x20_forward_daily_v1.json
+            /2026-12-18/x20_forward_daily_v1.json
+            /2026-12-19/x20_forward_daily_v1.json
+            /2026-12-20/x20_forward_daily_v1.json
+            /2026-12-21/x20_forward_daily_v1.json
+            /2026-12-22/x20_forward_daily_v1.json
+            /2026-12-23/x20_forward_daily_v1.json
+            /2026-12-24/x20_forward_daily_v1.json
+            /2026-12-25/x20_forward_daily_v1.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-source
+          sparse-checkout: |
+            /live/2026-12-14/exacta_latest.json
+            /live/2026-12-15/exacta_latest.json
+            /live/2026-12-16/exacta_latest.json
+            /live/2026-12-17/exacta_latest.json
+            /live/2026-12-18/exacta_latest.json
+            /live/2026-12-19/exacta_latest.json
+            /live/2026-12-20/exacta_latest.json
+            /live/2026-12-21/exacta_latest.json
+            /live/2026-12-22/exacta_latest.json
+            /live/2026-12-23/exacta_latest.json
+            /live/2026-12-24/exacta_latest.json
+            /live/2026-12-25/exacta_latest.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Evaluate race-level variable purchase policies
+        run: python research-source/research/race_level_variable_purchase_20261225.py --source-root research-source --live-root live-source --output research-source/research/results/race_level_variable_purchase_20261225.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: race-level-variable-purchase
+          path: research-source/research/results/race_level_variable_purchase_20261225.json
+          retention-days: 30
