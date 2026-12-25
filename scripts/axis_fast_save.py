@@ -1,0 +1,73 @@
+"""Save immutable pre-cutoff G-derived axes without waiting for X20 state."""
+import argparse
+from datetime import datetime
+from pathlib import Path
+
+from model.runtime import JST
+from scripts.axis_eight import history_counts
+from scripts.research_shadow import put, read
+from scripts.x20_research_bridge import _THIRD_ORDERS, axis_snapshot_from_g
+import numpy as np
+
+
+def save(live: Path, out: Path, source_sha: str) -> dict:
+    now = datetime.now(JST)
+    day = now.date()
+    schedule = read(live / str(day) / "schedule.json", {})
+    races = schedule.get("races", {}) if schedule.get("date") == str(day) else {}
+    dest = out / str(day)
+    pending = []
+    for key, race in races.items():
+        if not isinstance(race, dict) or race.get("status") != "scheduled":
+            continue
+        try:
+            cutoff = datetime.fromisoformat(
+                f"{day}T{race['deadline_jst']}:00+09:00"
+            )
+            if now >= cutoff:
+                continue
+            rev = cutoff.strftime("%H%M")
+            target = dest / "axis_predictions" / key / rev / "axis.json"
+            if target.exists():
+                continue
+            g_path = dest / "predictions" / key / rev / "G_independent_positions.json"
+            if g_path.is_file():
+                pending.append((cutoff, key, target, g_path))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not pending:
+        return {"saved": 0, "eligible": 0}
+    counts = history_counts(live, day)
+    order = np.asarray(_THIRD_ORDERS, dtype=int) - 1
+    saved = 0
+    errors = 0
+    for cutoff, key, target, g_path in sorted(pending):
+        if datetime.now(JST) >= cutoff:
+            continue
+        g = read(g_path, {})
+        if (g.get("status") != "saved" or
+            g.get("model") != "G_independent_positions" or
+            g.get("key") != key or
+            g.get("virtual_only") is not True or
+            g.get("cutoff") != cutoff.isoformat()):
+            continue
+        try:
+            snapshot = axis_snapshot_from_g(g, order, counts, key, day,
+                                            cutoff, source_sha)
+            if snapshot:
+                put(target, snapshot, immutable=True)
+                saved += 1
+        except (KeyError, ValueError, TypeError, OSError, AssertionError) as exc:
+            errors += 1
+            print(f"::warning::Axis save {key}: {type(exc).__name__}: {exc}")
+    print(f"Axis-fast-save: saved={saved} eligible={len(pending)} errors={errors}")
+    return {"saved": saved, "eligible": len(pending), "errors": errors}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--source-sha", required=True)
+    args = parser.parse_args()
+    save(args.live, args.out, args.source_sha)
