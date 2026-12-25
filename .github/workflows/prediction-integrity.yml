@@ -1,0 +1,116 @@
+name: BOAT RACE prediction integrity audit
+
+on:
+  workflow_run:
+    workflows:
+      - 'BOAT RACE intraday collection'
+      - 'BOAT RACE daily collection'
+      - 'BOAT RACE odds scheduler'
+      - 'BOAT RACE exacta and trifecta odds collection'
+      - 'BOAT RACE 2連単 odds collection'
+      - 'BOAT RACE 3連複 odds collection'
+      - 'BOAT RACE 3連単 odds collection'
+    types: [completed]
+  schedule:
+    - cron: '*/10 0-14,21-23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: boatrace-prediction-integrity
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.repository == 'kengoaota/boatrace-analysis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Prepare the current live snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin refs/heads/boatrace-live
+          live_root="$RUNNER_TEMP/boatrace-live"
+          mkdir -p "$live_root"
+          git archive FETCH_HEAD live | tar -xf - -C "$live_root"
+          echo "LIVE_ROOT=$live_root/live" >> "$GITHUB_ENV"
+
+      - name: Ensure the integrity history branch exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if ! git ls-remote --exit-code origin refs/heads/prediction-integrity >/dev/null 2>&1; then
+            gh api --method POST "repos/$GH_REPO/git/refs" \
+              -f ref='refs/heads/prediction-integrity' -f sha="$(git rev-parse HEAD)"
+          fi
+
+      - name: Download prior fingerprints and run the audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set +e
+          set -o pipefail
+          previous="$RUNNER_TEMP/integrity-previous"
+          output="$RUNNER_TEMP/integrity-output"
+          mkdir -p "$previous" "$output"
+          day="$(TZ=Asia/Tokyo date +%F)"
+          yesterday="$(TZ=Asia/Tokyo date -d yesterday +%F)"
+          for d in "$day" "$yesterday"; do
+            gh api -H 'Accept: application/vnd.github.raw+json' \
+              "repos/$GH_REPO/contents/integrity/$d.json?ref=prediction-integrity" \
+              > "$previous/$d.json" 2>/dev/null || true
+          done
+          python3 scripts/prediction_integrity_audit.py \
+            --live-root "$LIVE_ROOT" \
+            --previous-dir "$previous" \
+            --output-dir "$output" \
+            --days "$day,$yesterday" | tee "$RUNNER_TEMP/integrity-summary.json"
+          audit_rc=${PIPESTATUS[0]}
+          echo "AUDIT_RC=$audit_rc" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: Publish fingerprint history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for report in "$RUNNER_TEMP"/integrity-output/*.json; do
+            [ -f "$report" ] || continue
+            d="$(basename "$report" .json)"
+            encoded="$(base64 -w0 "$report")"
+            sha="$(gh api "repos/$GH_REPO/contents/integrity/$d.json?ref=prediction-integrity" --jq .sha 2>/dev/null || true)"
+            if [ -n "$sha" ]; then
+              gh api --method PUT "repos/$GH_REPO/contents/integrity/$d.json" \
+                -f message="Update prediction integrity audit $d" \
+                -f content="$encoded" -f branch=prediction-integrity -f sha="$sha" >/dev/null
+            else
+              gh api --method PUT "repos/$GH_REPO/contents/integrity/$d.json" \
+                -f message="Create prediction integrity audit $d" \
+                -f content="$encoded" -f branch=prediction-integrity >/dev/null
+            fi
+          done
+
+      - name: Upload the audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: prediction-integrity-audit
+          path: |
+            ${{ runner.temp }}/integrity-output/*.json
+            ${{ runner.temp }}/integrity-summary.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Fail on changed or late prediction values
+        run: test "${AUDIT_RC:-1}" = 0
