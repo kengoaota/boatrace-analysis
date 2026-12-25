@@ -95,3 +95,5 @@ def main():
     a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps({m:{f"{kind}:{t}":{k:d[k] for k in ("races","purchase_rate_pct","hit_rate_pct","roi_pct","profit_yen","roi_without_top3_pct","positive_days","positive_venues","exhibition_coverage_pct")} for kind,vals in v.items() for t,d in vals.items()} for m,v in report["methods"].items()},ensure_ascii=False,indent=2))
 if __name__=="__main__":main()
+
+# trigger
