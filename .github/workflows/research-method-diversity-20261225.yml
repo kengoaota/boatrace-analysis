@@ -1,0 +1,46 @@
+name: Research method diversity and third-place bands
+
+on:
+  push:
+    branches:
+      - research/method-diversity-third-band-20261225
+    paths:
+      - research/method_diversity_third_band_audit_20261225.py
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/method-diversity-third-band-20261225
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - name: Run research-only audit
+        run: |
+          python research/method_diversity_third_band_audit_20261225.py \
+            --root live-snapshot/live \
+            --start 2026-12-01 \
+            --end 2026-12-25 \
+            --output research/results/method_diversity_third_band_audit_20261225.json
+      - name: Save research report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add research/results/method_diversity_third_band_audit_20261225.json
+          if git diff --cached --quiet; then
+            echo "No report change"
+          else
+            git commit -m "Record method diversity and third-place band audit"
+            git push origin HEAD:research/method-diversity-third-band-20261225
+          fi
