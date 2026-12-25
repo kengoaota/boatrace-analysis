@@ -202,7 +202,9 @@ def main():
         "x20_rows": len(rows),
         "normal_forward": {k: normal[k] for k in ("races", "bets", "hits", "hit_rate_race_pct", "roi_pct", "profit_yen", "roi_without_top3")},
         "reverse_warning": {k: reverse[k] for k in ("races", "bets", "hits", "hit_rate_race_pct", "roi_pct", "profit_yen", "roi_without_top3")},
-        "third_coverage_pct": round(100 * (normal["races"] / len(rows)), 3) if rows else None,\n        "venue_count": len(normal["venues"]),\n        "dates_with_rows": sorted({r["date"] for r in rows}),
+        "third_coverage_pct": round(100 * (normal["races"] / len(rows)), 3) if rows else None,
+        "venue_count": len(normal["venues"]),
+        "dates_with_rows": sorted({r["date"] for r in rows}),
     }, ensure_ascii=False, indent=2))
 
 
