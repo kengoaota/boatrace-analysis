@@ -90,17 +90,21 @@ jobs:
           for report in "$RUNNER_TEMP"/integrity-output/*.json; do
             [ -f "$report" ] || continue
             d="$(basename "$report" .json)"
-            encoded="$(base64 -w0 "$report")"
             sha="$(gh api "repos/$GH_REPO/contents/integrity/$d.json?ref=prediction-integrity" --jq .sha 2>/dev/null || true)"
-            if [ -n "$sha" ]; then
-              gh api --method PUT "repos/$GH_REPO/contents/integrity/$d.json" \
-                -f message="Update prediction integrity audit $d" \
-                -f content="$encoded" -f branch=prediction-integrity -f sha="$sha" >/dev/null
-            else
-              gh api --method PUT "repos/$GH_REPO/contents/integrity/$d.json" \
-                -f message="Create prediction integrity audit $d" \
-                -f content="$encoded" -f branch=prediction-integrity >/dev/null
-            fi
+            payload="$RUNNER_TEMP/${d}-integrity-payload.json"
+            REPORT="$report" PAYLOAD="$payload" DAY="$d" SHA="$sha" python3 - <<'PY'
+          import base64,json,os
+          from pathlib import Path
+          report=Path(os.environ['REPORT']).read_bytes()
+          payload={'message':f"Update prediction integrity audit {os.environ['DAY']}",
+                   'content':base64.b64encode(report).decode(),
+                   'branch':'prediction-integrity'}
+          if os.environ.get('SHA'):
+              payload['sha']=os.environ['SHA']
+          Path(os.environ['PAYLOAD']).write_text(json.dumps(payload),encoding='utf-8')
+          PY
+            gh api --method PUT "repos/$GH_REPO/contents/integrity/$d.json" \
+              --input "$payload" >/dev/null
           done
 
       - name: Upload the audit report
