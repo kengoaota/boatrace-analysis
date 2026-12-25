@@ -170,7 +170,7 @@ def assemble(folder, day, upcoming_rows, now, research=False, live_root=None):
             # fallback, never a different day or a different cutoff.
             if not x or x.get("key") != key or x.get("cutoff") != cut.isoformat():
                 fallback = folder/"x20_predictions"/key/f"{cut:%H%M}"/"X20_60d_venue_frozen.json"
-                candidate = source(fallback,day)
+                candidate = read_json(fallback,{}) or {}
                 if candidate.get("key") == key and candidate.get("cutoff") == cut.isoformat():
                     x = candidate
             # Axis-first fallback: merge independently saved G-derived axes even when
@@ -239,11 +239,13 @@ def publish(root, now, independent=None):
             and not previous.get("missing_sources") and fallback==("live_fallback" in previous)):
         try:
             sources = [folder/(f+".json") for f in RESEARCH.values()]
+            sources.extend(folder/"axis_predictions"/key/f"{cut:%H%M}"/"axis.json" for cut,key in rows)
+            sources.extend(folder/"x20_predictions"/key/f"{cut:%H%M}"/"X20_60d_venue_frozen.json" for cut,key in rows)
             sources.extend(p for _,key in rows for p in (root/"timed"/key).glob("*.json"))
             if fallback:
                 sources.extend(root/(f+".json") for f in LIVE.values())
             if ([(r["cutoff"],r["key"]) for r in previous["races"]]==[(c.isoformat(),k) for c,k in rows]
-                    and max(p.stat().st_mtime_ns for p in sources) < target.stat().st_mtime_ns):
+                    and max(p.stat().st_mtime_ns for p in sources if p.is_file()) < target.stat().st_mtime_ns):
                 return False
         except (KeyError,TypeError,OSError):
             pass
