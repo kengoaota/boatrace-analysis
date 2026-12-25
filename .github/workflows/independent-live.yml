@@ -2,7 +2,7 @@ name: X20 dependent G-source live monitor
 on:
   push:
     branches: [main]
-    paths: ['scripts/race_alert.py','scripts/independent_live.py','scripts/research_shadow.py','scripts/merge_third_place_today.py','fast_live.py','.github/workflows/independent-live.yml','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/axis_eight.py','scripts/research_monitor_window.py','scripts/monitor_input_signature.py','scripts/monitor_delta.sh','model/**']
+    paths: ['scripts/race_alert.py','scripts/independent_live.py','scripts/research_shadow.py','scripts/merge_third_place_today.py','fast_live.py','.github/workflows/independent-live.yml','scripts/chain_live_runtime.py','scripts/x20_research_bridge.py','scripts/axis_fast_save.py','scripts/axis_eight.py','scripts/research_monitor_window.py','scripts/monitor_input_signature.py','scripts/monitor_delta.sh','model/**']
   schedule:
     # Fallback only. The active worker polls for 5.5 hours; this also
     # recovers late 8-minute exhibition snapshots after an earlier miss.
@@ -37,7 +37,7 @@ jobs:
       - run: |
           python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
           python scripts/research_monitor_window.py --self-test
-          python -m py_compile scripts/independent_live.py scripts/x20_research_bridge.py
+          python -m py_compile scripts/independent_live.py scripts/x20_research_bridge.py scripts/axis_fast_save.py
           python -c 'import scripts.independent_live; print("live module import passed")'
           python scripts/independent_live.py --help | grep -- --models
       - uses: actions/checkout@v4
@@ -114,7 +114,7 @@ jobs:
               if [[ -n "$remote_main" && "$remote_main" != "$checked_main" ]]; then
                 if timeout 30s git fetch --quiet --no-tags --depth=1 origin refs/heads/main; then
                   incoming="$(git rev-parse FETCH_HEAD)"
-                  if git diff --quiet "$source_head" "$incoming" -- scripts/race_alert.py scripts/independent_live.py scripts/research_shadow.py scripts/merge_third_place_today.py scripts/x20_research_bridge.py scripts/research_monitor_window.py scripts/monitor_input_signature.py scripts/monitor_delta.sh model .github/workflows/independent-live.yml; then
+                  if git diff --quiet "$source_head" "$incoming" -- scripts/race_alert.py scripts/independent_live.py scripts/research_shadow.py scripts/merge_third_place_today.py scripts/x20_research_bridge.py scripts/axis_fast_save.py scripts/research_monitor_window.py scripts/monitor_input_signature.py scripts/monitor_delta.sh model .github/workflows/independent-live.yml; then
                     checked_main="$incoming"
                   else
                     restart_requested=1
@@ -181,6 +181,16 @@ jobs:
                 fi
                 if [[ "$(python scripts/merge_third_place_today.py "$out")" == updated ]]; then
                   DELTA_DIRTY=1
+                fi
+                # Save and publish predeadline axes immediately after G.
+                # This path works even if the frozen X20 artifacts are unavailable.
+                if python scripts/axis_fast_save.py --live live-snapshot/live --out "$out" --source-sha "$live_sha"; then
+                  if [[ -n "$(git -C "$out" status --porcelain -- "$(TZ=Asia/Tokyo date +%Y-%m-%d)/axis_predictions")" ]]; then
+                    DELTA_DIRTY=1
+                    delta_publish "$out" research-independent-live "Publish predeadline axes without X20 wait" || echo "::warning::Fast axis publish retry on next cycle"
+                  fi
+                else
+                  echo "::warning::Fast axis save failed; full monitor continues"
                 fi
                 # X20 must see newly recorded G even when the live inputs have not changed.
                 x_signature="$signature:$g_generation"
