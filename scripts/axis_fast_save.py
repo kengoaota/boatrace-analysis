@@ -24,13 +24,14 @@ def save(live: Path, out: Path, source_sha: str) -> dict:
             cutoff = datetime.fromisoformat(
                 f"{day}T{race['deadline_jst']}:00+09:00"
             )
-            if now >= cutoff:
-                continue
             rev = cutoff.strftime("%H%M")
             target = dest / "axis_predictions" / key / rev / "axis.json"
             if target.exists():
                 continue
             g_path = dest / "predictions" / key / rev / "G_independent_positions.json"
+            # Keep both paths: current pre-cutoff races are saved immediately,
+            # and past races are backfilled only when their immutable G forecast
+            # was calculated no later than the original cutoff.
             if g_path.is_file():
                 pending.append((cutoff, key, target, g_path))
         except (KeyError, TypeError, ValueError):
@@ -42,8 +43,6 @@ def save(live: Path, out: Path, source_sha: str) -> dict:
     saved = 0
     errors = 0
     for cutoff, key, target, g_path in sorted(pending):
-        if datetime.now(JST) >= cutoff:
-            continue
         g = read(g_path, {})
         if (g.get("status") != "saved" or
             g.get("model") != "G_independent_positions" or
@@ -55,6 +54,12 @@ def save(live: Path, out: Path, source_sha: str) -> dict:
             snapshot = axis_snapshot_from_g(g, order, counts, key, day,
                                             cutoff, source_sha)
             if snapshot:
+                # A past race is valid for backfill only when G itself was
+                # recorded before cutoff; future races remain pre-cutoff saves.
+                if datetime.now(JST) >= cutoff:
+                    g_at = datetime.fromisoformat(str(g["calculated_at"]))
+                    if g_at > cutoff:
+                        continue
                 put(target, snapshot, immutable=True)
                 saved += 1
         except (KeyError, ValueError, TypeError, OSError, AssertionError) as exc:
