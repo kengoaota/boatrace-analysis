@@ -1,0 +1,27 @@
+name: Monte Carlo all exacta methods
+on:
+  push:
+    branches:
+      - research/mc-all-methods-20261225
+    paths:
+      - research/monte_carlo_all_exacta_methods_20261225.py
+      - .github/workflows/research-monte-carlo-all-exacta-methods-20261225.yml
+  workflow_dispatch:
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout live data
+        uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: |
+            live
+          sparse-checkout-cone-mode: true
+      - name: Run Monte Carlo
+        run: |
+          python research/monte_carlo_all_exacta_methods_20261225.py \
+            --root live-snapshot/live --start 2026-12-01 --end 2026-12-25 \
+            --iterations 10000 --output research/results/monte_carlo_all_exacta_methods_20261225.json
