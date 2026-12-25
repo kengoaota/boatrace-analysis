@@ -44,11 +44,15 @@ jobs:
           git -C "$out" config user.email github-actions@github.com
           python -m py_compile scripts/axis_fast_save.py scripts/x20_research_bridge.py
           PYTHONPATH="$GITHUB_WORKSPACE" python scripts/axis_fast_save.py --live live-snapshot/live --out "$out" --source-sha "$GITHUB_SHA"
-          if [[ -z "$(git -C "$out" status --porcelain -- "$(TZ=Asia/Tokyo date +%Y-%m-%d)/axis_predictions")" ]]; then
+          # Rebuild the compact display feed immediately so past axes appear
+          # in the site without waiting for the long X20 monitor.
+          PYTHONPATH="$GITHUB_WORKSPACE" python -m model.next_races live-snapshot/live "$out" || true
+          day="$(TZ=Asia/Tokyo date +%Y-%m-%d)"
+          if [[ -z "$(git -C "$out" status --porcelain -- "$day/axis_predictions" "$day/next_research.json")" ]]; then
             echo "No missing fixed/exclusion axes to backfill"
             exit 0
           fi
-          git -C "$out" add "$(TZ=Asia/Tokyo date +%Y-%m-%d)/axis_predictions"
+          git -C "$out" add "$day/axis_predictions" "$day/next_research.json"
           git -C "$out" commit -m "Backfill fixed and exclusion axes"
           for attempt in 1 2 3; do
             if git -C "$out" push origin HEAD:research-independent-live; then
