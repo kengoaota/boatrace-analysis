@@ -51,8 +51,10 @@ def save(live: Path, out: Path, source_sha: str) -> dict:
             g.get("cutoff") != cutoff.isoformat()):
             continue
         try:
-            snapshot = axis_snapshot_from_g(g, order, counts, key, day,
-                                            cutoff, source_sha)
+            snapshot = axis_snapshot_from_g(
+                g, order, counts, key, day, cutoff, source_sha,
+                allow_past=datetime.now(JST) >= cutoff,
+            )
             if snapshot:
                 # A past race is valid for backfill only when G itself was
                 # recorded before cutoff; future races remain pre-cutoff saves.
