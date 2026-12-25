@@ -82,3 +82,4 @@ def main():
     a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps({m:{t:{k:d[k] for k in ("races","gate_rate_pct","hits","hit_rate_pct","roi_pct","profit_yen","roi_without_top3_pct","positive_days","positive_venues")} for t,d in v.items()} for m,v in report["methods"].items()},ensure_ascii=False,indent=2))
 if __name__=="__main__":main()
+\n# research-only; no production change\n
