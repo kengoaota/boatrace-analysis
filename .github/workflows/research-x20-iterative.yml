@@ -1,0 +1,51 @@
+name: Research x20 EV band optimizer
+on:
+  push:
+    branches:
+      - research/odds-value-threshold-20261225
+    paths:
+      - 'research/x20_iterative_optimizer_20261225.py'
+      - 'research/input/x20_*.csv'
+      - '.github/workflows/research-x20-iterative.yml'
+  workflow_dispatch:
+    inputs:
+      races_csv:
+        description: 'All-races settled manifest CSV relative path'
+        required: false
+        default: 'research/input/x20_races.csv'
+      candidates_csv:
+        description: 'Pre-cutoff candidate odds/probability CSV relative path'
+        required: false
+        default: 'research/input/x20_candidates.csv'
+permissions:
+  contents: read
+jobs:
+  verify-and-optimize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate data and batch-search all configurations
+        env:
+          RACES_CSV: ${{ inputs.races_csv || 'research/input/x20_races.csv' }}
+          CANDIDATES_CSV: ${{ inputs.candidates_csv || 'research/input/x20_candidates.csv' }}
+        run: |
+          set -euo pipefail
+          if [[ ! -s "$RACES_CSV" || ! -s "$CANDIDATES_CSV" ]]; then
+            echo "::error::No real data: supply $RACES_CSV and $CANDIDATES_CSV. No simulated results or production change."
+            exit 1
+          fi
+          python research/x20_iterative_optimizer_20261225.py \
+            --races "$RACES_CSV" \
+            --candidates "$CANDIDATES_CSV" \
+            --output research/results/x20_iterative_20261225.json
+      - name: Upload research result (no production commit)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: x20-iterative-research
+          path: research/results/x20_iterative_20261225.json
+          retention-days: 30
