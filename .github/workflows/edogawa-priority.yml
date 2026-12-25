@@ -1,0 +1,89 @@
+name: Edogawa priority forecast save
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/edogawa-priority.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: edogawa-priority-save
+  cancel-in-progress: false
+
+jobs:
+  save:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
+      - uses: actions/checkout@v4
+        with:
+          ref: c4b374d49fd49a248fb21bf347774e46426350a9
+          path: adapter
+      - uses: actions/checkout@v4
+        with:
+          ref: research-component-state
+          path: linear
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - uses: actions/checkout@v4
+        with:
+          ref: dda524a261d4f25b310e40f85b8bb7503a539ab6
+          path: x-adapter
+      - uses: actions/checkout@v4
+        with:
+          ref: research-independent-live-state
+          path: state
+      - uses: actions/checkout@v4
+        with:
+          ref: research-history-recovered
+          path: recovered
+      - name: Restore frozen X20 inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/x-state" "$RUNNER_TEMP/x-history"
+          gh run download 48098647853 -n x-frozen-state-report -D "$RUNNER_TEMP/x-state"
+          gh run download 48102499529 -n x-adapter-parity-report -D "$RUNNER_TEMP/x-history"
+      - name: Save Edogawa G and axes before cutoff
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/independent-output"
+          git fetch --depth=1 origin research-independent-live
+          git worktree add --detach "$out" origin/research-independent-live
+          git -C "$out" config user.name github-actions
+          git -C "$out" config user.email github-actions@github.com
+          live_sha="$(git -C live-snapshot rev-parse HEAD)"
+          PYTHONPATH="$GITHUB_WORKSPACE" python scripts/independent_live.py             --adapter adapter --state state --linear linear --recovered recovered             --live live-snapshot/live --out "$out" --source-sha "$live_sha"             --models G_independent_positions
+          PYTHONPATH="$GITHUB_WORKSPACE" python scripts/axis_fast_save.py             --live live-snapshot/live --out "$out" --source-sha "$live_sha"
+          day="$(TZ=Asia/Tokyo date +%Y-%m-%d)"
+          PYTHONPATH="$GITHUB_WORKSPACE" python scripts/merge_axis_backfill.py --out "$out" --day "$day" || true
+          PYTHONPATH="$GITHUB_WORKSPACE" python -m model.next_races live-snapshot/live "$out" || true
+          git -C "$out" add "$day/predictions" "$day/latest.json" "$day/score.json" "$day/axis_predictions" "$day/x20_latest.json" "$day/next_research.json"
+          if git -C "$out" diff --cached --quiet; then
+            echo "No Edogawa forecast changes"
+            exit 0
+          fi
+          git -C "$out" commit -m "Save Edogawa priority G and axes"
+          for attempt in 1 2 3; do
+            if git -C "$out" push origin HEAD:research-independent-live; then
+              exit 0
+            fi
+            git -C "$out" fetch --depth=1 origin research-independent-live
+            git -C "$out" rebase origin/research-independent-live
+            sleep 5
+          done
+          exit 1
