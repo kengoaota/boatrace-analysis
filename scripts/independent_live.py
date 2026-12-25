@@ -243,7 +243,7 @@ def run(a):
             s=read(p,{})
             if s:saved[name]=s
         if (((r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut)
-             or (backfill and r.get('status')=='result_posted'))
+             or (backfill and cut<=now))
                 and len(saved)<len(active)):
             rr=records(root,key,rev)
             source_limit=cut-timedelta(microseconds=1) if backfill else now
