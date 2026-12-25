@@ -110,15 +110,19 @@ def fixed_axis_record(row,order,counts,key,today,cut):
 
 def axis_snapshot_from_g(gg,order,counts,key,today,cut,source_sha):
     """Persist fixed/exclusion axes from G before X20 completes."""
-    axis=fixed_axis_record(gg,order,counts,key,today,cut)
+    # Native G uses 120 finishing orders, while fallback G can contain
+    # six third-place marginals. Both are real pre-cutoff forecasts.
+    q,source_mode=order_prior(gg["probabilities"],order)
+    normalized=dict(gg,probabilities=q.tolist())
+    axis=fixed_axis_record(normalized,order,counts,key,today,cut)
     if not axis:
         return None
-    q=np.asarray(gg["probabilities"],float)
     at=axis["calculated_at"]
     return dict(key=key,date=str(today),model="axis_from_g_fallback",
         policy="axis-save-first-v1",status="saved",virtual_only=True,
         production_eligible=False,cutoff=cut.isoformat(),calculated_at=at,
         g_calculated_at=gg.get("calculated_at"),source_sha=source_sha,
+        g_source_mode=source_mode,g_odds_used=bool(gg.get("odds_used")),
         g_source_sha=gg.get("source_sha"),exclusion=exclusion_summary(q,order),
         production_fixed_axis=axis,production_axis8=axis)
 
