@@ -124,6 +124,7 @@ jobs:
             git commit -m 'Integrate saved odds pages without replacing live predictions'
             if git push origin HEAD:refs/heads/boatrace-live; then
               gh workflow run independent-live.yml --repo "$GITHUB_REPOSITORY" --ref main
+              gh workflow run edogawa-priority.yml --repo "$GITHUB_REPOSITORY" --ref main
               exit 0
             fi
             sleep "$((attempt * 2))"
