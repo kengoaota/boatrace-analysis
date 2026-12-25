@@ -485,6 +485,18 @@ def run(a):
         old=read(path,{});now=datetime.now(JST);reason='waiting for saved G and matching observations'
         axis_fallback=None
         axis_path=dest/'axis_predictions'/key/rev/'axis.json'
+        # Save axes before the expensive X20 calculation.  G is sufficient for
+        # fixed/exclusion axes and must not wait behind the full bridge.
+        if r.get('status')=='scheduled' and now<cut:
+            try:
+                gp=dest/'predictions'/key/rev/'G_independent_positions.json'
+                gg=read(gp,{})
+                if gg.get('status')=='saved' and gg.get('model')=='G_independent_positions' and gg.get('key')==key:
+                    axis_fallback=axis_snapshot_from_g(gg,ORDER,axis_counts,key,today,cut,a.source_sha)
+                    if axis_fallback:
+                        put(axis_path,axis_fallback,immutable=True)
+            except (KeyError,ValueError,TypeError,AssertionError,OSError):
+                axis_fallback=None
         if old:
             summary={k:x for k,x in old.items() if k!='probabilities'}
             # Backfill derived display fields in the latest index only, preserving original snapshots.
@@ -506,7 +518,9 @@ def run(a):
             x20_exacta_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
             mixed_forward_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
             third2_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
-            if summary.get("production_fixed_axis") and not axis_path.exists():
+            if axis_fallback:
+                summary.update({"production_fixed_axis":axis_fallback["production_fixed_axis"],"production_axis8":axis_fallback["production_axis8"],"exclusion":axis_fallback.get("exclusion"),"exclusion24":axis_fallback.get("exclusion24"),"axis_saved_independently":True})
+            elif summary.get("production_fixed_axis") and not axis_path.exists():
                 put(axis_path,dict(key=key,date=str(today),model="axis_from_x20",policy="axis-save-first-v1",status="saved",cutoff=cut.isoformat(),calculated_at=summary.get("calculated_at"),production_fixed_axis=summary["production_fixed_axis"],production_axis8=summary["production_fixed_axis"],exclusion=summary.get("exclusion"),exclusion24=summary.get("exclusion24")),immutable=True)
             latest.append(summary);continue
         if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
@@ -556,8 +570,8 @@ def run(a):
                 third2_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
                 latest.append(summary);continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
-        # Axes do not depend on the full X20 bridge. Save them from G immediately.
-        if not old and r.get('status')=='scheduled' and now<cut:
+        # Retry the preflight only when it could not read G on the first pass.
+        if not old and not axis_fallback and r.get('status')=='scheduled' and now<cut:
             try:
                 gp=dest/'predictions'/key/rev/'G_independent_positions.json'
                 gg=read(gp,{})
