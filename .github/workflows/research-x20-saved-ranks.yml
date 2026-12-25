@@ -7,6 +7,7 @@ on:
       - 'research/x20_saved_rank_ablation_20261225.py'
       - '.github/workflows/research-x20-saved-ranks.yml'
       - 'research/x20_fourth_rank_stress_20261225.py'
+      - 'research/x20_hit_roi_future_check_20261225.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +21,7 @@ jobs:
           sparse-checkout: |
             /research/x20_saved_rank_ablation_20261225.py
             /research/x20_fourth_rank_stress_20261225.py
+            /research/x20_hit_roi_future_check_20261225.py
             /2026-12-14/x20_forward_daily_v1.json
             /2026-12-15/x20_forward_daily_v1.json
             /2026-12-16/x20_forward_daily_v1.json
@@ -31,6 +33,7 @@ jobs:
             /2026-12-22/x20_forward_daily_v1.json
             /2026-12-23/x20_forward_daily_v1.json
             /2026-12-24/x20_forward_daily_v1.json
+            /2026-12-25/x20_forward_daily_v1.json
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
@@ -45,6 +48,11 @@ jobs:
           python research/x20_fourth_rank_stress_20261225.py \
             --source-root . \
             --output research/results/x20_fourth_rank_stress_20261225.json
+      - name: Check fixed ranks on 2026-12-25
+        run: |
+          python research/x20_hit_roi_future_check_20261225.py \\
+            --source-root . \\
+            --output research/results/x20_hit_roi_future_check_20261225.json
       - name: Upload real x20 research result
         if: always()
         uses: actions/upload-artifact@v4
@@ -53,4 +61,5 @@ jobs:
           path: |
             research/results/x20_saved_rank_ablation_20261225.json
             research/results/x20_fourth_rank_stress_20261225.json
+            research/results/x20_hit_roi_future_check_20261225.json
           retention-days: 30
