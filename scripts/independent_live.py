@@ -200,8 +200,26 @@ def run(a):
             for name in ('history.json.gz','linear.json','G.joblib'):
                 if sha(a.state/name)!=state_manifest['files'][name]:raise ValueError('state checksum mismatch')
             if sha(a.state/'linear.json')!=sha(lp):raise ValueError('linear state differs')
-            st=json.loads(gzip.decompress((a.state/'history.json.gz').read_bytes()))
-            coverage=append_history(st,date.fromisoformat(state_manifest['history_through']),a.live,today,datetime.now(JST),a.recovered)
+            cache_path=dest/'history_cache.json.gz'
+            cache_key=getattr(a,'history_source_sha','') or sha(a.state/'manifest.json')
+            cached={}
+            try:
+                cached=json.loads(gzip.decompress(cache_path.read_bytes()))
+            except (FileNotFoundError,OSError,EOFError,json.JSONDecodeError,TypeError,ValueError):
+                cached={}
+            cache_hit=(cached.get('cache_key')==cache_key and isinstance(cached.get('state'),dict))
+            if cache_hit:
+                st=cached['state']
+                coverage=cached.get('coverage',{})
+            else:
+                st=json.loads(gzip.decompress((a.state/'history.json.gz').read_bytes()))
+                coverage=append_history(st,date.fromisoformat(state_manifest['history_through']),a.live,today,datetime.now(JST),a.recovered)
+                dest.mkdir(parents=True,exist_ok=True)
+                temp=cache_path.with_suffix('.tmp')
+                with gzip.open(temp,'wt',encoding='utf-8') as fh:
+                    json.dump({'cache_key':cache_key,'state':st,'coverage':coverage},fh,ensure_ascii=False,separators=(',',':'))
+                temp.replace(cache_path)
+            print(f'History cache: {"hit" if cache_hit else "rebuilt"}')
             third_history=third_place_history(st)
             idx=indices(st);models=joblib.load(a.state/'G.joblib');state_ready=True
         except (OSError,ValueError,KeyError,TypeError) as e:history_error=str(e)
@@ -343,6 +361,7 @@ if __name__=='__main__':
     for k in ('adapter','state','linear','live','out','recovered'):p.add_argument('--'+k.replace('_','-'),dest=k,type=Path,required=True)
     for k in ('chain','context_parity','t1','vstate'):p.add_argument('--'+k.replace('_','-'),dest=k,type=Path)
     p.add_argument('--source-sha',required=True)
+    p.add_argument('--history-source-sha',default='')
     p.add_argument('--models',default='')
     p.add_argument('--backfill',action='store_true',
                     help='rebuild missing same-day forecasts from pre-cutoff snapshots')
