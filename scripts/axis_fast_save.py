@@ -1,6 +1,6 @@
 """Save immutable pre-cutoff G-derived axes without waiting for X20 state."""
 import argparse
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from model.runtime import JST
@@ -29,11 +29,23 @@ def save(live: Path, out: Path, source_sha: str) -> dict:
             if target.exists():
                 continue
             g_path = dest / "predictions" / key / rev / "G_independent_positions.json"
-            # Keep both paths: current pre-cutoff races are saved immediately,
-            # and past races are backfilled only when their immutable G forecast
-            # was calculated no later than the original cutoff.
-            if g_path.is_file():
-                pending.append((cutoff, key, target, g_path))
+            # Official cutoff metadata can be corrected by one minute after
+            # G was saved. Reuse the same-race saved G within a small tolerance.
+            candidates = [g_path] if g_path.is_file() else sorted(
+                (dest / "predictions" / key).glob("*/G_independent_positions.json")
+            )
+            for candidate in candidates:
+                g = read(candidate, {})
+                try:
+                    source_cutoff = datetime.fromisoformat(str(g["cutoff"]))
+                    calculated = datetime.fromisoformat(str(g["calculated_at"]))
+                    if (g.get("key") == key and g.get("status") == "saved"
+                            and abs(source_cutoff - cutoff) <= timedelta(minutes=2)
+                            and calculated < cutoff):
+                        pending.append((cutoff, key, target, candidate))
+                        break
+                except (KeyError, TypeError, ValueError):
+                    continue
         except (KeyError, TypeError, ValueError):
             continue
     if not pending:
@@ -47,9 +59,17 @@ def save(live: Path, out: Path, source_sha: str) -> dict:
         if (g.get("status") != "saved" or
             g.get("model") != "G_independent_positions" or
             g.get("key") != key or
-            g.get("virtual_only") is not True or
-            g.get("cutoff") != cutoff.isoformat()):
+            g.get("virtual_only") is not True):
             continue
+        try:
+            source_cutoff = datetime.fromisoformat(str(g["cutoff"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if source_cutoff != cutoff:
+            if abs(source_cutoff - cutoff) > timedelta(minutes=2):
+                continue
+            g = dict(g, cutoff=cutoff.isoformat(),
+                     source_cutoff=g.get("cutoff"))
         try:
             snapshot = axis_snapshot_from_g(
                 g, order, counts, key, day, cutoff, source_sha,
