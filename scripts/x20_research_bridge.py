@@ -463,6 +463,7 @@ def run(a):
     assert max(parity['max_abs_probability_difference'].values())<2e-6
     assert st('F.03')==-.03 and st('.13')==.13 and st('') is None
     today=datetime.now(JST).date();base=date.fromisoformat(state['history_through']);assert base<today
+    backfill=bool(getattr(a,'backfill',False))
     root=a.live/str(today);dest=a.out/str(today);history=json.loads(gzip.decompress(hp.read_bytes()))
     cov=extend(history,base,today,a.live)
     incomplete=any(c['unknown_schedule'] or c['missing'] or c['nonstandard'] for c in cov.values())
@@ -498,12 +499,12 @@ def run(a):
         axis_path=dest/'axis_predictions'/key/rev/'axis.json'
         # Save axes before the expensive X20 calculation.  G is sufficient for
         # fixed/exclusion axes and must not wait behind the full bridge.
-        if r.get('status')=='scheduled' and now<cut:
+        if (r.get('status')=='scheduled' and now<cut) or (backfill and r.get('status')=='result_posted'):
             try:
                 gp=dest/'predictions'/key/rev/'G_independent_positions.json'
                 gg=read(gp,{})
                 if gg.get('status')=='saved' and gg.get('model')=='G_independent_positions' and gg.get('key')==key:
-                    axis_fallback=axis_snapshot_from_g(gg,ORDER,axis_counts,key,today,cut,a.source_sha)
+                    axis_fallback=axis_snapshot_from_g(gg,ORDER,axis_counts,key,today,cut,a.source_sha,allow_past=backfill)
                     if axis_fallback:
                         put(axis_path,axis_fallback,immutable=True)
             except (KeyError,ValueError,TypeError,AssertionError,OSError):
@@ -534,7 +535,8 @@ def run(a):
             elif summary.get("production_fixed_axis") and not axis_path.exists():
                 put(axis_path,dict(key=key,date=str(today),model="axis_from_x20",policy="axis-save-first-v1",status="saved",cutoff=cut.isoformat(),calculated_at=summary.get("calculated_at"),production_fixed_axis=summary["production_fixed_axis"],production_axis8=summary["production_fixed_axis"],exclusion=summary.get("exclusion"),exclusion24=summary.get("exclusion24")),immutable=True)
             latest.append(summary);continue
-        if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
+        if ((r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut)
+                or (backfill and r.get('status')=='result_posted')):
             try:
                 gp=dest/'predictions'/key/rev/'G_independent_positions.json'
                 gg=read(gp,{})
@@ -542,7 +544,7 @@ def run(a):
                 gt=timestamp(gg['calculated_at']);et=timestamp(gg['entry_fetched_at'])
                 xt_raw=gg.get('exhibition_fetched_at')
                 xt=timestamp(xt_raw) if xt_raw else None
-                if timestamp(gg['cutoff'])!=cut or not et<=gt<=now<cut:raise ValueError('G timestamp mismatch')
+                if timestamp(gg['cutoff'])!=cut or (not et<=gt<cut if backfill else not et<=gt<=now<cut):raise ValueError('G timestamp mismatch')
                 rr=records(root,key,rev);b,e=entry(root,key,rr,et)
                 ex=select_preview(rr,cut,xt) if xt is not None else None
                 if not b or timestamp(e['fetched_at'])!=et or (xt is not None and (not ex or timestamp(ex['fetched_at'])!=xt)):
@@ -561,7 +563,7 @@ def run(a):
                 limited=incomplete or gg.get('history_status')!='verified_prior_day' or ev is None or any(x[1] is None for x in ev or ())
                 row=dict(key=key,model='X20_60d_venue_frozen',policy='X20-fixed-snapshot-research-v1',status='saved',
                     virtual_only=True,odds_used=bool(gg.get('odds_used')),production_eligible=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),
-                    entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex['fetched_at'] if ex else None,g_calculated_at=gg['calculated_at'],
+                    entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex['fetched_at'] if ex else None,retrospective=backfill,g_calculated_at=gg['calculated_at'],
                     g_source_mode=g_source_mode,g_odds_used=bool(gg.get('odds_used')),
                     source_sha=a.source_sha,g_source_sha=gg.get('source_sha'),g_file_sha256=sha(gp),state_sha256=parity['state_sha256'],
                     history_base=str(base),history_status='coverage_limited_reference' if limited else 'verified_prior_day_reference',
@@ -571,7 +573,7 @@ def run(a):
                 if first:row["optimized_i"]=first
                 if report:adaptive_one.freeze(row,report,indexes,a.source_sha)
                 axis=fixed_axis_record(row,ORDER,axis_counts,key,today,cut)
-                if datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before fixed axis save")
+                if not backfill and datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before fixed axis save")
                 if axis:row["production_fixed_axis"]=axis
                 put(path,row,immutable=True)
                 summary={k:x for k,x in row.items() if k!="probabilities"}
@@ -582,7 +584,7 @@ def run(a):
                 latest.append(summary);continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
         # Retry the preflight only when it could not read G on the first pass.
-        if not old and not axis_fallback and r.get('status')=='scheduled' and now<cut:
+        if not old and not axis_fallback and ((r.get('status')=='scheduled' and now<cut) or (backfill and r.get('status')=='result_posted')):
             try:
                 gp=dest/'predictions'/key/rev/'G_independent_positions.json'
                 gg=read(gp,{})
@@ -614,4 +616,5 @@ if __name__=='__main__':
     p=argparse.ArgumentParser()
     for k in ('adapter','state','history','live','out'):p.add_argument('--'+k,type=Path,required=True)
     p.add_argument('--source-sha',required=True)
+    p.add_argument('--backfill',action='store_true',help='fill missing same-day X20 snapshots from saved pre-cutoff G forecasts')
     run(p.parse_args())
