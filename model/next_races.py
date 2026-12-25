@@ -173,6 +173,12 @@ def assemble(folder, day, upcoming_rows, now, research=False, live_root=None):
                 candidate = source(fallback,day)
                 if candidate.get("key") == key and candidate.get("cutoff") == cut.isoformat():
                     x = candidate
+            # Axis-first fallback: expose already saved G-derived axes while X20 waits.
+            if not x or x.get("key") != key or x.get("cutoff") != cut.isoformat():
+                axis_file = folder/"axis_predictions"/key/f"{cut:%H%M}"/"axis.json"
+                axis = source(axis_file,day)
+                if axis.get("key") == key and axis.get("cutoff") == cut.isoformat():
+                    x = dict(axis)
             if x.get("cutoff")==cut.isoformat() and not x.get("retrospective") and x.get("display_enabled") is not False:
                 data = slim(x,("calculated_at","trifecta","trio","exclusion24","exclusion","policy")) if eligible(x,key,cut,now) else {}
                 for name in X20_FIELDS:
