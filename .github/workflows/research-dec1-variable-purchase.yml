@@ -1,0 +1,91 @@
+name: Research Dec-1-start variable purchase backtest
+on:
+  push:
+    branches:
+      - research/odds-value-threshold-20261225
+    paths:
+      - 'research/dec1_variable_purchase_backtest_20261225.py'
+      - '.github/workflows/research-dec1-variable-purchase.yml'
+      - '2026-12-*/x20_forward_daily_v1.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: research-source
+          sparse-checkout: |
+            /research/dec1_variable_purchase_backtest_20261225.py
+            /2026-12-12/x20_forward_daily_v1.json
+            /2026-12-13/x20_forward_daily_v1.json
+            /2026-12-14/x20_forward_daily_v1.json
+            /2026-12-15/x20_forward_daily_v1.json
+            /2026-12-16/x20_forward_daily_v1.json
+            /2026-12-17/x20_forward_daily_v1.json
+            /2026-12-18/x20_forward_daily_v1.json
+            /2026-12-19/x20_forward_daily_v1.json
+            /2026-12-20/x20_forward_daily_v1.json
+            /2026-12-21/x20_forward_daily_v1.json
+            /2026-12-22/x20_forward_daily_v1.json
+            /2026-12-23/x20_forward_daily_v1.json
+            /2026-12-24/x20_forward_daily_v1.json
+            /2026-12-25/x20_forward_daily_v1.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-source
+          sparse-checkout: |
+            /live/2026-12-07/results
+            /live/2026-12-08/results
+            /live/2026-12-09/results
+            /live/2026-12-10/results
+            /live/2026-12-11/results
+            /live/2026-12-12/results
+            /live/2026-12-13/results
+            /live/2026-12-14/results
+            /live/2026-12-15/results
+            /live/2026-12-16/results
+            /live/2026-12-17/results
+            /live/2026-12-18/results
+            /live/2026-12-19/results
+            /live/2026-12-20/results
+            /live/2026-12-21/results
+            /live/2026-12-22/results
+            /live/2026-12-23/results
+            /live/2026-12-24/results
+            /live/2026-12-25/results
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: recovered-results-20261206
+          path: recovery-source
+          sparse-checkout: |
+            /live/2026-12-01/results
+            /live/2026-12-02/results
+            /live/2026-12-03/results
+            /live/2026-12-04/results
+            /live/2026-12-05/results
+            /live/2026-12-06/results
+            /live/2026-12-07/results
+            /live/2026-12-08/results
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run Dec-1-start audit
+        run: |
+          python research-source/research/dec1_variable_purchase_backtest_20261225.py \
+            --source-root research-source \
+            --live-root live-source \
+            --live-root recovery-source \
+            --output research-source/research/results/dec1_variable_purchase_backtest_20261225.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dec1-variable-purchase-backtest
+          path: research-source/research/results/dec1_variable_purchase_backtest_20261225.json
+          retention-days: 30
