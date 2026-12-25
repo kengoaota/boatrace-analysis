@@ -160,10 +160,17 @@ def audit_day(root: Path, day: str, previous: dict, now):
             errors.append({"type": "late_prediction", "id": row["id"],
                            "calculated_at": row["calculated_at"], "cutoff": row["cutoff"]})
         prior = old.get(row["id"]) if isinstance(old, dict) else None
-        if prior and prior.get("fingerprint") != row["fingerprint"]:
+        baseline = (prior or {}).get("baseline_fingerprint") or (prior or {}).get("fingerprint")
+        current_fingerprint = row["fingerprint"]
+        if baseline and baseline != current_fingerprint:
             errors.append({"type": "prediction_changed", "id": row["id"],
-                           "before": prior.get("fingerprint"), "after": row["fingerprint"]})
-            row["changed_from"] = prior.get("fingerprint")
+                           "before": baseline, "after": current_fingerprint})
+            # Keep the original baseline permanently.  A later audit must not
+            # erase evidence of a post-save mutation by treating the changed
+            # value as the new baseline.
+            row["baseline_fingerprint"] = baseline
+            row["current_fingerprint"] = current_fingerprint
+            row["fingerprint"] = baseline
         elif not prior:
             new_count += 1
             row["first_seen_at"] = now.isoformat()
@@ -190,13 +197,49 @@ def audit_day(root: Path, day: str, previous: dict, now):
     return report
 
 
+def self_test():
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as temp:
+        base = Path(temp)
+        root = base / "live"
+        day = "2026-12-25"
+        path = root / day / "exacta_reference" / "01-01" / "1200.json"
+        payload = {
+            "key": "01-01", "cutoff": f"{day}T12:00:00+09:00",
+            "methods": {"exacta_market": {
+                "calculated_at": f"{day}T11:55:00+09:00",
+                "ranked": [{"combination": "1-2"}],
+            }},
+        }
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        now = datetime.fromisoformat(f"{day}T13:00:00+09:00")
+        first = audit_day(root, day, {}, now)
+        assert first["status"] == "PASS"
+        second = audit_day(root, day, first, now)
+        assert second["status"] == "PASS"
+        payload["methods"]["exacta_market"]["ranked"][0]["combination"] = "2-1"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        third = audit_day(root, day, second, now)
+        assert third["status"] == "FAIL"
+        fourth = audit_day(root, day, third, now)
+        assert fourth["status"] == "FAIL"
+    print("prediction integrity audit self-test passed")
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--live-root", type=Path, required=True)
-    parser.add_argument("--previous-dir", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--days", required=True, help="comma-separated JST dates")
+    parser.add_argument("--live-root", type=Path)
+    parser.add_argument("--previous-dir", type=Path)
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--days", help="comma-separated JST dates")
+    parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return 0
+    if not all((args.live_root, args.previous_dir, args.output_dir, args.days)):
+        parser.error("--live-root, --previous-dir, --output-dir and --days are required")
     now = datetime.now(JST)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     failed = False
