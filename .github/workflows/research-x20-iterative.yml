@@ -1,12 +1,11 @@
-name: Research x20 EV band optimizer
+name: Research x20 five-point band optimizer
 on:
   push:
     branches:
       - research/odds-value-threshold-20261225
     paths:
       - 'research/x20_iterative_optimizer_20261225.py'
-      - 'research/build_exacta_proxy_input_20261225.py'
-      - 'research/input/x20_*.csv'
+      - '????-??-??/x20_forward_daily_v1.json'
       - '.github/workflows/research-x20-iterative.yml'
   workflow_dispatch:
 permissions:
@@ -14,61 +13,26 @@ permissions:
 jobs:
   verify-and-optimize:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
-      - name: Checkout isolated research
+      - name: Checkout research branch only
         uses: actions/checkout@v4
-      - name: Checkout live archived observations (read-only)
-        uses: actions/checkout@v4
-        with:
-          ref: boatrace-live
-          path: _live_source
-          sparse-checkout: |
-            /live/2026-12-14/exacta_latest.json
-            /live/2026-12-14/results/
-            /live/2026-12-15/exacta_latest.json
-            /live/2026-12-15/results/
-            /live/2026-12-16/exacta_latest.json
-            /live/2026-12-16/results/
-            /live/2026-12-17/exacta_latest.json
-            /live/2026-12-17/results/
-            /live/2026-12-18/exacta_latest.json
-            /live/2026-12-18/results/
-            /live/2026-12-19/exacta_latest.json
-            /live/2026-12-19/results/
-            /live/2026-12-20/exacta_latest.json
-            /live/2026-12-20/results/
-            /live/2026-12-21/exacta_latest.json
-            /live/2026-12-21/results/
-            /live/2026-12-22/exacta_latest.json
-            /live/2026-12-22/results/
-            /live/2026-12-23/exacta_latest.json
-            /live/2026-12-23/results/
-            /live/2026-12-24/exacta_latest.json
-            /live/2026-12-24/results/
-          sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Build real observed proxy input (not x20 predictions)
-        run: |
-          set -euo pipefail
-          python research/build_exacta_proxy_input_20261225.py \
-            --live-root _live_source/live --start 2026-12-14 --end 2026-12-24
-      - name: Batch-search train-only, verify holdout once
+      - name: Run Python walk-forward allocation search
         run: |
           set -euo pipefail
           python research/x20_iterative_optimizer_20261225.py \
-            --races research/input/x20_races.csv \
-            --candidates research/input/x20_candidates.csv \
+            --root . \
+            --start 2026-12-14 \
+            --holdout-start 2026-12-22 \
+            --end 2026-12-24 \
             --output research/results/x20_iterative_20261225.json
-      - name: Upload result and data provenance
-        if: always()
+      - name: Upload research result
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: x20-exacta-market-proxy-research
-          path: |
-            research/results/x20_iterative_20261225.json
-            research/input/source_metadata.json
-          if-no-files-found: warn
+          name: x20-five-point-band-research
+          path: research/results/x20_iterative_20261225.json
           retention-days: 30
