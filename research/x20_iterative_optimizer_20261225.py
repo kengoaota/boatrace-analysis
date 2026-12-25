@@ -48,7 +48,7 @@ def validate(races, candidates):
         win = r["winning_combination"].strip()
         if not win:
             raise ValueError(f"unsettled race in evaluation manifest: {k}")
-        race_map[k] = win
+        race_map[k] = {"combination": win, "winning_payout_yen": float(r.get("winning_payout_yen") or 0)}
     groups = defaultdict(list)
     seen = set()
     for c in candidates:
@@ -114,9 +114,9 @@ def evaluate(keys, race_map, groups, method, threshold=0, cap=5, alloc=(2, 2, 1)
         v[1] += 100 * len(picks)
         v[3] += 1
         for c in picks:
-            if c["combination"] == race_map[k]:
+            if c["combination"] == race_map[k]["combination"]:
                 hits += 1
-                paid = 100 * c["odds_float"]
+                paid = race_map[k]["winning_payout_yen"] if race_map[k]["winning_payout_yen"] > 0 else 100 * c["odds_float"]
                 payout += paid
                 v[2] += paid
                 hit_payouts.append(paid)
@@ -170,7 +170,7 @@ def main():
     baseline_train = evaluate(training, race_map, groups, "baseline_221")
     baseline_holdout = evaluate(holdout, race_map, groups, "baseline_221")
     selected_holdout = evaluate(holdout, race_map, groups, method, threshold, cap, alloc)
-    report = dict(status="research_only", selected_on="train_only",
+    report = dict(status="uncalibrated_market_proxy_not_x20", selected_on="train_only",
                   training_dates=[training[0][0], training[-1][0]],
                   holdout_dates=[holdout[0][0], holdout[-1][0]],
                   candidate_config=dict(method=method, threshold=threshold,
@@ -180,7 +180,7 @@ def main():
                   all_trials_train=[dict(method=x[2], threshold=x[3], max_picks=x[4],
                                          allocation=list(x[5]), roi_pct=x[6]["roi_pct"],
                                          races_bet=x[6]["races_bet"]) for x in trials],
-                  caveat="No future-odds guarantee; probabilities must be time-safe and calibrated upstream. "
+                  caveat="MARKET PROXY, NOT x20 and NOT calibrated; no evidence for x20 adoption. "
                          "Holdout is not independent again after inspection.")
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)
