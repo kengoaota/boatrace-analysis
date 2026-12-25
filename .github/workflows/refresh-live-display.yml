@@ -1,0 +1,56 @@
+name: Refresh live display after odds integration
+
+on:
+  workflow_run:
+    workflows: ['BOAT RACE live integration']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: boatrace-live-display-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
+      - name: Regenerate live next-races JSON
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/boatrace-live-output"
+          git fetch --depth=1 origin boatrace-live
+          git worktree add --detach "$out" origin/boatrace-live
+          git -C "$out" config user.name github-actions
+          git -C "$out" config user.email github-actions@github.com
+          day="$(TZ=Asia/Tokyo date +%Y-%m-%d)"
+
+          for attempt in 1 2 3; do
+            if (( attempt > 1 )); then
+              git fetch --depth=1 origin boatrace-live
+              git -C "$out" reset --hard origin/boatrace-live
+            fi
+            PYTHONPATH="$GITHUB_WORKSPACE" python scripts/refresh_live_display.py "$out/live"
+            git -C "$out" add -A "live/$day"
+            if git -C "$out" diff --cached --quiet; then
+              echo "No live display changes"
+              exit 0
+            fi
+            git -C "$out" commit -m "Refresh live display after odds integration"
+            if git -C "$out" push origin HEAD:boatrace-live; then
+              exit 0
+            fi
+            echo "::warning::boatrace-live changed during display refresh; retrying"
+            sleep 3
+          done
+          echo "::error::Could not publish live display after retries"
+          exit 1
