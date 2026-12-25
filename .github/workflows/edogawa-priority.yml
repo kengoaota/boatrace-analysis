@@ -71,28 +71,44 @@ jobs:
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/independent-output"
+          live_sha="$(git -C live-snapshot rev-parse HEAD)"
           git fetch --depth=1 origin research-independent-live
           git worktree add --detach "$out" origin/research-independent-live
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
-          live_sha="$(git -C live-snapshot rev-parse HEAD)"
-          PYTHONPATH="$GITHUB_WORKSPACE" python scripts/independent_live.py             --adapter adapter --state state --linear linear --recovered recovered             --live live-snapshot/live --out "$out" --source-sha "$live_sha"             --models G_independent_positions --backfill
-          PYTHONPATH="$GITHUB_WORKSPACE" python scripts/axis_fast_save.py             --live live-snapshot/live --out "$out" --source-sha "$live_sha"
           day="$(TZ=Asia/Tokyo date +%Y-%m-%d)"
-          PYTHONPATH="$GITHUB_WORKSPACE" python scripts/merge_axis_backfill.py --out "$out" --day "$day" || true
-          PYTHONPATH="$GITHUB_WORKSPACE" python -m model.next_races live-snapshot/live "$out" || true
-          git -C "$out" add "$day/predictions" "$day/latest.json" "$day/score.json" "$day/axis_predictions" "$day/x20_latest.json" "$day/next_research.json"
-          if git -C "$out" diff --cached --quiet; then
-            echo "No all-venue forecast changes"
-            exit 0
-          fi
-          git -C "$out" commit -m "Save all-venue priority G and axes"
+
+          build_outputs() {
+            PYTHONPATH="$GITHUB_WORKSPACE" python scripts/independent_live.py \
+              --adapter adapter --state state --linear linear --recovered recovered \
+              --live live-snapshot/live --out "$out" --source-sha "$live_sha" \
+              --models G_independent_positions --backfill
+            PYTHONPATH="$GITHUB_WORKSPACE" python scripts/axis_fast_save.py \
+              --live live-snapshot/live --out "$out" --source-sha "$live_sha"
+            PYTHONPATH="$GITHUB_WORKSPACE" python scripts/merge_axis_backfill.py \
+              --out "$out" --day "$day" || true
+            PYTHONPATH="$GITHUB_WORKSPACE" python -m model.next_races \
+              live-snapshot/live "$out" || true
+          }
+
           for attempt in 1 2 3; do
+            if (( attempt > 1 )); then
+              git fetch --depth=1 origin research-independent-live
+              git -C "$out" reset --hard origin/research-independent-live
+            fi
+            build_outputs
+            git -C "$out" add "$day/predictions" "$day/latest.json" "$day/score.json" \
+              "$day/axis_predictions" "$day/x20_latest.json" "$day/next_research.json"
+            if git -C "$out" diff --cached --quiet; then
+              echo "No all-venue forecast changes"
+              exit 0
+            fi
+            git -C "$out" commit -m "Save all-venue priority G and axes"
             if git -C "$out" push origin HEAD:research-independent-live; then
               exit 0
             fi
-            git -C "$out" fetch --depth=1 origin research-independent-live
-            git -C "$out" rebase origin/research-independent-live
+            echo "::warning::research-independent-live changed during publish; retrying from latest branch"
             sleep 5
           done
+          echo "::error::Could not publish all-venue forecast after retries"
           exit 1
