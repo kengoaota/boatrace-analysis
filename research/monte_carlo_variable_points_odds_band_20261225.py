@@ -31,7 +31,7 @@ def picks(race,m):
 def mc(xs,it,rng):
  if not xs:return None
  n=len(xs); stake=sum(x[1] for x in xs)
- def roi(sample):return 100*sum(x[0] for x in sample)/stake
+ def roi(sample):return 100*sum(x[0] for x in sample)/(100*stake)
  sims=sorted(roi([xs[rng.randrange(n)] for _ in range(n)]) for _ in range(it))
  q=lambda p:sims[min(len(sims)-1,int(p*it))]
  return {"races":n,"actual_roi_pct":round(roi(xs),3),"profit_yen":sum(x[0]-100*x[1] for x in xs),"mc_median_roi_pct":round(q(.5),3),"mc_p05_roi_pct":round(q(.05),3),"mc_p95_roi_pct":round(q(.95),3),"mc_prob_roi_ge_100_pct":round(100*sum(v>=100 for v in sims)/it,3)}
@@ -56,3 +56,5 @@ def main():
  a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
  for m,v in report["results"].items():print(m,json.dumps(v,ensure_ascii=False))
 if __name__=="__main__":main()
+
+# corrected rerun
