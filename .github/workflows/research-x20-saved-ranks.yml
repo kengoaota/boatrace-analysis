@@ -50,8 +50,8 @@ jobs:
             --output research/results/x20_fourth_rank_stress_20261225.json
       - name: Check fixed ranks on 2026-12-25
         run: |
-          python research/x20_hit_roi_future_check_20261225.py \\
-            --source-root . \\
+          python research/x20_hit_roi_future_check_20261225.py \
+            --source-root . \
             --output research/results/x20_hit_roi_future_check_20261225.json
       - name: Upload real x20 research result
         if: always()
