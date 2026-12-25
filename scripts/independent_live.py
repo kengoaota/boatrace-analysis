@@ -275,6 +275,9 @@ def run(a):
                         if name in ('Q','T1','T2','T3','U','V') and chain.get('course_incomplete'):incomplete=True
                         history_status='entry_only_fallback' if name=='G_independent_positions' and entry_only_third else 'coverage_limited_reference' if incomplete else 'verified_prior_day' if history_dependent else 'not_required'
                         payload=prediction_payload(name,p,linked=linked if name=='G_independent_positions' else None)
+                        # The envelope owns the model name; prediction payloads
+                        # may also carry a descriptive model field.
+                        payload.pop('model',None)
                         row=dict(key=key,model=name,policy=POLICY,status='saved',virtual_only=True,odds_used=bool(third_odds) if name=='G_independent_positions' else False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex,history_through=str(today-timedelta(days=1)) if history_dependent and not incomplete else state_manifest.get('history_through') if history_dependent else None,history_status=history_status,history_coverage=coverage if history_dependent else {},source_sha=a.source_sha,**payload)
                         if entry_only_third and name=='G_independent_positions':row['forecast_mode']='entry_history_only_fallback'
                         put(dest/'predictions'/key/rev/(name+'.json'),row,immutable=True);saved[name]=row
