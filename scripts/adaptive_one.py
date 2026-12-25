@@ -6,6 +6,8 @@ import re
 JST = timezone(timedelta(hours=9))
 POLICY = 'adaptive-one-v1'
 MODES = ('I', 'X20')
+# Automatic switching is disabled. Keep the current production candidate fixed.
+FIXED_MODE = 'I'
 VENUES = {'05','07','09','10','17','20','23'}
 
 
@@ -147,11 +149,15 @@ def review(root, dest, schedule, prior, indexes, now, sha, put):
         except (KeyError, ValueError, TypeError, IndexError, AttributeError):
             continue
     ordered = sorted(scored, key=lambda k: (stamp(prior[k]['cutoff']), k))
-    mode, metrics, reason = decide([scored[k] for k in ordered], incumbent, last.get('paused', False))
-    resumed_at = now.isoformat() if reason.startswith('resume_') else last.get('resumed_at')
+    # Keep the selected method fixed. Metrics are still recorded for monitoring,
+    # but they never change the saved method or pause its output.
+    _, metrics, _ = decide([scored[k] for k in ordered], FIXED_MODE, False)
+    mode = FIXED_MODE
+    reason = 'fixed_mode'
     report = dict(policy=POLICY, slot=slot, reviewed_at=now.isoformat(), source_sha=sha,
-                  previous=incumbent, mode=mode, reason=reason, n=len(scored),
-                  keys=ordered, paused=reason=="pause", resumed_at=resumed_at, metrics=metrics, virtual_only=True)
+                  previous=FIXED_MODE, mode=mode, reason=reason, n=len(scored),
+                  keys=ordered, paused=False, resumed_at=None, metrics=metrics,
+                  automatic_switch=False, virtual_only=True)
     put(path, report, immutable=True)
     return read(path)
 
