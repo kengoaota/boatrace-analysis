@@ -6,6 +6,7 @@ on:
     paths:
       - 'research/x20_saved_rank_ablation_20261225.py'
       - '.github/workflows/research-x20-saved-ranks.yml'
+      - 'research/x20_fourth_rank_stress_20261225.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +19,7 @@ jobs:
         with:
           sparse-checkout: |
             /research/x20_saved_rank_ablation_20261225.py
+            /research/x20_fourth_rank_stress_20261225.py
             /2026-12-14/x20_forward_daily_v1.json
             /2026-12-15/x20_forward_daily_v1.json
             /2026-12-16/x20_forward_daily_v1.json
@@ -38,10 +40,17 @@ jobs:
           python research/x20_saved_rank_ablation_20261225.py \
             --source-root . \
             --output research/results/x20_saved_rank_ablation_20261225.json
+      - name: Stress-test held-out fourth-rank results
+        run: |
+          python research/x20_fourth_rank_stress_20261225.py \
+            --source-root . \
+            --output research/results/x20_fourth_rank_stress_20261225.json
       - name: Upload real x20 research result
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: genuine-x20-rank-ablation
-          path: research/results/x20_saved_rank_ablation_20261225.json
+          path: |
+            research/results/x20_saved_rank_ablation_20261225.json
+            research/results/x20_fourth_rank_stress_20261225.json
           retention-days: 30
