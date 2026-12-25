@@ -1,10 +1,13 @@
-name: Edogawa priority forecast save
+name: All-venue priority forecast save
 
 on:
   push:
     branches: [main]
     paths:
       - '.github/workflows/edogawa-priority.yml'
+      - 'scripts/independent_live.py'
+      - 'scripts/axis_fast_save.py'
+      - 'scripts/merge_axis_backfill.py'
   workflow_dispatch:
 
 permissions:
@@ -58,7 +61,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/x-state" "$RUNNER_TEMP/x-history"
           gh run download 48098647853 -n x-frozen-state-report -D "$RUNNER_TEMP/x-state"
           gh run download 48102499529 -n x-adapter-parity-report -D "$RUNNER_TEMP/x-history"
-      - name: Save Edogawa G and axes before cutoff
+      - name: Save all-venue G and axes before cutoff
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/independent-output"
@@ -74,10 +77,10 @@ jobs:
           PYTHONPATH="$GITHUB_WORKSPACE" python -m model.next_races live-snapshot/live "$out" || true
           git -C "$out" add "$day/predictions" "$day/latest.json" "$day/score.json" "$day/axis_predictions" "$day/x20_latest.json" "$day/next_research.json"
           if git -C "$out" diff --cached --quiet; then
-            echo "No Edogawa forecast changes"
+            echo "No all-venue forecast changes"
             exit 0
           fi
-          git -C "$out" commit -m "Save Edogawa priority G and axes"
+          git -C "$out" commit -m "Save all-venue priority G and axes"
           for attempt in 1 2 3; do
             if git -C "$out" push origin HEAD:research-independent-live; then
               exit 0
