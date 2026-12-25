@@ -554,7 +554,7 @@ def run(a):
                 p,g_source_mode=order_prior(gg['probabilities'],ORDER)
                 if gg.get('trifecta') and '-'.join(str(x+1) for x in ORDER[p.argmax()])!=gg['trifecta']:raise ValueError('G order mismatch')
                 _,out=predict(p,build(regs,ev,idx,today.toordinal()),v,state)
-                q=out['order_60d_venue'];at=datetime.now(JST)
+                q=out['order_60d_venue'];at=gt if backfill else datetime.now(JST)
                 if not at<cut:raise ValueError('cutoff elapsed')
                 absent=q@(~(ORDER[:,:,None]==np.arange(6)).any(1)).astype(float)
                 positions=[q@(ORDER[:,j,None]!=np.arange(6)).astype(float) for j in range(3)]
