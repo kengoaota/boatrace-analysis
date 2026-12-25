@@ -29,8 +29,9 @@
     "virtual_only": true
   },
   "coverage": {
-    "pending": 154,
-    "saved": 2
+    "pending": 153,
+    "saved": 2,
+    "unavailable": 1
   },
   "date": "2026-12-26",
   "fixed_axis_coverage": {
@@ -564,8 +565,8 @@
     {
       "cutoff": "2026-12-26T08:47:00+09:00",
       "key": "10-01",
-      "reason": "waiting for saved G and matching observations",
-      "status": "pending"
+      "reason": "G forecast missing before cutoff",
+      "status": "unavailable"
     },
     {
       "cutoff": "2026-12-26T09:13:00+09:00",
@@ -1916,7 +1917,7 @@
       },
       "policy": "X20-fixed-snapshot-research-v1",
       "production_axis8": {
-        "calculated_at": "2026-12-26T08:46:33.573031+09:00",
+        "calculated_at": "2026-12-26T08:47:05.179770+09:00",
         "history_n": 3748,
         "history_through": "2026-12-25",
         "individual_top3": {
@@ -1933,7 +1934,7 @@
       },
       "production_eligible": false,
       "production_fixed_axis": {
-        "calculated_at": "2026-12-26T08:46:33.573031+09:00",
+        "calculated_at": "2026-12-26T08:47:05.179770+09:00",
         "history_n": 3748,
         "history_through": "2026-12-25",
         "individual_top3": {
@@ -2167,5 +2168,7 @@
     }
   ],
   "research_only": true,
-  "unavailable_reasons": {}
+  "unavailable_reasons": {
+    "G forecast missing before cutoff": 1
+  }
 }
