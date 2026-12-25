@@ -173,12 +173,15 @@ def assemble(folder, day, upcoming_rows, now, research=False, live_root=None):
                 candidate = source(fallback,day)
                 if candidate.get("key") == key and candidate.get("cutoff") == cut.isoformat():
                     x = candidate
-            # Axis-first fallback: expose already saved G-derived axes while X20 waits.
-            if not x or x.get("key") != key or x.get("cutoff") != cut.isoformat():
-                axis_file = folder/"axis_predictions"/key/f"{cut:%H%M}"/"axis.json"
-                axis = source(axis_file,day)
-                if axis.get("key") == key and axis.get("cutoff") == cut.isoformat():
-                    x = dict(axis)
+            # Axis-first fallback: merge independently saved G-derived axes even when
+            # the X20 body is still pending.  X20 status must not hide saved axes.
+            axis_overlay={}
+            axis_file = folder/"axis_predictions"/key/f"{cut:%H%M}"/"axis.json"
+            axis_candidate = source(axis_file,day)
+            if axis_candidate.get("key") == key and axis_candidate.get("cutoff") == cut.isoformat():
+                axis_overlay = axis_candidate
+                if not x or x.get("key") != key or x.get("cutoff") != cut.isoformat():
+                    x = dict(axis_candidate)
             if x.get("cutoff")==cut.isoformat() and not x.get("retrospective") and x.get("display_enabled") is not False:
                 data = slim(x,("calculated_at","trifecta","trio","exclusion24","exclusion","policy")) if eligible(x,key,cut,now) else {}
                 for name in X20_FIELDS:
@@ -188,6 +191,12 @@ def assemble(folder, day, upcoming_rows, now, research=False, live_root=None):
                 axis = x.get("production_axis8")
                 if "production_fixed_axis" not in data and eligible(axis,key,cut,now,x):
                     data["production_axis8"] = slim(axis,("calculated_at","lanes","individual_top3","probability"))
+                if axis_overlay:
+                    for name in ("production_fixed_axis","production_axis8","exclusion","exclusion24"):
+                        value = axis_overlay.get(name)
+                        if value is not None:
+                            data[name] = value
+                    data["axis_saved_independently"] = True
                 if data:
                     row["x20"] = data
             wanted_odds = list(row["independent"].values())
