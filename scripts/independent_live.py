@@ -262,7 +262,9 @@ def run(a):
                                 reason='downstream: '+str(ex)
                     else:reason=history_error
                 else:reason='exhibition not saved'
-                linked=third_linked_recovery(root,key,cut,p.get('G_independent_positions',{})) if isinstance(q.get('G_independent_positions'),dict) else None
+                linked=third_linked_recovery(
+                    root, key, cut, q.get('G_independent_positions', {})
+                ) if isinstance(q.get('G_independent_positions'), dict) else None
                 at=datetime.now(JST)
                 if now<=at<cut:
                     for name,p in q.items():
