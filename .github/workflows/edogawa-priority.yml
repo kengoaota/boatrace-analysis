@@ -87,7 +87,7 @@ jobs:
               --history-source-sha "$history_source_sha" --models G_independent_positions --backfill
             PYTHONPATH="$GITHUB_WORKSPACE" python scripts/x20_research_bridge.py \
               --adapter x-adapter --state "$RUNNER_TEMP/x-state" --history "$RUNNER_TEMP/x-history" \
-              --live live-snapshot/live --out "$out" --source-sha "$live_sha"
+              --live live-snapshot/live --out "$out" --source-sha "$live_sha" --backfill
             PYTHONPATH="$GITHUB_WORKSPACE" python scripts/axis_fast_save.py \
               --live live-snapshot/live --out "$out" --source-sha "$live_sha"
             PYTHONPATH="$GITHUB_WORKSPACE" python scripts/merge_axis_backfill.py \
