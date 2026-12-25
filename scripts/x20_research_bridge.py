@@ -89,18 +89,25 @@ def optimized_i(row, counts, key, cut):
                     virtual_only=True)
 
 
-def fixed_axis_record(row,order,counts,key,today,cut):
-    # A saved X20 distribution is reused; never recompute X20 or edit its snapshot.
+def fixed_axis_record(row,order,counts,key,today,cut,allow_past=False):
+    # A saved X20/G distribution is reused; never recompute X20 or edit its snapshot.
     if row.get("status")!="saved" or timestamp(row["cutoff"])!=cut:return None
-    if not timestamp(row["calculated_at"])<=datetime.now(JST)<cut:return None
+    source_at=timestamp(row["calculated_at"])
+    now=datetime.now(JST)
+    if source_at>now:return None
+    if allow_past:
+        # Historical backfill preserves the original pre-cutoff forecast time.
+        at=source_at
+        if at>=cut:return None
+    else:
+        if now>=cut:return None
+        at=now
     q=np.asarray(row["probabilities"],float)
     summary=exclusion_summary(q,order)
     axis=select(summary,key[:2],counts)
     if not axis:return None
     axis.pop("ticket")
     absent=q@(~(order[:,:,None]==np.arange(6)).any(1)).astype(float)
-    at=datetime.now(JST)
-    if not at<cut:return None
     axis.update(individual_top3={str(l):float(1-absent[l-1]) for l in axis["lanes"]},
         calculated_at=at.isoformat(),history_through=str(today-timedelta(days=1)),
         history_n=sum(counts[0].values()),venue_history_n=sum(counts[1][key.split("-")[0]].values()))
@@ -108,13 +115,13 @@ def fixed_axis_record(row,order,counts,key,today,cut):
 
 
 
-def axis_snapshot_from_g(gg,order,counts,key,today,cut,source_sha):
+def axis_snapshot_from_g(gg,order,counts,key,today,cut,source_sha,allow_past=False):
     """Persist fixed/exclusion axes from G before X20 completes."""
     # Native G uses 120 finishing orders, while fallback G can contain
     # six third-place marginals. Both are real pre-cutoff forecasts.
     q,source_mode=order_prior(gg["probabilities"],order)
     normalized=dict(gg,probabilities=q.tolist())
-    axis=fixed_axis_record(normalized,order,counts,key,today,cut)
+    axis=fixed_axis_record(normalized,order,counts,key,today,cut,allow_past=allow_past)
     if not axis:
         return None
     at=axis["calculated_at"]
