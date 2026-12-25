@@ -18,7 +18,7 @@ def save(live: Path, out: Path, source_sha: str) -> dict:
     dest = out / str(day)
     pending = []
     for key, race in races.items():
-        if not isinstance(race, dict) or race.get("status") != "scheduled":
+        if not isinstance(race, dict) or race.get("status") in {"cancelled", "canceled"}:
             continue
         try:
             cutoff = datetime.fromisoformat(
