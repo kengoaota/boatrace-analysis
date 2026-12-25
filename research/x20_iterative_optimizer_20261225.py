@@ -111,11 +111,105 @@ def race_maps(payload: dict) -> dict[str, dict[str, dict]]:
         for band in BANDS
     }
 
-def evaluate(
-    days: dict[str, dict],
-    selected_days: list[str],
-    allocation: tuple[int, int, int],
-) -> dict:
+def candidate_positions(rows: dict[str, dict | None]) -> list[tuple[str, str, dict]]:
+    positions = []
+    for band in BANDS:
+        row = rows.get(band)
+        if row is None:
+            continue
+        for rank, ticket in enumerate(row.get("tickets", [])[:2]):
+            positions.append((f"{band}:{rank}", str(ticket).strip(), band))
+    return positions
+
+
+def race_features(rows: dict[str, dict | None]) -> dict[str, int]:
+    positions = candidate_positions(rows)
+    counts = defaultdict(int)
+    first = defaultdict(int)
+    for position, ticket, band in positions:
+        counts[ticket] += 1
+        if position.endswith(":0"):
+            first[ticket] += 1
+    return {
+        "unique_count": len(counts),
+        "max_overlap": max(counts.values(), default=0),
+        "first_agreement": max(first.values(), default=0),
+    }
+
+
+def choose_positions(rows: dict[str, dict | None], spec: dict) -> list[tuple[str, str, dict]]:
+    positions = candidate_positions(rows)
+    lookup = {key: (ticket, band) for key, ticket, band in positions}
+
+    if spec["type"] == "mask":
+        omitted = spec["omitted"]
+    elif spec["type"] == "dynamic":
+        feature = race_features(rows)[spec["feature"]]
+        omitted = spec["low_omitted"] if feature <= spec["threshold"] else spec["high_omitted"]
+    elif spec["type"] == "skip":
+        feature = race_features(rows)[spec["feature"]]
+        skip = feature <= spec["threshold"] if spec["when"] == "le" else feature >= spec["threshold"]
+        if skip:
+            return []
+        omitted = spec["omitted"]
+    else:
+        raise ValueError(f"unknown strategy type: {spec['type']}")
+
+    picks = []
+    seen = set()
+    for key, ticket, band in positions:
+        if key == omitted:
+            continue
+        if ticket in seen:
+            continue
+        seen.add(ticket)
+        picks.append((ticket, band, rows[band]))
+    return picks
+
+
+def strategy_specs() -> list[dict]:
+    slots = [f"{band}:{rank}" for band in BANDS for rank in range(2)]
+    specs = [
+        {
+            "name": "mask_omit_" + omitted.replace(":", "_"),
+            "type": "mask",
+            "omitted": omitted,
+        }
+        for omitted in slots
+    ]
+    features = {
+        "unique_count": (3, 4, 5),
+        "max_overlap": (1, 2),
+        "first_agreement": (1, 2),
+    }
+    for feature, thresholds in features.items():
+        for low, high in itertools.permutations(slots, 2):
+            for threshold in thresholds:
+                specs.append({
+                    "name": f"dynamic_{feature}_{threshold}_{low.replace(':', '_')}_"
+                            f"{high.replace(':', '_')}",
+                    "type": "dynamic",
+                    "feature": feature,
+                    "threshold": threshold,
+                    "low_omitted": low,
+                    "high_omitted": high,
+                })
+        for omitted in slots:
+            for threshold in thresholds:
+                for when in ("le", "ge"):
+                    specs.append({
+                        "name": f"skip_{feature}_{when}_{threshold}_"
+                                f"{omitted.replace(':', '_')}",
+                        "type": "skip",
+                        "feature": feature,
+                        "threshold": threshold,
+                        "when": when,
+                        "omitted": omitted,
+                    })
+    return specs
+
+
+def evaluate(days: dict[str, dict], selected_days: list[str], spec: dict) -> dict:
     races = bets = hits = payout = duplicate_removed = 0
     daily = {}
     band_hits = defaultdict(int)
@@ -131,20 +225,11 @@ def evaluate(
             actual_rows = [row for row in rows.values() if row is not None]
             if not actual_rows:
                 continue
-            actual = str(actual_rows[0]['actual']).strip()
-            picks: list[tuple[str, str, dict]] = []
-            seen: set[str] = set()
-            for band, count in zip(BANDS, allocation):
-                row = rows.get(band)
-                if row is None:
-                    continue
-                for ticket in row['tickets'][:count]:
-                    ticket = str(ticket).strip()
-                    if ticket in seen:
-                        duplicate_removed += 1
-                        continue
-                    seen.add(ticket)
-                    picks.append((ticket, band, row))
+            actual = str(actual_rows[0]["actual"]).strip()
+            all_positions = candidate_positions(rows)
+            raw_count = len(all_positions)
+            picks = choose_positions(rows, spec)
+            duplicate_removed += raw_count - len(set(ticket for _, ticket, _ in all_positions))
             if not picks:
                 continue
             races += 1
@@ -155,11 +240,11 @@ def evaluate(
             if matches:
                 hits += 1
                 day_hits += 1
-                returns = [
-                    float(row.get("paid", 0) or 0) + float(row.get("refund", 0) or 0)
+                paid = max(
+                    float(row.get("paid", 0) or 0) +
+                    float(row.get("refund", 0) or 0)
                     for _, row in matches
-                ]
-                paid = max(returns)
+                )
                 payout += paid
                 day_payout += paid
                 band = matches[0][0]
@@ -177,7 +262,7 @@ def evaluate(
 
     stake = bets * 100
     return {
-        "allocation": list(allocation),
+        "strategy": spec,
         "races": races,
         "bets": bets,
         "hits": hits,
@@ -186,9 +271,12 @@ def evaluate(
         "payout_yen": round(payout, 2),
         "net_yen": round(payout - stake, 2),
         "roi_pct": round(100 * payout / stake, 3) if stake else None,
+        "coverage_pct": round(100 * races / sum(
+            len(days[day]["methods"][BANDS[0]]["races"]) for day in selected_days
+        ), 3) if selected_days else None,
         "duplicate_removed": duplicate_removed,
         "band_hits": dict(band_hits),
-        "band_payout_yen": {k: round(v, 2) for k, v in band_payout.items()},
+        "band_payout_yen": {key: round(value, 2) for key, value in band_payout.items()},
         "daily": daily,
     }
 
@@ -208,6 +296,18 @@ def score_train(result: dict) -> tuple:
     )
 
 
+def compact(result: dict) -> dict:
+    return {
+        "strategy": result["strategy"],
+        "roi_pct": result["roi_pct"],
+        "hit_rate_pct": result["hit_rate_pct"],
+        "net_yen": result["net_yen"],
+        "bets": result["bets"],
+        "coverage_pct": result["coverage_pct"],
+        "duplicate_removed": result["duplicate_removed"],
+    }
+
+
 def main() -> None:
     args = parse_args()
     root = Path(args.root)
@@ -219,43 +319,52 @@ def main() -> None:
     if not train_days or not holdout_days:
         raise ValueError("both training and holdout days are required")
 
-    configs = allocations()
-    train_trials = []
-    for allocation in configs:
-        train_trials.append(evaluate(days, train_days, allocation))
-    selected = max(train_trials, key=score_train)
-    selected_allocation = tuple(selected["allocation"])
+    specs = strategy_specs()
+    train_trials = [evaluate(days, train_days, spec) for spec in specs]
+    minimum_races = max(20, int(0.15 * sum(
+        len(days[day]["methods"][BANDS[0]]["races"]) for day in train_days
+    )))
+    valid = [row for row in train_trials if row["races"] >= minimum_races]
+    if not valid:
+        raise ValueError("no research strategy met the minimum coverage")
+    selected = max(valid, key=score_train)
+    selected_spec = selected["strategy"]
+
+    baseline_spec = {
+        "name": "baseline_221",
+        "type": "mask",
+        "omitted": "100_plus:1",
+    }
+    baseline_train = evaluate(days, train_days, baseline_spec)
+    baseline_holdout = evaluate(days, holdout_days, baseline_spec)
+    selected_holdout = evaluate(days, holdout_days, selected_spec)
 
     report = {
-        "schema": "x20-five-point-band-optimizer-v2",
+        "schema": "x20-five-point-band-optimizer-v3",
         "research_only": True,
         "production_eligible": False,
         "data_source": "x20_forward_daily_v1.json",
         "training_days": train_days,
         "holdout_days": holdout_days,
-        "allocation_search": [
-            {
-                "allocation": row["allocation"],
-                "roi_pct": row["roi_pct"],
-                "hit_rate_pct": row["hit_rate_pct"],
-                "net_yen": row["net_yen"],
-                "bets": row["bets"],
-                "duplicate_removed": row["duplicate_removed"],
-            }
-            for row in train_trials
-        ],
-        "selected_by_training_only": list(selected_allocation),
-        "baseline_221_train": evaluate(days, train_days, (2, 2, 1)),
+        "strategy_count": len(specs),
+        "minimum_training_races": minimum_races,
+        "selected_by_training_only": selected_spec,
+        "baseline_221_train": baseline_train,
         "selected_train": selected,
-        "baseline_221_holdout": evaluate(days, holdout_days, (2, 2, 1)),
-        "selected_holdout": evaluate(days, holdout_days, selected_allocation),
-        "baseline_221_all": evaluate(days, sorted(days), (2, 2, 1)),
-        "selected_all": evaluate(days, sorted(days), selected_allocation),
+        "baseline_221_holdout": baseline_holdout,
+        "selected_holdout": selected_holdout,
+        "baseline_221_all": evaluate(days, sorted(days), baseline_spec),
+        "selected_all": evaluate(days, sorted(days), selected_spec),
+        "top20_train": [
+            compact(row) for row in sorted(
+                valid, key=score_train, reverse=True
+            )[:20]
+        ],
         "caveats": [
             "No production logic, display, or collection path is changed.",
             "The holdout is evaluated after selecting only from training days.",
             "No synthetic races, odds, payouts, or missing rows are created.",
-            "A high result dependent on a single payout is not production-eligible.",
+            "Dynamic and skip strategies are research candidates, not production rules.",
         ],
     }
     output = Path(args.output)
@@ -266,8 +375,8 @@ def main() -> None:
     )
     print(json.dumps({
         "selected_by_training_only": report["selected_by_training_only"],
-        "baseline_221_holdout": report["baseline_221_holdout"],
-        "selected_holdout": report["selected_holdout"],
+        "baseline_221_holdout": compact(report["baseline_221_holdout"]),
+        "selected_holdout": compact(report["selected_holdout"]),
     }, ensure_ascii=False, indent=2))
 
 
