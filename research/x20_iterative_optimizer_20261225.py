@@ -162,15 +162,15 @@ def main():
         trials.append((result["roi_pct"] if result["roi_pct"] is not None else -1,
                        result["net_yen"], method, threshold, cap, alloc, result))
     # Selecting by TRAIN only. Holdout is evaluated exactly once for the selected config.
-    valid = [x for x in trials if x[6]["races_bet"] >= max(20, int(0.15 * len(training)))]
+    valid = [x for x in trials if x[6]["races_bet"] >= 20]
     if not valid:
-        raise ValueError("Not enough betting races for a reliable candidate")
+        raise ValueError("Fewer than 20 eligible betting races; insufficient support for optimization")
     best = max(valid, key=lambda x: (x[0], x[1]))
     _, _, method, threshold, cap, alloc, training_metrics = best
     baseline_train = evaluate(training, race_map, groups, "baseline_221")
     baseline_holdout = evaluate(holdout, race_map, groups, "baseline_221")
     selected_holdout = evaluate(holdout, race_map, groups, method, threshold, cap, alloc)
-    report = dict(status="uncalibrated_market_proxy_not_x20", selected_on="train_only",
+    report = dict(status="uncalibrated_market_proxy_not_x20", min_train_bet_races=20, selected_on="train_only",
                   training_dates=[training[0][0], training[-1][0]],
                   holdout_dates=[holdout[0][0], holdout[-1][0]],
                   candidate_config=dict(method=method, threshold=threshold,
