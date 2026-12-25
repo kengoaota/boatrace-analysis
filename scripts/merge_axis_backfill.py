@@ -58,7 +58,21 @@ def main() -> int:
                     )
                 except (KeyError, TypeError, ValueError):
                     continue
-                if probe.get("key") == key and delta <= timedelta(minutes=2):
+                # Entry-card deadlines can precede the later official schedule
+                # correction by a few minutes. Accept only an earlier, same-race
+                # sidecar within a bounded window and keep the index cutoff intact.
+                try:
+                    probe_cutoff = datetime.fromisoformat(str(probe["cutoff"]))
+                    row_cutoff = datetime.fromisoformat(cutoff)
+                    calculated = datetime.fromisoformat(str(probe["calculated_at"]))
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if (
+                    probe.get("key") == key
+                    and probe_cutoff <= row_cutoff
+                    and row_cutoff - probe_cutoff <= timedelta(minutes=10)
+                    and calculated < probe_cutoff
+                ):
                     side = probe
                     break
         if side.get("key") != key:
