@@ -107,6 +107,21 @@ def fixed_axis_record(row,order,counts,key,today,cut):
     return axis
 
 
+
+def axis_snapshot_from_g(gg,order,counts,key,today,cut,source_sha):
+    """Persist fixed/exclusion axes from G before X20 completes."""
+    axis=fixed_axis_record(gg,order,counts,key,today,cut)
+    if not axis:
+        return None
+    q=np.asarray(gg["probabilities"],float)
+    at=axis["calculated_at"]
+    return dict(key=key,date=str(today),model="axis_from_g_fallback",
+        policy="axis-save-first-v1",status="saved",virtual_only=True,
+        production_eligible=False,cutoff=cut.isoformat(),calculated_at=at,
+        g_calculated_at=gg.get("calculated_at"),source_sha=source_sha,
+        g_source_sha=gg.get("source_sha"),exclusion=exclusion_summary(q,order),
+        production_fixed_axis=axis,production_axis8=axis)
+
 # v1.5.1: adopt the validated third-boat forecast as an additional live
 # output, without changing X20, existing ticket sets, or actual wagering.
 # Frozen Dec 9-10 training (222 races), from research-axis-forward-third-results.
@@ -468,6 +483,8 @@ def run(a):
         except (ValueError,TypeError,KeyError):continue
         rev=cut.strftime('%H%M');path=dest/'x20_predictions'/key/rev/'X20_60d_venue_frozen.json'
         old=read(path,{});now=datetime.now(JST);reason='waiting for saved G and matching observations'
+        axis_fallback=None
+        axis_path=dest/'axis_predictions'/key/rev/'axis.json'
         if old:
             summary={k:x for k,x in old.items() if k!='probabilities'}
             # Backfill derived display fields in the latest index only, preserving original snapshots.
@@ -489,6 +506,8 @@ def run(a):
             x20_exacta_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
             mixed_forward_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
             third2_snapshot(summary,old,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
+            if summary.get("production_fixed_axis") and not axis_path.exists():
+                put(axis_path,dict(key=key,date=str(today),model="axis_from_x20",policy="axis-save-first-v1",status="saved",cutoff=cut.isoformat(),calculated_at=summary.get("calculated_at"),production_fixed_axis=summary["production_fixed_axis"],production_axis8=summary["production_fixed_axis"],exclusion=summary.get("exclusion"),exclusion24=summary.get("exclusion24")),immutable=True)
             latest.append(summary);continue
         if r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut:
             try:
@@ -537,12 +556,27 @@ def run(a):
                 third2_snapshot(summary,row,ORDER,path,dest,key,rev,cut,r.get("status")=="scheduled")
                 latest.append(summary);continue
             except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:reason=f'{type(exc).__name__}: {exc}'
+        # Axes do not depend on the full X20 bridge. Save them from G immediately.
+        if not old and r.get('status')=='scheduled' and now<cut:
+            try:
+                gp=dest/'predictions'/key/rev/'G_independent_positions.json'
+                gg=read(gp,{})
+                if gg.get('status')=='saved' and gg.get('model')=='G_independent_positions' and gg.get('key')==key:
+                    axis_fallback=axis_snapshot_from_g(gg,ORDER,axis_counts,key,today,cut,a.source_sha)
+                    if axis_fallback:
+                        put(axis_path,axis_fallback,immutable=True)
+                        reason='X20 pending; fixed/exclusion axes saved from G'
+            except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
+                reason=f'{reason}; axis fallback failed: {type(exc).__name__}'
         if now>=cut:
             gp=dest/'predictions'/key/rev/'G_independent_positions.json'
             if not gp.exists():reason='G forecast missing before cutoff'
             elif prior.get(key,{}).get('reason') not in (None,'waiting for saved G and matching observations'):reason=prior[key]['reason']
             else:reason='G saved but X20 snapshot missing before cutoff'
-        latest.append(dict(key=key,cutoff=cut.isoformat(),status='pending' if now<cut else 'unavailable',reason=reason))
+        pending=dict(key=key,cutoff=cut.isoformat(),status='pending' if now<cut else 'unavailable',reason=reason)
+        if axis_fallback:
+            pending.update({"production_fixed_axis":axis_fallback["production_fixed_axis"],"production_axis8":axis_fallback["production_axis8"],"exclusion":axis_fallback.get("exclusion"),"exclusion24":axis_fallback.get("exclusion24"),"axis_saved_independently":True})
+        latest.append(pending)
     from collections import Counter
     for item in sorted(latest,key=lambda x:x['cutoff']):
         tail_snapshot(item,dest,root,rows[item['key']].get('status')=='scheduled')
