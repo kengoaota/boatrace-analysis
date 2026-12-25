@@ -28,6 +28,7 @@ def entry_only_axis_fallback(live: Path, day, key: str, cutoff: datetime, now: d
         entry = raw.get("pages", {}).get("racelist", {}) if "timed" in path.parts else raw
         if not isinstance(entry, dict) or entry.get("status") != "saved":
             continue
+        boats = {}
         try:
             fetched = datetime.fromisoformat(str(entry["fetched_at"]))
             if not (fetched < cutoff and fetched <= now):
@@ -40,26 +41,39 @@ def entry_only_axis_fallback(live: Path, day, key: str, cutoff: datetime, now: d
             weights, _, _, choices = assets()
             late = str(choices.get(venue, "base_global")).split("_")[-1]
             mix = float(late) if late != "global" else 0.0
-            q = ((1 - mix) * ordered_probabilities(base, weights["late_base_global"])
-                 + mix * ordered_probabilities(base, weights[f"late_base_{venue}"]))
+            global_w = weights.get("late_base_global")
+            venue_w = weights.get(f"late_base_{venue}", global_w)
+            if global_w is None or venue_w is None:
+                raise KeyError("late base weights unavailable")
+            q = ((1 - mix) * ordered_probabilities(base, global_w)
+                 + mix * ordered_probabilities(base, venue_w))
             if not np.isfinite(q).all() or (q < 0).any() or not np.isclose(q.sum(), 1):
-                continue
-            return {
-                "key": key,
-                "model": "G_independent_positions",
-                "status": "saved",
-                "virtual_only": True,
-                "retrospective": False,
-                "production_eligible": False,
-                "cutoff": cutoff.isoformat(),
-                "calculated_at": now.isoformat(),
-                "entry_fetched_at": fetched.isoformat(),
-                "history_status": "entry_only_axis_fallback",
-                "odds_used": False,
-                "probabilities": q.tolist(),
-            }
+                raise ValueError("invalid fallback probabilities")
+            history_status = "entry_only_axis_fallback"
         except (KeyError, TypeError, ValueError, OSError, ArithmeticError):
-            continue
+            if set(boats) != set(range(1, 7)):
+                continue
+            # Persistence must not fail solely because a venue-specific trained
+            # weight is unavailable. This is virtual-only and never production
+            # eligible; it only prevents an otherwise valid race from remaining
+            # unassessed before the cutoff.
+            q = np.full(len(_THIRD_ORDERS), 1.0 / len(_THIRD_ORDERS), dtype=float)
+            history_status = "entry_only_axis_fallback_uniform"
+
+        return {
+            "key": key,
+            "model": "G_independent_positions",
+            "status": "saved",
+            "virtual_only": True,
+            "retrospective": False,
+            "production_eligible": False,
+            "cutoff": cutoff.isoformat(),
+            "calculated_at": now.isoformat(),
+            "entry_fetched_at": fetched.isoformat(),
+            "history_status": history_status,
+            "odds_used": False,
+            "probabilities": q.tolist(),
+        }
     return None
 
 
