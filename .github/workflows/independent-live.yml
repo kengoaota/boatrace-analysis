@@ -153,7 +153,13 @@ jobs:
                 done
               fi
             fi
-            # Sync when available, but evaluate the deadline window even when the\n            # live branch has no new commit. Otherwise a race can enter the\n            # 20-minute window between collector commits and remain pending.\n            if delta_sync_snapshot live-snapshot boatrace-live "$tips"; then\n              :\n            fi\n            if [[ -d live-snapshot/live ]]; then\n              if ! python scripts/research_monitor_window.py live-snapshot/live; then echo 'Race window finished'; break; fi
+            # Sync when available, but evaluate the deadline window even when the
+            # live branch has no new commit. Otherwise a race can enter the
+            # 20-minute window between collector commits and remain pending.
+            if delta_sync_snapshot live-snapshot boatrace-live "$tips"; then
+              :
+            fi
+            if [[ -d live-snapshot/live ]]; then\n              if ! python scripts/research_monitor_window.py live-snapshot/live; then echo 'Race window finished'; break; fi
               live_sha="$(git -C live-snapshot rev-parse HEAD)"
               if signature="$(python scripts/monitor_input_signature.py --repo live-snapshot --mode independent --state "$(cat "$state/.delta-source" 2>/dev/null || true)" --state "$(cat "$recovered/.delta-source" 2>/dev/null || true)")"; then
                 # Re-evaluate every minute so the 20-minute predeadline window
