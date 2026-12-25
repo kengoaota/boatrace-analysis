@@ -102,11 +102,14 @@ def allocations(total: int = 5, max_per_band: int = 2) -> list[tuple[int, int, i
     ]
 
 
-def race_rows(payload: dict, index: int) -> dict[str, dict]:
+def race_maps(payload: dict) -> dict[str, dict[str, dict]]:
     return {
-        band: payload["methods"][band]["races"][index] for band in BANDS
+        band: {
+            str(row['key']).strip(): row
+            for row in payload['methods'][band]['races']
+        }
+        for band in BANDS
     }
-
 
 def evaluate(
     days: dict[str, dict],
@@ -120,21 +123,28 @@ def evaluate(
 
     for day in selected_days:
         payload = days[day]
-        rows0 = payload["methods"][BANDS[0]]["races"]
+        maps = race_maps(payload)
+        keys = sorted(set().union(*(set(maps[band]) for band in BANDS)))
         day_races = day_bets = day_hits = day_payout = 0
-        for index in range(len(rows0)):
-            rows = race_rows(payload, index)
-            actual = str(rows[BANDS[0]]["actual"]).strip()
+        for key in keys:
+            rows = {band: maps[band].get(key) for band in BANDS}
+            actual_rows = [row for row in rows.values() if row is not None]
+            if not actual_rows:
+                continue
+            actual = str(actual_rows[0]['actual']).strip()
             picks: list[tuple[str, str, dict]] = []
             seen: set[str] = set()
             for band, count in zip(BANDS, allocation):
-                for ticket in rows[band]["tickets"][:count]:
+                row = rows.get(band)
+                if row is None:
+                    continue
+                for ticket in row['tickets'][:count]:
                     ticket = str(ticket).strip()
                     if ticket in seen:
                         duplicate_removed += 1
                         continue
                     seen.add(ticket)
-                    picks.append((ticket, band, rows[band]))
+                    picks.append((ticket, band, row))
             if not picks:
                 continue
             races += 1
