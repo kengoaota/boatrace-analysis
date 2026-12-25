@@ -1,0 +1,37 @@
+name: Research 15m odds gate exhibition filter
+on:
+  push:
+    branches:
+      - research/rule-boat1-odds15m-gate-exhibition-20261225
+    paths:
+      - research/rule_boat1_odds15m_gate_exhibition_20261225.py
+      - .github/workflows/research-rule-boat1-odds15m-gate-exhibition-20261225.yml
+  workflow_dispatch:
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout live data
+        uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: |
+            live
+          sparse-checkout-cone-mode: true
+      - name: Run backtest
+        run: |
+          python research/rule_boat1_odds15m_gate_exhibition_20261225.py \
+            --root live-snapshot/live \
+            --start 2026-12-01 --end 2026-12-25 \
+            --output research/results/rule_boat1_odds15m_gate_exhibition_20261225.json
+      - name: Save report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/results/rule_boat1_odds15m_gate_exhibition_20261225.json
+          git diff --cached --quiet || git commit -m "Add exhibition filter backtest result"
+          git push
