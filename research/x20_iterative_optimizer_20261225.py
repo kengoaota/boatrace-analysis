@@ -58,32 +58,41 @@ def load_days(root: Path, start: str, end: str) -> dict[str, dict]:
 
 def validate_days(days: dict[str, dict]) -> None:
     for day, payload in days.items():
-        band_rows = {
-            band: payload["methods"][band]["races"] for band in BANDS
-        }
-        keys = [row.get("key") for row in band_rows[BANDS[0]]]
-        if any(not key for key in keys):
-            raise ValueError(f"{day}: empty race key")
-        if len(keys) != len(set(keys)):
-            raise ValueError(f"{day}: duplicate race keys")
-        for band, rows in band_rows.items():
-            row_keys = [row.get("key") for row in rows]
-            if row_keys != keys:
-                raise ValueError(f"{day}: band alignment mismatch for {band}")
+        maps = {}
+        all_keys = set()
+        for band in BANDS:
+            rows = payload['methods'][band]['races']
+            band_map = {}
             for row in rows:
-                actual = str(row.get("actual") or "").strip()
-                tickets = [str(x).strip() for x in row.get("tickets", [])]
-                if not actual or not tickets:
-                    raise ValueError(f"{day}/{row.get('key')}: unsettled or empty tickets")
+                key = str(row.get('key') or '').strip()
+                if not key or key in band_map:
+                    raise ValueError(f'{day}: duplicate or empty race key in {band}')
+                band_map[key] = row
+                all_keys.add(key)
+            maps[band] = band_map
+        for key in sorted(all_keys):
+            actuals = {
+                str(maps[band][key].get('actual') or '').strip()
+                for band in BANDS if key in maps[band]
+            }
+            if len(actuals) != 1:
+                raise ValueError(f'{day}/{key}: actual result mismatch or missing')
+            actual = next(iter(actuals))
+            if len(actual) not in (2, 3) or not actual.isdigit():
+                raise ValueError(f'{day}/{key}: invalid actual')
+            for band, band_map in maps.items():
+                row = band_map.get(key)
+                if row is None:
+                    continue
+                tickets = [str(x).strip() for x in row.get('tickets', [])]
+                if not tickets:
+                    raise ValueError(f'{day}/{key}: empty tickets')
                 if any(len(ticket) not in (2, 3) or not ticket.isdigit() for ticket in tickets):
-                    raise ValueError(f"{day}/{row.get('key')}: invalid ticket")
-                if len(actual) not in (2, 3) or not actual.isdigit():
-                    raise ValueError(f"{day}/{row.get('key')}: invalid actual")
-                if not isinstance(row.get("paid", 0), (int, float)):
-                    raise ValueError(f"{day}/{row.get('key')}: invalid paid")
-                if not isinstance(row.get("refund", 0), (int, float)):
-                    raise ValueError(f"{day}/{row.get('key')}: invalid refund")
-
+                    raise ValueError(f'{day}/{key}: invalid ticket')
+                if not isinstance(row.get('paid', 0), (int, float)):
+                    raise ValueError(f'{day}/{key}: invalid paid')
+                if not isinstance(row.get('refund', 0), (int, float)):
+                    raise ValueError(f'{day}/{key}: invalid refund')
 
 def allocations(total: int = 5, max_per_band: int = 2) -> list[tuple[int, int, int]]:
     return [
