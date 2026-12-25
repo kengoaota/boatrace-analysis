@@ -7,6 +7,7 @@ on:
       - 'scripts/axis_fast_save.py'
       - 'scripts/x20_research_bridge.py'
       - 'scripts/axis_eight.py'
+      - 'scripts/merge_axis_backfill.py'
       - 'model/**'
       - '.github/workflows/axis-fast-backfill.yml'
   workflow_dispatch:
@@ -44,8 +45,10 @@ jobs:
           git -C "$out" config user.email github-actions@github.com
           python -m py_compile scripts/axis_fast_save.py scripts/x20_research_bridge.py
           PYTHONPATH="$GITHUB_WORKSPACE" python scripts/axis_fast_save.py --live live-snapshot/live --out "$out" --source-sha "$GITHUB_SHA"
-          # Rebuild the compact display feed immediately so past axes appear
-          # in the site without waiting for the long X20 monitor.
+          # Merge past axes into the historical X20 index, then rebuild
+          # the compact display feed without waiting for the long X20 monitor.
+          day="$(TZ=Asia/Tokyo date +%Y-%m-%d)"
+          PYTHONPATH="$GITHUB_WORKSPACE" python scripts/merge_axis_backfill.py --out "$out" --day "$day" || true
           PYTHONPATH="$GITHUB_WORKSPACE" python -m model.next_races live-snapshot/live "$out" || true
           day="$(TZ=Asia/Tokyo date +%Y-%m-%d)"
           if [[ -z "$(git -C "$out" status --porcelain -- "$day/axis_predictions" "$day/next_research.json")" ]]; then
