@@ -5,7 +5,7 @@ import argparse
 import json
 import os
 import tempfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 
@@ -44,8 +44,29 @@ def main() -> int:
             continue
         side = read_json(root / "axis_predictions" / key / rev / "axis.json")
         if side.get("key") != key or side.get("cutoff") != cutoff:
+            # Official cutoff metadata may be corrected by one minute.
+            candidates = sorted(
+                (root / "axis_predictions" / key).glob("*/axis.json")
+            )
+            side = {}
+            for candidate in candidates:
+                probe = read_json(candidate)
+                try:
+                    delta = abs(
+                        datetime.fromisoformat(str(probe["cutoff"]))
+                        - datetime.fromisoformat(cutoff)
+                    )
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if probe.get("key") == key and delta <= timedelta(minutes=2):
+                    side = probe
+                    break
+        if side.get("key") != key:
             continue
         changed = False
+        if side.get("cutoff") != cutoff:
+            row["cutoff"] = side["cutoff"]
+            changed = True
         for name in ("production_fixed_axis", "production_axis8", "exclusion", "exclusion24"):
             if side.get(name) is not None and row.get(name) is None:
                 row[name] = side[name]
