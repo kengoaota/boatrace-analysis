@@ -43,7 +43,7 @@ jobs:
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
           python -m py_compile scripts/axis_fast_save.py scripts/x20_research_bridge.py
-          python scripts/axis_fast_save.py --live live-snapshot/live --out "$out" --source-sha "$GITHUB_SHA"
+          PYTHONPATH="$GITHUB_WORKSPACE" python scripts/axis_fast_save.py --live live-snapshot/live --out "$out" --source-sha "$GITHUB_SHA"
           if [[ -z "$(git -C "$out" status --porcelain -- "$(TZ=Asia/Tokyo date +%Y-%m-%d)/axis_predictions")" ]]; then
             echo "No missing fixed/exclusion axes to backfill"
             exit 0
