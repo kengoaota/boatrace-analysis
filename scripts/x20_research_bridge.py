@@ -499,7 +499,7 @@ def run(a):
         axis_path=dest/'axis_predictions'/key/rev/'axis.json'
         # Save axes before the expensive X20 calculation.  G is sufficient for
         # fixed/exclusion axes and must not wait behind the full bridge.
-        if (r.get('status')=='scheduled' and now<cut) or (backfill and r.get('status')=='result_posted'):
+        if (r.get('status')=='scheduled' and now<cut) or (backfill and cut<=now):
             try:
                 gp=dest/'predictions'/key/rev/'G_independent_positions.json'
                 gg=read(gp,{})
