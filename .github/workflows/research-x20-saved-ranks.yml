@@ -1,0 +1,47 @@
+name: Research genuine saved x20 rank ablation
+on:
+  push:
+    branches:
+      - research/odds-value-threshold-20261225
+    paths:
+      - 'research/x20_saved_rank_ablation_20261225.py'
+      - '.github/workflows/research-x20-saved-ranks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  run-x20-saved-ranks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /research/x20_saved_rank_ablation_20261225.py
+            /2026-12-14/x20_forward_daily_v1.json
+            /2026-12-15/x20_forward_daily_v1.json
+            /2026-12-16/x20_forward_daily_v1.json
+            /2026-12-17/x20_forward_daily_v1.json
+            /2026-12-18/x20_forward_daily_v1.json
+            /2026-12-19/x20_forward_daily_v1.json
+            /2026-12-20/x20_forward_daily_v1.json
+            /2026-12-21/x20_forward_daily_v1.json
+            /2026-12-22/x20_forward_daily_v1.json
+            /2026-12-23/x20_forward_daily_v1.json
+            /2026-12-24/x20_forward_daily_v1.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Audit saved x20 picks and split by date
+        run: |
+          python research/x20_saved_rank_ablation_20261225.py \
+            --source-root . \
+            --output research/results/x20_saved_rank_ablation_20261225.json
+      - name: Upload real x20 research result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: genuine-x20-rank-ablation
+          path: research/results/x20_saved_rank_ablation_20261225.json
+          retention-days: 30
