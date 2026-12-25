@@ -33,10 +33,10 @@ def picks(race,method):
  return out
 def metric(xs,it,rng):
  if not xs:return {"races":0}
- n=len(xs); actual=100*sum(x[0] for x in xs)/sum(x[1] for x in xs)
+ n=len(xs); actual=100*sum(x[0] for x in xs)/(100*sum(x[1] for x in xs))
  sims=[]
  for _ in range(it):
-  sims.append(100*sum(xs[rng.randrange(n)][0] for _ in range(n))/sum(x[1] for x in xs))
+  sims.append(100*sum(xs[rng.randrange(n)][0] for _ in range(n))/(100*sum(x[1] for x in xs)))
  sims.sort(); q=lambda p:sims[min(len(sims)-1,int(p*len(sims)))]
  return {"races":n,"actual_roi_pct":round(actual,3),"actual_profit_yen":round(sum(x[0]-100*x[1] for x in xs),2),
  "mc_mean_roi_pct":round(sum(sims)/it,3),"mc_median_roi_pct":round(q(.5),3),
@@ -69,3 +69,5 @@ def main():
   best=max(vals.items(),key=lambda z:z[1].get("actual_roi_pct",-1))
   print(m,best)
 if __name__=="__main__":main()
+
+# rerun corrected
