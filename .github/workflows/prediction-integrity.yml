@@ -61,6 +61,7 @@ jobs:
         run: |
           set +e
           set -o pipefail
+          python3 scripts/prediction_integrity_audit.py --self-test
           previous="$RUNNER_TEMP/integrity-previous"
           output="$RUNNER_TEMP/integrity-output"
           mkdir -p "$previous" "$output"
