@@ -1,0 +1,26 @@
+name: Axis third timing as-of research
+on:
+  push:
+    branches: [research/axis-third-timing-asof-20261226]
+    paths: [.github/workflows/research-axis-third-asof-20261226.yml, research/axis_third_asof_timing_20261226.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - uses: actions/checkout@v4
+        with:
+          ref: research-independent-live
+          path: ind-snapshot
+      - run: |
+          git -C live-snapshot rev-parse HEAD
+          git -C ind-snapshot rev-parse HEAD
+          python research/axis_third_asof_timing_20261226.py live-snapshot/live ind-snapshot
