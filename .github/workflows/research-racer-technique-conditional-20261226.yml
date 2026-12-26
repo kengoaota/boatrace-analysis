@@ -1,0 +1,21 @@
+name: Racer technique conditional replay
+on:
+  push:
+    branches: [research/racer-technique-conditional-20261226]
+    paths: [.github/workflows/research-racer-technique-conditional-20261226.yml, research/racer_technique_conditional_20261226.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - run: |
+          git -C live-snapshot rev-parse HEAD
+          python research/racer_technique_conditional_20261226.py live-snapshot/live
