@@ -93,6 +93,7 @@ jobs:
           # A short window can end before the final afternoon races.
           end=$((SECONDS+19800))
           source scripts/monitor_delta.sh
+          DELTA_RESEARCH_BASE="$(git -C "$out" rev-parse HEAD)"
           last_ok='' last_failed='' retry_after=0
           last_x_ok='' last_x_failed='' x_retry_after=0
           last_x_restore=-600
@@ -105,7 +106,7 @@ jobs:
           last_code_check=-60
           restart_requested=0
           while (( SECONDS < end )); do
-            if ! tips="$(timeout 15s git ls-remote --heads origin main boatrace-live research-independent-live-state research-history-recovered)"; then
+            if ! tips="$(timeout 15s git ls-remote --heads origin main boatrace-live research-independent-live research-independent-live-state research-history-recovered)"; then
               echo 'Remote ref check failed; waiting before retry'; sleep 60; continue
             fi
             if (( SECONDS - last_code_check >= 60 )); then
@@ -122,6 +123,18 @@ jobs:
                   fi
                 fi
               fi
+            fi
+            # Rebase unpublished snapshots onto any newer priority-worker output.
+            # Do this before the restart handoff, so a non-fast-forward can recover.
+            if [[ -n "$(git -C "$out" status --porcelain)" ]]; then
+              DELTA_DIRTY=1
+              delta_publish "$out" research-independent-live "Save pending independent forecasts" || true
+            fi
+            remote_output="$(delta_remote_sha "$tips" research-independent-live)"
+            if [[ -n "$remote_output" ]] && ! delta_sync_research_output "$out" "$remote_output"; then
+              echo "::warning::Research output reconcile pending; retaining forecasts"
+              sleep 15
+              continue
             fi
             if (( restart_requested )); then
               if delta_publish "$out" research-independent-live "Save independently audited pre-cutoff references"; then

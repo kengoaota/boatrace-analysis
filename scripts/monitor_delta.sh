@@ -20,6 +20,7 @@ delta_publish() {
   if [[ "$head" == "$published" || "$head" == "${DELTA_LAST_PUBLISHED:-}" ]]; then return 0; fi
   timeout --kill-after=5s 30s git -C "$out" push origin "HEAD:refs/heads/$branch" || return 1
   DELTA_LAST_PUBLISHED="$head"
+  if [[ "$branch" == research-independent-live ]]; then DELTA_RESEARCH_BASE="$head"; fi
 }
 delta_reset_if_changed() {
   local dir="$1"
@@ -76,4 +77,27 @@ delta_fetch_changed_refs() {
   done
   (( ${#specs[@]} )) || return 0
   timeout --kill-after=5s 45s git fetch --quiet --no-tags --depth=1 origin "${specs[@]}"
+}
+
+# The all-venue priority worker can publish to the same research branch.
+# Reconcile only that branch; never force-push or discard a local forecast.
+delta_sync_research_output() {
+  local out="$1" advertised="$2" incoming head
+  [[ "$advertised" =~ ^[0-9a-f]{40}$ ]] || return 1
+  [[ "$advertised" != "${DELTA_RESEARCH_BASE:-}" ]] || return 0
+  [[ -z "$(git -C "$out" status --porcelain)" ]] || return 1
+  timeout --kill-after=5s 45s git -C "$out" fetch --quiet --no-tags --depth=1 origin refs/heads/research-independent-live || return 1
+  incoming="$(git -C "$out" rev-parse FETCH_HEAD)" || return 1
+  head="$(git -C "$out" rev-parse HEAD)" || return 1
+  if [[ "$head" == "${DELTA_RESEARCH_BASE:-}" ]]; then
+    git -C "$out" checkout --quiet --detach "$incoming" || return 1
+  else
+    # Replay only local commits, favoring already-published immutable files.
+    if ! git -C "$out" rebase --no-fork-point -X ours --onto "$incoming" "$DELTA_RESEARCH_BASE"; then
+      git -C "$out" rebase --abort || true
+      return 1
+    fi
+  fi
+  DELTA_RESEARCH_BASE="$incoming"
+  DELTA_LAST_PUBLISHED="$incoming"
 }
