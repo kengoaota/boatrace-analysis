@@ -1,0 +1,24 @@
+name: Independent five exacta research
+on:
+  push:
+    branches: [research/independent-five-exacta-20261226]
+    paths:
+      - research/independent_five_exacta_20261226.py
+      - .github/workflows/research-independent-five-exacta-20261226.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - name: Compare independent models
+        run: |
+          git -C live-snapshot rev-parse HEAD
+          python research/independent_five_exacta_20261226.py --root live-snapshot/live
