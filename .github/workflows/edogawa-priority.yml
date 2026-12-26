@@ -12,9 +12,9 @@ on:
       - 'scripts/x20_research_bridge.py'
   workflow_dispatch:
   schedule:
-    - cron: '*/2 * * * *'
+    - cron: '*/5 * * * *'
   workflow_run:
-    workflows: ['BOAT RACE intraday collection']
+    workflows: ['BOAT RACE intraday collection', 'BOAT RACE odds scheduler', 'BOAT RACE live integration', 'Refresh live display after odds integration']
     types: [completed]
 
 permissions:
@@ -35,6 +35,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: '.github/workflows/edogawa-priority.yml'
       - run: python -m pip install numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 joblib==1.6.0 threadpoolctl==3.8.0 beautifulsoup4==4.13.5 requests==2.32.5 lxml==5.4.0
       - uses: actions/checkout@v4
         with:
