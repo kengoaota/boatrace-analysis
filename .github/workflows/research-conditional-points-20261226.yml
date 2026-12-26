@@ -18,4 +18,4 @@ jobs:
           sparse-checkout: live
       - run: |
           git -C live-snapshot rev-parse HEAD
-          python research/conditional_points_sweep_20261226.py live-snapshot/live
+          PYTHONPATH=research python research/conditional_points_sweep_20261226.py live-snapshot/live
