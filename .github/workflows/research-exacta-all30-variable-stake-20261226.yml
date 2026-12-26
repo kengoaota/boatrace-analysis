@@ -1,0 +1,25 @@
+name: Exacta all30 variable stake backtest
+on:
+  push:
+    branches:
+      - research/exacta-all30-odds-variable-10pct-20261226
+    paths:
+      - research/backtest_exacta_all30_odds_variable_10pct_20261226.py
+      - .github/workflows/research-exacta-all30-variable-stake-20261226.yml
+  workflow_dispatch:
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: |
+            live
+          sparse-checkout-cone-mode: true
+      - run: |
+          python research/backtest_exacta_all30_odds_variable_10pct_20261226.py \
+            --root live-snapshot/live --start 2026-12-01 --end 2026-12-25 \
+            --iterations 10000 --output research/results/backtest_exacta_all30_odds_variable_10pct_20261226.json
