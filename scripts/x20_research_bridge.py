@@ -426,28 +426,36 @@ def tail_snapshot(summary,dest,root,scheduled):
         summary['production_tail_status']=f'{type(exc).__name__}: {exc}'
 
 def x20_exacta_snapshot(summary,row,order,path,dest,key,rev,cut,scheduled):
-    from model.exacta_reference import model_pair_rank,model_pair_rank_all
+    from model.exacta_reference import model_pair_rank_all
     if row.get("status")!="saved":return
     side=dest/"exacta_x20_predictions"/key/rev/"exacta.json"
     try:
         at=datetime.now(JST);source_at=timestamp(row["calculated_at"])
-        if row.get("key")!=key or timestamp(row["cutoff"])!=cut or row.get("virtual_only") is not True or row.get("odds_used") is not False:
+        source_odds=row.get("odds_used")
+        if row.get("key")!=key or timestamp(row["cutoff"])!=cut or row.get("virtual_only") is not True or not isinstance(source_odds,bool) or not source_at<cut or source_at>at:
             raise ValueError("X20 exacta source mismatch")
         saved=read(side,{})
-        if not saved and scheduled and source_at<=at and 540<=(cut-at).total_seconds()<=660:
+        # The pair marginal does not require a separate odds book. Preserve
+        # whether the upstream model used odds, and save as soon as feasible.
+        if not saved and scheduled and source_at<=at<cut:
             ranked_all=model_pair_rank_all(row["probabilities"],order)
-            ranked=ranked_all[:5]
             at=datetime.now(JST)
-            if source_at<=at and 540<=(cut-at).total_seconds()<=660:
+            if source_at<=at<cut:
                 put(side,dict(policy="exacta-x20-marginal-v1",key=key,cutoff=cut.isoformat(),
                     calculated_at=at.isoformat(),source_calculated_at=row["calculated_at"],source_sha256=sha(path),
-                    ranked=ranked,research_ranked_all=ranked_all,virtual_only=True,retrospective=False,production_eligible=False,odds_used=False),immutable=True)
+                    ranked=ranked_all[:5],research_ranked_all=ranked_all,virtual_only=True,retrospective=False,
+                    production_eligible=False,odds_used=source_odds,source_odds_used=source_odds,
+                    timing_policy="first-available-precutoff-v1"),immutable=True)
                 saved=read(side,{})
         if saved:
             saved_at=timestamp(saved["calculated_at"])
-            if saved.get("policy")!="exacta-x20-marginal-v1" or saved.get("key")!=key or timestamp(saved["cutoff"])!=cut or saved.get("source_sha256")!=sha(path) or not source_at<=saved_at<cut or not 540<=(cut-saved_at).total_seconds()<=660 or saved.get("virtual_only") is not True or saved.get("retrospective") is not False:
+            new_timing=saved.get("timing_policy")=="first-available-precutoff-v1"
+            if saved.get("policy")!="exacta-x20-marginal-v1" or saved.get("key")!=key or timestamp(saved["cutoff"])!=cut or saved.get("source_sha256")!=sha(path) or not source_at<=saved_at<cut or saved_at>datetime.now(JST) or (not new_timing and not 540<=(cut-saved_at).total_seconds()<=660) or saved.get("virtual_only") is not True or saved.get("retrospective") is not False or saved.get("odds_used") is not source_odds:
                 raise ValueError("X20 exacta snapshot mismatch")
             summary["research_exacta_x20"]=saved
+            summary.pop("research_exacta_x20_status",None)
+        else:
+            summary["research_exacta_x20_status"]="pending" if scheduled and at<cut else "no pre-cutoff snapshot"
     except (KeyError,ValueError,TypeError,AssertionError,OSError) as exc:
         summary["research_exacta_x20_status"]=f"{type(exc).__name__}: {exc}"
 
@@ -494,7 +502,7 @@ def run(a):
         try:cut=timestamp(f"{today}T{r['deadline_jst']}:00+09:00");v,n=map(int,key.split('-'))
         except (ValueError,TypeError,KeyError):continue
         rev=cut.strftime('%H%M');path=dest/'x20_predictions'/key/rev/'X20_60d_venue_frozen.json'
-        old=read(path,{});now=datetime.now(JST);reason='waiting for saved G and matching observations'
+        old=read(path,{});now=datetime.now(JST);past_backfill=backfill and now>=cut;reason='waiting for saved G and matching observations'
         axis_fallback=None
         axis_path=dest/'axis_predictions'/key/rev/'axis.json'
         # Save axes before the expensive X20 calculation.  G is sufficient for
@@ -536,7 +544,7 @@ def run(a):
                 put(axis_path,dict(key=key,date=str(today),model="axis_from_x20",policy="axis-save-first-v1",status="saved",cutoff=cut.isoformat(),calculated_at=summary.get("calculated_at"),production_fixed_axis=summary["production_fixed_axis"],production_axis8=summary["production_fixed_axis"],exclusion=summary.get("exclusion"),exclusion24=summary.get("exclusion24")),immutable=True)
             latest.append(summary);continue
         if ((r.get('status')=='scheduled' and cut-timedelta(minutes=20)<=now<cut)
-                or (backfill and r.get('status')=='result_posted')):
+                or (past_backfill and r.get('status')!='cancelled')):
             try:
                 gp=dest/'predictions'/key/rev/'G_independent_positions.json'
                 gg=read(gp,{})
@@ -544,7 +552,7 @@ def run(a):
                 gt=timestamp(gg['calculated_at']);et=timestamp(gg['entry_fetched_at'])
                 xt_raw=gg.get('exhibition_fetched_at')
                 xt=timestamp(xt_raw) if xt_raw else None
-                if timestamp(gg['cutoff'])!=cut or (not et<=gt<cut if backfill else not et<=gt<=now<cut):raise ValueError('G timestamp mismatch')
+                if timestamp(gg['cutoff'])!=cut or (not et<=gt<cut<=now if past_backfill else not et<=gt<=now<cut):raise ValueError('G timestamp mismatch')
                 rr=records(root,key,rev);b,e=entry(root,key,rr,et)
                 ex=select_preview(rr,cut,xt) if xt is not None else None
                 if not b or timestamp(e['fetched_at'])!=et or (xt is not None and (not ex or timestamp(ex['fetched_at'])!=xt)):
@@ -554,7 +562,7 @@ def run(a):
                 p,g_source_mode=order_prior(gg['probabilities'],ORDER)
                 if gg.get('trifecta') and '-'.join(str(x+1) for x in ORDER[p.argmax()])!=gg['trifecta']:raise ValueError('G order mismatch')
                 _,out=predict(p,build(regs,ev,idx,today.toordinal()),v,state)
-                q=out['order_60d_venue'];at=gt if backfill else datetime.now(JST)
+                q=out['order_60d_venue'];at=gt if past_backfill else datetime.now(JST)
                 if not at<cut:raise ValueError('cutoff elapsed')
                 absent=q@(~(ORDER[:,:,None]==np.arange(6)).any(1)).astype(float)
                 positions=[q@(ORDER[:,j,None]!=np.arange(6)).astype(float) for j in range(3)]
@@ -563,7 +571,7 @@ def run(a):
                 limited=incomplete or gg.get('history_status')!='verified_prior_day' or ev is None or any(x[1] is None for x in ev or ())
                 row=dict(key=key,model='X20_60d_venue_frozen',policy='X20-fixed-snapshot-research-v1',status='saved',
                     virtual_only=True,odds_used=bool(gg.get('odds_used')),production_eligible=False,cutoff=cut.isoformat(),calculated_at=at.isoformat(),
-                    entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex['fetched_at'] if ex else None,retrospective=backfill,g_calculated_at=gg['calculated_at'],
+                    entry_fetched_at=e['fetched_at'],exhibition_fetched_at=ex['fetched_at'] if ex else None,retrospective=past_backfill,g_calculated_at=gg['calculated_at'],
                     g_source_mode=g_source_mode,g_odds_used=bool(gg.get('odds_used')),
                     source_sha=a.source_sha,g_source_sha=gg.get('source_sha'),g_file_sha256=sha(gp),state_sha256=parity['state_sha256'],
                     history_base=str(base),history_status='coverage_limited_reference' if limited else 'verified_prior_day_reference',
@@ -572,8 +580,8 @@ def run(a):
                 first=optimized_i(row,axis_counts,key,cut)
                 if first:row["optimized_i"]=first
                 if report:adaptive_one.freeze(row,report,indexes,a.source_sha)
-                axis=fixed_axis_record(row,ORDER,axis_counts,key,today,cut)
-                if not backfill and datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before fixed axis save")
+                axis=fixed_axis_record(row,ORDER,axis_counts,key,today,cut,allow_past=past_backfill)
+                if not past_backfill and datetime.now(JST)>=cut:raise ValueError("cutoff elapsed before fixed axis save")
                 if axis:row["production_fixed_axis"]=axis
                 put(path,row,immutable=True)
                 summary={k:x for k,x in row.items() if k!="probabilities"}

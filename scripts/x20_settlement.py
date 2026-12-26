@@ -2247,7 +2247,8 @@ def forward_score(day,p,name,s,raw,rh,now):
         y=next(iter(pairs))[1]
     refund=100*sum(bool(refunds.intersection(t)) for t in tickets)
     return dict(key=key,cutoff=p['cutoff'],calculated_at=s['calculated_at'],tickets=tickets,
-        official=540<=(cut-at).total_seconds()<660,actual=win,stake=100*len(tickets),
+        official=(540<=(cut-at).total_seconds()<660 or
+                  (name.startswith('exacta_x20_top') and s.get('timing_policy')=='first-available-precutoff-v1')),actual=win,stake=100*len(tickets),
         hit=win in tickets,refund=refund,paid=refund+(y if win in tickets else 0),result_sha256=rh)
 
 def forward_daily(folder,day,latest,inputs,now,shadow=False):

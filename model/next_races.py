@@ -199,6 +199,11 @@ def assemble(folder, day, upcoming_rows, now, research=False, live_root=None):
                     data["axis_saved_independently"] = True
                 if data:
                     row["x20"] = data
+            # A derived exacta saved before cutoff has independent provenance.
+            exacta_x20 = x.get("research_exacta_x20")
+            if (x.get("key")==key and x.get("cutoff")==cut.isoformat()
+                    and eligible(exacta_x20,key,cut,now,x)):
+                row.setdefault("x20",{})["research_exacta_x20"] = exacta_x20
             wanted_odds = list(row["independent"].values())
             top = row.get("x20",{}).get("trifecta")
             if isinstance(top,str) and TRIPLE.fullmatch(top):

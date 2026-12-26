@@ -130,8 +130,7 @@ def build(day, schedule, latest, exacta, forward, exacta_report, inputs, now):
                     saved["fixed_axis"].add(key)
                     if key in actual:
                         pair_rows["fixed_axis"][key] = [v in actual[key] for v in lanes]
-                for method, field in (("normal", "production_variable2"),
-                                      ("exacta_x20_top5", "research_exacta_x20")):
+                for method, field in (("normal", "production_variable2"),):
                     s = p.get(field) or {}
                     picks = s.get("tickets") if method == "normal" else s.get("ranked")
                     if picks and before(s, key, cut, now):
@@ -142,6 +141,12 @@ def build(day, schedule, latest, exacta, forward, exacta_report, inputs, now):
                         b = s.get("bands", {}).get(method, {})
                         if b.get("status") == "saved" and b.get("tickets"):
                             saved[method].add(key)
+            # A newly saved exacta has its own real pre-cutoff timestamp,
+            # including when its already-existing X20 source was backfilled.
+            pair_forecast = p.get("research_exacta_x20") or {}
+            if (p.get("status")=="saved" and p.get("virtual_only") is True
+                    and pair_forecast.get("ranked") and before(pair_forecast,key,cut,now,p)):
+                saved["exacta_x20_top5"].add(key)
             tail = p.get("production_tail") or {}
             if before(tail, key, cut, now):
                 if tail.get("status") == "saved" and tail.get("tickets"):
