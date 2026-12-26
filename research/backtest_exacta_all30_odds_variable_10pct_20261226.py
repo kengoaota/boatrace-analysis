@@ -56,7 +56,7 @@ def main():
     hitp=next((o for c,o in ps if c==actual),None)
     if hitp is None:continue
     # flat 100 all available combinations
-    rows[(method,"flat100")].append((payout,100))
+    rows[(method,"flat100")].append((payout,100*len(ps)))
     # inverse-odds allocation; fixed total 3000 yen, continuous allocation
     weights=[(1/o)/inv for _,o in ps]; stakes=[3000*w for w in weights]
     stake=3000; actual_stake=stakes[[c for c,_ in ps].index(actual)]
@@ -74,3 +74,5 @@ def main():
  for (m,s),xs in sorted(rows.items()):report["results"].setdefault(m,{})[s]=mc(xs,a.iterations,rng)
  a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8");print(json.dumps(report,ensure_ascii=False,indent=2))
 if __name__=="__main__":main()
+
+# corrected all30 stake
