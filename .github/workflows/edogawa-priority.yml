@@ -1,5 +1,5 @@
 name: All-venue priority forecast save
-# Historical X20 backfill is enabled by cutoff-time detection.
+# All venue IDs share one warm, incremental publisher; forecasts stay immutable.
 
 on:
   push:
@@ -12,7 +12,7 @@ on:
       - 'scripts/x20_research_bridge.py'
   workflow_dispatch:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '*/5 0-13,20-23 * * *'
   workflow_run:
     workflows: ['BOAT RACE intraday collection', 'BOAT RACE odds scheduler', 'BOAT RACE live integration', 'Refresh live display after odds integration']
     types: [completed]
@@ -28,7 +28,7 @@ concurrency:
 jobs:
   save:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 300
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     steps:
       - uses: actions/checkout@v4
@@ -71,55 +71,107 @@ jobs:
           mkdir -p "$RUNNER_TEMP/x-state" "$RUNNER_TEMP/x-history"
           gh run download 48098647853 -n x-frozen-state-report -D "$RUNNER_TEMP/x-state"
           gh run download 48102499529 -n x-adapter-parity-report -D "$RUNNER_TEMP/x-history"
-      - name: Save all-venue G and axes before cutoff
+      - name: Continuously save every venue before cutoff
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/independent-output"
-          live_sha="$(git -C live-snapshot rev-parse HEAD)"
-          git fetch --depth=1 origin research-independent-live
-          git worktree add --detach "$out" origin/research-independent-live
+          git fetch --depth=1 origin refs/heads/research-independent-live
+          base="$(git rev-parse FETCH_HEAD)"
+          git worktree add --detach "$out" "$base"
           git -C "$out" config user.name github-actions
           git -C "$out" config user.email github-actions@github.com
           day="$(TZ=Asia/Tokyo date +%Y-%m-%d)"
           history_source_sha="$(git -C state rev-parse HEAD):$(git -C recovered rev-parse HEAD)"
+          source scripts/monitor_delta.sh
+
+          sync_output() {
+            local advertised="$1" incoming head
+            [[ "$advertised" == "$base" ]] && return 0
+            timeout 45s git -C "$out" fetch --quiet --no-tags --depth=1 origin refs/heads/research-independent-live || return 1
+            incoming="$(git -C "$out" rev-parse FETCH_HEAD)"
+            head="$(git -C "$out" rev-parse HEAD)"
+            if [[ "$head" == "$base" ]]; then
+              git -C "$out" checkout --quiet --detach "$incoming" || return 1
+            else
+              # Keep locally saved pre-cutoff files across concurrent publishers.
+              # Existing published snapshots win any same-file conflict.
+              if ! git -C "$out" rebase --no-fork-point -X ours --onto "$incoming" "$base"; then
+                git -C "$out" rebase --abort || true
+                return 1
+              fi
+            fi
+            base="$incoming"
+          }
 
           build_outputs() {
+            local mode="$1"
+            local extra=()
+            [[ "$mode" != backfill ]] || extra=(--backfill)
+            local failed=0
             PYTHONPATH="$GITHUB_WORKSPACE" python scripts/independent_live.py \
               --adapter adapter --state state --linear linear --recovered recovered \
               --live live-snapshot/live --out "$out" --source-sha "$live_sha" \
-              --history-source-sha "$history_source_sha" --models G_independent_positions --backfill
+              --history-source-sha "$history_source_sha" --models G_independent_positions "${extra[@]}" || failed=1
+            PYTHONPATH="$GITHUB_WORKSPACE" python scripts/axis_fast_save.py \
+              --live live-snapshot/live --out "$out" --source-sha "$live_sha" || failed=1
             PYTHONPATH="$GITHUB_WORKSPACE" python scripts/x20_research_bridge.py \
               --adapter x-adapter --state "$RUNNER_TEMP/x-state" --history "$RUNNER_TEMP/x-history" \
-              --live live-snapshot/live --out "$out" --source-sha "$live_sha" --backfill
-            PYTHONPATH="$GITHUB_WORKSPACE" python scripts/axis_fast_save.py \
-              --live live-snapshot/live --out "$out" --source-sha "$live_sha"
+              --live live-snapshot/live --out "$out" --source-sha "$live_sha" "${extra[@]}" || failed=1
             PYTHONPATH="$GITHUB_WORKSPACE" python scripts/merge_axis_backfill.py \
               --out "$out" --day "$day" || true
             PYTHONPATH="$GITHUB_WORKSPACE" python -m model.next_races \
-              live-snapshot/live "$out" || true
+              live-snapshot/live "$out" || failed=1
+            return "$failed"
           }
 
-          for attempt in 1 2 3; do
-            if (( attempt > 1 )); then
-              git fetch --depth=1 origin research-independent-live
-              git -C "$out" reset --hard origin/research-independent-live
+          publish() {
+            if [[ -d "$out/$day" ]]; then
+              git -C "$out" add -- "$day" || return 1
+              if ! git -C "$out" diff --cached --quiet; then
+                git -C "$out" commit -m "Save all-venue forecasts: X20 and axes" || return 1
+              fi
             fi
-            build_outputs
-            git -C "$out" add "$day/predictions" "$day/latest.json" "$day/score.json" \
-              "$day/axis_predictions" "$day/x20_latest.json" "$day/x20_predictions" \
-              "$day/third2_predictions" "$day/high_forward_predictions" "$day/mixed_forward_predictions" \
-              "$day/exacta_x20_predictions" "$day/tail_predictions" "$day/next_research.json" \
-              "$day/history_cache.json.gz"
-            if git -C "$out" diff --cached --quiet; then
-              echo "No all-venue forecast changes"
-              exit 0
+            local head
+            head="$(git -C "$out" rev-parse HEAD)"
+            [[ "$head" != "$base" ]] || return 0
+            timeout 45s git -C "$out" push origin HEAD:refs/heads/research-independent-live || return 1
+            base="$head"
+          }
+
+          # Setup/model inputs stay warm. React to changed live data immediately
+          # and re-evaluate every minute even without a source commit.
+          end=$((SECONDS+16500))
+          last_key='' last_backfill=-600
+          first=1
+          while (( SECONDS < end )); do
+            if ! tips="$(timeout 20s git ls-remote --heads origin boatrace-live research-independent-live)"; then
+              echo "::warning::Ref check failed; retrying"; sleep 15; continue
             fi
-            git -C "$out" commit -m "Save all-venue priority G and axes"
-            if git -C "$out" push origin HEAD:research-independent-live; then
-              exit 0
+            remote="$(delta_remote_sha "$tips" research-independent-live)"
+            if [[ ! "$remote" =~ ^[0-9a-f]{40}$ ]] || ! sync_output "$remote" || ! delta_sync_snapshot live-snapshot boatrace-live "$tips"; then
+              echo "::warning::Sync failed; retaining pending forecasts"; sleep 15; continue
             fi
-            echo "::warning::research-independent-live changed during publish; retrying from latest branch"
-            sleep 5
+            live_sha="$(git -C live-snapshot rev-parse HEAD)"
+            key="$live_sha:$(TZ=Asia/Tokyo date +%Y%m%d%H%M)"
+            if [[ "$key" != "$last_key" || "$(git -C "$out" rev-parse HEAD)" != "$base" ]]; then
+              ok=1
+              build_outputs live || ok=0
+              if publish; then
+                if (( ok )); then last_key="$key"; fi
+                # Only after the imminent forecasts are safely published.
+                if (( SECONDS-last_backfill >= 600 )); then
+                  if build_outputs backfill; then last_backfill=$SECONDS; fi
+                  publish || echo "::warning::Backfill pending; reconcile on next poll"
+                fi
+              else
+                echo "::warning::Publish conflict; retain original snapshots and retry next poll"
+              fi
+            fi
+            if (( ! first )) && ! python scripts/research_monitor_window.py live-snapshot/live && [[ "$(git -C "$out" rev-parse HEAD)" == "$base" ]]; then
+              echo 'Race window finished'; break
+            fi
+            first=0
+            sleep 15
           done
-          echo "::error::Could not publish all-venue forecast after retries"
-          exit 1
+          # Never silently report success if commits remain unpublished.
+          [[ "$(git -C "$out" rev-parse HEAD)" == "$base" ]]
