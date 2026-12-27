@@ -130,11 +130,106 @@ def triggers(rows,g):
     y=[e['score'][m] for e in z if m in e['score']]
     out[k].append([sum(y),len(y),round(100*sum(y)/len(y),2) if y else None])
   emit('next_'+tag,out)
+def invert(e,ft=6,et=6,tt=5,minimum=3):
+ ok=min(e['stats'][k][0] for k in 'FET')>=minimum
+ if not ok:return None
+ return (above(e,'F',ft,minimum),above(e,'E',et,minimum),above(e,'T',tt,minimum))
+def flexible(e,fet,cap):
+ if fet is None:return cap
+ f,x,t=fet
+ return cap[:min(3,1+int(f)+int(not x)+int(t))]
+def policies(e):
+ b=e['p8'];sig=e['signal']
+ e['rev']=flexible(e,invert(e),b)
+ e['rev10']=flexible(e,invert(e),e['p10'])
+ e['revNC']=flexible(e,invert(e),e['narrow'])
+ e['revPrice']=e['rev'] if e['od3'] else b
+ e['highE']=b[:1] if sig.get('E') else b
+ e['weakET']=b[:1] if sig.get('E') and not sig['T'] else b
+ e['weakEF']=b[:1] if sig.get('E') and not sig['F'] else b
+ e['notFT']=b[:1] if sig.get('E') and not sig['FT'] else b
+ e['revTwo']=b[:1] if sig and (sig['F']+sig['T']+int(not sig['E'])<2) else b
+ e['keepT']=b if not sig or sig['T'] else b[:2]
+ e['omit']=b[1:];e['second']=b[1:2];e['last']=b[2:3]
+ e['low8']=e['narrow'][1:] if e['low'] else []
+ e['mark']=''.join('1' if sig[k] else '0' for k in 'FET') if sig else 'na'
+
+def rolling(g):
+ # At midnight JST, for each F/E/T cell, learn whether previously added tickets
+ # paid for themselves, with a separate stress run limiting training payouts.
+ counts=defaultdict(lambda:[0,0,0]);settled=[];day=None
+ for e in g:
+  if e['day']!=day:
+   day=e['day'];when=datetime.fromisoformat(day+'T00:00:00+09:00').timestamp()
+   later=[]
+   for p in settled:
+    if not p['settled'] or p['settled']>when:later.append(p);continue
+    assert p['day']<day
+    b=settle(p,p['omit'])
+    if b:
+     c=counts[p['mark']];c[0]+=b[2];c[1]+=b[3];c[2]+=min(b[3],5000)
+   settled=later
+  c=counts[e['mark']]
+  for j,m in [(1,'roll'),(2,'roll50')]:
+   e[m]=e['p8'][:1] if e['signal'] and c[0]>=3000 and c[j]<c[0] else e['p8']
+  settled.append(e)
+def extra_analysis(g):
+ for e in g:policies(e)
+ rolling(g)
+ methods='p8 downT graded highE weakET weakEF notFT revTwo keepT rev rev10 revNC revPrice roll roll50'
+ for k,z in split(g).items():emit('more_'+k,score(z,methods))
+ emit('levels',{k:score([e for e in g if e['mark']==k],'p8 flat omit second last') for k in sorted(set(e['mark'] for e in g))})
+ emit('added',{k:score([e for e in g if rule(e)],'flat omit second last') for k,rule in [('all',lambda e:True),('Tlow',lambda e:e['signal'] and not e['signal']['T']),('Thigh',lambda e:e['signal'].get('T')),('Elow',lambda e:e['signal'] and not e['signal']['E']),('Ehigh',lambda e:e['signal'].get('E')),('Fhigh',lambda e:e['signal'].get('F')),('Flow',lambda e:e['signal'] and not e['signal']['F'])]})
+ opts=['downT','graded','highE','weakET','weakEF','notFT','revTwo','rev','roll','roll50']
+ emit('stable2',{k:stability(g,k) for k in opts})
+ emit('changes2',{k:[sum(e[k]!=e['p8'] for e in g),compare(g,'p8',k)] for k in opts})
+ for name,z in [('noOdds',[e for e in g if not e['od3']]),('odds',[e for e in g if e['od3']]),('ready',[e for e in g if e['eligible']]),('readySaved',[e for e in g if e['eligible'] and e['saved']]),('before',[e for e in g if not e['new']])]:
+  emit('check_'+name,score(z,methods))
+ for k in ['v','day']:
+  emit('split_'+k,{v:score([e for e in g if e[k]==v],'p8 downT graded highE weakET rev roll roll50') for v in sorted(set(e[k] for e in g))})
+ # Sensitivity, moving one parameter at a time around the same specification.
+ sense={}
+ for setting in [(6,6,5,3),(5,6,5,3),(7,6,5,3),(6,5,5,3),(6,7,5,3),(6,6,4,3),(6,6,6,3),(6,6,5,4),(6,6,5,5)]:
+  for e in g:
+   f=invert(e,*setting)
+   e['trial']=flexible(e,f,e['p8'])
+   e['trialT']=e['p8'][:1] if f and not f[2] else e['p8']
+  sense[''.join(map(str,setting))]=[score(z,'trial trialT') for k,z in split(g).items() if k in ['all','early','late']]
+ emit('sensitivity',sense)
+def matched_null(g,method):
+ # Shuffle number retained within day, cap, odds availability and history status.
+ # Restrict to comparable bets. Keeps total per-race universe and day outlay.
+ groups=defaultdict(list)
+ for e in g:
+  assert e['p8'][:len(e[method])]==e[method]
+  if e['signal'] and len(e['p8'])>1:
+   groups[(e['day'],len(e['p8']),e['band'],e['kind'])].append(e)
+ blocks=[];n=risk=observed=0;ex=0
+ for z in groups.values():
+  size=[len(e[method]) for e in z]
+  if len(set(size))<=1:continue
+  winners=[(i,e['p8'].index(e['w'])+1,e['pay']) for i,e in enumerate(z) if e['w'] in e['p8']]
+  n+=len(z);risk+=100*sum(size)
+  observed+=sum(pay for i,pos,pay in winners if size[i]>=pos)
+  ex+=sum(pay*sum(s>=pos for s in size)/len(size) for i,pos,pay in winners)
+  if winners:blocks.append((size,winners))
+ sims=[];rnd=random.Random(804)
+ for _ in range(3000):
+  pay=0
+  for b,w in blocks:
+   draws=rnd.sample(b,len(w))
+   pay+=sum(cash for pick,(i,pos,cash) in zip(draws,w) if pick>=pos)
+  sims.append(pay)
+ return [n,risk,observed,round(ex),round(observed-ex),quant(sims),sum(m>=observed for m in sims)]
+def comparison(g):
+ emit('null',{k:matched_null(g,k) for k in ['downT','graded','highE','weakET','rev','roll','roll50']})
+ for m in ['downT','graded','rev','weakET','roll50']:
+  z=[e for e in g if e['p8']!=e[m]]
+  emit('cut_'+m,{name:[summ(v,'p8'),summ(v,m)] for name,v in split(z).items()})
+ emit('stage2',True)
+
 def main():
  rows,g=dataset()
- basic(g);triggers(rows,g)
- names='p8 narrow downFT downtwo graded reopentwo rank3'
- for unit in ['v','day']:
-  emit('by_'+unit,{k:score([e for e in g if e[unit]==k],names) for k in sorted(set(e[unit] for e in g))})
+ extra_analysis(g);comparison(g)
  emit('final',True)
 if __name__=='__main__':main()
