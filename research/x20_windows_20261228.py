@@ -406,6 +406,7 @@ def choose_challengers(obs,kind,pred,d):
         d['rank']=p.index(old[:2])+1
         d['exactPrior']=sum(pred[2][k] for k in pred[2] if k[:2]==old[:2])
         d['modelPrior']=pred[2][old]
+        d['marketPair']=[min((k for k in q if k[:2]==old[:2]),key=lambda k:(q[k],k))] if q else []
         d['preservePair']=[best(lambda x:x[:2]==old[:2])]
         d['preserveThird']=[best(lambda x:x[-1]==third)]
         d['swap']= [old[1]+old[0]+third]
@@ -456,9 +457,86 @@ def analysis():
     emit('evidence',[[e['day'],e['k'],e['mode'],e['pairs'],e['third'],e['base'],e['variable'],e['w'],e['pay']] for e in groups['after'] if e['choice']])
     emit('complete',True)
 
+def prior_comparison(out):
+    # At midnight, compare two equal-cost policies on past two-ticket races
+    # only. Never substitute the current day's results, even for prior races.
+    from collections import defaultdict
+    def init():return [0,0,0]
+    prev=defaultdict(init);queue=[]
+    z=[e for e in out[8].values() if e.get('history')]
+    for day,g in groupby(z,key=lambda e:e['day']):
+        at=datetime.fromisoformat(day+'T00:00:00+09:00').timestamp()
+        hold=[]
+        for a in queue:
+            if not a['settled'] or a['settled']>at:
+                hold.append(a);continue
+            assert a['day']<day
+            if a['choice']:
+                for k in [a['mode'],'pooled']:
+                    s=prev[k];s[0]+=1;s[1]+=settle(a,a['variable'][1:])[3];s[2]+=settle(a,a['keep'][1:])[3]
+        queue=hold
+        for e in g:
+            for flavor,k in [('pool','pooled'),('separate',e['mode'])]:
+                n,va,ke=prev[k]
+                e[flavor]=e['keep'] if ke>va else e['variable']
+                e[flavor+'K']=e['keep'] if ke>=va else e['variable']
+                e[flavor+'20']=e[flavor] if n>=20 else e['variable']
+                e[flavor+'skip']=e[flavor] if n>=20 and max(va,ke)>100*n else e['single']
+                e[flavor+'info']=[n,va,ke]
+            queue.append(e)
+    for tag,a in [('all',z),('early',[e for e in z if e['day']<'2026-12-24']),('late',[e for e in z if e['day']>='2026-12-24']),('dual',[e for e in z if e['dual']])]:
+        emit('prior_'+tag,score(a,'single variable keep conditional pool poolK separate separateK separate20 separateskip'))
+    emit('learner',sorted({(e['day'],e['mode'],*e['separateinfo']) for e in z if e['choice']}))
+
+def alternatives(out):
+    z=[e for e in out[8].values() if e.get('history')]
+    for m in MINUTES:
+        for e in out[m].values():
+            if not e.get('history'):continue
+            one=e['single'];old=e['old']
+            for tech in ['preservePair','marketPair']:
+                e[tech+'Extra']=[];e[tech+'Join']=one;e[tech+'ByRule']=one;e[tech+'Skip']=[];e[tech+'SkipJoin']=one
+                if not old or not e.get(tech):continue
+                second=e[tech]
+                if second==one:continue
+                e[tech+'Extra']=second
+                e[tech+'Join']=one+second
+                if e['choice']:e[tech+'ByRule']=one+second
+                else:
+                    e[tech+'Skip']=second
+                    e[tech+'SkipJoin']=one+second
+            e['supp']=e['preservePairJoin'] if e['new'] else e['keep']
+            e['replace1']=e['preservePair'] if e['new'] and old else one
+            e['rotate']=e['preservePairByRule'] if e['new'] else e['keep']
+    groups={'all':z,'early':[e for e in z if e['day']<'2026-12-24'],'late':[e for e in z if e['day']>='2026-12-24'],
+        'fallback':[e for e in z if e['new']],'direct':[e for e in z if e['mode']==NATIVE],'dual':[e for e in z if e['dual']]}
+    for name,a in groups.items():
+        emit('extra_'+name,score(a,'single variable keep preservePair preservePairExtra preservePairJoin preservePairByRule preservePairSkip marketPair marketPairExtra marketPairJoin replace1 supp rotate'))
+    for name in ('dual','fallback'):
+        a=groups[name]
+        emit('extraRisk_'+name,{m:stress(a,m) for m in ('single','variable','preservePairJoin','preservePairExtra','marketPairJoin')})
+        emit('extraWin_'+name,[[e['day'],e['k'],e['old'],e['preservePairExtra'],e['pay'],e['choice'],e['marketPairExtra']==e['preservePairExtra'],e['w']] for e in a if e['w'] in e['preservePairExtra']])
+        emit('extraTime_'+name,{t:score([e for e in w.values() if e.get('history') and e['dual' if name=='dual' else 'new']],'variable preservePairJoin preservePairExtra') for t,w in out.items()})
+    emit('extraDays',{d:score([e for e in groups['fallback'] if e['day']==d],'variable preservePairExtra preservePairJoin') for d in sorted(set(e['day'] for e in groups['fallback']))})
+    emit('extraVenues',{v:score([e for e in groups['dual'] if e['v']==v],'variable preservePairExtra preservePairJoin') for v in sorted(set(e['v'] for e in z))})
+    emit('ciAlt',compare(groups['dual'],'variable','preservePairJoin'))
+    # Single-day source-branch check. These variants are retrospective.
+    for name in ['fallback','dual']:
+        a=groups[name]
+        emit('deltaMark_'+name,{k:score([e for e in a if e['vote']==k],'preservePairExtra variable preservePairJoin') for k in range(4)})
+    emit('complete',True)
+
+def extension():
+    assert checks()
+    out=replay(get_rows())
+    assert score([e for e in out[8].values() if e.get('history')],'switch')['switch'][:6]==[1321,188,14.23,169800,229740,59940]
+    prior_comparison(out)
+    alternatives(out)
+
 if __name__=='__main__':
     import sys
     if '--primary' in sys.argv:main()
     elif '--compare' in sys.argv:confirm()
     elif '--tickets' in sys.argv:study()
-    else:analysis()
+    elif '--diagnose' in sys.argv:analysis()
+    else:extension()
