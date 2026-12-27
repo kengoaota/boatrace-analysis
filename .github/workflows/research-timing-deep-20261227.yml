@@ -13,25 +13,38 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: main
-          path: prod
-          sparse-checkout: |
-            .github
-            scripts
-      - uses: actions/checkout@v4
-        with:
-          ref: boatrace-live
+          ref: e6730576df671006ddf28fa578d94f3da851a20c
           path: live-snapshot
-          sparse-checkout: live
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/2026-12-*/results/
+            /live/2026-12-*/schedule.json
       - uses: actions/checkout@v4
         with:
-          ref: research-independent-live
+          ref: 220f665345916f3bbcbe8f72daa34bbc457b1146
           path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2026-12-*/predictions/
+            /2026-12-*/axis_predictions/
+            /2026-12-*/x20_predictions/
+            /2026-12-*/third_place_independent_today.json
       - run: |
-          git -C prod ls-files | grep -Ei 'axis|third|exacta' | grep -E 'py$|yml$' | tail -100
-          for d in live-snapshot ind-snapshot; do
-            git -C "$d" log -1 --format='%H %ci'
-            git -C "$d" ls-tree -r HEAD --name-only | grep '2026-12-25/' | sed -E 's@2026-12-25/([^/]+).*@2026-12-25/\1@' | sort | uniq -c | head -80
-            git -C "$d" ls-tree HEAD --name-only | grep -v '2026-' | head -50
-          done
-          git -C ind-snapshot ls-files | grep '2026-12-25/' | grep -Ei 'axis|third|exacta|display' | awk -F/ '!x[$2]++' | head -30
+          git -C ind-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-11-29T00:00:00Z origin 220f665345916f3bbcbe8f72daa34bbc457b1146
+          git -C ind-snapshot log -1 --format='%H %ci'
+          git -C ind-snapshot log --first-parent --format='%ct' | tail -1
+          git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-*/predictions/*' '2026-12-*/axis_predictions/*' '2026-12-*/x20_predictions/*' > changes.txt
+          wc -l changes.txt
+          python - <<'PY'
+          from collections import Counter
+          from pathlib import Path
+          import json
+          print('live',len(list(Path('live-snapshot/live').glob('*/results/*.json'))))
+          for d in sorted(Path("ind-snapshot").glob('2026-12-*')):
+           c=Counter()
+           for p in d.glob('*predictions/*/*/*.json'):
+            a=json.loads(p.read_text())
+            c[p.name[:4],str(a.get('retrospective','-')),len(a.get('probabilities') or []),len(a.get('ranked_boats') or []),str(a.get('status'))]+=1
+           print(d.name,c.most_common(6))
+          PY
+          if test -f research/timing_deep_20261227.py; then python research/timing_deep_20261227.py; fi
