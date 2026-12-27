@@ -2,7 +2,7 @@ name: Independent podium replay, pre-race evidence only
 on:
   push:
     branches: [research/x20-independent-replay-20261227]
-    paths: [.github/workflows/research-podium-20261227.yml, research/podium_20261227.py, research/podium_models_20261227.py, research/podium_order_20261227.py]
+    paths: [.github/workflows/research-podium-20261227.yml, research/podium_20261227.py, research/podium_models_20261227.py, research/podium_order_20261227.py, research/podium_sensitivity_20261227.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -57,7 +57,7 @@ jobs:
           path: prior-ind
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /2026-12-2[4-6]/x20_predictions/
+            /2026-12-*/x20_predictions/
             /2026-12-2[4-6]/predictions/
       - uses: actions/checkout@v4
         with:
@@ -100,5 +100,5 @@ jobs:
           sha256sum original.gz trend.json.gz
           python -m venv .solver
           .solver/bin/python -m pip install --quiet --only-binary=:all: numpy==2.3.3
-          OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .solver/bin/python research/podium_order_20261227.py
+          OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .solver/bin/python research/podium_sensitivity_20261227.py
           cp original.gz trend.json.gz
