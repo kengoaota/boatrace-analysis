@@ -104,4 +104,68 @@ def main():
     emit('thresholds',{k:score([e for e in z if e['od2'] and (e['meta']['shortest']>=3.5)==k],'pairs flip race each') for k in [True,False]})
     emit('laneProb',{k:score([e for e in z if e['meta'].get('one') is not None and (e['meta']['one']>=.5)==k],'pairs flip race each') for k in [True,False]})
     emit('complete',True)
-if __name__=='__main__':main()
+def preflight(rows,g,sample,active):
+    from x20_preflight import checks,from_x20,score_shadow
+    assert checks()
+    commits={}
+    for repo,glob in [('prior-ind','2026-12-2[4-6]/x20_predictions/*'),('ind-snapshot','2026-12-27/x20_predictions/*')]:
+        log=subprocess.check_output(['git','-C',repo,'log','--first-parent','--format=@%ct','--name-only','--no-renames','--',glob],text=True)
+        for line in log.splitlines():
+            if line.startswith('@'):stamp=int(line[1:])
+            elif line:commits.setdefault(line,stamp)
+    side_history=defaultdict(list)
+    for line in Path('side.txt').read_text().splitlines():
+        if line.startswith('@'):stamp=int(line[1:])
+        elif line:side_history[line].append(stamp)
+    exceptions=[];info=Counter()
+    for e in sample:
+        day=e['day'];rev=datetime.fromtimestamp(e['decision']+420,JP).strftime('%H%M')
+        rel=day+'/x20_predictions/'+e['k']+'/'+rev+'/X20_60d_venue_frozen.json'
+        side=day+'/exacta_x20_predictions/'+e['k']+'/'+rev+'/exacta.json'
+        base=Path('ind-snapshot' if day==DAY else 'prior-ind')
+        x=json.loads((base/rel).read_bytes());cut=e['decision']+420
+        e['rawLead']=(cut-max(commits.get(rel,0),datetime.fromisoformat(x['calculated_at']).timestamp()))/60
+        e['guard']=False
+        try:
+            p=from_x20(x,e['k'],cut,commits.get(rel,0),e['decision'])
+        except (ValueError,KeyError,TypeError) as err:info['reject '+str(err)]+=1
+        else:
+            assert p==e['pairs']
+            e['guard']=True;info['verified']+=1
+            if e['narrow']:
+                counts={k:e['stats'][k][:2] for k in 'FET'}
+                q=score_shadow(p,e['mode'],e['t'][0],counts,e['od2'],e['od3'],e['trained3'][0])
+                assert all(q['two'][m]==e[m] for m in q['two'])
+                assert q['three_original']==e['short2'] and q['three_mix']==e['patch3'],(e['k'],q,e['short2'],e['patch3'])
+                info['tripleParity']+=1
+        if e['status']!='ready':
+            first=min(side_history.get(side,[0]))
+            side_at=datetime.fromisoformat(json.loads((base/side).read_bytes())['calculated_at']).timestamp() if (base/side).is_file() else None
+            exceptions.append([day,e['k'],e['active'],e['status'],round(e['rawLead'],2),round((cut-side_at)/60,2) if side_at else None,round((cut-first)/60,2) if first else None,round(e['ahead'],2) if e['ahead'] is not None else None,settle(e,e['flip'])[3],e['guard']])
+    today=[e for e in rows if e['day']==DAY]
+    gaps=[]
+    for e in today:
+        if e['pairs'] and e['narrow'] and e['saved']:continue
+        t=datetime.fromtimestamp(e['decision']+420,JP)
+        f=Path('ind-snapshot')/DAY/'x20_predictions'/e['k']/t.strftime('%H%M')/'X20_60d_venue_frozen.json'
+        src=json.loads(f.read_bytes()) if f.exists() else {}
+        gaps.append([e['k'],t.strftime('%H:%M'),e['mode'],e.get('kind'),e['t'],bool(e['pairs']),bool(e['narrow']),src.get('calculated_at'),commits.get(str(f.relative_to('ind-snapshot')))])
+    emit('parity',[dict(info),gaps])
+    emit('exceptions',exceptions)
+    for label,z in [('main',active),('all',sample),('d27',[e for e in sample if e['day']==DAY])]:
+        emit('mins_'+label,{k:[sum(e['guard'] and e['rawLead']>=k for e in z),sum(e['ahead'] is not None and e['ahead']>=k for e in z)] for k in [15,12,10,8,7,5,2]})
+    tests={'withFile':[e for e in active if e['status']=='ready'],'noFile':[e for e in active if e['status']!='ready'],'fallback':[e for e in active if e['guard']],'input2':[e for e in active if e['status']=='ready' and e['od2']],'allReady':[e for e in sample if e['status']=='ready'],'d27':[e for e in sample if e['day']==DAY]}
+    for k,z in tests.items():
+        emit('subset_'+k,score(z,M2+(' '+M3 if k not in ['allReady','d27'] else '')))
+    z=tests['withFile']
+    emit('readyRisk',{m:resolution(z,m) for m in ['flip','race','each','mix3','fair3']})
+    emit('readyOdds',{k:score([e for e in z if e['od2'] and (e['meta']['shortest']>=3.5)==k],'pairs flip race each') for k in [True,False]})
+    emit('readyVenue',{v:score([e for e in z if e['v']==v],'pairs flip race short2 mix3') for v in sorted(set(e['v'] for e in rows))})
+    emit('readyDay',{d:score([e for e in z if e['day']==d],'pairs flip race short2 mix3') for d in sorted(set(e['day'] for e in z))})
+    for e in g:e['release']=e['patch3'] if e.get('status')=='ready' else e['short2']
+    emit('combined',score(g,'short2 patch3 release'))
+    emit('wholeStats',{v:score([e for e in g if e['v']==v],'short2 patch3 release') for v in sorted(set(e['v'] for e in g))})
+    emit('complete',True)
+
+if __name__=='__main__':preflight(*prepare_data())
+
