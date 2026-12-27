@@ -199,4 +199,97 @@ def main():
     simulate_venue(z)
     secondary(z)
     emit('complete',True)
-if __name__=='__main__':main()
+def stress(z,m):
+    z=[e for e in z if e.get(m)]
+    scored=score(z,m)[m];s,g=scored[3:5];a=Counter();b=Counter()
+    won=[]
+    for e in z:
+        _,_,c,r=settle(e,e[m])
+        a[e['day']]+=r-c;b[e['v']]+=r-c
+        if r:won.append((r,e['day'],e['k']))
+    won.sort(reverse=True)
+    if not s:return [scored]
+    def drop(hist,field):
+        k=max(hist,key=hist.get)
+        return [k,hist[k],score([e for e in z if e[field]!=k],m)[m][6],sum(i>0 for i in hist.values()),len(hist)]
+    return [scored,won[:3],round((g-sum(r for r,_,_ in won[:1]))*100/s,2),drop(a,'day'),drop(b,'v'),compare(z,m)]
+def freeze(out):
+    # Only fill an uncovered race. Once a selection exists, it never changes.
+    for flag,m in [('valid','safe'),('dual','variable'),('pairs','flip')]:
+        timing={}
+        for times in [(8,),(8,7),(8,5),(8,7,5),(8,7,5,2),(10,8),(10,8,7,5)]:
+            picks=[];extra=[];n=Counter()
+            for k in out[8]:
+                for t in times:
+                    r=out[t][k]
+                    if r[flag]:
+                        picks.append(r);n[t]+=1
+                        if t!=times[0]:extra.append(r)
+                        break
+            timing['/'.join(map(str,times))]=[dict(n),score(picks,m)[m],score(extra,m)[m],[(e['day'],e['k'],e['pay']) for e in extra if m!='flip' and e['w'] in e[m]]]
+        emit('freeze_'+flag,timing)
+    common=[k for k,e in out[8].items() if e['valid'] and out[2][k]['valid']]
+    emit('amountCommon',{m:score([out[m][k] for k in common],'base safe') for m in (8,7,5,2)})
+    for m in (8,5,2):
+        amount=[e for e in out[m].values() if e['valid']]
+        emit('fullRisk'+str(m),stress(amount,'safe'))
+def refinement(out):
+    z=list(out[8].values())
+    h=[e for e in z if e.get('history')]
+    for e in h:
+        e['unanimous']=e['single']+(e['second'] if e['vote']==3 else [])
+        e['market']=e['single']+(e['second'] if e['od3'] else [])
+        e['prior1']=e['base'][:1]
+        e['base2']=e['base'][1:]
+        e['concur']=e['second'] if e['vote']==3 else []
+        e['double']=e['second'] if e['vote']==2 else []
+        e['alt']=e['single']+e['base2'] if e['single']!=e['base2'] else e['variable']
+        e['pooled']=e['single']+e['trainsecond'] if e['second'] else e['single']
+        e['model2']=e['pooled'][1:]
+        e['rank2']=e['variable'][1:] if e['third']==e['single'][0][-1] else []
+        e['opp2']=e['variable'][1:] if e['third']!=e['single'][0][-1] else []
+        assert len(e['alt'])==len(e['variable'])==len(e['base'])==len(e['pooled'])
+    ms='prior1 base2 base single variable unanimous market pooled alt model2 rank2 opp2 double concur'
+    for tag,sub in [('all',h),('early',[e for e in h if e['day']<'2026-12-24']),('recent',[e for e in h if e['day']>='2026-12-24']),('checked',[e for e in h if e['dual']])]:
+        emit('choices_'+tag,score(sub,ms))
+    emit('unanimousWins',[(e['day'],e['k'],e['pay'],e['band']) for e in h if e['w'] in e['concur']])
+    emit('thirdRisk',{m:stress(h,m) for m in ['concur','double','second','unanimous','variable','base','pooled']})
+    emit('caps',{k:score([e for e in h if e['mode']==k],'single variable base second') for k in sorted(set(e['mode'] for e in h))})
+    p=[e for e in z if e['pairs'] and e['od2']]
+    for e in p:
+        e['allflip']=[i[::-1] for i in e['pairs']]
+        e['all35']=e['allflip'] if e['exactband']=='ge35' else []
+    emit('trueflip',score(p,'pairs flip allflip all35'))
+    emit('priceMode',{k:score([e for e in p if e['mode']==k],'pairs flip allflip bet35 fixed35 skip') for k in sorted(set(e['mode'] for e in p))})
+    emit('priceGuard',{m:stress(p,m) for m in ['skip','bet35','all35','fixed35','venuepick']})
+    # Use comparable data only to make the former venue filter stricter.
+    # Never pool different X20 source modes when estimating past venue return.
+    for n in (10,20,30):
+        history=defaultdict(list)
+        for e in p:
+            t=datetime.fromisoformat(e['day']+'T00:00:00+09:00').timestamp()
+            group=history[e['v'],e['exactband'],e['mode']]
+            prev=[x for x in group if x['settled'] and x['settled']<=t]
+            ok=len(prev)>=n and score(prev,'flip')['flip'][6]>=100
+            e['matched']=e['flip'] if ok else []
+            e['matched35']=e['bet35'] if ok else []
+            group.append(e)
+        emit('modeVenue'+str(n),score(p,'matched matched35'))
+    emit('smallVenue',[(e['day'],e['k'],e['exactband'],settle(e,e['skip'])[3]) for e in p if e['skip']])
+    emit('gate8',{m:score([e for e in h if e.get('dual') and e['vote']==m],'base single variable second') for m in range(4)})
+def confirm():
+    assert checks()
+    out=replay(get_rows())
+    z=list(out[7].values())
+    assert score(z,'pairs')['pairs'][:6]==[2459,1553,63.16,1229500,1019330,-210170]
+    assert score(z,'base')['base'][:6]==[2452,129,5.26,402500,467720,65220]
+    assert score([e for e in z if e['dual']],'variable')['variable'][:6]==[189,26,13.76,21200,22750,1550]
+    simulate_venue(list(out[8].values()))
+    freeze(out)
+    refinement(out)
+    emit('complete',True)
+
+if __name__=='__main__':
+    import sys
+    if '--primary' in sys.argv:main()
+    else:confirm()
