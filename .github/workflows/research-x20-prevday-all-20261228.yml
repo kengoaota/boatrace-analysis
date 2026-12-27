@@ -2,7 +2,7 @@ name: Previous-day all-method replay of X20
 on:
   push:
     branches: [research/x20-independent-replay-20261227]
-    paths: [.github/workflows/research-x20-windows-20261228.yml, research/x20_window_inputs_20261228.py, research/x20_prevday_all_methods_20261228.py]
+    paths: [.github/workflows/research-x20-prevday-all-20261228.yml, research/x20_window_inputs_20261228.py, research/x20_prevday_all_methods_20261228.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
           path: |
             old.gz
             last.gz
-          key: all-methods-v1-${{ hashFiles('research/x20_window_inputs_20261228.py','research/x20_prevday_all_methods_20261228.py','research/axis_trend_input_20261227.py','research/early_five_20261227.py','research/axis_timing_checks_20261227.py','research/timing_deep_20261227.py','research/x20_preflight.py','.github/workflows/research-x20-windows-20261228.yml') }}
+          key: all-methods-v1-${{ hashFiles('research/x20_window_inputs_20261228.py','research/x20_prevday_all_methods_20261228.py','research/axis_trend_input_20261227.py','research/early_five_20261227.py','research/axis_timing_checks_20261227.py','research/timing_deep_20261227.py','research/x20_preflight.py','.github/workflows/research-x20-prevday-all-20261228.yml') }}
       - uses: actions/checkout@v4
         if: steps.prior.outputs.cache-hit != 'true'
         with:
