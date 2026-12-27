@@ -316,4 +316,58 @@ def stress(rows,g):
   table[mask]=[summ(parts[name],'tmp') for name in ['all','early','late','saved']]
  emit('signs',table)
  emit('final',True)
-if __name__=='__main__':stress(*dataset())
+"""Frozen rule breakdown. The archived aggregate comparisons use commits
+b6d92293 (signal panels), 9ec261d0 (extra tickets), ac3c2e8d (stress).
+This final entry point checks the prior signal rule against a direct-source repair.
+"""
+from x20_variants_20261227 import prepare,extra
+from x20_equal_20261227 import allocation
+def direct(rows,g):
+ fields=['day','v','k','decision','settled','od2','od3','entry','ex','mode','pairs','t','w','pay','pay2']
+ Path('facts.json.gz').write_bytes(gzip.compress(json.dumps([{k:r[k] for k in fields} for r in rows]).encode(),mtime=0))
+ base=prepare();extra(base)
+ for e,p in zip(rows,base):
+  assert (e['day'],e['k'])==(p['day'],p['k'])
+  if not e['narrow']:continue
+  policies(e)
+  e['short2']=majority(e,invert(e),limit=2)
+  e['fairPair']=e['fair3']=e['short2']
+  if not e['saved']:continue
+  assert p['sub']=='fallback'
+  t=e['t'][0];size=len(e['short2'])
+  # Hold the first third-place forecast fixed. Preserve the budget when a lane conflicts.
+  seq=[pair+t for pair in p['orders']['fair'][2:] if t not in pair]
+  e['fairPair']=seq[:size]
+  # Change the third-place forecast too, using the previously defined balanced ordering.
+  e['fair3']=allocation(p,'fair',size,'balance')
+  assert len(e['fair3'])==len(e['fairPair'])==size
+def report_direct(rows,g):
+ direct(rows,g)
+ def diag(z):
+  # Isolate the loss of hits at each stage. Use the actual third place only.
+  tests=[lambda e:e['score']['P'],lambda e:e['w'][:2] in e['pairs'][2:],lambda e:e['score']['T'],lambda e:e['score']['T1'],lambda e:e['w'] in e['narrow'],lambda e:e['w'] in e['short2'],lambda e:e['w'] in e['fairPair'],lambda e:e['w'] in e['fair3']]
+  return [len(z)]+[sum(test(e) for e in z) for test in tests]
+ names='p8 revTwo short2 fairPair fair3'
+ parts=split(g)
+ for flag in (False,True):
+  for ok in (False,True):
+   key=('saved' if flag else 'derived')+('Active' if ok else 'NoHistory')
+   parts[key]=[e for e in g if e['saved']==flag and e['eligible']==ok]
+ parts['eligible']=[e for e in g if e['eligible']]
+ parts['high']=[e for e in g if e['eligible'] and sum([e['signal']['F'],not e['signal']['E'],e['signal']['T']])>=2]
+ parts['highSaved']=[e for e in parts['high'] if e['saved']]
+ parts['highOld']=[e for e in parts['high'] if not e['saved']]
+ parts['noOdds']=[e for e in g if not e['od3']]
+ parts['odds']=[e for e in g if e['od3']]
+ parts['stress']=[e for e in g if e['day']!='2026-12-21' and e['v']!='05']
+ for day in sorted(set(e['day'] for e in parts['savedActive'])):parts['active'+day]=[e for e in parts['savedActive'] if e['day']==day]
+ emit('funnel',{k:diag(z) for k,z in parts.items()})
+ for k,z in parts.items():emit('same_'+k,score(z,names))
+ for k in ['v','day']:
+  emit('results_'+k,{v:score([e for e in g if e[k]==v],names) for v in sorted(set(e[k] for e in g))})
+ emit('repair_ci',{m:compare(parts['savedActive'],'short2',m) for m in ['fairPair','fair3']})
+ emit('equalTwo',matched_null(g,'short2'))
+ emit('sizes',{k:dict(Counter(len(e['short2']) for e in parts[k])) for k in ['all','eligible','savedActive','savedNoHistory','new']})
+ emit('changes',score([e for e in g if e['short2']!=e['p8']],'p8 short2'))
+ emit('final',True)
+if __name__=='__main__':report_direct(*dataset())
