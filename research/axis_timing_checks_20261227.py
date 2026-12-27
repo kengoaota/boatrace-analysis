@@ -57,3 +57,31 @@ def test():
     emit('points'+b,{str(i):summary([score(x['e'],[p+t for p in x['e']['pairs'][:i] for t in x['e']['t'][:int(b[-1])] if t not in p]) for x in rows if b in x['bets'] and rule(x,['F','T'],3) and any(t not in p for p in x['e']['pairs'][:i] for t in x['e']['t'][:int(b[-1])])]) for i in range(1,6)} if b!='2' else {})
  emit('verified',True)
 if __name__=='__main__':test()
+def crosscheck():
+ events,c=load();events=list(map(strict,events))
+ for e in events:e['market']=market(e)
+ rows=replay(events)
+ for b in ['31','32']:
+  for f,t in [(.6,.5),(.7,.6)]:
+   def sel(x):return rule(x,['F','T'],3,{'F':f,'T':t})
+   picks=[x for x in rows if b in x['bets'] and sel(x)]
+   a=[x['bets'][b] for x in picks]
+   label=b+('_tight' if f>.6 else '_base')
+   emit(label,robustness(a))
+   by=[]
+   for p in range(5):
+    part=[]
+    for x in picks:
+     e=x['e'];pair=e['pairs'][p];ts=[pair+z for z in e['t'][:int(b[-1])] if z not in pair]
+     if ts:part.append(score(e,ts))
+    by.append(summary(part))
+   emit(label+'_rank',by)
+   emit(label+'_splits',{k:summary([x['bets'][b] for x in picks if fn(x['e'])]) for k,fn in [('early',lambda e:e['day']<='2026-12-20'),('late',lambda e:e['day']>'2026-12-20'),('saved',lambda e:e['kind']=='saved'),('minus2venues',lambda e:e['v'] not in ['18','21'])]})
+   emit(label+'_matchedMarket', [summary([x['bets'][b] for x in picks if x['e']['market'] and any(z not in pair for pair in x['e']['market'] for z in x['e']['t'][:int(b[-1])])]),summary([score(x['e'],[pair+z for pair in x['e']['market'] for z in x['e']['t'][:int(b[-1])] if z not in pair]) for x in picks if x['e']['market'] and any(z not in pair for pair in x['e']['market'] for z in x['e']['t'][:int(b[-1])])])])
+   assert sum(x[3] for x in by)==sum(x['s'] for x in a) and sum(x[4] for x in by)==sum(x['g'] for x in a)
+   emit(label+'_bootstrap',compare(rows,b,['F','T'],3,{'F':f,'T':t},True))
+  # Measure inverse rule on both halves.
+  emit(b+'_lowF1',[summary([x['bets'][b] for x in rows if b in x['bets'] and rule(x,['F1']) is False and (x['e']['day']>'2026-12-20')==p]) for p in [False,True]])
+ emit('verified',True)
+if __name__=='__main__':crosscheck()
+
