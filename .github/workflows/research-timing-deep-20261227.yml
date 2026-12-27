@@ -1,0 +1,37 @@
+name: Timing research deep audit
+on:
+  push:
+    branches: [research/axis-third-deep-20261227]
+    paths: [.github/workflows/research-timing-deep-20261227.yml, research/timing_deep_20261227.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: prod
+          sparse-checkout: |
+            .github
+            scripts
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout: live
+      - uses: actions/checkout@v4
+        with:
+          ref: research-independent-live
+          path: ind-snapshot
+      - run: |
+          git -C prod ls-files | grep -Ei 'axis|third|exacta' | grep -E 'py$|yml$' | tail -100
+          for d in live-snapshot ind-snapshot; do
+            git -C "$d" log -1 --format='%H %ci'
+            git -C "$d" ls-tree -r HEAD --name-only | grep '2026-12-25/' | sed -E 's@2026-12-25/([^/]+).*@2026-12-25/\1@' | sort | uniq -c | head -80
+            git -C "$d" ls-tree HEAD --name-only | grep -v '2026-' | head -50
+          done
+          git -C ind-snapshot ls-files | grep '2026-12-25/' | grep -Ei 'axis|third|exacta|display' | awk -F/ '!x[$2]++' | head -30
