@@ -2,7 +2,7 @@ name: Compare exit timing and 15-minute odds caps
 on:
   push:
     branches: [research/x20-independent-replay-20261227]
-    paths: [.github/workflows/research-axis-stops-caps-20261227.yml, research/axis_stops_caps_20261227.py]
+    paths: [.github/workflows/research-axis-stops-caps-20261227.yml, research/axis_stops_caps_20261227.py, research/axis_cap_check_20261227.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,7 +53,7 @@ jobs:
       - run: cp trend.json.gz original.gz
       - uses: actions/checkout@v4
         with:
-          ref: boatrace-live
+          ref: 87c8dd4aa093cd79773e7a32adabb5c6055910f8
           path: live-snapshot
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -65,7 +65,7 @@ jobs:
             /live/2026-12-27/exhibition_live/
       - uses: actions/checkout@v4
         with:
-          ref: research-independent-live
+          ref: 78e76342c089ebbf97046052d0954925dae6166b
           path: ind-snapshot
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -84,3 +84,5 @@ jobs:
           python research/axis_trend_input_20261227.py
           sha256sum original.gz trend.json.gz
           python research/axis_stops_caps_20261227.py
+          python research/axis_cap_check_20261227.py
+          cp original.gz trend.json.gz
