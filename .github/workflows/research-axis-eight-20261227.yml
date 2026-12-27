@@ -1,0 +1,87 @@
+name: Axis confidence and eight-odds replay
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths: [.github/workflows/research-axis-eight-20261227.yml, research/axis_eight_20261227.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: facts
+        with:
+          path: trend.json.gz
+          key: axis-trend-27-v1-${{ hashFiles('research/axis_trend_input_20261227.py', 'research/early_five_20261227.py') }}
+      - uses: actions/checkout@v4
+        if: steps.facts.outputs.cache-hit != 'true'
+        with:
+          ref: ec95435581d0948ae434e4878534365cdf02ceef
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/2026-12-*/results/
+            /live/2026-12-*/schedule.json
+            /live/2026-12-*/timed/
+            /live/2026-12-*/morning_entries/
+            /live/2026-12-*/recovery_entries/
+            /live/2026-12-*/exhibition_live/
+      - uses: actions/checkout@v4
+        if: steps.facts.outputs.cache-hit != 'true'
+        with:
+          ref: 6c86b5f19c4182653ba8b3d8bf7960c5dffbbd53
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2026-12-*/predictions/
+            /2026-12-*/axis_predictions/
+            /2026-12-*/x20_predictions/
+            /2026-12-*/third_place_independent_today.json
+      - if: steps.facts.outputs.cache-hit != 'true'
+        run: |
+          git -C ind-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-11-29T00:00:00Z origin $(git -C ind-snapshot rev-parse HEAD)
+          git -C ind-snapshot log -1 --format='%H %ci'
+          git -C ind-snapshot log --first-parent --format='%ct' | tail -1
+          git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-*/predictions/*' '2026-12-*/axis_predictions/*' '2026-12-*/x20_predictions/*' > changes.txt
+          git -C live-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-11-29T00:00:00Z origin $(git -C live-snapshot rev-parse HEAD)
+          git -C live-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- 'live/2026-12-*/results/*' 'live/2026-12-*/timed/*' 'live/2026-12-*/morning_entries/*' 'live/2026-12-*/recovery_entries/*' 'live/2026-12-*/exhibition_live/*' > settlements.txt
+          wc -l changes.txt settlements.txt
+          python research/axis_trend_input_20261227.py
+      - run: cp trend.json.gz original.gz
+      - uses: actions/checkout@v4
+        with:
+          ref: a79987c2035030a437a9dc992692aa94cf4cef9a
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/2026-12-27/results/
+            /live/2026-12-27/schedule.json
+            /live/2026-12-27/timed/
+            /live/2026-12-27/morning_entries/
+            /live/2026-12-27/recovery_entries/
+            /live/2026-12-27/exhibition_live/
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c7142d2e5590c52f9344d45d4a117bb6be32ec9
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2026-12-27/predictions/
+            /2026-12-27/axis_predictions/
+            /2026-12-27/x20_predictions/
+            /2026-12-27/third_place_independent_today.json
+      - run: |
+          git -C ind-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-12-25T00:00:00Z origin $(git -C ind-snapshot rev-parse HEAD)
+          git -C ind-snapshot log -1 --format='%H %ci'
+          git -C ind-snapshot log --first-parent --format='%ct' | tail -1
+          git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-27/predictions/*' '2026-12-27/axis_predictions/*' '2026-12-27/x20_predictions/*' > changes.txt
+          git -C live-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-12-25T00:00:00Z origin $(git -C live-snapshot rev-parse HEAD)
+          git -C live-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- 'live/2026-12-27/results/*' 'live/2026-12-27/timed/*' 'live/2026-12-27/morning_entries/*' 'live/2026-12-27/recovery_entries/*' 'live/2026-12-27/exhibition_live/*' > settlements.txt
+          wc -l changes.txt settlements.txt
+          python research/axis_trend_input_20261227.py
+          sha256sum original.gz trend.json.gz
+          python research/axis_eight_20261227.py
+          cp original.gz trend.json.gz
