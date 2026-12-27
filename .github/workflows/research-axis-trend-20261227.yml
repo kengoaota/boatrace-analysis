@@ -2,7 +2,7 @@ name: Trend and timing study
 on:
   push:
     branches: [research/x20-independent-replay-20261227]
-    paths: [.github/workflows/research-axis-trend-20261227.yml, research/axis_trend_input_20261227.py, research/axis_trend_20261227.py, research/axis_trend_test_20261227.py]
+    paths: [.github/workflows/research-axis-trend-20261227.yml, research/axis_trend_input_20261227.py, research/axis_trend_20261227.py, research/axis_trend_test_20261227.py, research/axis_trend_verify_20261227.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.facts.outputs.cache-hit != 'true'
         with:
-          ref: boatrace-live
+          ref: ec95435581d0948ae434e4878534365cdf02ceef
           path: live-snapshot
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.facts.outputs.cache-hit != 'true'
         with:
-          ref: research-independent-live
+          ref: 6c86b5f19c4182653ba8b3d8bf7960c5dffbbd53
           path: ind-snapshot
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -55,3 +55,4 @@ jobs:
           cp trend.json.gz facts.json.gz
           if test -f research/axis_trend_20261227.py; then python research/axis_trend_20261227.py; fi
           if test -f research/axis_trend_test_20261227.py; then python research/axis_trend_test_20261227.py; fi
+          python research/axis_trend_verify_20261227.py
