@@ -228,8 +228,92 @@ def comparison(g):
   emit('cut_'+m,{name:[summ(v,'p8'),summ(v,m)] for name,v in split(z).items()})
  emit('stage2',True)
 
-def main():
- rows,g=dataset()
- extra_analysis(g);comparison(g)
+def majority(e,criteria,mask='101',limit=None):
+ b=e['p8']
+ if criteria is None:return b
+ n=sum(x==bool(int(d)) for x,d in zip(criteria,mask))
+ return b[:limit] if n>=2 else b[:1]
+def conditional(g):
+ # At 00:00 JST choose independently for each axis the side with the higher
+ # historical return on additional points. Never access same-day outcomes.
+ # If any side has <30 points, retain the prior eight-odds policy.
+ past=[];d='';book=defaultdict(lambda:[0,0,0]);trace={}
+ for e in g:
+  if d!=e['day']:
+   d=e['day'];tm=datetime.fromisoformat(d+'T00:00:00+09:00').timestamp()
+   rest=[]
+   for p in past:
+    if not p['settled'] or p['settled']>tm:rest.append(p);continue
+    assert p['day']<d
+    x=settle(p,p['omit'])
+    if x and p['eligible']:
+     for k in 'FET':
+      a=book[k,p['signal'][k]];a[0]+=x[2];a[1]+=x[3];a[2]+=min(x[3],5000)
+   past=rest
+   ok=min(book[k,b][0] for k in 'FET' for b in [False,True])>=3000
+   def mask(i):
+    if not ok:return None
+    def fav(k):
+     a=book[k,True];b=book[k,False];return '1' if a[i]*b[0]>=a[0]*b[i] else '0'
+    return ''.join(fav(k) for k in 'FET')
+   trace[d]=[mask(1),mask(2)]
+  for i,k in enumerate(['learn','robust']):
+   v=trace[d][i]
+   e[k]=majority(e,invert(e),v) if v else e['p8']
+  e['learned']=bool(trace[d][0])
+  past.append(e)
+ emit('choices',trace)
+def paired(g,ref,model,unit='day'):
+ pairs=defaultdict(lambda:[0,0,0,0])
+ for e in g:
+  for i,k in [(0,ref),(2,model)]:
+   a=settle(e,e[k]);v=pairs[e[unit]];v[i]+=a[2];v[i+1]+=a[3]
+ w=list(pairs.values());rng=random.Random(847);s=[];r=[]
+ for _ in range(4000):
+  a,b,c,d=map(sum,zip(*rng.choices(w,k=len(w))))
+  s.append((d-c)-(b-a));r.append((d/c-b/a)*100)
+ changes=[(d-c)-(b-a) for a,b,c,d in w]
+ return [len(w),sum(x>0 for x in changes),sum(x==0 for x in changes),sum(changes),quant(s),quant(r)]
+def stress(rows,g):
+ for e in g:
+  policies(e)
+  assert e['revTwo']==majority(e,invert(e))
+  e['short2']=majority(e,invert(e),limit=2)
+  e['nohistory2']=e['revTwo'] if e['eligible'] else e['p8'][:2]
+  e['rev2price']=e['revTwo'] if e['od3'] else e['p8']
+  e['rev2known']=e['revTwo'] if e['ax'] else e['p8']
+  e['rev2opposite']=majority(e,invert(e),'010')
+  e['votestotal']=sum(a==bool(int(b)) for a,b in zip(invert(e),'101')) if e['eligible'] else -1
+  e['twoplus']=e['revTwo'][1:]
+  e['removed']=e['p8'][len(e['revTwo']):]
+  assert sum(len(e[k]) for k in ['revTwo','removed'])==len(e['p8'])
+ conditional(g)
+ active=[e for e in g if e['learned']]
+ cut=[e for e in g if e['removed']]
+ support=[e for e in g if e['eligible'] and len(e['revTwo'])>=2]
+ for k,z in split(cut).items():emit('removed_'+k,score(z,'p8 revTwo removed'))
+ for k,z in split(support).items():emit('extra_'+k,score(z,'second last twoplus'))
+ methods='p8 revTwo short2 nohistory2 rev2price rev2known rev2opposite learn robust'
+ parts=split(g)
+ parts.update({'active':active,'ready':[e for e in g if e['eligible']],'directReady':[e for e in g if e['saved'] and e['eligible']],'directOther':[e for e in g if e['saved'] and not e['eligible']],'readyOld':[e for e in g if not e['saved'] and e['eligible']],'before':[e for e in g if not e['new']]})
+ for k,z in parts.items():emit('trial_'+k,score(z,methods))
+ for k in ['v','day']:
+  emit('out_'+k,{v:score([e for e in g if e[k]==v],'p8 revTwo learn robust') for v in sorted(set(e[k] for e in g))})
+ emit('votes',{i:score([e for e in g if e['votestotal']==i],'p8 revTwo second last omit') for i in range(-1,4)})
+ emit('stab',{m:stability(g,m) for m in ['revTwo','learn','robust','short2']})
+ emit('diff',{m:[paired(g,'p8',m,unit) for unit in ['day','v']] for m in ['revTwo','learn','robust','short2']})
+ emit('null3',{m:matched_null(g,m) for m in ['revTwo','learn','robust']})
+ emit('extreme',{k:score([e for e in g if e['day']!='2026-12-21' and e['v']!='05'],k) for k in ['p8','revTwo']})
+ sensitivity={}
+ for setting in [(6,6,5,3),(5,6,5,3),(7,6,5,3),(6,5,5,3),(6,7,5,3),(6,6,4,3),(6,6,6,3),(6,6,5,4),(6,6,5,5)]:
+  for e in g:e['tmp']=majority(e,invert(e,*setting))
+  sensitivity[''.join(map(str,setting))]=[summ(parts[name],'tmp') for name in ['all','early','late','saved']]
+ emit('neighbor',sensitivity)
+ # 8 possible orientations: compare, do not refit the thresholds.
+ table={}
+ for mask in ('000','001','010','011','100','101','110','111'):
+  for e in g:e['tmp']=majority(e,invert(e),mask)
+  table[mask]=[summ(parts[name],'tmp') for name in ['all','early','late','saved']]
+ emit('signs',table)
  emit('final',True)
-if __name__=='__main__':main()
+if __name__=='__main__':stress(*dataset())
