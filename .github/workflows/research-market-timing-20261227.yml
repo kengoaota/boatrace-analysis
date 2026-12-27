@@ -2,7 +2,7 @@ name: Market timing and value
 on:
   push:
     branches: [research/x20-independent-replay-20261227]
-    paths: [.github/workflows/research-market-timing-20261227.yml, research/market_timing_input_20261227.py, research/market_timing_20261227.py, research/market_confirm_20261227.py, research/market_gate_audit_20261227.py, research/market_follow_20261227.py]
+    paths: [.github/workflows/research-market-timing-20261227.yml, research/market_timing_input_20261227.py, research/market_timing_20261227.py, research/market_confirm_20261227.py, research/market_gate_audit_20261227.py, research/market_follow_20261227.py, research/market_signal_transfer_20261227.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -79,3 +79,4 @@ jobs:
           python research/market_confirm_20261227.py
           python research/market_gate_audit_20261227.py
           python research/market_follow_20261227.py
+          python research/market_signal_transfer_20261227.py
