@@ -26,7 +26,7 @@ def evaluate(rows,names):
         if not z:continue
         s=summary([settle(e,e[name]) for e in z])
         gross=s[4];stake=s[3]
-        wins=sorted([settle(e,e[name])[3] for e in z if settle(e,e[name)],reverse=True)
+        wins=sorted([settle(e,e[name])[3] for e in z if settle(e,e[name])],reverse=True)
         out[name]={'score':s,'top1_zero_roi':round(100*(gross-(wins[0] if wins else 0))/stake,2) if stake else None,
                    'top3_zero_roi':s[7],'races_by_day':dict(Counter(e['day'] for e in z))}
     return out
