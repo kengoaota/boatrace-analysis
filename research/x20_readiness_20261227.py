@@ -168,7 +168,9 @@ def preflight(rows,g,sample,active):
     for e in g:e['release']=e['patch3'] if e.get('status')=='ready' else e['short2']
     emit('combined',score(g,'short2 patch3 release'))
     emit('wholeStats',{v:score([e for e in g if e['v']==v],'short2 patch3 release') for v in sorted(set(e['v'] for e in g))})
-    time_panel(rows,g,sample,active)
+    import sys
+    if '--windows' in sys.argv:time_panel(rows,g,sample,active)
+    else:ticket_cost(rows,g,sample,active)
     emit('complete',True)
 
 def time_panel(rows,g,sample,active):
@@ -263,5 +265,44 @@ def time_panel(rows,g,sample,active):
     emit('windows',out)
     emit('timeDone',True)
 
-if __name__=='__main__':preflight(*prepare_data())
+def ticket_cost(rows,g,sample,active):
+    # Hold eligibility and the pre-race rank order fixed across every alternative.
+    # Deliberately ignore the adaptive cap in the fixed top-one and top-two arms.
+    def trial(name,z):
+        assert z
+        for e in z:
+            lead=e['trained3'][0]
+            seq=list(dict.fromkeys([lead]+e['narrow']))
+            e['single']=[lead]
+            e['spare']=seq[1:2]
+            e['usedtwo']=e['mix3'][1:2]
+            e['holdout']=e['spare'] if not e['usedtwo'] else []
+            e['extended']=seq[:2]
+            e['top2']=e['trainedabc'][:2]
+            e['prior1']=e['short2'][:1]
+            e['paid2']=e['single'] if e['usedtwo'] else []
+            assert e['mix3']==e['single']+e['usedtwo']
+            assert e['extended']==e['mix3']+e['holdout']
+        result=score(z,'prior1 short2 single mix3 extended top2 spare usedtwo paid2 holdout')
+        def spent(m):return result[m][3]
+        def pay(m):return result[m][4]
+        for total,a,b in [('mix3','single','usedtwo'),('extended','mix3','holdout')]:
+            for fn in [spent,pay]:assert fn(total)==fn(a)+fn(b)
+        hit=[[e['day'],e['k'],e['single'],e['usedtwo'],e['w'],e['pay']] for e in z if e['usedtwo'] and e['w'] in e['mix3']]
+        emit('cost_'+name,[result,hit,compare(z,'single','mix3'),compare(z,'single','extended'),resolution(z,'single'),resolution(z,'mix3')])
+    strict=[e for e in active if e['guard'] and e['status']=='ready']
+    trial('dual',strict)
+    trial('file',[e for e in active if e['status']=='ready'])
+    trial('model',active)
+    for day in sorted(set(e['day'] for e in active)):
+        trial(day,[e for e in active if e['day']==day])
+    for e in g:
+        e['singleDelta']=e['single'] if e.get('active') and e['guard'] and e['status']=='ready' else e['short2']
+    emit('singleDelta',score(g,'short2 singleDelta'))
+    emit('ticketDone',True)
+
+if __name__=='__main__':
+    import sys
+    if '--baseline' in sys.argv:main()
+    else:preflight(*prepare_data())
 
