@@ -75,8 +75,8 @@ def out(rows):
  emit('stability',{m:stability(slim if m in ['thin','pri','combo'] else valid,m) for m in ['thin','pri','combo','raw3','caps3']})
  emit('low_fb',results([e for e in valid if e['fm'] and e['cheap']],'wide raw3 correct caps1 caps2 caps3 caps4 caps5'))
  emit('saved_dates',{d:results([e for e in valid if e['saved'] and e['day']==d],'wide raw3 correct caps3 thin') for d in sorted(set(e['day'] for e in valid if e['saved']))})
- emit('byvenue',{v:results([e for e in valid if e['v']==v],'wide raw3 caps3 narrow thin') for v in sorted(set(e['v'] for e in rows))})
- emit('daily',{d:results([e for e in valid if e['day']==d],'wide raw3 caps3 narrow thin') for d in sorted(set(e['day'] for e in valid))})
+ emit('byvenue',{v:results([e for e in valid if e['v']==v],'wide raw3 caps3 narrow thin pri') for v in sorted(set(e['v'] for e in rows))})
+ emit('daily',{d:results([e for e in valid if e['day']==d],'wide raw3 caps3 narrow thin pri') for d in sorted(set(e['day'] for e in valid))})
  emit('done',True)
 def pair_stress(rows):
  # All methods risk exactly two tickets on the same races. No change to production.
@@ -104,6 +104,13 @@ def pair_stress(rows):
  for k in ['wide','slim']:
   z=[e for e in rows if e['valid'] and (k=='wide' or e['narrow'])]
   emit('counter_'+k,{m:summ(z,k+'_'+m) for m in ['best','fair2','old2']})
+ sensitivity={}
+ slim=[e for e in rows if e['narrow']]
+ for c in (8,9,10,11,12):
+  for e in slim:e['lim']=e['narrow'][:1] if e['od3'] and min(e['od3'].values())<=c else e['narrow']
+  sensitivity[c]={tag:summ([e for e in slim if f(e)],'lim') for tag,f in [('all',lambda e:True),('saved',lambda e:e['saved']),('early',lambda e:e['fold']=='early'),('late',lambda e:e['fold']=='late')]}
+ emit('one_limits',sensitivity)
+ assert sensitivity[10]['all']==summ(slim,'pri')
  emit('stress_done',True)
 def main():
  rows=read_rows()
