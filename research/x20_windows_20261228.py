@@ -93,6 +93,7 @@ def replay(rows):
                     cache[token]=X,C,distribution(X,C,weights)
                 X,C,fit=cache[token]
                 e=choose(o,r['kind'],fit,counts)
+                choose_challengers(o,r['kind'],fit,e)
                 if m==7:ex=(X,C)
                 hits={};w=r['w']
                 if o['ax']:
@@ -350,8 +351,114 @@ def study():
     out=replay(rows)
     ticket_bands(out,rows)
 
+"""Attribution at fixed spend. No finish, date or payout enters the ticket rule."""
+from collections import Counter
+from math import prod
+FALLBACK='third_place_marginal_fallback'
+NATIVE='native_order_distribution'
+
+def choose_challengers(obs,kind,pred,d):
+    if not d.get('history'):return
+    p=d['pairs'];third=d['third'];base=d['base'];leader=d['single'][0]
+    tail=[a+third for a in p[2:] if third not in a]
+    assert base==tail[:len(base)]
+    old=tail[1] if len(tail)>1 else None
+    n=len(base)
+    assert n in (1,2)
+    raw=base[0];mode=obs['mode'];new=mode==FALLBACK
+    probs=pred[2]
+    def best(test):
+        return min((x for x in probs if test(x)),key=lambda k:(-probs[k],k))
+    def pack(x):
+        ans=list(dict.fromkeys([leader,x]+tail))[:n]
+        assert len(ans)==n
+        return ans
+    keep=pack(old or raw)
+    alt=pack(raw)
+    assert alt==d['variable']
+    variants={'keep':keep,'switch':alt if new else keep,
+       'nativeKeep':alt if new else base,'standard':base,'prior':base[:1],
+       'conditional':alt if mode in (NATIVE,FALLBACK) else keep,
+       'off':d['single'] if new else keep}
+    if old:
+        pair=old[:2]
+        variants.update(thirdOnly=pack(best(lambda x:x[:2]==pair)),
+            pairOnly=pack(best(lambda x:x[-1]==third and x!=leader)),
+            flip2=pack(pair[::-1]+third),
+            marketThird=pack(min((x for x in probs if x[:2]==pair),key=lambda x:(obs['od3'][x],x))) if obs['od3'] else keep,
+            orderOnly=pack(best(lambda x:x[-1]==third and x[:2] in (pair,pair[::-1]))),
+            modelBoth=pack(best(lambda x:x!=leader)))
+    else:
+        assert n==1
+        for name in ('thirdOnly','pairOnly','flip2','marketThird','orderOnly','modelBoth'):variants[name]=[leader]
+    for name in ('thirdOnly','pairOnly','flip2','marketThird','orderOnly','modelBoth'):
+        variants['if_'+name]=variants[name] if new else keep
+    selected=n==2
+    d.update(variants)
+    d.update(new=new,old=[old] if old else [],oldPicked=base[1:],notPicked=[old] if old and not selected else [],
+             tail=tail,sw2=variants['switch'][1:],flippedOld=[old[1]+old[0]+third] if old else [],
+             originalSlot=([old] if old else []),firstChoice=[raw],thirdAlt=obs['t'][1],choice=selected)
+    if old:
+        q=obs['od3']
+        if q:
+            d['expected']=(1/q[old])/sum(1/v for v in q.values())
+            d['price']=q[old]
+        d['rank']=p.index(old[:2])+1
+        d['exactPrior']=sum(pred[2][k] for k in pred[2] if k[:2]==old[:2])
+        d['modelPrior']=pred[2][old]
+        d['preservePair']=[best(lambda x:x[:2]==old[:2])]
+        d['preserveThird']=[best(lambda x:x[-1]==third)]
+        d['swap']= [old[1]+old[0]+third]
+        d['top']=[leader]
+
+def diagnose(z):
+    a=[e for e in z if e['old']]
+    x=Counter()
+    for e in a:
+        t=e['old'][0];w=e['w'];p=t[:2];y=w[:2]
+        x.update(n=1,exact=t==w,pair=p==y,third=t[-1]==w[-1],third2=w[-1] in (t[-1],e['thirdAlt']),
+            either=p in (y,y[::-1]),reverse=p==y[::-1],revExact=t[1]+t[0]+t[2]==w,
+            winner=t[0]==w[0],second=t[1]==w[1],one=t[0]=='1',actualOne=w[0]=='1',
+            thirdImpossible=t[2] in y,pairOne='1' in p,thirdOne=t[-1]=='1',
+            top5=y in e['pairs'],top5flip=y[::-1] in e['pairs'],top5One=any(k[0]=='1' for k in e['pairs']),
+            thirdAny=w in e['tail'],rank4=e['rank']==4,lead=e['single'][0]==w,leadPair=e['single'][0][:2]==y,
+            leadThird=e['single'][0][-1]==w[-1],firstExact=e['firstChoice'][0]==w,
+            oldAlsoFirst=t==e['single'][0],swHit=w in e['sw2'])
+    known=[e for e in a if e.get('price')]
+    def calc(zz,field):
+        p=[e[field] for e in zz];return [len(p),round(sum(p),3),round(prod(1-v for v in p),5)]
+    return [len(z),dict(x),calc(a,'modelPrior'),calc(known,'expected'),calc(a,'exactPrior'),
+            [sum(e['w']==e['old'][0] for e in known),sum(e['w'][:2]==e['old'][0][:2] for e in known)]]
+def analysis():
+    assert checks()
+    rows=get_rows();out=replay(rows)
+    labels='base single variable keep switch nativeKeep conditional off if_thirdOnly if_pairOnly if_orderOnly if_flip2 if_marketThird if_modelBoth'
+    z=[e for e in out[8].values() if e.get('history')]
+    assert len(z)==1321
+    assert score(z,'base')['base'][:6]==[1321,64,4.84,169800,216740,46940]
+    groups={'all':z,'before':[e for e in z if e['day']<'2026-12-24'],'after':[e for e in z if e['day']>='2026-12-24'],
+        'direct':[e for e in z if e['mode']==NATIVE],'fallback':[e for e in z if e['new']],
+        'dual':[e for e in z if e['dual']]}
+    for name,a in groups.items():
+        on=[e for e in a if e['choice']]
+        emit('diag_'+name,{'all':diagnose(a),'selected':diagnose(on),'passed':diagnose([e for e in a if not e['choice']])})
+        emit('scores_'+name,score(a,labels))
+        emit('parts_'+name,score(on,'oldPicked firstChoice sw2 swap preservePair preserveThird top'))
+        emit('potential_'+name,score([e for e in a if e['old']],'old firstChoice swap preservePair preserveThird top'))
+        emit('types_'+name,dict(Counter((e['mode'],e['kind']).__repr__() for e in a)))
+        emit('patterns_'+name,Counter(e['old'][0][:2] for e in on))
+        emit('ci_'+name,{m:compare(a,'variable',m) for m in ['switch','if_orderOnly','if_pairOnly','if_modelBoth']})
+    emit('risk',{m:stress(z,m) for m in ('base','keep','variable','switch','if_pairOnly','if_modelBoth')})
+    emit('byDate',{d:score([e for e in z if e['day']==d],'base variable keep switch') for d in sorted(set(e['day'] for e in z))})
+    emit('byPlace',{v:score([e for e in z if e['v']==v],'base variable keep switch') for v in sorted(set(e['v'] for e in z))})
+    emit('byWindow',{m:score([e for e in w.values() if e.get('history')],'variable keep switch') for m,w in out.items()})
+    emit('byDual',{m:score([e for e in w.values() if e.get('dual')],'variable keep if_modelBoth if_pairOnly') for m,w in out.items()})
+    emit('evidence',[[e['day'],e['k'],e['mode'],e['pairs'],e['third'],e['base'],e['variable'],e['w'],e['pay']] for e in groups['after'] if e['choice']])
+    emit('complete',True)
+
 if __name__=='__main__':
     import sys
     if '--primary' in sys.argv:main()
     elif '--compare' in sys.argv:confirm()
-    else:study()
+    elif '--tickets' in sys.argv:study()
+    else:analysis()
