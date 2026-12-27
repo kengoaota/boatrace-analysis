@@ -1,0 +1,55 @@
+name: Independent X20 replay
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths: [.github/workflows/research-x20-independent-20261227.yml, research/x20_inputs_20261227.py, research/x20_validation_20261227.py, research/x20_pair_20261227.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: facts
+        with:
+          path: facts.json.gz
+          key: december-seven-6662fb-1c58bd-${{ hashFiles('research/x20_inputs_20261227.py', 'research/early_five_20261227.py') }}
+      - uses: actions/checkout@v4
+        if: steps.facts.outputs.cache-hit != 'true'
+        with:
+          ref: 6662fb79d75b57c1209a57a8f660e6008340a7ff
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/2026-12-*/results/
+            /live/2026-12-*/schedule.json
+            /live/2026-12-*/timed/
+            /live/2026-12-*/morning_entries/
+            /live/2026-12-*/recovery_entries/
+            /live/2026-12-*/exhibition_live/
+      - uses: actions/checkout@v4
+        if: steps.facts.outputs.cache-hit != 'true'
+        with:
+          ref: 1c58bd0b1776893ca814f103bbcfac7142bc141e
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2026-12-*/predictions/
+            /2026-12-*/axis_predictions/
+            /2026-12-*/x20_predictions/
+            /2026-12-*/third_place_independent_today.json
+      - if: steps.facts.outputs.cache-hit != 'true'
+        run: |
+          git -C ind-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-11-29T00:00:00Z origin 1c58bd0b1776893ca814f103bbcfac7142bc141e
+          git -C ind-snapshot log -1 --format='%H %ci'
+          git -C ind-snapshot log --first-parent --format='%ct' | tail -1
+          git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-*/predictions/*' '2026-12-*/axis_predictions/*' '2026-12-*/x20_predictions/*' > changes.txt
+          git -C live-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-11-29T00:00:00Z origin 6662fb79d75b57c1209a57a8f660e6008340a7ff
+          git -C live-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- 'live/2026-12-*/results/*' 'live/2026-12-*/timed/*' 'live/2026-12-*/morning_entries/*' 'live/2026-12-*/recovery_entries/*' 'live/2026-12-*/exhibition_live/*' > settlements.txt
+          wc -l changes.txt settlements.txt
+          python research/x20_inputs_20261227.py
+      - run: |
+          sha256sum facts.json.gz
+          if test -f research/x20_validation_20261227.py; then python research/x20_validation_20261227.py; fi
