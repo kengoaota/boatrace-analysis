@@ -183,6 +183,11 @@ def time_panel(rows,g,sample,active):
         emit('check_'+tag,[stats,diff,losses])
     for e in g:
         e['dual3']=e['patch3'] if e.get('guard') and e.get('status')=='ready' else e['short2']
+    for e in active:
+        e['change']=set(e['mix3'])!=set(e['short2'])
+    for label,subset in [('all',active),('dual',strict),('file',[e for e in active if e['status']=='ready'])]:
+        z=[e for e in subset if e['change']]
+        emit('changed_'+label,[len(subset),score(z,'short2 mix3'),compare(z,'short2','mix3'),dict(Counter((str(len(e['mix3']))+'pt') for e in subset)),score([e for e in subset if len(e['mix3'])==1],'short2 mix3'),score([e for e in subset if len(e['mix3'])==2],'short2 mix3')])
     emit('dualAll',[score(g,'short2 dual3'),compare(g,'short2','dual3')])
     today,_=feed.recent()
     windows=[15,12,10,8,7,5,2]
@@ -196,7 +201,7 @@ def time_panel(rows,g,sample,active):
         for minute in windows:
             stamp=cut-timedelta(minutes=minute)
             when=stamp.timestamp()
-            prices=feed.features7(feed.L/DAY,k,cut,stamp)
+            prices=json.loads(json.dumps(feed.features7(feed.L/DAY,k,cut,stamp),sort_keys=True,allow_nan=False))
             ax=next((ax for at,ax in snap['axs'] if ax and at<=when),None)
             pairs=item['pairs'] if t<=when else []
             third=item['t'] if snap['gt']<=when else None
@@ -204,7 +209,7 @@ def time_panel(rows,g,sample,active):
             f=dict(day=DAY,k=k,v=v,pay=item['pay'],pay2=item['pay2'],w=item['w'],decision=when,settled=snap['available'],ax=ax,pairs=pairs,t=third,mode=mode,kind=item['kind'],**prices)
             if minute==7:
                 for z in ['od2','od3','pairs','t','mode','entry','ex','ax']:
-                    assert json.dumps(json.loads(json.dumps(f[z] or None)),sort_keys=True)==json.dumps(old[z] or None,sort_keys=True),(k,z)
+                    assert json.dumps(f[z] or None,sort_keys=True)==json.dumps(old[z] or None,sort_keys=True),(k,z)
             log[minute][k]=f
             base.append(dict(f,k=k+'@'+str(minute)))
     # Each time variant of Dec 27 is evaluated by the identical previous-midnight model.
@@ -241,6 +246,8 @@ def time_panel(rows,g,sample,active):
             hist[v].append(e)
     keys=set(ref)
     for minute in windows:keys&={k for k,e in log[minute].items() if e['file']}
+    common10=set.intersection(*[{k for k,e in log[m].items() if e['file']} for m in windows if m<=10])
+    emit('same10',{m:score([e for k,e in log[m].items() if k in common10],'flip race short2 mix3') for m in windows if m<=10})
     out={}
     for minute in windows:
         series=list(log[minute].values())
