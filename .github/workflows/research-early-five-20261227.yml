@@ -1,0 +1,46 @@
+name: Early five and rank audit
+on:
+  push:
+    branches: [research/early-timing-five-20261227]
+    paths: [.github/workflows/research-early-five-20261227.yml, research/early_five_20261227.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: e6730576df671006ddf28fa578d94f3da851a20c
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/2026-12-*/results/
+            /live/2026-12-*/schedule.json
+            /live/2026-12-*/timed/
+            /live/2026-12-*/morning_entries/
+            /live/2026-12-*/recovery_entries/
+            /live/2026-12-*/exhibition_live/
+            /live/2026-12-*/exacta_reference/
+            /live/2026-12-*/exacta_exclusion5/
+      - uses: actions/checkout@v4
+        with:
+          ref: 220f665345916f3bbcbe8f72daa34bbc457b1146
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2026-12-*/predictions/
+            /2026-12-*/axis_predictions/
+            /2026-12-*/x20_predictions/
+            /2026-12-*/third_place_independent_today.json
+      - run: |
+          git -C ind-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-11-29T00:00:00Z origin 220f665345916f3bbcbe8f72daa34bbc457b1146
+          git -C ind-snapshot log -1 --format='%H %ci'
+          git -C ind-snapshot log --first-parent --format='%ct' | tail -1
+          git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-*/predictions/*' '2026-12-*/axis_predictions/*' '2026-12-*/x20_predictions/*' > changes.txt
+          git -C live-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-11-29T00:00:00Z origin e6730576df671006ddf28fa578d94f3da851a20c
+          git -C live-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- 'live/2026-12-*/results/*' 'live/2026-12-*/timed/*' 'live/2026-12-*/morning_entries/*' 'live/2026-12-*/recovery_entries/*' 'live/2026-12-*/exhibition_live/*' 'live/2026-12-*/exacta_reference/*' 'live/2026-12-*/exacta_exclusion5/*' > settlements.txt
+          wc -l changes.txt settlements.txt
+          python research/early_five_20261227.py
