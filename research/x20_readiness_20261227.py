@@ -117,7 +117,7 @@ def preflight(rows,g,sample,active):
     for line in Path('side.txt').read_text().splitlines():
         if line.startswith('@'):stamp=int(line[1:])
         elif line:side_history[line].append(stamp)
-    exceptions=[];info=Counter()
+    exceptions=[];info=Counter();rejection=Counter()
     for e in sample:
         day=e['day'];rev=datetime.fromtimestamp(e['decision']+420,JP).strftime('%H%M')
         rel=day+'/x20_predictions/'+e['k']+'/'+rev+'/X20_60d_venue_frozen.json'
@@ -128,7 +128,9 @@ def preflight(rows,g,sample,active):
         e['guard']=False
         try:
             p=from_x20(x,e['k'],cut,commits.get(rel,0),e['decision'])
-        except (ValueError,KeyError,TypeError) as err:info['reject '+str(err)]+=1
+        except (ValueError,KeyError,TypeError) as err:
+            info['reject '+str(err)]+=1
+            rejection[str((day,x.get('key')==e['k'],x.get('status'),x.get('retrospective','absent'),x.get('model'),str(err)))]+=1
         else:
             assert p==e['pairs']
             e['guard']=True;info['verified']+=1
@@ -150,6 +152,7 @@ def preflight(rows,g,sample,active):
         f=Path('ind-snapshot')/DAY/'x20_predictions'/e['k']/t.strftime('%H%M')/'X20_60d_venue_frozen.json'
         src=json.loads(f.read_bytes()) if f.exists() else {}
         gaps.append([e['k'],t.strftime('%H:%M'),e['mode'],e.get('kind'),e['t'],bool(e['pairs']),bool(e['narrow']),src.get('calculated_at'),commits.get(str(f.relative_to('ind-snapshot')))])
+    emit('rejection',dict(rejection))
     emit('parity',[dict(info),gaps])
     emit('exceptions',exceptions)
     for label,z in [('main',active),('all',sample),('d27',[e for e in sample if e['day']==DAY])]:
@@ -165,7 +168,93 @@ def preflight(rows,g,sample,active):
     for e in g:e['release']=e['patch3'] if e.get('status')=='ready' else e['short2']
     emit('combined',score(g,'short2 patch3 release'))
     emit('wholeStats',{v:score([e for e in g if e['v']==v],'short2 patch3 release') for v in sorted(set(e['v'] for e in g))})
+    time_panel(rows,g,sample,active)
     emit('complete',True)
+
+def time_panel(rows,g,sample,active):
+    import axis_trend_input_20261227 as feed
+    from x20_preflight import score_shadow
+    strict=[e for e in active if e['guard'] and e['status']=='ready']
+    for tag,h in [('dual',strict),('raw',[e for e in active if e['guard']]),('file',[e for e in active if e['status']=='ready']),('incl',active)]:
+        stats=score(h,'pairs flip race each short2 mix3 fair3')
+        diff={k:compare(h,'short2',k) for k in ['mix3','fair3']}
+        diff['flip']=compare(h,'pairs','flip')
+        losses={m:resolution(h,m) for m in ['flip','mix3']}
+        emit('check_'+tag,[stats,diff,losses])
+    for e in g:
+        e['dual3']=e['patch3'] if e.get('guard') and e.get('status')=='ready' else e['short2']
+    emit('dualAll',[score(g,'short2 dual3'),compare(g,'short2','dual3')])
+    today,_=feed.recent()
+    windows=[15,12,10,8,7,5,2]
+    log=defaultdict(dict)
+    ref={e['k']:e for e in rows if e['day']==DAY}
+    base=[{k:r[k] for k in ('day','v','k','decision','settled','entry','ex','od2','od3','w')} for r in rows if r['day']<DAY]
+    for item in sorted(today,key=lambda e:e['cut']):
+        snap=feed.snapshot(item)
+        x,t=feed.source(item,'x20_predictions','X20_60d_venue_frozen')
+        k=item['k'];v=item['v'];cut=item['cut'];old=ref[k]
+        for minute in windows:
+            stamp=cut-timedelta(minutes=minute)
+            when=stamp.timestamp()
+            prices=feed.features7(feed.L/DAY,k,cut,stamp)
+            ax=next((ax for at,ax in snap['axs'] if ax and at<=when),None)
+            pairs=item['pairs'] if t<=when else []
+            third=item['t'] if snap['gt']<=when else None
+            mode=x['g_source_mode'] if pairs else 'missing'
+            f=dict(day=DAY,k=k,v=v,pay=item['pay'],pay2=item['pay2'],w=item['w'],decision=when,settled=snap['available'],ax=ax,pairs=pairs,t=third,mode=mode,kind=item['kind'],**prices)
+            if minute==7:
+                for z in ['od2','od3','pairs','t','mode','entry','ex','ax']:
+                    assert json.dumps(json.loads(json.dumps(f[z] or None)),sort_keys=True)==json.dumps(old[z] or None,sort_keys=True),(k,z)
+            log[minute][k]=f
+            base.append(dict(f,k=k+'@'+str(minute)))
+    # Each time variant of Dec 27 is evaluated by the identical previous-midnight model.
+    # Neither the current day's results nor its repeated examples enter training.
+    fit,training=walk(base)
+    emit('fitCount',training[-1][:2])
+    for minute in windows:
+        hist=defaultdict(list)
+        for k,e in log[minute].items():
+            v=e['v'];d=e['decision']
+            before=[r for r in hist[v] if r['settled']<=d]
+            assert all(r['decision']<d for r in before)
+            counts={i:(sum(i in r['hits'] for r in before),sum(r['hits'].get(i,0) for r in before)) for i in 'FET'}
+            e['active']=False;e['file']=False;e['hist']=counts
+            for key in ['flip','race','short2','mix3']:e[key]=[]
+            if e['pairs']:
+                e.update(direction(e['pairs'],e['mode'],e['od2'],e['od3'])[0])
+                if e['t']:
+                    leader=order(fit[DAY,k+'@'+str(minute)]['fit'][2])[0]
+                    q=score_shadow(e['pairs'],e['mode'],e['t'][0],counts,e['od2'],e['od3'],leader)
+                    e['short2']=q['three_original']
+                    e['active']=bool(e['short2'] and e['kind']=='saved' and e['mode']=='third_place_marginal_fallback' and min(n for n,h in counts.values())>=3)
+                    e['mix3']=q['three_mix'] if e['active'] else e['short2']
+                    old=ref[k]
+                    e['file']=bool(e['active'] and old.get('ahead') is not None and old['ahead']>=minute)
+                    if minute==7 and e['short2']:
+                        assert e['active']==old['active'] and e['short2']==old['short2'] and e['mix3']==old['patch3'],k
+            hits={}
+            if e['ax']:
+                f,b=e['ax']
+                hits.update(F=all(i in e['w'] for i in f),E=all(i not in e['w'] for i in b))
+            if e['t']:hits['T']=e['w'][2] in e['t']
+            e['hits']=hits
+            hist[v].append(e)
+    keys=set(ref)
+    for minute in windows:keys&={k for k,e in log[minute].items() if e['file']}
+    out={}
+    for minute in windows:
+        series=list(log[minute].values())
+        a=[e for e in series if e['active']]
+        file=[e for e in series if e['file']]
+        common=[e for e in series if e['k'] in keys]
+        eligible=[e for e in series if e['file'] and log[7][e['k']]['file']]
+        n=[sum(bool(e[m]) for e in series) for m in ['pairs','t','ax','ex','entry','od2','od3','active','file']]
+        changed=[sum(e[m]!=log[7][e['k']][m] for e in eligible) for m in ['hist','flip','race','short2','mix3']]
+        out[minute]=[n,score(series,'pairs flip short2 mix3'),score(a,'flip race short2 mix3'),score(file,'flip race short2 mix3'),score(common,'flip race short2 mix3'),len(eligible),changed]
+    assert out[7][2]['flip'][:6]==[140,77,55.,70000,65730,-4270]
+    assert out[7][2]['mix3'][:6]==[140,18,12.86,15900,16750,850]
+    emit('windows',out)
+    emit('timeDone',True)
 
 if __name__=='__main__':preflight(*prepare_data())
 
