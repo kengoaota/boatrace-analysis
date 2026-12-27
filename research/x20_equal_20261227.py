@@ -32,7 +32,7 @@ def reserve(e,n,mode):
   tail=[p[::-1] for p in first]+e['orders']['second']
  else:
   tail=e['orders'][mode]
- out=(first+[p for p in tail if p not in first])[:5]
+ out=list(dict.fromkeys(first+tail))[:5]
  assert len(set(out))==5
  return settle(e,out)
 def run():
