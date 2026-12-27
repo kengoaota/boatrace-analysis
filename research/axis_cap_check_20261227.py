@@ -45,7 +45,9 @@ def panel(rows):
    if fix:assert settle(e,e['replace2'])==reserve(p,2,'ability')
    e['smaller2']=e['replace2'][:2] if e['od2'] and min(e['od2'].values())<=10 else e['replace2']
   if not e['valid']:continue
-  e['correct']=allocation(p,'fair',len(e['wide']),'balance') if fix else e['wide']
+  allfair=allocation(p,'fair',len(e['wide']),'balance')
+  e['fair2']=sorted(allfair,key=e['od3'].get)[:2] if e['od3'] else []
+  e['correct']=allfair if fix else e['wide']
   assert len(e['correct'])==len(e['wide'])
   e['cheap']=bool(e['od3']) and min(e['od3'].values())<=10
   e['raw3']=restrict(e,e['wide'],3)
@@ -76,8 +78,36 @@ def out(rows):
  emit('byvenue',{v:results([e for e in valid if e['v']==v],'wide raw3 caps3 narrow thin') for v in sorted(set(e['v'] for e in rows))})
  emit('daily',{d:results([e for e in valid if e['day']==d],'wide raw3 caps3 narrow thin') for d in sorted(set(e['day'] for e in valid))})
  emit('done',True)
+def pair_stress(rows):
+ # All methods risk exactly two tickets on the same races. No change to production.
+ g=[e for e in rows if e['valid'] and e['od3']]
+ for e in g:
+  e['best']=sorted(e['od3'],key=e['od3'].get)[:2]
+  e['old2']=sorted(e['wide'],key=e['od3'].get)[:2]
+  assert len(e['old2'])==len(e['fair2'])==2
+ def panel2(g):
+  return {m:summ(g,m) for m in ['old2','best','fair2']}
+ def study(k,z):
+  emit('sensitivity_'+k,{c:panel2([e for e in z if min(e['od3'].values())<=c]) for c in [8,9,10,11,12]})
+  low=[e for e in z if e['cheap']]
+  emit('win_'+k,{'stable':stability(low,'fair2'),'vsMarket':compare(low,'best','fair2'),'vsOld':compare(low,'old2','fair2'),'identical':sum(set(e['best'])==set(e['fair2']) for e in low),'changed':panel2([e for e in low if set(e['best'])!=set(e['fair2'])]),'first':panel2([e for e in low if e['day']<='2026-12-18']),'last':panel2([e for e in low if e['day']>'2026-12-18']),'new':panel2([e for e in low if e['new']]),'regular':panel2([e for e in z if not e['cheap']]),'days':{d:panel2([e for e in low if e['day']==d]) for d in sorted(set(e['day'] for e in low))}})
+ study('all',g)
+ study('derived',[e for e in g if not e['saved']])
+ study('saved',[e for e in g if e['saved']])
+ emit('stress_venue',{v:panel2([e for e in g if e['cheap'] and e['v']==v]) for v in sorted(set(e['v'] for e in g))})
+ # No race is dropped from the broad or narrow reference strategy.
+ for e in rows:
+  if not e['valid']:continue
+  for m in ['best','fair2','old2']:
+   e['wide_'+m]=e[m] if e['cheap'] else e['wide']
+   e['slim_'+m]=e[m] if e['cheap'] else e['narrow']
+ for k in ['wide','slim']:
+  z=[e for e in rows if e['valid'] and (k=='wide' or e['narrow'])]
+  emit('counter_'+k,{m:summ(z,k+'_'+m) for m in ['best','fair2','old2']})
+ emit('stress_done',True)
 def main():
  rows=read_rows()
  panel(rows)
  out(rows)
+ pair_stress(rows)
 if __name__=='__main__':main()
