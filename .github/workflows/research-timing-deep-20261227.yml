@@ -2,7 +2,7 @@ name: Timing research deep audit
 on:
   push:
     branches: [research/axis-third-deep-20261227]
-    paths: [.github/workflows/research-timing-deep-20261227.yml, research/timing_deep_20261227.py]
+    paths: [.github/workflows/research-timing-deep-20261227.yml, research/timing_deep_20261227.py, research/axis_timing_checks_20261227.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +19,7 @@ jobs:
           sparse-checkout: |
             /live/2026-12-*/results/
             /live/2026-12-*/schedule.json
+            /live/2026-12-*/timed/*/*-15.json
       - uses: actions/checkout@v4
         with:
           ref: 220f665345916f3bbcbe8f72daa34bbc457b1146
@@ -34,17 +35,7 @@ jobs:
           git -C ind-snapshot log -1 --format='%H %ci'
           git -C ind-snapshot log --first-parent --format='%ct' | tail -1
           git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-*/predictions/*' '2026-12-*/axis_predictions/*' '2026-12-*/x20_predictions/*' > changes.txt
-          wc -l changes.txt
-          python - <<'PY'
-          from collections import Counter
-          from pathlib import Path
-          import json
-          print('live',len(list(Path('live-snapshot/live').glob('*/results/*.json'))))
-          for d in sorted(Path("ind-snapshot").glob('2026-12-*')):
-           c=Counter()
-           for p in d.glob('*predictions/*/*/*.json'):
-            a=json.loads(p.read_text())
-            c[p.name[:4],str(a.get('retrospective','-')),len(a.get('probabilities') or []),len(a.get('ranked_boats') or []),str(a.get('status'))]+=1
-           print(d.name,c.most_common(6))
-          PY
-          if test -f research/timing_deep_20261227.py; then python research/timing_deep_20261227.py; fi
+          git -C live-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-12-07T00:00:00Z origin e6730576df671006ddf28fa578d94f3da851a20c
+          git -C live-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- 'live/2026-12-*/results/*' 'live/2026-12-*/timed/*/*-15.json' > settlements.txt
+          wc -l changes.txt settlements.txt
+          python research/axis_timing_checks_20261227.py
