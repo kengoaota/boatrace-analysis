@@ -1,0 +1,40 @@
+name: Early holdout day 27
+on:
+  push:
+    branches: [research/early-timing-five-20261227]
+    paths: [.github/workflows/research-forward-day27-20261227.yml, research/forward_day27_20261227.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/2026-12-27/results/
+            /live/2026-12-27/schedule.json
+      - uses: actions/checkout@v4
+        with:
+          ref: research-independent-live
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2026-12-27/predictions/
+            /2026-12-27/axis_predictions/
+            /2026-12-27/x20_predictions/
+            /2026-12-27/third_place_independent_today.json
+      - run: |
+          git -C ind-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-12-25T00:00:00Z origin $(git -C ind-snapshot rev-parse HEAD)
+          git -C ind-snapshot log -1 --format='%H %ci'
+          git -C ind-snapshot log --first-parent --format='%ct' | tail -1
+          git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-27/predictions/*' '2026-12-27/axis_predictions/*' '2026-12-27/x20_predictions/*' > changes.txt
+          git -C live-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-12-25T00:00:00Z origin $(git -C live-snapshot rev-parse HEAD)
+          git -C live-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- 'live/2026-12-27/results/*' 'live/2026-12-27/timed/*/*-15.json' > settlements.txt
+          wc -l changes.txt settlements.txt
+          python research/forward_day27_20261227.py
