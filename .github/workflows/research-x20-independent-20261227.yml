@@ -2,7 +2,7 @@ name: Independent X20 replay
 on:
   push:
     branches: [research/x20-independent-replay-20261227]
-    paths: [.github/workflows/research-x20-independent-20261227.yml, research/x20_inputs_20261227.py, research/x20_validation_20261227.py, research/x20_pairs_independent_20261227.py, research/x20_variants_20261227.py, research/x20_rolling_20261227.py]
+    paths: [.github/workflows/research-x20-independent-20261227.yml, research/x20_inputs_20261227.py, research/x20_validation_20261227.py, research/x20_pairs_independent_20261227.py, research/x20_variants_20261227.py, research/x20_rolling_20261227.py, research/x20_equal_20261227.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,4 +52,4 @@ jobs:
           python research/x20_inputs_20261227.py
       - run: |
           sha256sum facts.json.gz
-          python research/x20_rolling_20261227.py
+          python research/x20_equal_20261227.py
