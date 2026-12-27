@@ -68,6 +68,7 @@ def posterior(X,y,has_odds):
 def distribution(X,choices,weights):
     mass={'':1.}
     for j,w in enumerate(weights):
+        assert X[j].shape[-1]==19 and len(w) in [18,19]
         z=X[j][:,:,:len(w)]@w
         vals=np.exp(z-z.max(axis=1,keepdims=True));q=vals/vals.sum(1,keepdims=True)
         nxt={p+i:mass[p]*q[k,n] for k,p in enumerate(PREFIX[j]) for n,i in enumerate(choices[j][k])}
@@ -94,7 +95,7 @@ def walk(rows):
         pending=queue
         weights={'free':[],'fit':[]}
         for j in range(3):
-            M=np.stack(train[j]) if train[j] else np.empty((0,6-j,18))
+            M=np.stack(train[j]) if train[j] else np.empty((0,6-j,19))
             for tag in weights:weights[tag].append(posterior(M,np.asarray(target[j],dtype=int),tag=='fit'))
         log.append([day,len(train[0]),[round(float(w[-1]),3) for w in weights['fit']]])
         for e in group:
