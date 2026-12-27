@@ -95,6 +95,10 @@ def stats(z,name):
 
 # Second pass; hypotheses chosen after looking at the first pass. Not a holdout.
 ADDED='omit2 ifThree priorSlot priorSlotCap prior30 prior100 priorForm priorFirst joint'.split()
+# Third pass: combine two previously measured alternatives with each cost rule.
+# No joint reranking. Removing a slot must never change another candidate.
+COMBOS={m+'_'+k:(m,k) for m in ('model','consensus') for k in ('omit2','ifThree','priorSlot')}
+ADDED+=list(COMBOS)
 def select(z):
     pending=[];data=defaultdict(list);gains=defaultdict(list)
     for day,grp in groupby(z,key=lambda e:e['day']):
@@ -126,12 +130,14 @@ def select(z):
             diff=gains[e['v']]
             e['priorFirst']=e['model'] if not h and len(diff)>=20 and sum(diff)>0 else a
             e['joint']=e['priorFirst'][:1]+e['priorSlot'][1:]
+            for name,(first,slots) in COMBOS.items():
+                e[name]=e[first][:1]+e[slots][1:]
             for name in ADDED:assert 1<=len(e[name])==len(set(e[name]))<=len(a)
             pending.append(e)
     for k in [1,2,3]:
         group=[e for e in z if not e.get('history') and len(e['ref'])==k]
         emit('warmCount'+str(k),score(group,'ref slot1 slot2 slot3 omit2 priorSlot'))
-    for name in ['ref','omit2','ifThree','priorSlot','priorSlotCap','priorForm','joint']:
+    for name in ['ref','omit2','ifThree','priorSlot','priorSlotCap','priorForm','joint']+list(COMBOS):
         profits=[];ret=0;peak=0;dd=0
         for e in sorted(z,key=lambda e:e['decision']):
             _,_,s,g=settle(e,e[name])
@@ -188,6 +194,13 @@ def main():
         s,g=totals(m)
         lowhigh=lambda a:np.percentile(a,[2.5,97.5]).round(2).tolist()
         emit('risk_'+m,[lowhigh(100*g/s),lowhigh(g-s-g0+s0)])
+    for combo,(first,slots) in COMBOS.items():
+        a=score(z,'ref '+first+' '+slots+' '+combo)
+        for i in [1,3,4,5]:assert a[combo][i]==a[first][i]+a[slots][i]-a['ref'][i]
+    for tag,sub in [('dec09_15',[e for e in z if e['day']<'2026-12-16']),
+                    ('dec16_22',[e for e in z if '2026-12-16'<=e['day']<'2026-12-23']),
+                    ('dec23_27',[e for e in z if '2026-12-23'<=e['day']])]:
+        emit('week_'+tag,score(sub,methods))
     emit('complete',True)
 
 if __name__=='__main__':main()
