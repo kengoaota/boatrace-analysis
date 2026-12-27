@@ -289,7 +289,69 @@ def confirm():
     refinement(out)
     emit('complete',True)
 
+def ticket_bands(out,rows):
+    from random import Random
+    books={(r['day'],r['k']):r['windows']['8']['od3'] for r in rows}
+    hist=[e for e in out[8].values() if e.get('history')]
+    for e in hist:
+        tail=[p+e['third'] for p in e['pairs'][2:] if e['third'] not in p]
+        assert tail and e['base']==tail[:len(e['base'])]
+        e['old']=tail[1:2]
+        e['accepted']=e['old'] if len(e['base'])==2 else []
+        e['declined']=e['old'] if len(e['base'])==1 else []
+        e['first']=e['base'][:1]
+        e['blend']=e['single']+e['accepted'] if e['accepted']!=e['single'] else e['variable']
+        e['paired2']=e['blend'][1:]
+        e['only']=e['first'] if e['accepted'] else []
+        e['marginal']=e['variable'][1:]
+        e['available']=bool(e['old'])
+        e['acceptedFirst']=e['first'] if e['accepted'] else []
+        e['notChosenFirst']=e['first'] if e['declined'] else []
+        e['rank']=e['pairs'].index(e['old'][0][:2])+1 if e['old'] else 0
+        e['use']=int(bool(e['accepted']))
+        book=books[e['day'],e['k']] or {}
+        for label in ('accepted','marginal','old','first','variable','base','single'):
+            for key in ('low','mid','high','none'):
+                e[label+key]=[]
+            for pick in e[label]:
+                price=book.get(pick)
+                k='none' if not price else 'low' if price<=10 else 'mid' if price<30 else 'high'
+                e[label+k].append(pick)
+    periods={'all':hist,'pre':[e for e in hist if e['day']<'2026-12-24'],'late':[e for e in hist if e['day']>='2026-12-24'],'strict':[e for e in hist if e['dual']]}
+    for tag,z in periods.items():
+        emit('decomp_'+tag,score(z,'first accepted declined old base only notChosenFirst marginal variable single blend paired2'))
+        emit('ticket_'+tag,{label:score(z,' '.join(label+k for k in ['low','mid','high','none'])) for label in ['accepted','marginal','first','single','variable','base']})
+        emit('ranks_'+tag,{r:score([e for e in z if e['rank']==r],'accepted declined') for r in [4,5]})
+        emit('details_'+tag,dict(Counter((e['kind'] or '?') for e in z)))
+    for m in ['accepted','declined','marginal','blend']:
+        emit('stress_pre_'+m,stress(periods['pre'],m))
+    emit('selected_by_date',{d:score([e for e in hist if e['day']==d],'accepted declined marginal') for d in sorted(set(e['day'] for e in hist))})
+    emit('selected_by_venue',{v:score([e for e in hist if e['v']==v],'accepted declined marginal') for v in sorted(set(e['v'] for e in hist))})
+    emit('second_payments',[(e['day'],e['k'],e['w'],e['pay'],e['rank'],(books[e['day'],e['k']] or {}).get(e['w']),e['vote']) for e in hist if e['w'] in e['accepted']])
+    # Test whether a random subset of equally many available second tickets
+    # within comparable days, quote availability and rank could look similar.
+    # Diagnostic only. Does not adjust for earlier rule/model searches.
+    for tag,z in periods.items():
+        grouped=defaultdict(list);rng=Random(2812);draw=5000
+        for e in z:
+            if e['old']:
+                g=(e['day'],e['rank'],e['band'])
+                grouped[g].append((e['use'],settle(e,e['old'])[3]))
+        blocks=[([q[1] for q in vals],sum(q[0] for q in vals)) for vals in grouped.values()]
+        actual=sum(use*cash for vals in grouped.values() for use,cash in vals)
+        sim=sorted(sum(sum(rng.sample(vals,n)) for vals,n in blocks) for _ in range(draw))
+        emit('random_'+tag,[sum(len(v) for v,n in blocks),sum(n for v,n in blocks),len(blocks),sum(0<n<len(v) for v,n in blocks),actual,[sim[i] for i in (125,2500,4875)],round((sum(t>=actual for t in sim)+1)/(draw+1),5)])
+    emit('unchanged',[(m,score([e for e in out[m].values() if e['dual']],'variable')['variable']) for m in MINUTES])
+    emit('complete',True)
+def study():
+    assert checks()
+    rows=get_rows()
+    assert len(rows)==4190
+    out=replay(rows)
+    ticket_bands(out,rows)
+
 if __name__=='__main__':
     import sys
     if '--primary' in sys.argv:main()
-    else:confirm()
+    elif '--compare' in sys.argv:confirm()
+    else:study()
