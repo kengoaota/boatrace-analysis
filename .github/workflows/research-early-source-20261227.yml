@@ -1,0 +1,41 @@
+name: Early source audit
+on:
+  push:
+    branches: [research/early-timing-five-20261227]
+    paths: [.github/workflows/research-early-source-20261227.yml, research/early_source_audit_20261227.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 6662fb79d75b57c1209a57a8f660e6008340a7ff
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/2026-12-2[3-7]/results/
+            /live/2026-12-2[3-7]/schedule.json
+            /live/2026-12-2[3-7]/timed/*/*-15.json
+      - uses: actions/checkout@v4
+        with:
+          ref: 1c58bd0b1776893ca814f103bbcfac7142bc141e
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2026-12-2[3-7]/predictions/
+            /2026-12-2[3-7]/axis_predictions/
+            /2026-12-2[3-7]/x20_predictions/
+            /2026-12-2[3-7]/third_place_independent_today.json
+      - run: |
+          git -C ind-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-12-21T00:00:00Z origin 1c58bd0b1776893ca814f103bbcfac7142bc141e
+          git -C ind-snapshot log -1 --format='%H %ci'
+          git -C ind-snapshot log --first-parent --format='%ct' | tail -1
+          git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-2[3-7]/predictions/*' '2026-12-2[3-7]/axis_predictions/*' '2026-12-2[3-7]/x20_predictions/*' > changes.txt
+          git -C live-snapshot fetch --no-tags --filter=blob:none --shallow-since=2026-12-21T00:00:00Z origin 6662fb79d75b57c1209a57a8f660e6008340a7ff
+          git -C live-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- 'live/2026-12-2[3-7]/results/*' 'live/2026-12-2[3-7]/timed/*/*-15.json' > settlements.txt
+          wc -l changes.txt settlements.txt
+          python research/early_source_audit_20261227.py
