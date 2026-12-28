@@ -23,7 +23,7 @@ def candidates(obs,kind,pred,e):
         e['pool']=list(dict.fromkeys(e['flip'][:3]+e['trained2']+e['flip']))[:5]
         e['mix']=list(dict.fromkeys(e['trained2'][:3]+e['flip']+e['trained2']))[:5]
         pair=order(pred[1])
-        for j in (1,3,5,7,8,10,12):
+        for j in (1,3,5,7,8,9,10,12):
             e['p'+str(j)]=pair[:j]
         e['oneFlip']=e['flip'][:1]
         e['both']=list(dict.fromkeys(e['flip']+e['trained2']))
@@ -94,7 +94,7 @@ def candidates(obs,kind,pred,e):
         assert len(e[name])==len(set(e[name]))>0,name
 
 EXP='ref A C D known mirrorA mirrorC mirrorD bounded keepAll swapC lastA extraOnly lastD lastK lastK2 lastK3'.split()
-EX2='pairs flip mix trained2 p1 p3 p5 p7 p8 p10 p12 oneFlip both swapAll reverseAdd'.split()
+EX2='pairs flip mix trained2 p1 p3 p5 p7 p8 p9 p10 p12 oneFlip both swapAll reverseAdd'.split()
 def select(z):
     # 36 rules, 4 online selectors; no tuning using the current day.
     waiting=[];g=defaultdict(list)
@@ -247,6 +247,47 @@ def audit(z,tag):
         for m in ['ref','C','K','K3']:
             a=sorted([e for e in z if e['w'] in e[m]],key=lambda e:-e['pay'])[:5]
             emit('top_'+tag+'_'+m,[[e['day'],e['k'],e['pay'],e['source'],e['bucket'],len(e[m]),e['w'] in e['extra']] for e in a])
+# Pre-specified next-day checks. K3 was explored after inspecting Dec 28,
+# so comparisons for these checks start with the next complete calendar date.
+WATCH=['ref','A','C','D','K','K3','A3']
+def blocked(z,tag):
+    if not z:return
+    days=sorted({e['day'] for e in z})
+    V=sorted({e['v'] for e in z})
+    rng=np.random.default_rng(122829)
+    # Same three-day blocks for each alternative. Wrap only at the boundary.
+    idx=(rng.integers(len(days),size=(12000,(len(days)+2)//3,1))+np.arange(3))%len(days)
+    idx=idx.reshape(12000,-1)[:,:len(days)]
+    vx=rng.integers(len(V),size=(12000,len(V)))
+    dd=[];vv=[];report={}
+    for m in WATCH:
+        a=np.array([[100*len(e[m]),e['pay'] if e['w'] in e[m] else 0] for e in z])
+        day=np.array([a[[i for i,e in enumerate(z) if e['day']==k]].sum(0) for k in days])
+        ven=np.array([a[[i for i,e in enumerate(z) if e['v']==k]].sum(0) for k in V])
+        def intervals(M,x,store):
+            s,g=M[x].sum(1).T
+            store.append(g-s)
+            return [np.percentile(100*g/s,[2.5,97.5]).round(2).tolist(),np.percentile(g-s-store[0],[2.5,97.5]).round(2).tolist()]
+        hits=(a[:,1]>0).sum()
+        s,g=a.sum(0)
+        zero10=round(float(100*np.sort(a[:,1])[:-10].sum()/s),2)
+        def omit(M):
+            best=np.argmax(M[:,1]-M[:,0])
+            return int(g-s-M[best,1]+M[best,0])
+        report[m]=dict(block=intervals(day,idx,dd),venue=intervals(ven,vx,vv),zero10=zero10,
+                       noBestDay=omit(day),noBestVenue=omit(ven),hits=int(hits),net=int(g-s))
+    emit('blocked_'+tag,report)
+    if tag=='prospective':
+        # Initial research gates; report signals, never publish or place a wager.
+        n=len(days)
+        ready=[]
+        for m,row in report.items():
+            if m=='ref':continue
+            if (n>=14 and len(z)>=1000 and row['zero10']>=100 and row['noBestDay']>0 and row['noBestVenue']>0
+                and row['hits']>=report['ref']['hits'] and min(row['block'][0][0],row['venue'][0][0])>100
+                and min(row['block'][1][0],row['venue'][1][0])>0):ready.append(m)
+        emit('review_signal',dict(days=n,n=len(z),places=len(V),ready=ready))
+
 def main():
     assert w.checks()
     rows=w.get_rows()
@@ -300,5 +341,18 @@ def main():
     for day in manifest:
         g=[e for e in future if e['day']==day]
         emit('record_'+day,[[e['k'],e['minute'],e['bucket'],e['source'],e['ref'],e['A'],e['C'],e['D'],e['K'],e['K3'],e['w'],e['pay']] for e in g])
+    for tag,a in [('past',old),('modern',[e for e in old if e['form']=='known']),
+                  ('six',[e for e in old if e['source']==w.FALLBACK]),
+                  ('prospective',[e for e in future if e['day']>'2026-12-28'])]:
+        blocked(a,tag)
+    # Verify all previous ledgers at the prediction level, not only aggregates.
+    pins=json.loads(Path('research/x20_forward_request.json').read_text())
+    for day,x in pins.items():
+        g=[e for e in future if e['day']==day]
+        rows=sorted([[e['k'],e['minute'],e['source'],e['bucket'],*[e[m] for m in WATCH],e['w'],e['pay']] for e in g])
+        digest=hashlib.sha256(json.dumps(rows,separators=(',',':')).encode()).hexdigest()
+        emit('ledgerHash_'+day,digest)
+        assert not x.get('ledger') or x['ledger']==digest,(day,'changed ledger')
+        emit('watch_'+day,sums(g,WATCH))
     emit('complete',True)
 if __name__=='__main__':main()
