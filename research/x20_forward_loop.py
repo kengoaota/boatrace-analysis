@@ -39,12 +39,12 @@ def alternatives(pred,obs,k):
             flip12=list(dict.fromkeys(k+[x[1]+x[0]+x[2] for x in k])),box=choices)
     return result
 
-def audit(out):
+def order_audit(out):
     saved=json.loads(Path('ledger/2026-12-28/x20.json').read_text())['races']
     for name,lo,hi in [('early','01','20'),('late','21','27'),('today','28','28')]:
         z=[e for e in freeze(out,'prod2') if lo<=e['day'][-2:]<=hi]
         groups=[(name,z)]
-        if name=='today':
+        if name=='today' and Path('ledger/2026-12-28/x20.json').exists():
             live=[]
             for e in z:
                 r=saved.get(e['k'],{});m=r.get('methods',{})
@@ -389,7 +389,7 @@ def main():
             pairedThird=[len(both),*[sum(e['w'][2] in e[t] for e in both) for t in ('prior3','marginal3')]],
             exacta=summary([settle(e,e['prod2']) for e in trials]),
             matched={t:summary([settle(e,e[t]) for e in paired]) for t in ('pairs','prod2')}))
-    audit(out)
+    order_audit(out)
     z=freeze(out,'ref')
     select(z)
     old=[e for e in z if e['day']<=LIMIT]
