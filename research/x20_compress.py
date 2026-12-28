@@ -24,6 +24,15 @@ def build(obs,kind,pred,e):
             ranked=sorted(ranks,key=lambda x:-q[x]*prices.get(x,1)**power)
             d['value'+str(power)+'_'+str(n)]=join(k,ranks[:1],ranked)[:n]
     for i in range(5):d['slot'+str(i)]=[x for x in flat if x[:2]==ps[i]]
+    # Retain the best short list. Compare substituting or adding one longer-priced outcome.
+    for n in (3,4,5):
+        for threshold in (20,30,50):
+            for mode in ('prob','edge','gap'):
+                core=join(cross,ranks[:n])
+                pool=[x for x in ranks if x not in core and prices.get(x,0)>=threshold]
+                if mode=='gap':pool=[x for x in pool if x[2] not in third]
+                if mode=='edge':pool.sort(key=lambda x:-q[x]*prices[x]**.5)
+                d[mode+str(n)+'_'+str(threshold)]=core+pool[:1]
     e['test']=d
 
 def check(out):
@@ -40,6 +49,7 @@ def check(out):
     early=table([e for e in z if e['day']<='2026-12-20'])
     best=max((t for t in early if early[t][0]==early['base'][0] and early[t][2]>=early['base'][2]),key=lambda t:early[t][7])
     emit('bestfit',best)
+    emit('bestLong',max((t for t in early if t.startswith(('edge','gap','prob')) and early[t][2]>=early['base'][2]),key=lambda t:early[t][7]))
     for name,a in [('early',[e for e in z if e['day']<='2026-12-20']),('late',[e for e in z if '2026-12-20'<e['day']<'2026-12-28']),('today',today),('live',[e for e in today if saved[e['k']]['methods']['third']['live']]),('prior',[e for e in z if e['day']<'2026-12-28'])]:
         emit('summary_'+name,table(a))
         emit('high_'+name,dict(Counter(t for e in a if e['pay']>=3000 for t,p in e['test'].items() if e['w'] in p)))
