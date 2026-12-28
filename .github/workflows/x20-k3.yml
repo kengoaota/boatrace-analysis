@@ -1,0 +1,92 @@
+name: X20 K3 live forecasts
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/x20-k3.yml','scripts/k3/**']
+  schedule:
+    - cron: '12,42 0-13,22-23 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: x20-k3-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      TZ: Asia/Tokyo
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/k3
+      - uses: actions/checkout@v4
+        with:
+          ref: 026f88008810b310313b2a3f1c09b129fb0f3419
+          path: engine
+          sparse-checkout: research
+          persist-credentials: false
+      - id: clock
+        run: echo "day=$(date +%F)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/${{ steps.clock.outputs.day }}/schedule.json
+            /live/${{ steps.clock.outputs.day }}/timed/
+            /live/${{ steps.clock.outputs.day }}/results/
+            /live/${{ steps.clock.outputs.day }}/morning_entries/
+            /live/${{ steps.clock.outputs.day }}/recovery_entries/
+            /live/${{ steps.clock.outputs.day }}/exhibition_live/
+      - uses: actions/checkout@v4
+        with:
+          ref: research-independent-live
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /${{ steps.clock.outputs.day }}/predictions/
+            /${{ steps.clock.outputs.day }}/x20_predictions/
+            /${{ steps.clock.outputs.day }}/axis_predictions/
+            /${{ steps.clock.outputs.day }}/exacta_x20_predictions/
+      - uses: actions/checkout@v4
+        with:
+          ref: x20-production
+          path: published
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /${{ steps.clock.outputs.day }}/x20.json
+      - run: |
+          python -m venv .solver
+          .solver/bin/python -m pip install --quiet numpy==2.3.3
+          cp scripts/k3/* .
+          git -C published config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C published config user.name 'github-actions[bot]'
+          export PYTHONPATH="$PWD/engine/research"
+          day=${{ steps.clock.outputs.day }}
+          since=$(date -d yesterday +%F)
+          sync_snapshot(){
+            git -C "$1" fetch -q --no-tags --filter=blob:none --shallow-since="${since}T00:00:00+09:00" origin "$2" &&
+            git -C "$1" reset --hard -q FETCH_HEAD
+          }
+          while [[ "$(date +%F)" == "$day" && $SECONDS -lt 5100 ]]; do
+            sync_snapshot live-snapshot boatrace-live &
+            pid=$!
+            sync_snapshot ind-snapshot research-independent-live
+            wait "$pid"
+            git -C live-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- "live/$day/" > settlements.txt
+            git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- "$day/" > changes.txt
+            cp changes.txt side.txt
+            if [[ -f live-snapshot/live/$day/schedule.json ]]; then
+              .solver/bin/python publish_k3.py "$day"
+              git -C published add --sparse "$day/x20.json"
+              if ! git -C published diff --cached --quiet; then
+                git -C published commit -qm "Freeze K3 forecasts and grade published tickets $day"
+                git -C published push origin HEAD:x20-production
+              fi
+            fi
+            sleep 40
+          done
