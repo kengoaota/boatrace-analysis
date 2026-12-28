@@ -1,0 +1,131 @@
+name: X20 past-only adaptive ticket audit
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths: [.github/workflows/x20-switch.yml, research/x20_switch.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: prior
+        with:
+          path: |
+            old.gz
+            last.gz
+          key: all-methods-v1-109ed70f93f392ebaf2fd1fc0fe279b415060188bd792616a146188fec8ea7c0
+      - uses: actions/checkout@v4
+        if: steps.prior.outputs.cache-hit != 'true'
+        with:
+          ref: ec95435581d0948ae434e4878534365cdf02ceef
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/2026-12-*/results/
+            /live/2026-12-*/timed/
+            /live/2026-12-*/morning_entries/
+            /live/2026-12-*/recovery_entries/
+            /live/2026-12-*/exhibition_live/
+            /live/2026-12-*/schedule.json
+      - uses: actions/checkout@v4
+        if: steps.prior.outputs.cache-hit != 'true'
+        with:
+          ref: 6c86b5f19c4182653ba8b3d8bf7960c5dffbbd53
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2026-12-*/predictions/
+            /2026-12-*/axis_predictions/
+            /2026-12-*/x20_predictions/
+            /2026-12-*/exacta_x20_predictions/
+            /2026-12-*/third_place_independent_today.json
+      - if: steps.prior.outputs.cache-hit != 'true'
+        run: |
+          for checkout in live-snapshot ind-snapshot; do
+            git -C "$checkout" fetch --no-tags --filter=blob:none --shallow-since=2026-11-29T00:00:00Z origin "$(git -C "$checkout" rev-parse HEAD)"
+          done
+          git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-*/predictions/*' '2026-12-*/axis_predictions/*' '2026-12-*/x20_predictions/*' > changes.txt
+          git -C live-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- 'live/2026-12-*/results/*' 'live/2026-12-*/timed/*' 'live/2026-12-*/morning_entries/*' 'live/2026-12-*/recovery_entries/*' 'live/2026-12-*/exhibition_live/*' > settlements.txt
+          git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-*/exacta_x20_predictions/*' > side.txt
+          python research/x20_window_inputs_20261228.py old
+      - uses: actions/checkout@v4
+        if: steps.prior.outputs.cache-hit != 'true'
+        with:
+          ref: 862f7c15c4e4d163a0e1df119d07f9c603f059cd
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/2026-12-27/results/
+            /live/2026-12-27/timed/
+            /live/2026-12-27/morning_entries/
+            /live/2026-12-27/recovery_entries/
+            /live/2026-12-27/exhibition_live/
+            /live/2026-12-27/schedule.json
+      - uses: actions/checkout@v4
+        if: steps.prior.outputs.cache-hit != 'true'
+        with:
+          ref: c2d25d7d57380363f0451f31dccb8f0380be7fa8
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2026-12-27/predictions/
+            /2026-12-27/axis_predictions/
+            /2026-12-27/x20_predictions/
+            /2026-12-27/exacta_x20_predictions/
+            /2026-12-27/third_place_independent_today.json
+      - if: steps.prior.outputs.cache-hit != 'true'
+        run: |
+          for checkout in live-snapshot ind-snapshot; do
+            git -C "$checkout" fetch --no-tags --filter=blob:none --shallow-since=2026-12-25T00:00:00Z origin "$(git -C "$checkout" rev-parse HEAD)"
+          done
+          git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-27/predictions/*' '2026-12-27/axis_predictions/*' '2026-12-27/x20_predictions/*' > changes.txt
+          git -C live-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- 'live/2026-12-27/results/*' 'live/2026-12-27/timed/*' 'live/2026-12-27/morning_entries/*' 'live/2026-12-27/recovery_entries/*' 'live/2026-12-27/exhibition_live/*' > settlements.txt
+          git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-27/exacta_x20_predictions/*' > side.txt
+          python research/x20_window_inputs_20261228.py last
+      - uses: actions/cache/save@v4
+        if: steps.prior.outputs.cache-hit != 'true'
+        with:
+          path: |
+            old.gz
+            last.gz
+          key: ${{ steps.prior.outputs.cache-primary-key }}
+      - uses: actions/checkout@v4
+        with:
+          ref: boatrace-live
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: research-independent-live
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/cache@v4
+        with:
+          path: forward-cache
+          key: compress-v1-${{ hashFiles('research/x20_forward_inputs.py','research/x20_forward_stage.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          restore-keys: |
+            compress-v1-${{ hashFiles('research/x20_forward_inputs.py','research/x20_forward_stage.py') }}-
+      - uses: actions/checkout@v4
+        with:
+          ref: 163654417304cea2e05079a55d22b4df2235aa54
+          path: ledger
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /2026-12-28/x20.json
+      - name: Stage pinned days and compare frozen strategies
+
+        run: |
+          sha256sum old.gz last.gz
+          echo 'ecf78a85fbf62e3e40b97253cf88f7fe0238c488f58c5859c1db82e3747f78a8  old.gz' | sha256sum -c -
+          echo '16750cc439fc60be585b8b04d2129396f209e993b49cc10ac5e442c492f43846  last.gz' | sha256sum -c -
+          echo '{"2026-12-28":{"live":"e99c4ed092651751919d6de4207d07559633e308","ind":"616a8c8a085f65de8c23a462e3089aeb264dc330"}}' > research/x20_forward_request.json
+          python research/x20_forward_stage.py
+          python -m venv .solver
+          .solver/bin/python -m pip install --quiet --only-binary=:all: numpy==2.3.3
+          OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .solver/bin/python research/x20_switch.py
