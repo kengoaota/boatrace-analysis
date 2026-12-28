@@ -1,0 +1,54 @@
+name: Third-place paired audit 20261228
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths: [.github/workflows/third-overlap-20261228.yml]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 21f0eeb1d4ee1a6ecb916408779867f8dc5ec22c
+          path: prod
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /2026-12-28/x20.json
+      - uses: actions/checkout@v4
+        with:
+          ref: aae89d145f30caeec3c1bb077b9cb46378b776c3
+          path: ind
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /2026-12-28/predictions/
+      - shell: python
+        run: |
+          import json,datetime as dt,collections,pathlib
+          D='2026-12-28'
+          rows=[]
+          for k,r in json.loads(pathlib.Path('prod',D,'x20.json').read_text())['races'].items():
+              m=r['methods'].get('third')
+              if not (m and m['live'] and r.get('win')):continue
+              cut=dt.datetime.fromtimestamp(r['cut'],dt.timezone(dt.timedelta(hours=9)))
+              g=json.loads(pathlib.Path('ind',D,'predictions',k,cut.strftime('%H%M'),'G_independent_positions.json').read_text())
+              assert g['key']==k and dt.datetime.fromisoformat(g['cutoff'])==cut and not g.get('retrospective') and dt.datetime.fromisoformat(g['calculated_at'])<cut
+              market=g.get('inputs',{}).get('market_odds_used') or g.get('odds_used') or str(g.get('selection_mode')).startswith('roi_')
+              ranked=(g.get('roi_ranked_boats') or g.get('balanced_ranked_boats')) if market else None
+              if not ranked and isinstance(g.get('probabilities'),dict):ranked=sorted(g['probabilities'],key=lambda b:(-g['probabilities'][b],int(b)))
+              old=list(map(str,(ranked or g['ranked_boats'])[:3]))
+              new=m['p'];w=r['win'][2]
+              assert (w in new)==bool(m['result'][0]) and len(new)==2
+              rows.append((k,old,new,w))
+          def report(a,n):
+              c=collections.Counter()
+              for key,old,new,w in a:
+                  x=old[:n]
+                  c['total']+=1;c['old'+str(len(x))]+=1
+                  c['common'+str(len(set(x)&set(new)))]+=1
+                  c['both' if w in x and w in new else 'old' if w in x else 'new' if w in new else 'neither']+=1
+              return dict(c)
+          print('PAIR',report(rows,3),report(rows,2))
+          for v in sorted(set(k[:2] for k,*_ in rows)):
+              a=[r for r in rows if r[0][:2]==v]
+              print('VEN',v,report(a,3))
+          print('DIFF',[(k,o,n,w) for k,o,n,w in rows if (w in o)!=(w in n)][:5])
