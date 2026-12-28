@@ -1,0 +1,53 @@
+name: X20 paired third cash audit Dec28
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths: [.github/workflows/x20-third-cash-20261228.yml]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /research/x20_replay_cash.py
+      - uses: actions/checkout@v4
+        with:
+          ref: 163654417304cea2e05079a55d22b4df2235aa54
+          path: pred
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /2026-12-28/x20.json
+      - uses: actions/checkout@v4
+        with:
+          ref: 2b842633e416bcf463820b4b20e6bbaa67704718
+          path: obs
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /live/2026-12-28/results/
+      - shell: python
+        env:
+          PYTHONPATH: research
+        run: |
+          import json,re,unicodedata
+          from pathlib import Path
+          from x20_replay_cash import refund_lanes,settle,summary
+          day='2026-12-28'
+          d=json.loads(Path('pred',day,'x20.json').read_text())['races']
+          a=[];b=[]
+          for k,r in d.items():
+              m=r['methods'];t=m['third'];p=m['X20']
+              w=r['win']
+              assert p['live']==t['live'] and len(p['p'])==5 and len(t['p'])==2
+              tickets=[x+i for x in p['p'] for i in t['p'] if i not in x]
+              raw=json.loads(Path('obs/live',day,'results',k+'.json').read_text())
+              prizes=[int(re.sub('[^0-9]','',row[2])) for tab in raw['tables'] for row in tab if len(row)>=3 and row[0]=='3連単' and ''.join(re.findall('[1-6]',row[1]))==w]
+              assert len(prizes)==1 and raw['status']=='confirmed',k
+              e=dict(w=w,pay=prizes[0],refund=refund_lanes(raw),day=day,v=k[:2])
+              q=settle(e,tickets)
+              assert q[2]==len(tickets)*100 and (q[4]>0)==bool(t['result'][0] and p['result'][0])
+              (a if t['live'] else b).append(q)
+          for name,z in [('live',a),('replay',b),('all',a+b)]:
+              print('CASH',name,summary(z))
+          for v in sorted(set(x[1] for x in a+b)):
+              print('VENUE',v,summary([x for x in a+b if x[1]==v]))
