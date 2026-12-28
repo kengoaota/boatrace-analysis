@@ -1,0 +1,161 @@
+"""Read-only audits alongside the frozen forward comparison. No edits to candidates.
+Only the sidecar below sees exacta_reference; it cannot change the replay input.
+"""
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+import gzip, hashlib, json, re
+from x20_replay_cash import summary, settle
+
+def digest(obj):
+    return hashlib.sha256(json.dumps(obj,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
+def seen(log):
+    times={}
+    for s in Path(log).read_text().splitlines():
+        if s.startswith('@'): at=int(s[1:])
+        elif s: times.setdefault(s,at)
+    return times
+
+def read(p):
+    return json.loads(p.read_bytes()) if p.is_file() else {}
+
+def instant(s):
+    try:
+        t=datetime.fromisoformat(s)
+        return t.timestamp() if t.tzinfo else None
+    except (ValueError,TypeError):return None
+
+def five(day,k,cut,records,ind):
+    hhmm=cut.strftime('%H%M')
+    path=f'live/{day}/exacta_reference/{k}/{hhmm}.json'
+    xp=f'{day}/exacta_x20_predictions/{k}/{hhmm}/exacta.json'
+    a=read(Path('live-snapshot')/path)
+    x=read(Path('ind-snapshot')/xp)
+    if path not in records or xp not in ind:return 'missing_file_or_time'
+    if not all(r.get('key')==k and instant(r.get('cutoff'))==cut.timestamp()
+        and r.get('retrospective') is False and r.get('virtual_only') is True for r in (a,x)):return 'invalid_header'
+    if x.get('policy')!='exacta-x20-marginal-v1' or x.get('display_enabled') is False:return 'invalid_x20'
+    dates=[records[path],ind[xp],instant(x.get('calculated_at')),instant(x.get('source_calculated_at'))]
+    if not all(dates) or dates[-1]>dates[-2]:return 'invalid_time'
+    names=['exacta_market','exacta_market_15m','trifecta_market_marginal','trifecta_market_marginal_15m']
+    picks=[]
+    for m in [a.get('methods',{}).get(t,{}) for t in names]+[x]:
+        p=[str(y.get('combination','')).replace('-','') for y in m.get('ranked',[])[:5]]
+        if len(set(p))!=5 or any(not re.fullmatch('[1-6]{2}',y) or y[0]==y[1] for y in p):return 'incomplete_lists'
+        dates.append(instant(m.get('calculated_at')))
+        dates.extend(instant(m[t]) for t in ('source_odds_at','source_publisher_at','exacta_odds_at') if m.get(t))
+        picks+=p
+    if not all(dates):return 'invalid_time'
+    return dict(at=max(dates),votes=dict(Counter(picks)))
+
+def sidecar(day,file):
+    root=Path('live-snapshot/live')/day
+    races=read(root/'schedule.json')['races']
+    base={r['k'] for r in json.loads(gzip.decompress(file.read_bytes()))}
+    assert base.issubset(races)
+    records=seen('references.txt');ind=seen('side.txt')
+    saved={};missing={};venues=Counter();status=Counter()
+    for k,r in races.items():
+        venues[k[:2]]+=1
+        result=read(root/'results'/(k+'.json'))
+        status[result.get('status','missing')]+=1
+        if k not in base:
+            missing[k]=[r.get('status'),result.get('status','missing'),r.get('deadline_jst')]
+            continue
+        cut=datetime.fromisoformat(day+'T'+r['deadline_jst']+':00+09:00')
+        saved[k]=five(day,k,cut,records,ind)
+    return dict(venues=venues,resultStatus=status,ungraded=missing,five=saved)
+
+def change(z,old,new):
+    a=[e for e in z if set(e[old])!=set(e[new])]
+    added=[settle(e,list(set(e[new])-set(e[old]))) for e in a]
+    cut=[settle(e,list(set(e[old])-set(e[new]))) for e in a]
+    win=sum(e['w'] in e[new] and e['w'] not in e[old] for e in a)
+    lost=sum(e['w'] not in e[new] and e['w'] in e[old] for e in a)
+    return dict(changed=len(a),gained=win,lost=lost,added=summary(added),removed=summary(cut),
+                delta=summary(added)[5]-summary(cut)[5])
+
+def test23(base,votes):
+    # One extra reversed 2nd/3rd finish only on wide lists and a singleton
+    # new exacta. Same-count counterfactual replaces the corresponding ticket.
+    if len(votes)>=9:
+        for i,p in enumerate(base):
+            q=p[0]+p[2]+p[1]
+            if q not in base and votes.get(q[:2])==1:
+                return base+[q],base[:i]+[q]+base[i+1:]
+    return base,base
+
+def check_day(day,x,rows,out,g,watch,emit):
+    side=read(Path(x['path']+'.audit.json'))
+    data={r['k']:r for r in rows if r['day']==day}
+    assert len(data)+len(side['ungraded'])==x['stats']['scheduled']
+    kept={e['k']:e for e in g}
+    causes={};missing=Counter();sources=Counter();states=Counter()
+    predictions=[];extras=[];counts=Counter()
+    for k,r in sorted(data.items()):
+        flags=[]
+        for t in (8,5):
+            obs=r['windows'][str(t)]
+            picked=out[t][day,k].get('ref')
+            reason=('ready' if picked else 'no_X20_and_third' if not obs['pairs'] and not obs['t']
+                else 'no_X20' if not obs['pairs'] else 'no_third' if not obs['t'] else 'all_pairs_conflict_with_third')
+            flags.append(reason)
+        states['/'.join(flags)]+=1
+        if k not in kept:
+            assert 'ready' not in flags
+            causes[k]=flags
+            continue
+        e=kept[k];t=e['minute']
+        assert t==(8 if flags[0]=='ready' else 5) and flags[0 if t==8 else 1]=='ready'
+        assert e['decision']==r['cut']-60*t
+        sources[e['mode']]+=1
+        obs=r['windows'][str(t)]
+        for name in ['od2','od3','entry','ex','ax','file','explicit']:
+            missing[name]+=int(not bool(obs[name]))
+        predictions.append([k,t,e['source'],e['bucket'],*[e[m] for m in watch]])
+        f=side['five'][k]
+        if isinstance(f,str):reason=f
+        elif f['at']>e['decision']:reason='not_yet_committed_or_calculated'
+        else:reason='ok'
+        votes=f['votes'] if reason=='ok' else {}
+        counts[reason]+=1
+        plus,swap=test23(e['K3'],votes)
+        assert len(swap)==len(e['K3']) and len(plus)-len(swap) in (0,1)
+        extras.append(dict(e,plus23=plus,swap23=swap,width=len(votes)))
+    emit('predOnly_'+day,digest(predictions))
+    emit('missing_'+day,dict(venues=side['venues'],resultStatus=side['resultStatus'],ungraded=side['ungraded'],
+        excluded=causes,at8_at5=states,absentAtDecision=missing,mode=sources,fiveAvailability=counts))
+    emit('settleOnly_'+day,digest([[k,r['w'],r['pay'],r['pay2'],r['refund'],r.get('trio')] for k,r in sorted(data.items())]))
+    emit('variantHash_'+day,digest([[e['k'],e['minute'],e['width'],e['plus23'],e['swap23']] for e in extras]))
+    return extras
+
+def checks(z,exact,tag,watch,methods,emit):
+    def sc(a,m):return summary([settle(e,e[m]) for e in a if e.get(m)])
+    def allscores(a):return {m:sc(a,m) for m in watch}
+    emit('delta_'+tag,{m:change(z,'ref',m) for m in watch[1:]}|{'K_to_K3':change(z,'K','K3')})
+    emit('format_'+tag,{mode:allscores([e for e in z if e['mode']==mode]) for mode in sorted({e['mode'] for e in z})})
+    emit('points_'+tag,{m:{str(i):sc([e for e in z if len(e[m])==i],m)
+                          for i in sorted({len(e[m]) for e in z})} for m in watch})
+    emit('venue_'+tag,{v:allscores([e for e in z if e['v']==v]) for v in sorted({e['v'] for e in z})})
+    emit('price_'+tag,{str(t):{m:sc([e for e in z if e['od3']==t],m) for m in ('K','K3')} for t in (True,False)})
+    two={m:sc(exact,m) for m in methods}
+    passed=[m for m,s in two.items() if s[0] and s[1]*5>=4*s[0] and s[4]>=s[3]]
+    emit('exact8_5_'+tag,dict(results=two,passBoth=passed))
+    def band(a):
+        return [len(a),sum(e['pay']>=3000 for e in a),sum(e['pay']>=3000 and e['w'] in e['K3'] for e in a),
+                sum(e['pay']>=3000 and e['w'] in e['plus23'] for e in a)]
+    emit('trial23_'+tag,dict(K3=sc(z,'K3'),plus=sc(z,'plus23'),replace=sc(z,'swap23'),
+        versusBase=change(z,'K3','plus23'),sameCost=change(z,'K3','swap23'),
+        byWidth={name:band([e for e in z if lo<=e['width']<=hi]) for name,lo,hi in
+                  [('unavailable',0,0),('5-8',5,8),('9-10',9,10),('11+',11,25)]}))
+
+def verify(manifest,rows,out,future,freeze,watch,methods,emit):
+    exact=freeze(out,'pairs')
+    pool=[]
+    for day,x in sorted(manifest.items()):
+        g=[e for e in future if e['day']==day]
+        z=check_day(day,x,rows,out,g,watch,emit)
+        checks(z,[e for e in exact if e['day']==day],day,watch,methods,emit)
+        if day>'2026-12-28':pool.extend(z)
+    checks(pool,[e for e in exact if e['day']>'2026-12-28'],'prospective',watch,methods,emit)

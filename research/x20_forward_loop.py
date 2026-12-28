@@ -322,8 +322,12 @@ def audit(z,tag):
 # Pre-specified next-day checks. K3 was explored after inspecting Dec 28,
 # so comparisons for these checks start with the next complete calendar date.
 WATCH=['ref','A','C','D','K','K3','A3']
-def blocked(z,tag):
-    if not z:return
+def blocked(z,tag,complete_days=None):
+    if not z:
+        if tag=='prospective':
+            emit('blocked_prospective',{})
+            emit('review_signal',dict(days=0,completeDays=0,n=0,places=0,ready=[]))
+        return
     days=sorted({e['day'] for e in z})
     V=sorted({e['v'] for e in z})
     rng=np.random.default_rng(122829)
@@ -356,10 +360,10 @@ def blocked(z,tag):
         ready=[]
         for m,row in report.items():
             if m=='ref':continue
-            if (n>=14 and len(z)>=1000 and row['zero10']>=100 and row['noBestDay']>0 and row['noBestVenue']>0
+            if (n>=14 and complete_days>=14 and len(z)>=1000 and row['zero10']>=100 and row['noBestDay']>0 and row['noBestVenue']>0
                 and row['hits']>=report['ref']['hits'] and min(row['block'][0][0],row['venue'][0][0])>100
                 and min(row['block'][1][0],row['venue'][1][0])>0):ready.append(m)
-        emit('review_signal',dict(days=n,n=len(z),places=len(V),ready=ready))
+        emit('review_signal',dict(days=n,completeDays=complete_days,n=len(z),places=len(V),ready=ready))
 
 def supplemental(z):
     # Exploratory only. Keep the seven registered comparison methods intact.
@@ -453,7 +457,9 @@ def main():
     for tag,a in [('past',old),('modern',[e for e in old if e['form']=='known']),
                   ('six',[e for e in old if e['source']==w.FALLBACK]),
                   ('prospective',[e for e in future if e['day']>'2026-12-28'])]:
-        blocked(a,tag)
+        complete_days=sum(day>'2026-12-28' and x['stats']['settled']==x['stats']['scheduled']
+                          for day,x in manifest.items() if day in {e['day'] for e in a})
+        blocked(a,tag,complete_days)
     # Verify all previous ledgers at the prediction level, not only aggregates.
     pins=json.loads(Path('research/x20_forward_request.json').read_text())
     for day,x in pins.items():
@@ -466,5 +472,7 @@ def main():
         emit('refunds_'+day,{e['k']:e['refund'] for e in g if e['refund']})
         emit('supplemental_'+day,supplemental(g))
     emit('supplemental_prospective',supplemental([e for e in future if e['day']>'2026-12-28']))
+    from x20_forward_audit_v1 import verify
+    verify(manifest,rows,out,future,freeze,WATCH,EX2,emit)
     emit('complete',True)
 if __name__=='__main__':main()
