@@ -150,7 +150,7 @@ def check(out,rows):
     missing=[]
     for key,e in out[5].items():
         if key not in lookup:
-            e['args']=e['fallback'];missing.append(e)
+            e['args']=e['fallback'];missing.append(dict(e,minute=5))
     extended=sorted(z+missing,key=lambda e:(e['day'],e['decision'],e['k']))
     for e in extended:
         expected=options(e['args'])
