@@ -6,7 +6,8 @@ from itertools import permutations
 from pathlib import Path
 import gzip,hashlib,json,re,unicodedata
 import x20_forward_loop as f
-from x20_windows_20261228 import summary,settle,emit,score,order
+from x20_windows_20261228 import emit,order
+from x20_replay_cash import summary,settle,score,refund_lanes,basket,check_cash
 DAY='2026-12-28'
 BASE=['ref','A','C','D','K','K3','A3']
 TRIAL=['priceGate','plus12','plus23','adjacent','box','rerank','best2','keepAgree','keepVote3','keepEV','keepStrong']
@@ -72,6 +73,8 @@ def read_cash(e):
     if not path.is_file():return None,'missing'
     doc=json.loads(path.read_bytes())
     if doc.get('status')!='confirmed':return None,'pending'
+    e['refund']=refund_lanes(doc)
+    assert not set(e['refund']).intersection(e['w']),(e['day'],e['k'],e['refund'],e['w'])
     rows={'3連単':set(),'3連複':set()}
     for tab in doc.get('tables',[]):
         for row in tab:
@@ -79,8 +82,10 @@ def read_cash(e):
             if len(c)<3 or c[0] not in rows:continue
             w=''.join(re.findall('[1-6]',c[1]))
             y=re.sub('[^0-9]','',c[2])
+            if c[0]=='3連複' and c[1]=='不成立' and y=='100':e['void3']=True
             if len(w)==len(set(w))==3 and y:rows[c[0]].add((w,int(y)))
     if rows['3連単']!={(e['w'],e['pay'])}:return None,'mismatch'
+    if e.get('void3'):return 100,'void'
     if len(rows['3連複'])!=1:
         emit('exception_'+e['day']+'_'+e['k'],[e['w'],e['pay'],[row for tab in doc.get('tables',[]) for row in tab if row and '3連' in str(row[0])]])
         return None,'ambiguous'
@@ -93,9 +98,9 @@ def analyze(z,tag):
     emit('tri_'+tag,exact)
     valid=[e for e in z if e['trio']]
     def trio(method):
-        return summary([(e['day'],e['v'],100*len(e['t_'+method]),e['trio'] if ''.join(sorted(e['w'])) in e['t_'+method] else 0) for e in valid])
+        return summary([basket(e,[],e['t_'+method]) for e in valid])
     unordered={m:trio(m) for m in BASE+['keepAgree','keepVote3','keepEV','keepStrong']}
-    assert unordered['K3'][1]==score(valid,'box')['box'][1]
+    assert unordered['K3'][1]==score([e for e in valid if not e.get('void3')],'box')['box'][1]
     emit('trio_'+tag,unordered)
     mixed={}
     for m in valid[0]['basket'] if valid else []:
@@ -104,15 +109,15 @@ def analyze(z,tag):
             a,b=e['basket'][m]
             pay=e['pay'] if e['w'] in a else 0
             pay3=e['trio'] if any(sorted(p)==sorted(e['w']) for p in b) else 0
-            cash.append((e['day'],e['v'],100*(len(a)+len(b)),pay+pay3))
-            multi+=int(pay>0 and pay3>0)
+            cash.append(basket(e,a,b))
+            multi+=int(pay>0 and pay3>0 and not e.get('void3'))
             swapped+=int(bool(b))
         s=summary(cash)
         by=Counter()
-        for day,v,c,g in cash:by[day]+=g-c
-        vals=sorted((v[3] for v in cash),reverse=True)
+        for day,v,c,g,_,_ in cash:by[day]+=g-c
+        vals=sorted((v[4] for v in cash),reverse=True)
         mixed[m]=dict(score=s,switched=swapped,both=multi,positiveDays=sum(v>0 for v in by.values()),
-            zero=[round(100*sum(vals[n:])/s[3],2) for n in (1,3,5,10)],noBest=s[5]-max(by.values()))
+            zero=[round(100*(sum(vals[n:])+s[9])/s[3],2) for n in (1,3,5,10)],noBest=s[5]-max(by.values()))
     emit('basket_'+tag,mixed)
     assert not valid or mixed['trio']['score']==unordered['K3']
     for price,cond in [('full',lambda e:e['hasQuote']),('missing',lambda e:not e['hasQuote'])]:
@@ -128,8 +133,7 @@ def analyze(z,tag):
                 a=[]
                 for e in g:
                     p,b=e['basket'][k]
-                    cash=(e['pay'] if e['w'] in p else 0)+(e['trio'] if any(sorted(x)==sorted(e['w']) for x in b) else 0)
-                    a.append((e['day'],v,100*(len(p)+len(b)),cash))
+                    a.append(basket(e,p,b))
                 return summary(a)
             emit('basketVenue_'+tag+'_'+v,{k:pg(k) for k in mixed})
     emit('orderedOnVerified_'+tag,score(valid,'K K3 box'))
@@ -147,11 +151,12 @@ def analyze(z,tag):
            ('two_votes',lambda e:e.get('vote')==2),('three_votes',lambda e:e.get('vote')==3)]})
         for k in ['K','K3','priceGate','keepAgree','keepVote3','keepEV','keepStrong','box','rerank']:
             stakes=[settle(e,e[k]) for e in z]
-            gross=sorted([s[3] for s in stakes],reverse=True)
+            gross=sorted([s[4] for s in stakes],reverse=True)
+            refunds=sum(s[5] for s in stakes)
             spent=sum(s[2] for s in stakes)
-            emit('zero_'+tag+'_'+k,[round(100*sum(gross[i:])/spent,2) for i in [1,3,5,10]] if spent else [])
+            emit('zero_'+tag+'_'+k,[round(100*(sum(gross[i:])+refunds)/spent,2) for i in [1,3,5,10]] if spent else [])
 def main():
-    assert f.w.checks()
+    assert f.w.checks() and check_cash()
     rows=f.w.get_rows()
     x=json.loads(Path('forward-manifest.json').read_text())[DAY]
     data=Path(x['path']).read_bytes()
@@ -167,9 +172,20 @@ def main():
     old=[e for e in z if e['day']<DAY];new=[e for e in z if e['day']==DAY]
     assert score(old,'K3')['K3'][:6]==[2472,309,12.5,285900,397100,111200]
     checks=Counter()
-    for e in z:
+    by_key={}
+    for e in rows:
         e['trio'],flag=read_cash(e)
         checks[flag]+=1
+        by_key[e['day'],e['k']]=e
+    for e in z:
+        r=by_key[e['day'],e['k']]
+        e.update(trio=r['trio'],void3=r.get('void3',False),refund=r.get('refund',''))
+    refunds={r['day']+'/'+r['k']:r['refund'] for r in rows if r.get('refund')}
+    emit('refunds',refunds)
+    emit('void3',[r['day']+'/'+r['k'] for r in rows if r.get('void3')])
+    emit('refundCount',sum(bool(e['refund']) for e in z))
+    emit('refundAudit',[[e['day'],e['k'],e['refund'],e['K3'],e['w'],settle(e,e['K3'])[5]] for e in z if e['refund']])
+    assert not sum(checks[k] for k in ('missing','mismatch','conflict','pending'))
     emit('cashChecks',dict(checks))
     for tag,group in [('all',old),('legacy',[e for e in old if e['form']=='legacy']),
         ('modern',[e for e in old if e['form']=='known']),('six',[e for e in old if e['source']==f.w.FALLBACK]),
@@ -177,6 +193,8 @@ def main():
         ('wk2',[e for e in old if '2026-12-16'<=e['day']<'2026-12-23']),('wk3',[e for e in old if e['day']>='2026-12-23'])]:
         analyze(group,tag)
     pairs=f.freeze(out,'pairs')
+    for e in pairs:e['refund']=by_key[e['day'],e['k']].get('refund','')
+    emit('refundExactCount',sum(bool(e['refund']) for e in pairs))
     for tag,group in [('all',[e for e in pairs if e['day']<DAY]),('new',[e for e in pairs if e['day']==DAY]),
               ('six',[e for e in pairs if e['day']<DAY and e['mode']==f.w.FALLBACK])]:
         emit('exact_'+tag,score(group,' '.join(WIDTH)))
