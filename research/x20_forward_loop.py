@@ -75,7 +75,19 @@ def candidates(obs,kind,pred,e):
     e['lastK3']=e['known'][-1:] if hist else e['known']
     for m in ['A','C','D','known','lastK']:
         e['project'+m]=list(dict.fromkeys(p[:2] for p in e[m]))
-    e['lastThird']=[e['known'][-1][2]]
+    for name in ('A','C','D'):
+        e[name+'3']=e[name][-1:] if hist else e[name]
+    e['K']=e['known']
+    e['K3']=e['lastK3']
+    e['K1']=e['lastK']
+    for m in ('A3','C3','D3','K3','K1','lastA','lastD','extraOnly'):
+        e['project'+m]=list(dict.fromkeys(p[:2] for p in e[m]))
+    # Two predeclared alternatives: keep both when market and model agree;
+    # when they disagree, retain either the extra or the primary instead.
+    e['confirm']=e['K'] if e['agree'] else e['K1']
+    e['confirmFirst']=e['K'] if e['agree'] else e['K'][:1]
+    e['base2']=e['ref'][:2]
+    e['simple']=e['model'][:1] if not hist else e['C'][-1:]
     e['cf']=head['C']==head['D']
     e['regime']='hist' if hist else ('cold3' if len(a)==3 else 'cold2' if len(a)==2 else 'cold1')
     for name in EXP:
@@ -188,6 +200,53 @@ def second(z,tag):
                 st+=scorev[3];pay+=scorev[4];prof.append(scorev[5]);big+=max(r[3] for r in rows)
             emit('venueRisk_'+tag+'_'+key,[len(prof),sum(x>0 for x in prof),max(prof,default=None),round(100*(pay-big)/st,2) if st else None])
 
+
+LOCK=['ref','A','C','D','K','K3']
+FINAL=LOCK+['A3','C3','D3','K1','confirm','confirmFirst','base2','simple']
+def audit(z,tag):
+    # Same denominators, alternatives settle only after all decisions.
+    emit('final_'+tag,sums(z,FINAL))
+    emit('stress_'+tag,risk(z,FINAL))
+    emit('two_'+tag,sums(z,['project'+m for m in ('A3','C3','D3','K3','K1','lastA','lastD','extraOnly')]))
+    if not z:return
+    for m in LOCK:
+        assert all(len(e[m])==len(set(e[m])) and 0<len(e[m])<=3 for e in z)
+    st=lambda e,m:settle(e,e[m])
+    days=sorted(set(e['day'] for e in z))
+    vs=sorted(set(e['v'] for e in z))
+    if tag in ('past','modern','fresh','strict','six'):
+        for v in vs:
+            emit('places_'+tag+'_'+v,sums([e for e in z if e['v']==v],LOCK))
+        for d in days:
+            emit('dates_'+tag+'_'+d,sums([e for e in z if e['day']==d],LOCK))
+    byday=np.asarray([[sums([e for e in z if e['day']==d],[m])[m][5] for m in LOCK] for d in days])
+    rng=np.random.default_rng(281228)
+    # Whole-day resampling preserves same-day dependence. Group results by venue as a separate stress.
+    idx=rng.integers(len(days),size=(20000,len(days)))
+    byvenue=np.asarray([[sums([e for e in z if e['v']==v],[m])[m][5] for m in LOCK] for v in vs])
+    for i,m in enumerate(LOCK):
+        delta=byday[:,i]-byday[:,0]
+        pair=delta[idx].sum(1)
+        top=sum(max(st(e,m)[3] for e in z if e['v']==v) for v in vs)
+        big=sum(max(st(e,m)[3] for e in z if e['day']==d) for d in days)
+        cost,gross=sums(z,[m])[m][3:5]
+        best5=sorted([st(e,m)[3] for e in z],reverse=True)[:5]
+        diff=byvenue[:,i]-byvenue[:,0]
+        batch=[(int(len(part)),sums(part,[m])[m][6]) for part in ([e for e in z if e['day'] in days[start:start+7]] for start in range(0,len(days),7))]
+        omit=np.array([st(e,m)[3] for e in z if len(e[m])==2])
+        emit('rob_'+tag+'_'+m,dict(venueUp=int((byvenue[:,i]>0).sum()),venueCount=len(vs),days=len(days),
+              dayPlus=int((delta>0).sum()),venuePlus=int((diff>0).sum()),netExBestDay=int(byday[:,i].sum()-byday[:,i].max()),
+              netExBestVenue=int(byvenue[:,i].sum()-byvenue[:,i].max()),withoutBestDayGain=int(delta.sum()-delta.max()),
+              maxPerVenueZero=round(100*(gross-top)/cost,2),maxPerDayZero=round(100*(gross-big)/cost,2),
+              top5=best5,twoCount=len(omit),paired95=np.percentile(pair,[2.5,97.5]).round(2).tolist(),weeks=batch))
+    # Equal-weight uncertainty on the extra slot: previous results never select today's tickets.
+    for label,keep in [('warm',lambda e:not e.get('history')),('hist',lambda e:e.get('history'))]:
+        a=[e for e in z if keep(e) and e['extra']]
+        emit('tail_'+tag+'_'+label,sums(a,['K','K3','K1','C','D','extra','prim']))
+    if tag in ('past','modern','six','fresh'):
+        for m in ['ref','C','K','K3']:
+            a=sorted([e for e in z if e['w'] in e[m]],key=lambda e:-e['pay'])[:5]
+            emit('top_'+tag+'_'+m,[[e['day'],e['k'],e['pay'],e['source'],e['bucket'],len(e[m]),e['w'] in e['extra']] for e in a])
 def main():
     assert w.checks()
     rows=w.get_rows()
@@ -232,5 +291,14 @@ def main():
         emit('coverage_'+day,[len(n),sum(bool(e['pairs']) for e in n),sum(bool(e.get('ref')) for e in n),
           sum(e['minute']==5 for e in g),len(g),sum(bool(e['pairs']) for e in at5)])
         emit('ledger_'+day,[[e['k'],e['minute'],e['bucket'],e['source'],e['ref'],e['A'],e['C'],e['D'],e['w'],e['pay']] for e in g])
+    for tag,a in [('past',old),('modern',[e for e in old if e['form']=='known']),
+                  ('six',[e for e in old if e['source']==w.FALLBACK]),('strict',[e for e in old if e['dual']]),
+                  ('legacy',[e for e in old if e['form']=='legacy']),('sameFormat',[e for e in old if e['source']==w.NATIVE]),
+                  ('fresh',future),('prospective',[e for e in future if e['day']>'2026-12-28'])]:
+        audit(a,tag)
+    emit('unchanged',sum(e['K3']==e['D3'] for e in old if e['form']=='known'))
+    for day in manifest:
+        g=[e for e in future if e['day']==day]
+        emit('record_'+day,[[e['k'],e['minute'],e['bucket'],e['source'],e['ref'],e['A'],e['C'],e['D'],e['K'],e['K3'],e['w'],e['pay']] for e in g])
     emit('complete',True)
 if __name__=='__main__':main()
