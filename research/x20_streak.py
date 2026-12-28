@@ -44,6 +44,31 @@ def options(arg):
                 if len(chosen)>=3 or sum(q[x] for x in chosen)>=n:break
                 if pick not in chosen:chosen.append(pick)
             out[label+str(n)]=chosen
+    # Cap the total, never add on a losing streak. Test reallocating the
+    # rare ticket slot, high-probability backup on missing K and shortlists.
+    out={n:v for n,v in out.items() if n in ('lean','strong','k','topnoK','SoutsidenoK','onestrong','balanced')}
+    for label,source in [('p',pool),('j',joint)]:
+        other=next(x for x in source if x not in strong)
+        for gate,allow in {
+            'all':True,'three':q[other]>=.03,'five':q[other]>=.05,
+            'top':other in pool[:2],'mutual':other in pool[:3] and other in fav[:3],
+            'threeway':other in pool[:3] and (not od or q[other]*od[other]>=.75),
+            'distinct':other[:2]!=strong[0][:2],
+            'inner':other[0]=='1','near':q[other]>=.6*q[pool[0]],
+            'weak':strength<.30,'quote':bool(od),
+            'edge':not od or q[other]*od[other]>=.8,
+            'fused':not od or q[other]*od[other]>=.6,
+        }.items():
+            more=[other] if allow and not k else []
+            out[label+gate]=add(strong,more)
+            out['two'+label+gate]=union(strong,more)[:2]
+            out['trim'+label+gate]=union(head,more,joint[:1] if strength>=.30 else [],fixed)[:2]
+            out['low'+label+gate]=union(k or pool[:1],joint[:1] if strength>=.30 else [],more,fixed if k else [])[:3]
+    for n in (.04,.05,.06,.07):
+        for label,source in [('r',pool),('j',joint)]:
+            best=next(x for x in source if x not in fixed)
+            out[label+str(n)]=add(fixed,[best] if q[best]>=n else [])
+            out[label+'Cap'+str(n)]=union(head,[best] if q[best]>=n else [],fixed)[:2]
     return out
 
 def paid(e,p):
@@ -101,7 +126,7 @@ def check(out,rows):
         table={t:stats(a,t) for t in names}
         if label=='early':
             base=table['lean']
-            usable=[t for t in names if table[t][6]>=100 and table[t][2]>base[2] and table[t][12]<=base[12]*1.2 and table[t][10]<base[10]]
+            usable=[t for t in names if table[t][6]>=100 and table[t][2]>base[2] and table[t][12]<=base[12] and table[t][10]<base[10] and table[t][5]>=.75*base[5]]
             emit('fitPick',[(min([t for t in usable if t.startswith(('E','S'))==mix],key=lambda t:(table[t][10],-table[t][7]),default='none')) for mix in (False,True)])
         for i in range(0,len(names),25):emit('scores_'+label+'_'+str(i),{t:table[t] for t in names[i:i+25]})
     emit('complete',True)
