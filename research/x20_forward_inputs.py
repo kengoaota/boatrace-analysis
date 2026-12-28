@@ -60,7 +60,7 @@ def run(part):
     print('sha256 of',part,hashlib.sha256(data).hexdigest(),len(data))
 
 """Seven-minute forecasts and verified input history for comparing trend vs level."""
-from early_five_20261227 import *
+from early_five_20261227 import L, read, stamp, cash, settled, get, axes, ranking
 def recent(target):
  counts=Counter();events=[]
  for d in [L/target]:
