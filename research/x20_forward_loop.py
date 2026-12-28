@@ -37,12 +37,30 @@ def alternatives(pred,obs,k):
         result.update(original=k, reorder=sorted(choices,key=lambda x:(-q[x],x))[:len(k)], plus=k+swaps[:1],
             cross=list(dict.fromkeys(k+[x[0]+x[2]+x[1] for x in k])),
             flip12=list(dict.fromkeys(k+[x[1]+x[0]+x[2] for x in k])),box=choices)
+        for n,fn in {
+            'xKnown':lambda x:x[:2] in ps,
+            'xDiff':lambda x:x[:2] not in ps,
+            'xBest':lambda x:x[2] in marginal[:2],
+            'xCover':lambda x:x[2] not in marginal[:2],
+            'xHigh':lambda x:prices.get(x,0)>=30,
+            'xValue':lambda x:q[x]*prices.get(x,0)>=1,
+            'xNear':lambda x:q[x]>=q[x[0]+x[2]+x[1]]*.5,
+            'xLead':lambda x:x[0]=='1'
+        }.items():result[n]=k+[x for x in result['cross'] if x not in k and fn(x)]
+    for n,fn in {
+        'v30':lambda p:prices.get(p,0)>=30,
+        'v10':lambda p:prices.get(p,0)>10,
+        'vOutside':lambda p:p[0]!='1',
+        'vSame':lambda p:p[2] in (obs['t'] or []),
+        'vPriced':lambda p:bool(prices)
+    }.items():
+        result[n]=[x for i,p in enumerate(result['cond'][::2]) for x in result['value' if fn(p) else 'cond'][2*i:2*i+2]]
     return result
 
 def order_audit(out):
     saved=json.loads(Path('ledger/2026-12-28/x20.json').read_text())['races']
     for name,lo,hi in [('early','01','20'),('late','21','27'),('today','28','28')]:
-        z=[e for e in freeze(out,'prod2') if lo<=e['day'][-2:]<=hi]
+        z=[e for e in freeze(out,'prod2') if e['day']<='2026-12-28' and lo<=e['day'][-2:]<=hi]
         groups=[(name,z)]
         if name=='today' and Path('ledger/2026-12-28/x20.json').exists():
             live=[]
@@ -56,8 +74,9 @@ def order_audit(out):
             for mode in ['pay','pay2']:
                 for label,test in [('low',lambda x:x<=1000),('mid',lambda x:1000<x<3000),('high',lambda x:x>=3000)]:
                     b=[e for e in a if test(e[mode]) and e['w'][:2] in e['prod2'] and len(e['prior3'])==2]
-                    emit('band_'+tag+mode+label,[len(b),*[sum(e['w'][2] in e[t] for e in b) for t in ['prior3','marginal3']],sum(e['w'][2] not in e['prior3'] and e['w'][2] not in e['marginal3'] for e in b),*[sum(e['w'] in e['alt'][t] for e in b) for t in ['filled','cond','market','diverse','value']]])
+                    emit('band_'+tag+mode+label,[len(b),*[sum(e['w'][2] in e[t] for e in b) for t in ['prior3','marginal3']],sum(e['w'][2] not in e['prior3'] and e['w'][2] not in e['marginal3'] for e in b),*[sum(e['w'] in e['alt'][t] for e in b) for t in ['filled','cond','market','diverse','value','v30','v10','vOutside','vSame','vPriced']]])
             k=[e for e in a if e.get('K3')]
+            emit('recovered_'+tag,{t:sum(e['w'] in e['alt'][t] for e in a if e['w'][:2] in e['prod2'] and e['pay']>=3000 and len(e['prior3'])==2 and e['w'][2] not in e['prior3'] and e['w'][2] not in e['marginal3']) for t in ('cond','diverse','value','v30','v10','vOutside','vSame','vPriced')})
             miss=[e for e in k if e['w'] not in e['K3']]
             emit('wrong_'+tag,[len(k),len(miss),sum(any(sorted(p)==sorted(e['w']) for p in e['K3']) for e in miss)])
             emit('test_'+tag,{t:summary([settle(e,e['alt'][t]) for e in a if t in e['alt']]) for t in sorted(set().union(*(e['alt'] for e in a)))})
