@@ -17,6 +17,51 @@ FITTED=['gain','robust','local','active']
 METHODS=MAIN+FITTED
 EXACT=['pairs','flip','trained2','blend5','value5','pool','mix']
 
+def alternatives(pred,obs,k):
+    q=pred[2];prices=obs['od3'] or {}
+    ps=sorted(pred[1],key=lambda p:(-pred[1][p],p))[:5]
+    marginal=sorted('123456',key=lambda i:(-sum(x for p,x in q.items() if p[2]==i),i))
+    result={t:[] for t in ['plain','filled','cond','market','diverse','value']}
+    for p in ps:
+        left=[p+i for i in marginal if i not in p]
+        best=sorted(left,key=lambda x:(-q[x],x))
+        market=sorted(best,key=lambda x:prices[x]) if prices else best
+        value=sorted(best,key=lambda x:-q[x]*prices[x]**.5) if prices else best
+        extra=[x for x in best if x[2] not in marginal[:2] and x[2] not in (obs['t'] or [])]
+        for name,picks in [('plain',[x for x in left if x[2] in marginal[:2]]),('filled',left),('cond',best),('market',market),('diverse',best[:1]+extra+best),('value',best[:1]+value+best)]:
+            result[name]+=list(dict.fromkeys(picks))[:2]
+    if k:
+        from itertools import permutations
+        choices=list(dict.fromkeys(''.join(y) for x in k for y in permutations(x)))
+        swaps=sorted((x for x in choices if x not in k),key=lambda x:(-q[x],x))
+        result.update(original=k, reorder=sorted(choices,key=lambda x:(-q[x],x))[:len(k)], plus=k+swaps[:1],
+            cross=list(dict.fromkeys(k+[x[0]+x[2]+x[1] for x in k])),
+            flip12=list(dict.fromkeys(k+[x[1]+x[0]+x[2] for x in k])),box=choices)
+    return result
+
+def audit(out):
+    saved=json.loads(Path('ledger/2026-12-28/x20.json').read_text())['races']
+    for name,lo,hi in [('early','01','20'),('late','21','27'),('today','28','28')]:
+        z=[e for e in freeze(out,'prod2') if lo<=e['day'][-2:]<=hi]
+        groups=[(name,z)]
+        if name=='today':
+            live=[]
+            for e in z:
+                r=saved.get(e['k'],{});m=r.get('methods',{})
+                if r.get('win')==e['w'] and all(m.get(t,{}).get('live') for t in ['third','X20','K3']):
+                    live.append(dict(e,prod2=m['X20']['p'],marginal3=m['third']['p'],K3=m['K3']['p']))
+            groups.append(('live',live))
+            emit('same',sum(e['K3']==e['alt'].get('original') and e['prod2']==[x[:2] for x in e['alt']['cond'][::2]] for e in live))
+        for tag,a in groups:
+            for mode in ['pay','pay2']:
+                for label,test in [('low',lambda x:x<=1000),('mid',lambda x:1000<x<3000),('high',lambda x:x>=3000)]:
+                    b=[e for e in a if test(e[mode]) and e['w'][:2] in e['prod2'] and len(e['prior3'])==2]
+                    emit('band_'+tag+mode+label,[len(b),*[sum(e['w'][2] in e[t] for e in b) for t in ['prior3','marginal3']],sum(e['w'][2] not in e['prior3'] and e['w'][2] not in e['marginal3'] for e in b),*[sum(e['w'] in e['alt'][t] for e in b) for t in ['filled','cond','market','diverse','value']]])
+            k=[e for e in a if e.get('K3')]
+            miss=[e for e in k if e['w'] not in e['K3']]
+            emit('wrong_'+tag,[len(k),len(miss),sum(any(sorted(p)==sorted(e['w']) for p in e['K3']) for e in miss)])
+            emit('test_'+tag,{t:summary([settle(e,e['alt'][t]) for e in a if t in e['alt']]) for t in sorted(set().union(*(e['alt'] for e in a)))})
+
 def candidates(obs,kind,pred,e):
     if any(obs[k] for k in ('entry','ex','od2','od3')):
         e['marginal3']=order({i:sum(a for p,a in pred[2].items() if p[-1]==i) for i in '123456'})[:2]
@@ -34,6 +79,7 @@ def candidates(obs,kind,pred,e):
         e['both']=list(dict.fromkeys(e['flip']+e['trained2']))
         e['swapAll']=list(dict.fromkeys(e['pairs']+[p[::-1] for p in e['pairs']]))
         e['reverseAdd']=list(dict.fromkeys(e['trained2']+[p[::-1] for p in e['trained2']]))
+    if 'prod2' in e:e['alt']=alternatives(pred,obs,[])
     if not e.get('ref'):return
     hist=e.get('history',False)
     a=e['ref']
@@ -84,6 +130,7 @@ def candidates(obs,kind,pred,e):
         e[name+'3']=e[name][-1:] if hist else e[name]
     e['K']=e['known']
     e['K3']=e['lastK3']
+    if 'prod2' in e:e['alt']=alternatives(pred,obs,e['K3'])
     e['K1']=e['lastK']
     for m in ('A3','C3','D3','K3','K1','lastA','lastD','extraOnly'):
         e['project'+m]=list(dict.fromkeys(p[:2] for p in e[m]))
@@ -342,6 +389,7 @@ def main():
             pairedThird=[len(both),*[sum(e['w'][2] in e[t] for e in both) for t in ('prior3','marginal3')]],
             exacta=summary([settle(e,e['prod2']) for e in trials]),
             matched={t:summary([settle(e,e[t]) for e in paired]) for t in ('pairs','prod2')}))
+    audit(out)
     z=freeze(out,'ref')
     select(z)
     old=[e for e in z if e['day']<=LIMIT]

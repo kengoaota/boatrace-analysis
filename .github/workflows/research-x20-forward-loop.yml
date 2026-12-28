@@ -112,6 +112,12 @@ jobs:
           key: fwd-v1-${{ hashFiles('research/x20_forward_inputs.py','research/x20_forward_stage.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
           restore-keys: |
             fwd-v1-${{ hashFiles('research/x20_forward_inputs.py','research/x20_forward_stage.py') }}-
+      - uses: actions/checkout@v4
+        with:
+          ref: edf0e6daea1f6853601237484a1b0c82d9dd307f
+          path: ledger
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /2026-12-28/x20.json
       - name: Stage pinned days and compare frozen strategies
 
         run: |
