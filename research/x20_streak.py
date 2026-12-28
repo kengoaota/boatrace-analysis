@@ -3,7 +3,7 @@ from x20_forward_loop import w,Path,json,gzip,hashlib,summary,settle,emit
 from collections import Counter,defaultdict
 from datetime import datetime
 import itertools,math
-from x20_switch import choices as previous,build
+from x20_switch import choices as previous,build as prior_build
 from x20_replay_cash import basket
 def options(arg):
     pairs,third,k,q,od,old=arg
@@ -15,29 +15,50 @@ def options(arg):
     joint=sorted(pool,key=lambda t:pool.index(t)+fav.index(t))
     swap=[x[0]+x[2]+x[1] for x in k if x[1] in third]
     head=k or pool[:1]
-    out={n:sel[n] for n in ['lean','balanced','compact','k','bridge','both','plus3','onestrong','onejoint','onecompactPrice']}
-    out.update(main=union(src,pool[:1])[:3],joint=union(src,joint[:1])[:3],
-        mandatory=union(head,joint[:1],src)[:3],
-        hedge=union(src,joint[:2])[:3],wide=union(head,pool[:2])[:3],
-        fill2=union(src,joint)[:2],fill3=union(src,joint)[:3],
-        cover=union(src,swap,joint[:1])[:3],
-        oneMore=union(src,[next(x for x in joint if x not in src)])[:3])
-    for label,a in [('p',pool),('j',joint),('m',fav)]:
-        for i in (1,2):
-            add=a[:i]
-            for gate,use in {
-                'noK':not k,'k':bool(k),'noBook':not od,'book':bool(od),
-                'weak':sum(q[x] for x in src)<.1,'differ':a[0] not in src,
-                'short':len(src)==1,'thin':len(src)==1 and not k,
-                'high':q[a[0]]>=.10,'conf':sum(q[x] for x in a[:3])>=.25,
-                'joint':bool(od) and fav[0]==pool[0],
-                'same':bool(od) and a[0] in fav[:3] and a[0] in pool[:3],
-                'odds':bool(od) and min(od.values())<=10,
-                'model':not od or q[a[0]]*od[a[0]]>=.8,
-                'first':a[0][0]=='1',
-            }.items():
-                out[label+str(i)+gate]=union(src,add)[:3] if use else src
+    # Same maximum count. One optional exacta is reported separately.
+    # No bet size changes after a miss and no access to race outcomes.
+    fixed=sel['lean']
+    strength=sum(q[x] for x in joint[:4])
+    strong=union(fixed,joint[:1] if strength>=.30 else [])[:3]
+    assert strong==sel['onestrong']
+    def add(base,more):return union(base,more)[:3]
+    out={name:out[name] for name in ('lean','balanced','compact','k','onestrong','hedge','fill2','fill3')}
+    conditions={'always':True,'noK':not k,'low':sum(q[x] for x in fixed)<.10,
+        'missing':not od,'book':bool(od),'thin':len(fixed)==1,'price':bool(od) and min(od.values())<=10,
+        'stiff':strength>=.30,'open':strength<.30,'common':len(set(pool[:4])&set(fav[:4]))>=3}
+    for name,ok in conditions.items():
+        for tag,p in [('top',pool),('blend',joint),('market',fav)]:
+            other=[x for x in p if x not in strong]
+            out[tag+name]=add(strong,other[:1]) if ok else strong
+            out[tag+'2'+name]=add(strong,p[:2]) if ok else strong
+        # Mixed tickets: avoid a duplicate pair already covered by the triple.
+        outside=[x for x in pairs if x not in [b[:2] for b in fixed]]
+        for tag,sel2 in [('fav',pairs[0]),('outside',outside[0]),('protect',fixed[0][:2])]:
+            out['E'+tag+name]=add(fixed,[sel2]) if ok else fixed
+            out['S'+tag+name]=add(strong,[sel2]) if ok else strong
+    for n in (.12,.15,.18,.21,.24):
+        for label,order in [('prob',pool),('agree',joint)]:
+            chosen=fixed[:]
+            for pick in order:
+                if len(chosen)>=3 or sum(q[x] for x in chosen)>=n:break
+                if pick not in chosen:chosen.append(pick)
+            out[label+str(n)]=chosen
     return out
+
+def paid(e,p):
+    exact=[x for x in p if len(x)==2]
+    a=settle(e,[x for x in p if len(x)==3])
+    if not exact:return a
+    b=settle(e,exact)
+    return a[:2]+tuple(a[i]+b[i] for i in range(2,6))
+def build(obs,kind,pred,e):
+    # The baseline only sees archived as-of inputs. In the no-input
+    # sensitivity, use the model's prior only, in a separate ledger.
+    prior_build(obs,kind,pred,e)
+    if not e.get('prod2'):
+        pairs=w.order(pred[1])[:5]
+        third=w.order({i:sum(a for p,a in pred[2].items() if p[-1]==i) for i in '123456'})[:2]
+        e['fallback']=[pairs,third,[],pred[2],{},[]]
 
 def stats(g,t):
     import statistics
@@ -61,21 +82,26 @@ def check(out,rows):
     gap=[r for r in rows if (r['day'],r['k']) not in lookup]
     emit('gaps',[len(gap),dict(Counter(r['day'] for r in gap)),{m:{k:sum(bool(r['windows'][m][k]) for r in gap) for k in ('pairs','t','entry','ex','od2','od3','ax')} for m in ('10','8','7','5','2')}])
     saved=json.loads(Path('ledger/2026-12-28/x20.json').read_text())['races']
-    for e in z:
+    missing=[]
+    for key,e in out[5].items():
+        if key not in lookup:
+            e['args']=e['fallback'];missing.append(e)
+    extended=sorted(z+missing,key=lambda e:(e['day'],e['decision'],e['k']))
+    for e in extended:
         bets=options(e['args'])
-        e['cash']={t:settle(e,b) for t,b in bets.items()}
+        e['cash']={t:paid(e,b) for t,b in bets.items()}
         if e['day']=='2026-12-28':
             m=saved[e['k']]['methods']
             assert e['prod2']==m['X20']['p'] and e['marginal3']==m['third']['p'] and e['w']==saved[e['k']]['win']
             assert e.get('K3',[])==m.get('K3',{}).get('p',[])
     assert stats(z,'lean')[:6]==[4010,480,11.97,596900,669240,72340]
     names=list(z[0]['cash'])
-    for label,a in [('early',[e for e in z if e['day']<='2026-12-20']),('late',[e for e in z if '2026-12-20'<e['day']<'2026-12-28']),('today',[e for e in z if e['day']=='2026-12-28']),('prior',[e for e in z if e['day']<'2026-12-28']),('all',z),('K',[e for e in z if e.get('K3')]),('missingK',[e for e in z if not e.get('K3')])]:
+    for label,a in [('early',[e for e in z if e['day']<='2026-12-20']),('late',[e for e in z if '2026-12-20'<e['day']<'2026-12-28']),('today',[e for e in z if e['day']=='2026-12-28']),('prior',[e for e in z if e['day']<'2026-12-28']),('all',z),('full',extended),('gap',missing),('K',[e for e in z if e.get('K3')]),('missingK',[e for e in z if not e.get('K3')])]:
         table={t:stats(a,t) for t in names}
         if label=='early':
             base=table['lean']
             usable=[t for t in names if table[t][6]>=100 and table[t][2]>base[2] and table[t][12]<=base[12]*1.2 and table[t][10]<base[10]]
-            emit('fitPick',min(usable,key=lambda t:(table[t][10],-table[t][7])) if usable else 'no pass')
+            emit('fitPick',[(min([t for t in usable if t.startswith(('E','S'))==mix],key=lambda t:(table[t][10],-table[t][7]),default='none')) for mix in (False,True)])
         for i in range(0,len(names),25):emit('scores_'+label+'_'+str(i),{t:table[t] for t in names[i:i+25]})
     emit('complete',True)
 def main():
