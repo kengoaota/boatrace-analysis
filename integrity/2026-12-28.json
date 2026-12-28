@@ -1,14 +1,65 @@
 {
   "schema": "prediction-integrity-v1",
   "date": "2026-12-28",
-  "checked_at": "2026-12-28T09:40:01.860754+09:00",
+  "checked_at": "2026-12-28T09:59:52.659042+09:00",
   "source": "boatrace-live",
-  "record_count": 70,
-  "new_baselines": 0,
+  "record_count": 88,
+  "new_baselines": 18,
   "changed_count": 0,
   "late_count": 0,
   "errors": [],
-  "warnings": [],
+  "warnings": [
+    {
+      "type": "baseline_created_after_cutoff",
+      "id": "comparison_weather_free/14-04/0953.json#new",
+      "result_status": null
+    },
+    {
+      "type": "baseline_created_after_cutoff",
+      "id": "comparison_weather_free/14-04/0953.json#current",
+      "result_status": null
+    },
+    {
+      "type": "baseline_created_after_cutoff",
+      "id": "comparison_weather_free/14-04/0953.json#previous",
+      "result_status": null
+    },
+    {
+      "type": "baseline_created_after_cutoff",
+      "id": "exacta_exclusion5/14-04/0953.json#_record",
+      "result_status": null
+    },
+    {
+      "type": "baseline_created_after_cutoff",
+      "id": "exacta_reference/14-04/0953.json#exacta_market_15m",
+      "result_status": null
+    },
+    {
+      "type": "baseline_created_after_cutoff",
+      "id": "exacta_reference/14-04/0953.json#trifecta_market_marginal_15m",
+      "result_status": null
+    },
+    {
+      "type": "baseline_created_after_cutoff",
+      "id": "exacta_reference/14-04/0953.json#trifecta_market_marginal",
+      "result_status": null
+    },
+    {
+      "type": "baseline_created_after_cutoff",
+      "id": "exacta_reference/14-04/0953.json#exacta_market",
+      "result_status": null
+    },
+    {
+      "type": "baseline_created_after_cutoff",
+      "id": "flexible_market_trifecta/14-04/0953.json#current",
+      "result_status": null
+    },
+    {
+      "type": "baseline_created_after_cutoff",
+      "id": "flexible_market_trifecta/14-04/0953.json#previous",
+      "result_status": null
+    }
+  ],
   "records": {
     "comparison_weather_free/10-01/0851.json#new": {
       "id": "comparison_weather_free/10-01/0851.json#new",
@@ -84,7 +135,7 @@
       "cutoff": "2026-12-28T09:43:00+09:00",
       "calculated_at": "2026-12-28T09:35:13.032269+09:00",
       "fingerprint": "e233d6df121ce95ab833b96e69fbd6f4b8c3e80c7696115fc288461a89ff69d9",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "comparison_weather_free/10-03/0943.json#current": {
@@ -95,7 +146,7 @@
       "cutoff": "2026-12-28T09:43:00+09:00",
       "calculated_at": "2026-12-28T09:35:13.032269+09:00",
       "fingerprint": "3d95c96d76992dc65630aaeadc61d6089e8d32e06074d9878b6ba781e29147cd",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "comparison_weather_free/10-03/0943.json#previous": {
@@ -106,7 +157,7 @@
       "cutoff": "2026-12-28T09:43:00+09:00",
       "calculated_at": "2026-12-28T09:35:13.032269+09:00",
       "fingerprint": "4fddeed08597fc1f94deb18e8dd70f6129aa73188c0c07bd0b096cc9b861808b",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "comparison_weather_free/14-01/0835.json#new": {
@@ -183,7 +234,7 @@
       "cutoff": "2026-12-28T09:27:00+09:00",
       "calculated_at": "2026-12-28T09:19:12.821073+09:00",
       "fingerprint": "3f3620b1bf6ae5738db4e8265b4a66562fe2df0d4ec7681d68ae63f112db510c",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "comparison_weather_free/14-03/0927.json#current": {
@@ -194,7 +245,7 @@
       "cutoff": "2026-12-28T09:27:00+09:00",
       "calculated_at": "2026-12-28T09:19:12.821073+09:00",
       "fingerprint": "6422bf7cac81f655a9155e84fc780aa567fac9918e55fedb9a828a8ce1d09103",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "comparison_weather_free/14-03/0927.json#previous": {
@@ -205,8 +256,41 @@
       "cutoff": "2026-12-28T09:27:00+09:00",
       "calculated_at": "2026-12-28T09:19:12.821073+09:00",
       "fingerprint": "920dad943e43291cad966e17bb914a1a77bf338191232c05637291ceb6ae1262",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
+    },
+    "comparison_weather_free/14-04/0953.json#new": {
+      "id": "comparison_weather_free/14-04/0953.json#new",
+      "path": "comparison_weather_free/14-04/0953.json",
+      "key": "14-04",
+      "method": "new",
+      "cutoff": "2026-12-28T09:53:00+09:00",
+      "calculated_at": "2026-12-28T09:45:11.665449+09:00",
+      "fingerprint": "3f3620b1bf6ae5738db4e8265b4a66562fe2df0d4ec7681d68ae63f112db510c",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
+    },
+    "comparison_weather_free/14-04/0953.json#current": {
+      "id": "comparison_weather_free/14-04/0953.json#current",
+      "path": "comparison_weather_free/14-04/0953.json",
+      "key": "14-04",
+      "method": "current",
+      "cutoff": "2026-12-28T09:53:00+09:00",
+      "calculated_at": "2026-12-28T09:45:11.665449+09:00",
+      "fingerprint": "f5713ba37c1fdc054738fadc5b0100d347c42dfd5904dcf20495c239cf5c8314",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
+    },
+    "comparison_weather_free/14-04/0953.json#previous": {
+      "id": "comparison_weather_free/14-04/0953.json#previous",
+      "path": "comparison_weather_free/14-04/0953.json",
+      "key": "14-04",
+      "method": "previous",
+      "cutoff": "2026-12-28T09:53:00+09:00",
+      "calculated_at": "2026-12-28T09:45:11.665449+09:00",
+      "fingerprint": "05f1798ff8acfb67c71510c921a07bb0da23d5aa786499c00a94b46760bc2b37",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
     },
     "comparison_weather_free/18-01/0843.json#new": {
       "id": "comparison_weather_free/18-01/0843.json#new",
@@ -282,7 +366,7 @@
       "cutoff": "2026-12-28T09:35:00+09:00",
       "calculated_at": "2026-12-28T09:27:12.960120+09:00",
       "fingerprint": "739bcbc173c06baeb7228ac9a7b7c831c8b6e70564e7dca34f684ed80f4ebfb3",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "comparison_weather_free/18-03/0935.json#current": {
@@ -293,7 +377,7 @@
       "cutoff": "2026-12-28T09:35:00+09:00",
       "calculated_at": "2026-12-28T09:27:12.960120+09:00",
       "fingerprint": "5b2c1157ce0b4d8ff940866b35a9156b05268259f0ac5192d79b49f35f6ac097",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "comparison_weather_free/18-03/0935.json#previous": {
@@ -304,8 +388,41 @@
       "cutoff": "2026-12-28T09:35:00+09:00",
       "calculated_at": "2026-12-28T09:27:12.960120+09:00",
       "fingerprint": "5d0fb43324a1a710ee3bf7210b7b404bc0fe0d7ec06c0e90f06df6e892dac8ff",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
+    },
+    "comparison_weather_free/18-04/1001.json#new": {
+      "id": "comparison_weather_free/18-04/1001.json#new",
+      "path": "comparison_weather_free/18-04/1001.json",
+      "key": "18-04",
+      "method": "new",
+      "cutoff": "2026-12-28T10:01:00+09:00",
+      "calculated_at": "2026-12-28T09:53:10.909830+09:00",
+      "fingerprint": "739bcbc173c06baeb7228ac9a7b7c831c8b6e70564e7dca34f684ed80f4ebfb3",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
+    },
+    "comparison_weather_free/18-04/1001.json#current": {
+      "id": "comparison_weather_free/18-04/1001.json#current",
+      "path": "comparison_weather_free/18-04/1001.json",
+      "key": "18-04",
+      "method": "current",
+      "cutoff": "2026-12-28T10:01:00+09:00",
+      "calculated_at": "2026-12-28T09:53:10.909830+09:00",
+      "fingerprint": "4c2c634bb83c988972f7f6af5648b78a8040f05635a1a2f0074539ebb91dac47",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
+    },
+    "comparison_weather_free/18-04/1001.json#previous": {
+      "id": "comparison_weather_free/18-04/1001.json#previous",
+      "path": "comparison_weather_free/18-04/1001.json",
+      "key": "18-04",
+      "method": "previous",
+      "cutoff": "2026-12-28T10:01:00+09:00",
+      "calculated_at": "2026-12-28T09:53:10.909830+09:00",
+      "fingerprint": "47a6bb22beb5807b08aaf40a35f4a169ec7ca2fac6ff63f4129fe6f3bbabd224",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
     },
     "exacta_exclusion5/10-03/0943.json#_record": {
       "id": "exacta_exclusion5/10-03/0943.json#_record",
@@ -315,7 +432,7 @@
       "cutoff": "2026-12-28T09:43:00+09:00",
       "calculated_at": "2026-12-28T09:34:12.992449+09:00",
       "fingerprint": "fa402e59313107f533a8ae6c1a1173e69df9dd3da278a727517c1344a5448f3c",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "exacta_exclusion5/14-01/0835.json#_record": {
@@ -328,6 +445,17 @@
       "fingerprint": "d8d36fe75bdcc929a63e562004f00e2a6ff90afa6cbec59b67e8f29f7cff39b9",
       "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:00:18.159324+09:00"
+    },
+    "exacta_exclusion5/14-04/0953.json#_record": {
+      "id": "exacta_exclusion5/14-04/0953.json#_record",
+      "path": "exacta_exclusion5/14-04/0953.json",
+      "key": "14-04",
+      "method": "_record",
+      "cutoff": "2026-12-28T09:53:00+09:00",
+      "calculated_at": "2026-12-28T09:39:38.710777+09:00",
+      "fingerprint": "da2ac71f0f1b544652505d68c4d6a6c2d537ee20cb367e95902245b3bde5fc9e",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
     },
     "exacta_exclusion5/18-01/0843.json#_record": {
       "id": "exacta_exclusion5/18-01/0843.json#_record",
@@ -414,7 +542,7 @@
       "cutoff": "2026-12-28T09:43:00+09:00",
       "calculated_at": "2026-12-28T09:32:02.647379+09:00",
       "fingerprint": "0d30552b100f426944212b41c791219ee36cdf5decad5243e66944eb5db75f4e",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "exacta_reference/10-03/0943.json#exacta_market": {
@@ -425,7 +553,7 @@
       "cutoff": "2026-12-28T09:43:00+09:00",
       "calculated_at": "2026-12-28T09:34:12.993685+09:00",
       "fingerprint": "aee215227459c12dae61e965c28883db84dea69973cb7dd1fd4989bca9366e12",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "exacta_reference/10-03/0943.json#trifecta_market_marginal": {
@@ -436,8 +564,19 @@
       "cutoff": "2026-12-28T09:43:00+09:00",
       "calculated_at": "2026-12-28T09:34:12.993685+09:00",
       "fingerprint": "cf86f69ebcae72189eb88ef97510bc6ffefd7e2b9ee7c174767b16b79b8d2754",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
+    },
+    "exacta_reference/10-04/1009.json#trifecta_market_marginal_15m": {
+      "id": "exacta_reference/10-04/1009.json#trifecta_market_marginal_15m",
+      "path": "exacta_reference/10-04/1009.json",
+      "key": "10-04",
+      "method": "trifecta_market_marginal_15m",
+      "cutoff": "2026-12-28T10:09:00+09:00",
+      "calculated_at": "2026-12-28T09:58:01.523516+09:00",
+      "fingerprint": "38384aa3944023d4645c32492c88bd3616598c08fbcd493788a2de6307bc2715",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
     },
     "exacta_reference/14-01/0835.json#exacta_market_15m": {
       "id": "exacta_reference/14-01/0835.json#exacta_market_15m",
@@ -513,7 +652,7 @@
       "cutoff": "2026-12-28T09:27:00+09:00",
       "calculated_at": "2026-12-28T09:16:00.391839+09:00",
       "fingerprint": "2fde66aaa71b776199672f14d62aaca3dae6b375d301dfbe4940a51d72654acd",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "exacta_reference/14-03/0927.json#trifecta_market_marginal": {
@@ -524,8 +663,52 @@
       "cutoff": "2026-12-28T09:27:00+09:00",
       "calculated_at": "2026-12-28T09:18:15.748110+09:00",
       "fingerprint": "2335e74f8655e20ba2108f6e3cf13bc086616848d98455b73b5fa8f85c6402eb",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
+    },
+    "exacta_reference/14-04/0953.json#exacta_market_15m": {
+      "id": "exacta_reference/14-04/0953.json#exacta_market_15m",
+      "path": "exacta_reference/14-04/0953.json",
+      "key": "14-04",
+      "method": "exacta_market_15m",
+      "cutoff": "2026-12-28T09:53:00+09:00",
+      "calculated_at": "2026-12-28T09:42:04.086675+09:00",
+      "fingerprint": "0631f25a5e879aae3e3dd16b81ce033019ac49da157d1e9828f38d8d2a26d941",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
+    },
+    "exacta_reference/14-04/0953.json#trifecta_market_marginal_15m": {
+      "id": "exacta_reference/14-04/0953.json#trifecta_market_marginal_15m",
+      "path": "exacta_reference/14-04/0953.json",
+      "key": "14-04",
+      "method": "trifecta_market_marginal_15m",
+      "cutoff": "2026-12-28T09:53:00+09:00",
+      "calculated_at": "2026-12-28T09:42:04.086675+09:00",
+      "fingerprint": "0564ee74910c71c9fd4d7e3ec0dfd051222631d9051d189f63a34026f5fc37cf",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
+    },
+    "exacta_reference/14-04/0953.json#trifecta_market_marginal": {
+      "id": "exacta_reference/14-04/0953.json#trifecta_market_marginal",
+      "path": "exacta_reference/14-04/0953.json",
+      "key": "14-04",
+      "method": "trifecta_market_marginal",
+      "cutoff": "2026-12-28T09:53:00+09:00",
+      "calculated_at": "2026-12-28T09:44:09.445514+09:00",
+      "fingerprint": "6fa05cde29581645bb1e69494cc46bd56274921b1d9eb400b3780399f690b5db",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
+    },
+    "exacta_reference/14-04/0953.json#exacta_market": {
+      "id": "exacta_reference/14-04/0953.json#exacta_market",
+      "path": "exacta_reference/14-04/0953.json",
+      "key": "14-04",
+      "method": "exacta_market",
+      "cutoff": "2026-12-28T09:53:00+09:00",
+      "calculated_at": "2026-12-28T09:44:14.458063+09:00",
+      "fingerprint": "376ab34f6ac5c9e002beafe6d456add9928402bf83ee97bcf7348fcf6092ffc4",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
     },
     "exacta_reference/18-01/0843.json#exacta_market": {
       "id": "exacta_reference/18-01/0843.json#exacta_market",
@@ -590,7 +773,7 @@
       "cutoff": "2026-12-28T09:35:00+09:00",
       "calculated_at": "2026-12-28T09:24:01.501863+09:00",
       "fingerprint": "29afc5c617db39b1d11b2166cc2483f6b90c41f276205fc86cda22ae2f99e0ae",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "exacta_reference/18-03/0935.json#trifecta_market_marginal": {
@@ -601,8 +784,30 @@
       "cutoff": "2026-12-28T09:35:00+09:00",
       "calculated_at": "2026-12-28T09:26:11.761413+09:00",
       "fingerprint": "0e6b6e297b5909297435f006203fec444fe774e930b1a451f7f54b61b32d390e",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
+    },
+    "exacta_reference/18-04/1001.json#trifecta_market_marginal_15m": {
+      "id": "exacta_reference/18-04/1001.json#trifecta_market_marginal_15m",
+      "path": "exacta_reference/18-04/1001.json",
+      "key": "18-04",
+      "method": "trifecta_market_marginal_15m",
+      "cutoff": "2026-12-28T10:01:00+09:00",
+      "calculated_at": "2026-12-28T09:50:00.242633+09:00",
+      "fingerprint": "10e6caf0ca6efab5ba7333a90c43dc6547e8cd2427fb31fd63c4479a417c9883",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
+    },
+    "exacta_reference/18-04/1001.json#trifecta_market_marginal": {
+      "id": "exacta_reference/18-04/1001.json#trifecta_market_marginal",
+      "path": "exacta_reference/18-04/1001.json",
+      "key": "18-04",
+      "method": "trifecta_market_marginal",
+      "cutoff": "2026-12-28T10:01:00+09:00",
+      "calculated_at": "2026-12-28T09:52:15.603109+09:00",
+      "fingerprint": "153bd551dd32892d31e45a5a70c7544e903bce46097d118a650d8df7434f1abc",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
     },
     "flexible_market_trifecta/10-01/0851.json#current": {
       "id": "flexible_market_trifecta/10-01/0851.json#current",
@@ -634,7 +839,7 @@
       "cutoff": "2026-12-28T09:43:00+09:00",
       "calculated_at": "2026-12-28T09:29:29.611130+09:00",
       "fingerprint": "27055a3ffafe42836356309b0824495cea44627a4f3dcae32d848691f8591db2",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "flexible_market_trifecta/10-03/0943.json#previous": {
@@ -645,7 +850,7 @@
       "cutoff": "2026-12-28T09:43:00+09:00",
       "calculated_at": "2026-12-28T09:29:29.611130+09:00",
       "fingerprint": "67ed5b70b001a6513b7bf3910c73af07d989dada645e6d972d4203c076c09dda",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "flexible_market_trifecta/14-01/0835.json#current": {
@@ -700,7 +905,7 @@
       "cutoff": "2026-12-28T09:27:00+09:00",
       "calculated_at": "2026-12-28T09:13:28.033612+09:00",
       "fingerprint": "a3990a18d96ae15f877434661697cd9d88fe7297591bc5e365c041ac1c69ddfc",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "flexible_market_trifecta/14-03/0927.json#previous": {
@@ -711,8 +916,30 @@
       "cutoff": "2026-12-28T09:27:00+09:00",
       "calculated_at": "2026-12-28T09:13:28.033612+09:00",
       "fingerprint": "114bc1b943150f04910012e810273664bfd6cebd1bd41560b7acf96283a52da6",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
+    },
+    "flexible_market_trifecta/14-04/0953.json#current": {
+      "id": "flexible_market_trifecta/14-04/0953.json#current",
+      "path": "flexible_market_trifecta/14-04/0953.json",
+      "key": "14-04",
+      "method": "current",
+      "cutoff": "2026-12-28T09:53:00+09:00",
+      "calculated_at": "2026-12-28T09:39:35.253387+09:00",
+      "fingerprint": "b6f415ed6decf2c673af425334dd4fd366f350f50bf8ee362c6ef8a45079b228",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
+    },
+    "flexible_market_trifecta/14-04/0953.json#previous": {
+      "id": "flexible_market_trifecta/14-04/0953.json#previous",
+      "path": "flexible_market_trifecta/14-04/0953.json",
+      "key": "14-04",
+      "method": "previous",
+      "cutoff": "2026-12-28T09:53:00+09:00",
+      "calculated_at": "2026-12-28T09:39:35.253387+09:00",
+      "fingerprint": "b17657359a3c3ef809cbb4d21d63e1afc41bcb5618c43d6f6445bd7e72e82f09",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
     },
     "flexible_market_trifecta/18-01/0843.json#current": {
       "id": "flexible_market_trifecta/18-01/0843.json#current",
@@ -766,7 +993,7 @@
       "cutoff": "2026-12-28T09:35:00+09:00",
       "calculated_at": "2026-12-28T09:22:59.720844+09:00",
       "fingerprint": "7fe4bc0c9be549fadfcf72f07da70607ebdd77f620f77b694b50fd28359db4fb",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
     },
     "flexible_market_trifecta/18-03/0935.json#previous": {
@@ -777,8 +1004,30 @@
       "cutoff": "2026-12-28T09:35:00+09:00",
       "calculated_at": "2026-12-28T09:22:59.720844+09:00",
       "fingerprint": "714fbabaa4c3d7c851a407f4113d9279e07e392cccb45ea8966a878586941e82",
-      "result_status": null,
+      "result_status": "confirmed",
       "first_seen_at": "2026-12-28T09:37:35.124717+09:00"
+    },
+    "flexible_market_trifecta/18-04/1001.json#current": {
+      "id": "flexible_market_trifecta/18-04/1001.json#current",
+      "path": "flexible_market_trifecta/18-04/1001.json",
+      "key": "18-04",
+      "method": "current",
+      "cutoff": "2026-12-28T10:01:00+09:00",
+      "calculated_at": "2026-12-28T09:48:44.583836+09:00",
+      "fingerprint": "f7f6e86e12ef8435c791e77d7336228babc1806e061218564ad17aa7cfee9231",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
+    },
+    "flexible_market_trifecta/18-04/1001.json#previous": {
+      "id": "flexible_market_trifecta/18-04/1001.json#previous",
+      "path": "flexible_market_trifecta/18-04/1001.json",
+      "key": "18-04",
+      "method": "previous",
+      "cutoff": "2026-12-28T10:01:00+09:00",
+      "calculated_at": "2026-12-28T09:48:44.583836+09:00",
+      "fingerprint": "6c9e0cfbd3e634da60a91b243ddd2ffe65d058ddaba9ea1eab22df10f90448a0",
+      "result_status": null,
+      "first_seen_at": "2026-12-28T09:59:52.659042+09:00"
     }
   },
   "status": "PASS"
