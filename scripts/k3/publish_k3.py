@@ -144,7 +144,19 @@ def compact_orders(pairs,third,k,probs,prices,prior=()):
     market=sorted(pool,key=lambda x:prices[x]) if prices else pool
     joint=sorted(pool,key=lambda x:pool.index(x)+market.index(x))
     balanced=unique(k+swapped+joint[:4]+tail)
-    return {'xLean':lean,'xConsensus':balanced,'xThirdBase':base,'xCompact':compact,'xWide':extend(5),'xFive':five}
+    # Use consensus support only when the combined probability is at least 30%.
+    # Keep K3 first. If absent, use the strongest model triple and test the
+    # next unrepresented choice only when it starts with boat 1.
+    backed=joint[:1] if sum(probs[x] for x in joint[:4])>=.30 else []
+    occupied=unique(lean+backed)[:3]
+    reserve=[]
+    if not k:
+        other=next(x for x in pool if x not in occupied)
+        if other[0]=='1':
+            reserve=[other]
+    guard=unique((k or pool[:1])+reserve+backed+lean)[:2]
+    assert 1<=len(guard)<=2
+    return {'xGuard':guard,'xLean':lean,'xConsensus':balanced,'xThirdBase':base,'xCompact':compact,'xWide':extend(5),'xFive':five}
 
 def decide(o,kind,v,counts):
     venue=[Counter(c) for c in model['venue'].get(v,[{}, {}, {}])]
@@ -224,7 +236,7 @@ def publish(day):
                 logs[m,v].append((r['settled'],h))
             if row.get('done'):continue
             for name,(p,u) in decide(o,r['kind'],v,counts).items():
-                if name in ('pairThird','pairCover','K3cross','xThirdBase','xCompact','xWide','xFive','xLean','xConsensus') and time.time()>=cut-120:continue
+                if name in ('pairThird','pairCover','K3cross','xThirdBase','xCompact','xWide','xFive','xLean','xConsensus','xGuard') and time.time()>=cut-120:continue
                 if p or u:
                     row['methods'].setdefault(name,dict(p=p,u=u,m=m,at=int(time.time()),live=time.time()<cut-120))
         if now>=cut-300:row['done']=True
@@ -239,6 +251,8 @@ def publish(day):
             if u and r['trio'] is None:continue
             t=basket(r,p,u) if u else settle(r,p)
             z['result']=[int(t[4]>0),t[2],t[3]]
+    from paired_monitor import track
+    track(data,path.parent.parent)
     path.write_text(json.dumps(data,separators=(',',':'),sort_keys=True,allow_nan=False))
     print(day,len(rows),len(data['races']),Counter(n for x in data['races'].values() for n in x['methods']))
 if __name__=='__main__':publish(sys.argv[1])

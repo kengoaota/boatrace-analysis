@@ -4,7 +4,7 @@ from x20_replay_cash import summary
 
 day='2026-12-28'
 saved=json.loads((Path('published')/day/'x20.json').read_text())['races']
-scores={k:[] for k in ('xThirdBase','xCompact','xWide','xFive','xLean','xConsensus')}
+scores={k:[] for k in ('xThirdBase','xCompact','xWide','xFive','xLean','xConsensus','xGuard')}
 for r in json.loads(json.dumps(run(day))):
     m=saved[r['k']]['methods']
     assert r['w']==saved[r['k']]['win']
@@ -16,4 +16,4 @@ for r in json.loads(json.dumps(run(day))):
         scores[key].append(settle(r,p))
 totals={k:summary(rows)[:6] for k,rows in scores.items()}
 print('Regression',totals)
-assert totals=={"xLean":[180,23,12.78,28500,50020,21520],"xConsensus":[180,64,35.56,93000,101770,8770],"xThirdBase":[180,54,30,127000,76620,-50380],"xCompact":[180,66,36.67,98700,106650,7950],"xWide":[180,68,37.78,115700,111320,-4380],"xFive":[180,52,28.89,90000,59240,-30760]}
+assert totals=={"xGuard":[180,25,13.89,28600,40840,12240],"xLean":[180,23,12.78,28500,50020,21520],"xConsensus":[180,64,35.56,93000,101770,8770],"xThirdBase":[180,54,30,127000,76620,-50380],"xCompact":[180,66,36.67,98700,106650,7950],"xWide":[180,68,37.78,115700,111320,-4380],"xFive":[180,52,28.89,90000,59240,-30760]}

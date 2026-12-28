@@ -63,6 +63,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /${{ steps.clock.outputs.day }}/x20.json
+            /x20-paired.json
       - run: |
           python -m venv .solver
           .solver/bin/python -m pip install --quiet numpy==2.3.3
@@ -91,6 +92,9 @@ jobs:
               fi
               .solver/bin/python publish_k3.py "$day"
               git -C published add --sparse "$day/x20.json"
+              if [[ -f published/x20-paired.json ]]; then
+                git -C published add --sparse x20-paired.json
+              fi
               if ! git -C published diff --cached --quiet; then
                 git -C published commit -qm "Freeze K3 forecasts and grade published tickets $day"
                 git -C published push origin HEAD:x20-production
