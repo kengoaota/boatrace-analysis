@@ -44,7 +44,7 @@ def augment(obs,kind,pred,e):
     protect=e['extra']
     primary=[] if protect and len(k)==1 else k[:1]
     assert primary+protect==k
-    e['basket']={'ordered':(k,[]),'trio':([],e.get('t_K3',unique([''.join(sorted(p)) for p in k]))),
+    e['basket']={'ordered':(k,[]),'trio':([],unique([''.join(sorted(p)) for p in k])),
        'firstAsTrio':(protect,primary),'tailAsTrio':(primary,protect),
        'earlyAsTrio':(protect,primary) if not e.get('history') else (k,[]),
        'splitTwo':(protect,primary) if len(k)>1 else (k,[]),
@@ -52,7 +52,8 @@ def augment(obs,kind,pred,e):
        'splitStrong':(protect,primary) if e['agree'] else (k,[]),
        'hedgePruned':(k,e['pruned'])}
     for m,(a,b) in e['basket'].items():
-        assert len(a)+len(b)==len(k)+int(m=='hedgePruned' and diff)
+        cost=len({tuple(sorted(p)) for p in k}) if m=='trio' else len(k)+int(m=='hedgePruned' and diff)
+        assert len(a)+len(b)==cost,(m,a,b,k)
     q=e['K'][0]
     e['hasQuote']=bool(obs['od3'])
     e['priceGate']=e['K'] if obs['od3'] else k
