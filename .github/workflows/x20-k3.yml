@@ -14,7 +14,7 @@ permissions:
   contents: write
 concurrency:
   group: x20-k3-publish
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 jobs:
   publish:
     runs-on: ubuntu-latest

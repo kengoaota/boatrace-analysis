@@ -131,6 +131,22 @@ def decide(o,kind,v,counts):
         probs={i:sum(a for p,a in fit[2].items() if p[-1]==i) for i in '123456'}
         tickets['third']=[w.order(probs)[:2],[]]
         tickets['X20']=[w.order(fit[1])[:5],[]]
+        # Conditional third for each exacta. Ranking P(abc) within ab
+        # is equivalent to ranking P(c | ab); no final odds or outcome.
+        conditional=[];coverage=[]
+        for pair in tickets['X20'][0]:
+            possible=[pair+i for i in '123456' if i not in pair]
+            ranked=sorted(possible,key=lambda x:(-fit[2][x],x))
+            prior=o['t'] or []
+            extra=[x for x in ranked if x[2] not in tickets['third'][0] and x[2] not in prior]
+            coverage.extend(list(dict.fromkeys(ranked[:1]+extra+ranked))[:2])
+            if o['od3'] and ranked[0][2] in prior:
+                value=sorted(ranked,key=lambda x:-fit[2][x]*o['od3'][x]**.5)
+                ranked=list(dict.fromkeys(ranked[:1]+value))
+            conditional.extend(ranked[:2])
+        assert len(set(conditional))==10
+        tickets['pairThird']=[conditional,[]]
+        tickets['pairCover']=[coverage,[]]
         mass=[];total=0
         for p in w.order(fit[1]):
             mass.append(p);total+=fit[1][p]
@@ -145,6 +161,8 @@ def decide(o,kind,v,counts):
         k=d['K3']
         tickets['priceGate']=[d['K'] if o['od3'] else k,[]]
         tickets['trio']=[[],list(dict.fromkeys(''.join(sorted(x)) for x in k))]
+        if 'third' in tickets:
+            tickets['K3cross']=[list(dict.fromkeys(k+[x[0]+x[2]+x[1] for x in k if x[1] in tickets['third'][0]])),[]]
         primary=[] if d['extra'] and len(k)==1 else k[:1]
         tickets['firstAsTrio']=[d['extra'],[''.join(sorted(x)) for x in primary]]
         tickets['splitStrong']=tickets['firstAsTrio'] if d['agree'] else tickets['K3']
@@ -177,6 +195,7 @@ def publish(day):
                 logs[m,v].append((r['settled'],h))
             if row.get('done'):continue
             for name,(p,u) in decide(o,r['kind'],v,counts).items():
+                if name in ('pairThird','pairCover','K3cross') and time.time()>=cut-120:continue
                 if p or u:
                     row['methods'].setdefault(name,dict(p=p,u=u,m=m,at=int(time.time()),live=time.time()<cut-120))
         if now>=cut-300:row['done']=True
