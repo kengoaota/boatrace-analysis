@@ -156,13 +156,14 @@ def publish(day):
     path.parent.mkdir(parents=True,exist_ok=True)
     data=json.loads(path.read_text()) if path.exists() else dict(day=day,version=1,races={})
     logs=defaultdict(list)
-    rows=run(day)
+    rows=json.loads(json.dumps(run(day),allow_nan=False))
     for r in rows:
         k,v,cut=r['k'],r['v'],r['cut']
         if now<cut-480:continue
         row=data['races'].setdefault(k,dict(cut=cut,methods={}))
         if row['cut']!=cut:continue
         for m,o in r['windows'].items():
+            m=int(m)
             a=o['decision']
             if now<a:continue
             prior=[x for t,x in logs[m,v] if t<=a]
