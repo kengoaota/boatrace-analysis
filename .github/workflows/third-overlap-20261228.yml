@@ -35,7 +35,13 @@ jobs:
               market=g.get('inputs',{}).get('market_odds_used') or g.get('odds_used') or str(g.get('selection_mode')).startswith('roi_')
               ranked=(g.get('roi_ranked_boats') or g.get('balanced_ranked_boats')) if market else None
               if not ranked and isinstance(g.get('probabilities'),dict):ranked=sorted(g['probabilities'],key=lambda b:(-g['probabilities'][b],int(b)))
-              old=list(map(str,(ranked or g['ranked_boats'])[:3]))
+              if not ranked:ranked=g.get('ranked_boats') or g.get('candidates') or ([g['candidate']] if g.get('candidate') else [])
+              if not ranked:
+                  import itertools
+                  prob=collections.Counter()
+                  for (_,_,i),p in zip(itertools.permutations('123456',3),g['probabilities']):prob[i]+=p
+                  ranked=sorted(prob,key=lambda i:(-prob[i],i))
+              old=list(map(str,ranked[:3]))
               new=m['p'];w=r['win'][2]
               assert (w in new)==bool(m['result'][0]) and len(new)==2
               rows.append((k,old,new,w))
