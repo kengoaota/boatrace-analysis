@@ -20,9 +20,10 @@ def options(arg):
     fixed=sel['lean']
     strength=sum(q[x] for x in joint[:4])
     strong=union(fixed,joint[:1] if strength>=.30 else [])[:3]
-    assert strong==sel['onestrong']
+    assert strong==sel['onestrong'][:3]
     def add(base,more):return union(base,more)[:3]
-    out={name:out[name] for name in ('lean','balanced','compact','k','onestrong','hedge','fill2','fill3')}
+    out={name:sel[name] for name in ('lean','balanced','compact','k','onestrong')}
+    out.update(strong=strong,hedge=add(fixed,joint[:2]),fill2=union(src,joint)[:2],fill3=union(src,joint)[:3])
     conditions={'always':True,'noK':not k,'low':sum(q[x] for x in fixed)<.10,
         'missing':not od,'book':bool(od),'thin':len(fixed)==1,'price':bool(od) and min(od.values())<=10,
         'stiff':strength>=.30,'open':strength<.30,'common':len(set(pool[:4])&set(fav[:4]))>=3}
