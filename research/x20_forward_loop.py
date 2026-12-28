@@ -18,6 +18,10 @@ METHODS=MAIN+FITTED
 EXACT=['pairs','flip','trained2','blend5','value5','pool','mix']
 
 def candidates(obs,kind,pred,e):
+    if any(obs[k] for k in ('entry','ex','od2','od3')):
+        e['marginal3']=order({i:sum(a for p,a in pred[2].items() if p[-1]==i) for i in '123456'})[:2]
+        e['prod2']=order(pred[1])[:5]
+        e['prior3']=obs['t'] or []
     slots.enrich(obs,kind,pred,e)
     if e.get('pairs'):
         # No final odds. A/B market fallback remains the original model.
@@ -329,6 +333,15 @@ def main():
         for m in w.MINUTES:
             e=out[m][r['day'],r['k']]
             e.update(refund=refund,trio=r.get('trio'),void3=r.get('trio')==0)
+    for tag,part in [('old',lambda e:e['day']<=LIMIT),('new',lambda e:e['day']>LIMIT)]:
+        trials=[e for e in freeze(out,'marginal3') if part(e)]
+        both=[e for e in trials if len(e['prior3'])==2]
+        paired=[e for e in trials if len(e['pairs'])==5]
+        emit('productionAudit_'+tag,dict(
+            third=[len(trials),sum(e['w'][2] in e['marginal3'] for e in trials)],
+            pairedThird=[len(both),*[sum(e['w'][2] in e[t] for e in both) for t in ('prior3','marginal3')]],
+            exacta=summary([settle(e,e['prod2']) for e in trials]),
+            matched={t:summary([settle(e,e[t]) for e in paired]) for t in ('pairs','prod2')}))
     z=freeze(out,'ref')
     select(z)
     old=[e for e in z if e['day']<=LIMIT]
