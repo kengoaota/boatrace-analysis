@@ -9,7 +9,7 @@ import x20_forward_loop as f
 from x20_windows_20261228 import summary,settle,emit,score,order
 DAY='2026-12-28'
 BASE=['ref','A','C','D','K','K3','A3']
-TRIAL=['plus12','plus23','adjacent','box','rerank','best2','keepAgree','keepVote3','keepEV','keepStrong']
+TRIAL=['priceGate','plus12','plus23','adjacent','box','rerank','best2','keepAgree','keepVote3','keepEV','keepStrong']
 WIDTH=['p8','p9','p10','mass75','mass80','mass85','floor3','market80']
 def unique(xs):return list(dict.fromkeys(xs))
 def allorders(x):return sorted(''.join(p) for p in permutations(x))
@@ -40,7 +40,22 @@ def augment(obs,kind,pred,e):
     diff=e['K']!=k
     assert not diff or (e.get('history') and len(e['K'])==2 and k==e['K'][1:])
     e['pruned']=e['K'][:1] if diff else []
+    # (ordered, unordered). Fixed spend for all switches. Hedge is a separate, extra-cost benchmark.
+    protect=e['extra']
+    primary=[] if protect and len(k)==1 else k[:1]
+    assert primary+protect==k
+    e['basket']={'ordered':(k,[]),'trio':([],e.get('t_K3',unique([''.join(sorted(p)) for p in k]))),
+       'firstAsTrio':(protect,primary),'tailAsTrio':(primary,protect),
+       'earlyAsTrio':(protect,primary) if not e.get('history') else (k,[]),
+       'splitTwo':(protect,primary) if len(k)>1 else (k,[]),
+       'splitWeak':(protect,primary) if not e['agree'] else (k,[]),
+       'splitStrong':(protect,primary) if e['agree'] else (k,[]),
+       'hedgePruned':(k,e['pruned'])}
+    for m,(a,b) in e['basket'].items():
+        assert len(a)+len(b)==len(k)+int(m=='hedgePruned' and diff)
     q=e['K'][0]
+    e['hasQuote']=bool(obs['od3'])
+    e['priceGate']=e['K'] if obs['od3'] else k
     e['keepAgree']=e['K'] if e['agree'] else k
     e['keepVote3']=e['K'] if e.get('vote')==3 else k
     e['keepEV']=e['K'] if obs['od3'] and obs['od3'][q]*pred[2][q]>=1 else k
@@ -65,7 +80,9 @@ def read_cash(e):
             y=re.sub('[^0-9]','',c[2])
             if len(w)==len(set(w))==3 and y:rows[c[0]].add((w,int(y)))
     if rows['3連単']!={(e['w'],e['pay'])}:return None,'mismatch'
-    if len(rows['3連複'])!=1:return None,'ambiguous'
+    if len(rows['3連複'])!=1:
+        emit('exception_'+e['day']+'_'+e['k'],[e['w'],e['pay'],[row for tab in doc.get('tables',[]) for row in tab if row and '3連' in str(row[0])]])
+        return None,'ambiguous'
     x,pay=next(iter(rows['3連複']))
     if sorted(x)!=sorted(e['w']) or pay<=0:return None,'conflict'
     return pay,'verified'
@@ -79,6 +96,41 @@ def analyze(z,tag):
     unordered={m:trio(m) for m in BASE+['keepAgree','keepVote3','keepEV','keepStrong']}
     assert unordered['K3'][1]==score(valid,'box')['box'][1]
     emit('trio_'+tag,unordered)
+    mixed={}
+    for m in valid[0]['basket'] if valid else []:
+        cash=[];multi=0;swapped=0
+        for e in valid:
+            a,b=e['basket'][m]
+            pay=e['pay'] if e['w'] in a else 0
+            pay3=e['trio'] if any(sorted(p)==sorted(e['w']) for p in b) else 0
+            cash.append((e['day'],e['v'],100*(len(a)+len(b)),pay+pay3))
+            multi+=int(pay>0 and pay3>0)
+            swapped+=int(bool(b))
+        s=summary(cash)
+        by=Counter()
+        for day,v,c,g in cash:by[day]+=g-c
+        vals=sorted((v[3] for v in cash),reverse=True)
+        mixed[m]=dict(score=s,switched=swapped,both=multi,positiveDays=sum(v>0 for v in by.values()),
+            zero=[round(100*sum(vals[n:])/s[3],2) for n in (1,3,5,10)],noBest=s[5]-max(by.values()))
+    emit('basket_'+tag,mixed)
+    assert not valid or mixed['trio']['score']==unordered['K3']
+    for price,cond in [('full',lambda e:e['hasQuote']),('missing',lambda e:not e['hasQuote'])]:
+        a=[e for e in z if cond(e)]
+        emit('price_'+tag+'_'+price,score(a,'K K3 pruned priceGate'))
+    if tag in ['all','new','six','modern']:
+        for day in sorted(set(e['day'] for e in valid)):
+            g=[e for e in valid if e['day']==day]
+            emit('same_'+tag+'_'+day,score(g,'K3 K priceGate'))
+        for v in sorted(set(e['v'] for e in valid)):
+            g=[e for e in valid if e['v']==v]
+            def pg(k):
+                a=[]
+                for e in g:
+                    p,b=e['basket'][k]
+                    cash=(e['pay'] if e['w'] in p else 0)+(e['trio'] if any(sorted(x)==sorted(e['w']) for x in b) else 0)
+                    a.append((e['day'],v,100*(len(p)+len(b)),cash))
+                return summary(a)
+            emit('basketVenue_'+tag+'_'+v,{k:pg(k) for k in mixed})
     emit('orderedOnVerified_'+tag,score(valid,'K K3 box'))
     diff=[e for e in z if e['pruned']]
     emit('change_'+tag,score(diff,'K K3 pruned keepAgree keepVote3 keepEV keepStrong'))
@@ -92,7 +144,7 @@ def analyze(z,tag):
         emit('prune_'+tag,{k:score([e for e in diff if test(e)],'pruned')['pruned'] for k,test in [
            ('quotes',lambda e:e['od3']),('missing',lambda e:not e['od3']),('agree',lambda e:e['agree']),
            ('two_votes',lambda e:e.get('vote')==2),('three_votes',lambda e:e.get('vote')==3)]})
-        for k in ['K','K3','keepAgree','keepVote3','keepEV','keepStrong','box','rerank']:
+        for k in ['K','K3','priceGate','keepAgree','keepVote3','keepEV','keepStrong','box','rerank']:
             stakes=[settle(e,e[k]) for e in z]
             gross=sorted([s[3] for s in stakes],reverse=True)
             spent=sum(s[2] for s in stakes)
@@ -132,5 +184,10 @@ def main():
     digest=hashlib.sha256(json.dumps(sorted(ledger),separators=(',',':')).encode()).hexdigest()
     emit('ledgerHash',digest)
     emit('today',[row+[e['trio']] for row,e in zip(ledger,new)])
+    before=json.loads(Path('research/results/x20_forward_loop_20261228.json').read_text())['record_'+DAY]
+    for k,m,b,source,ref,a,c,d,v,t,win,ret in before:
+        row=next(x for x in ledger if x[0]==k)
+        assert row[:10]==[k,m,source,b,ref,a,c,d,v,t] and row[-2:]==[win,ret]
+    emit('verifiedPrior',len(before))
     emit('complete',True)
 if __name__=='__main__':main()
