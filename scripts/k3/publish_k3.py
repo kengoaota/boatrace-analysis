@@ -120,6 +120,23 @@ w=f.w
 model=json.loads(Path('x20weights.json').read_text())
 weights=[w.np.array(v) for v in model['weights']]
 
+def compact_orders(pairs,third,k,probs,prices):
+    """Rank legal triples within five exactas; no settlement inputs."""
+    def unique(xs):
+        return list(dict.fromkeys(xs))
+    pool=sorted([ab+c for ab in pairs for c in '123456' if c not in ab],
+                key=lambda x:(-probs[x],x))
+    assert len(set(pool))==20
+    base=[ab+c for ab in pairs for c in third if c not in ab]
+    swapped=[x[0]+x[2]+x[1] for x in k if x[1] in third]
+    def extend(n):
+        core=unique(k+swapped+pool[:n])
+        tail=[x for x in pool if x not in core and prices.get(x,0)>=50 and x[2] not in third]
+        return core+tail[:1]
+    by_value=sorted(pool,key=lambda x:-probs[x]*prices.get(x,1)**.25)
+    five=unique(k+pool[:1]+by_value)[:5]
+    return {'xThirdBase':base,'xCompact':extend(4),'xWide':extend(5),'xFive':five}
+
 def decide(o,kind,v,counts):
     venue=[Counter(c) for c in model['venue'].get(v,[{}, {}, {}])]
     X,C=w.make_features(o,venue)
@@ -166,6 +183,9 @@ def decide(o,kind,v,counts):
         primary=[] if d['extra'] and len(k)==1 else k[:1]
         tickets['firstAsTrio']=[d['extra'],[''.join(sorted(x)) for x in primary]]
         tickets['splitStrong']=tickets['firstAsTrio'] if d['agree'] else tickets['K3']
+    if 'X20' in tickets:
+        compact=compact_orders(tickets['X20'][0],tickets['third'][0],d.get('K3',[]),fit[2],o['od3'] or {})
+        tickets.update({name:[p,[]] for name,p in compact.items()})
     return tickets
 
 def publish(day):
@@ -195,7 +215,7 @@ def publish(day):
                 logs[m,v].append((r['settled'],h))
             if row.get('done'):continue
             for name,(p,u) in decide(o,r['kind'],v,counts).items():
-                if name in ('pairThird','pairCover','K3cross') and time.time()>=cut-120:continue
+                if name in ('pairThird','pairCover','K3cross','xThirdBase','xCompact','xWide','xFive') and time.time()>=cut-120:continue
                 if p or u:
                     row['methods'].setdefault(name,dict(p=p,u=u,m=m,at=int(time.time()),live=time.time()<cut-120))
         if now>=cut-300:row['done']=True

@@ -85,6 +85,10 @@ jobs:
             git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- "$day/" > changes.txt
             cp changes.txt side.txt
             if [[ -f live-snapshot/live/$day/schedule.json ]]; then
+              if [[ "$day" == 2026-12-28 && ! -e .checked-compact && -f published/$day/x20.json ]]; then
+                .solver/bin/python verify_compact.py
+                touch .checked-compact
+              fi
               .solver/bin/python publish_k3.py "$day"
               git -C published add --sparse "$day/x20.json"
               if ! git -C published diff --cached --quiet; then
