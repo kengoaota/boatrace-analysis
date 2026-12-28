@@ -8,7 +8,8 @@ from collections import Counter,defaultdict
 import json,gzip,hashlib,numpy as np
 import x20_slot_study_20261228 as slots
 import x20_windows_20261228 as w
-from x20_windows_20261228 import score,summary,settle,emit,order
+from x20_windows_20261228 import emit,order
+from x20_replay_cash import score,summary,settle,check_cash,basket
 LIMIT='2026-12-27'
 MAIN=['ref','A','C','D','hybrid','known','consist','noExtra','extraOnly','earlyOnly','lateOnly']
 RULES=list(product('ACD','CD',('all','none','warm','hist','priced','agree')))
@@ -149,11 +150,12 @@ def risk(z,ms):
         cost,gross=amounts[idx].sum(1).T
         net=np.cumsum(st[:,1]-st[:,0])
         dd=np.maximum.accumulate(np.r_[0,net])[1:]-net
-        win=np.sort(st[:,1])[::-1]
+        win=np.sort([settle(e,e[m])[4] for e in z])[::-1]
+        refunded=st[:,1].sum()-win.sum()
         result[m]=dict(days_up=int((amounts[:,1]>amounts[:,0]).sum()),dd=int(max(dd)),
-            zero=[round(float(100*win[i:].sum()/st[:,0].sum()),2) for i in [1,3,5,10]],
+            zero=[round(float(100*(win[i:].sum()+refunded)/st[:,0].sum()),2) for i in [1,3,5,10]],
             ci=np.percentile(100*gross/cost,[2.5,97.5]).round(2).tolist(),
-            cap5000=round(float(100*np.minimum(win,5000).sum()/st[:,0].sum()),2))
+            cap5000=round(float(100*(np.minimum(win,5000).sum()+refunded)/st[:,0].sum()),2))
     return result
 def compare(z,tag):
     ms=['ref','A','C','D','hybrid','known','gain','robust','local','active']
@@ -197,7 +199,7 @@ def second(z,tag):
             for v in sorted(set(e['v'] for e in z)):
                 rows=[settle(e,e[key]) for e in z if e['v']==v]
                 scorev=summary(rows)
-                st+=scorev[3];pay+=scorev[4];prof.append(scorev[5]);big+=max(r[3] for r in rows)
+                st+=scorev[3];pay+=scorev[4];prof.append(scorev[5]);big+=max(r[4] for r in rows)
             emit('venueRisk_'+tag+'_'+key,[len(prof),sum(x>0 for x in prof),max(prof,default=None),round(100*(pay-big)/st,2) if st else None])
 
 
@@ -227,13 +229,13 @@ def audit(z,tag):
     for i,m in enumerate(LOCK):
         delta=byday[:,i]-byday[:,0]
         pair=delta[idx].sum(1)
-        top=sum(max(st(e,m)[3] for e in z if e['v']==v) for v in vs)
-        big=sum(max(st(e,m)[3] for e in z if e['day']==d) for d in days)
+        top=sum(max(st(e,m)[4] for e in z if e['v']==v) for v in vs)
+        big=sum(max(st(e,m)[4] for e in z if e['day']==d) for d in days)
         cost,gross=sums(z,[m])[m][3:5]
-        best5=sorted([st(e,m)[3] for e in z],reverse=True)[:5]
+        best5=sorted([st(e,m)[4] for e in z],reverse=True)[:5]
         diff=byvenue[:,i]-byvenue[:,0]
         batch=[(int(len(part)),sums(part,[m])[m][6]) for part in ([e for e in z if e['day'] in days[start:start+7]] for start in range(0,len(days),7))]
-        omit=np.array([st(e,m)[3] for e in z if len(e[m])==2])
+        omit=np.array([st(e,m)[4] for e in z if len(e[m])==2])
         emit('rob_'+tag+'_'+m,dict(venueUp=int((byvenue[:,i]>0).sum()),venueCount=len(vs),days=len(days),
               dayPlus=int((delta>0).sum()),venuePlus=int((diff>0).sum()),netExBestDay=int(byday[:,i].sum()-byday[:,i].max()),
               netExBestVenue=int(byvenue[:,i].sum()-byvenue[:,i].max()),withoutBestDayGain=int(delta.sum()-delta.max()),
@@ -261,16 +263,17 @@ def blocked(z,tag):
     vx=rng.integers(len(V),size=(12000,len(V)))
     dd=[];vv=[];report={}
     for m in WATCH:
-        a=np.array([[100*len(e[m]),e['pay'] if e['w'] in e[m] else 0] for e in z])
+        b=np.array([settle(e,e[m])[2:6] for e in z])
+        a=b[:,:2]
         day=np.array([a[[i for i,e in enumerate(z) if e['day']==k]].sum(0) for k in days])
         ven=np.array([a[[i for i,e in enumerate(z) if e['v']==k]].sum(0) for k in V])
         def intervals(M,x,store):
             s,g=M[x].sum(1).T
             store.append(g-s)
             return [np.percentile(100*g/s,[2.5,97.5]).round(2).tolist(),np.percentile(g-s-store[0],[2.5,97.5]).round(2).tolist()]
-        hits=(a[:,1]>0).sum()
+        hits=(b[:,2]>0).sum()
         s,g=a.sum(0)
-        zero10=round(float(100*np.sort(a[:,1])[:-10].sum()/s),2)
+        zero10=round(float(100*(np.sort(b[:,2])[:-10].sum()+b[:,3].sum())/s),2)
         def omit(M):
             best=np.argmax(M[:,1]-M[:,0])
             return int(g-s-M[best,1]+M[best,0])
@@ -288,8 +291,23 @@ def blocked(z,tag):
                 and min(row['block'][1][0],row['venue'][1][0])>0):ready.append(m)
         emit('review_signal',dict(days=n,n=len(z),places=len(V),ready=ready))
 
+def supplemental(z):
+    # Exploratory only. Keep the seven registered comparison methods intact.
+    ret=defaultdict(list)
+    for e in z:
+        k=e['K3']
+        ret['priceGate'].append(settle(e,e['K'] if e['od3'] else k))
+        if e.get('trio') is None:continue
+        primary=[] if e['extra'] and len(k)==1 else k[:1]
+        assert primary+e['extra']==k
+        ret['ordered'].append(settle(e,k))
+        ret['trio'].append(basket(e,[],list(dict.fromkeys(''.join(sorted(x)) for x in k))))
+        ret['firstAsTrio'].append(basket(e,e['extra'],primary))
+        ret['splitStrong'].append(basket(e,e['extra'],primary) if e['agree'] else settle(e,k))
+    return {name:summary(b) for name,b in ret.items()}
+
 def main():
-    assert w.checks()
+    assert w.checks() and check_cash()
     rows=w.get_rows()
     manifest=json.loads(Path('forward-manifest.json').read_text())
     for day,x in sorted(manifest.items()):
@@ -302,13 +320,24 @@ def main():
     w.choose_challengers=candidates
     w.MINUTES=(8,7,5,2)
     out=w.replay(sorted(rows,key=lambda e:e['cut']))
+    # Join refund lanes only after all odds snapshots have produced decisions.
+    # Earlier inputs stay byte-identical to the original benchmarks.
+    lanes=json.loads((Path(__file__).parent/'x20_refund_lanes_20261227.json').read_text())
+    for r in rows:
+        refund=lanes.get(r['day']+'/'+r['k'],'') if r['day']<=LIMIT else r.get('refund','')
+        assert not set(refund).intersection(r['w'])
+        for m in w.MINUTES:
+            e=out[m][r['day'],r['k']]
+            e.update(refund=refund,trio=r.get('trio'),void3=r.get('trio')==0)
     z=freeze(out,'ref')
     select(z)
     old=[e for e in z if e['day']<=LIMIT]
     future=[e for e in z if e['day']>LIMIT]
-    assert sums(old)['C'][:6]==[2472,338,13.67,323900,422210,98310]
-    assert sums(old)['A'][:6]==[2472,242,9.79,323900,437030,113130]
-    assert sums(old)['ref'][:6]==[2472,258,10.44,407100,489810,82710]
+    assert sums(old)['C'][:6]==[2472,338,13.67,323900,426010,102110]
+    assert sums(old)['A'][:6]==[2472,242,9.79,323900,440430,116530]
+    assert sums(old)['ref'][:6]==[2472,258,10.44,407100,493810,86710]
+    assert sums(old,['K3'])['K3']==[2472,309,12.5,285900,400100,114200,139.94,123.62,19,3000]
+    emit('settlement_columns','races,hits,hit_pct,stake,gross_including_refunds,net,roi_pct,zero3_pct,days,refund_yen')
     compare(old,'past');compare(future,'new')
     for tag,a in [('past',old),('modern',[e for e in old if e['form']=='known']),
                   ('six',[e for e in old if e['source']==w.FALLBACK]),('explicit',[e for e in old if e['dual']]),
@@ -354,5 +383,8 @@ def main():
         emit('ledgerHash_'+day,digest)
         assert not x.get('ledger') or x['ledger']==digest,(day,'changed ledger')
         emit('watch_'+day,sums(g,WATCH))
+        emit('refunds_'+day,{e['k']:e['refund'] for e in g if e['refund']})
+        emit('supplemental_'+day,supplemental(g))
+    emit('supplemental_prospective',supplemental([e for e in future if e['day']>'2026-12-28']))
     emit('complete',True)
 if __name__=='__main__':main()

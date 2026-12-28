@@ -8,6 +8,19 @@ from x20_preflight import from_x20
 from timing_deep_20261227 import committed
 from datetime import datetime
 
+from x20_replay_cash import refund_lanes
+import unicodedata,re
+def trio_cash(raw,w):
+    prizes=set()
+    for table in raw.get('tables',[]):
+        for row in table:
+            c=[unicodedata.normalize('NFKC',str(x)).strip() for x in row]
+            if len(c)<3 or c[0]!='3連複':continue
+            yen=re.sub('[^0-9]','',c[2])
+            if c[1]=='不成立' and yen=='100':return 0
+            if sorted(re.findall('[1-6]',c[1]))==sorted(w) and yen:prizes.add(int(yen))
+    return next(iter(prizes)) if len(prizes)==1 else None
+
 def run(part):
     times={}
     for line in Path('side.txt').read_text().splitlines():
@@ -36,6 +49,8 @@ def run(part):
             else:flags['mismatch']+=1
         settle=r['available']
         row=dict(day=day,v=v,k=k,w=item['w'],pay=item['pay'],pay2=item['pay2'],cut=cut.timestamp(),settled=settle if math.isfinite(settle) else None,kind=item['kind'],windows={})
+        row['refund']=item['refund']
+        row['trio']=item['trio']
         for m in (10,8,7,5,2):
             dt=cut-timedelta(minutes=m);a=dt.timestamp()
             ax=next((ax for at,ax in r['axs'] if ax and at<=a),None)
@@ -76,7 +91,9 @@ def recent(target):
    if len(wins)!=1 or not two or len(two)!=1:counts['nonunique_or_missing']+=1;continue
    w=next(iter(wins));pair=tuple(map(int,w[:2]))
    if pair not in two:counts['inconsistency']+=1;continue
-   if refund:counts['refund_flag']+=1;continue
+   refund=refund_lanes(raw)
+   assert not set(refund).intersection(w)
+   if refund:counts['refund_flag']+=1
    counts['settled']+=1
    def src(folder,fn):return get(f'{day}/{folder}/{k}/{rev}/{fn}.json',cut,k)
    g,gc=src('predictions','G_independent_positions')
@@ -94,7 +111,7 @@ def recent(target):
    if t:counts['third_'+kind]+=1
    counts['strict_x']+=bool(pairs)
    counts['joint']+=bool(pairs and ax and t)
-   events.append(dict(day=day,v=k[:2],k=k,cut=cut,at=at,ax=ax,t=t,kind=kind,pairs=pairs,w=w,pay=wins[w],pay2=two[pair],refund=refund))
+   events.append(dict(day=day,v=k[:2],k=k,cut=cut,at=at,ax=ax,t=t,kind=kind,pairs=pairs,w=w,pay=wins[w],pay2=two[pair],refund=refund,trio=trio_cash(raw,w)))
  return events,counts
 
 
