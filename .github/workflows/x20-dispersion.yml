@@ -1,0 +1,50 @@
+name: Five-method dispersion audit
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths: ['.github/workflows/x20-dispersion.yml','research/x20_dispersion*.py']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: research
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 01619f27bfd1eb3301b073426980451ec136118e
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/2026-12-*/schedule.json
+            /live/2026-12-*/results/
+            /live/2026-12-*/exacta_reference/
+      - uses: actions/checkout@v4
+        with:
+          ref: 92e40083c664a5fcdb45234b860694673428f9ab
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2026-12-*/exacta_x20_predictions/
+            /2026-12-*/x20_predictions/
+      - uses: actions/checkout@v4
+        with:
+          ref: 163654417304cea2e05079a55d22b4df2235aa54
+          path: third-snapshot
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /2026-12-*/x20.json
+      - name: Audit latest snapshot visibility
+        run: |
+          set -eu
+          for checkout in live-snapshot ind-snapshot; do
+            git -C "$checkout" fetch --no-tags --filter=blob:none --shallow-since=2026-11-29T00:00:00Z origin "$(git -C "$checkout" rev-parse HEAD)"
+          done
+          git -C ind-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- '2026-12-*/exacta_x20_predictions/*' '2026-12-*/x20_predictions/*' > changes.txt
+          git -C live-snapshot log --first-parent --format='@%ct' --name-only --no-renames -- 'live/2026-12-*/exacta_reference/*' > settlements.txt
+      - name: Evaluate all available race cards
+        run: python research/x20_dispersion.py
