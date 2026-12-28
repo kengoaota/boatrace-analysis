@@ -22,6 +22,13 @@ def candidates(obs,kind,pred,e):
         # No final odds. A/B market fallback remains the original model.
         e['pool']=list(dict.fromkeys(e['flip'][:3]+e['trained2']+e['flip']))[:5]
         e['mix']=list(dict.fromkeys(e['trained2'][:3]+e['flip']+e['trained2']))[:5]
+        pair=order(pred[1])
+        for j in (1,3,5,7,8,10,12):
+            e['p'+str(j)]=pair[:j]
+        e['oneFlip']=e['flip'][:1]
+        e['both']=list(dict.fromkeys(e['flip']+e['trained2']))
+        e['swapAll']=list(dict.fromkeys(e['pairs']+[p[::-1] for p in e['pairs']]))
+        e['reverseAdd']=list(dict.fromkeys(e['trained2']+[p[::-1] for p in e['trained2']]))
     if not e.get('ref'):return
     hist=e.get('history',False)
     a=e['ref']
@@ -48,6 +55,34 @@ def candidates(obs,kind,pred,e):
     allow=dict(all=True,none=False,warm=not hist,hist=hist,priced=bool(e['q']),agree=e['agree'])
     e['grid']=[([head[h if hist else cold]]+(rest if allow[keep] else [])) for cold,h,keep in RULES]
 
+    # A known miss in the first 10 on Dec 28 motivated the reverse test.
+    # Keep it exploratory. Never use observed order to construct a bet.
+    old=e['base']
+    reverse=not hist and len(old)>1 and old[1]==old[0][1]+old[0][0]+old[0][2]
+    e['restore']=bool(reverse)
+    e['missedSlot']=old[1:2] if not hist else []
+    e['restoreOnly']=old[1:2] if reverse else []
+    e['mirrorA']=a if reverse else e['A']
+    e['mirrorC']=e['C']+old[1:2] if reverse else e['C']
+    e['mirrorD']=e['D']+old[1:2] if reverse else e['D']
+    e['bounded']=e['D']+old[1:2] if reverse and len(old)==2 else e['D']
+    e['keepAll']=e['D']+old[1:2] if not hist else e['D']
+    e['swapC']=list(dict.fromkeys(e['C']+[p[1]+p[0]+p[2] for p in e['C']]))
+    e['lastA']=e['A'][-1:]
+    e['lastD']=e['D'][-1:]
+    e['lastK']=e['known'][-1:]
+    e['lastK2']=e['known'][-1:] if not hist else e['known']
+    e['lastK3']=e['known'][-1:] if hist else e['known']
+    for m in ['A','C','D','known','lastK']:
+        e['project'+m]=list(dict.fromkeys(p[:2] for p in e[m]))
+    e['lastThird']=[e['known'][-1][2]]
+    e['cf']=head['C']==head['D']
+    e['regime']='hist' if hist else ('cold3' if len(a)==3 else 'cold2' if len(a)==2 else 'cold1')
+    for name in EXP:
+        assert len(e[name])==len(set(e[name]))>0,name
+
+EXP='ref A C D known mirrorA mirrorC mirrorD bounded keepAll swapC lastA extraOnly lastD lastK lastK2 lastK3'.split()
+EX2='pairs flip mix trained2 p1 p3 p5 p7 p8 p10 p12 oneFlip both swapAll reverseAdd'.split()
 def select(z):
     # 36 rules, 4 online selectors; no tuning using the current day.
     waiting=[];g=defaultdict(list)
@@ -131,6 +166,28 @@ def compare(z,tag):
                 delta=[settle(e,e[m])[3]-100*len(e[m])-settle(e,e[k])[3]+100*len(e[k]) for e in z]
                 vs.append([sum(t>0 for t in delta),sum(t<0 for t in delta),sum(delta),sum(sorted(delta)[:-3])])
             emit(tag+'_paired_'+m,vs)
+def second(z,tag):
+    emit('pass2_'+tag,sums(z,EXP+['restoreOnly','missedSlot','extra']))
+    emit('risk2_'+tag,risk(z,EXP))
+    emit('project_'+tag,sums(z,['project'+m for m in ['A','C','D','known','lastK']]))
+    if tag in ['past','modern','new']:
+        for r in ('cold1','cold2','cold3','hist'):
+            a=[e for e in z if e['regime']==r]
+            emit('reverse_'+tag+'_'+r,sums(a,['ref','D','missedSlot','restoreOnly','extra','bounded']))
+        for name in ('extra','missedSlot','restoreOnly'):
+            a=[e for e in z if e[name]]
+            emit('attribution_'+tag+'_'+name,[len(a),sum(e['w'][:2]==e[name][0][:2] for e in a),
+                sum(e['w'][2]==e[name][0][2] for e in a),sum(e['w'] in e[name] for e in a)])
+        for key in ['lastK','known','mirrorD','extraOnly','D']:
+            # Within-venue hold-one-out, and realized payout as a percentage of stake if
+            # each venue's single largest payout is zeroed but stakes are retained.
+            prof=[];st=0;pay=0;big=0
+            for v in sorted(set(e['v'] for e in z)):
+                rows=[settle(e,e[key]) for e in z if e['v']==v]
+                scorev=summary(rows)
+                st+=scorev[3];pay+=scorev[4];prof.append(scorev[5]);big+=max(r[3] for r in rows)
+            emit('venueRisk_'+tag+'_'+key,[len(prof),sum(x>0 for x in prof),max(prof,default=None),round(100*(pay-big)/st,2) if st else None])
+
 def main():
     assert w.checks()
     rows=w.get_rows()
@@ -153,6 +210,12 @@ def main():
     assert sums(old)['A'][:6]==[2472,242,9.79,323900,437030,113130]
     assert sums(old)['ref'][:6]==[2472,258,10.44,407100,489810,82710]
     compare(old,'past');compare(future,'new')
+    for tag,a in [('past',old),('modern',[e for e in old if e['form']=='known']),
+                  ('six',[e for e in old if e['source']==w.FALLBACK]),('explicit',[e for e in old if e['dual']]),
+                  ('new',future),('week1',[e for e in old if e['day']<'2026-12-16']),
+                  ('week2',[e for e in old if '2026-12-16'<=e['day']<'2026-12-23']),
+                  ('week3',[e for e in old if e['day']>='2026-12-23'])]:
+        second(a,tag)
     emit('grid',RULES)
     for n,group in [('old',old),('later',[e for e in old if e['day']>='2026-12-24']),('new',future)]:
         emit('grid_'+n,[summary([settle(e,e['grid'][i]) for e in group]) for i in range(len(RULES))])
@@ -161,7 +224,7 @@ def main():
             tri=[e for e in freeze(out,'ref',times) if keep(e)]
             emit(tag+'_time'+'_'.join(map(str,times)),sums(tri,['A','C','D']))
         exact=[e for e in freeze(out,'pairs') if keep(e)]
-        emit(tag+'_exact',sums(exact,EXACT))
+        emit(tag+'_exact',sums(exact,EX2))
     for day in manifest:
         g=[e for e in future if e['day']==day]
         n=[e for e in out[8].values() if e['day']==day]
