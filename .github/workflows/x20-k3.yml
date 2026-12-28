@@ -5,6 +5,10 @@ on:
     paths: ['.github/workflows/x20-k3.yml','scripts/k3/**']
   schedule:
     - cron: '12,42 0-13,22-23 * * *'
+  workflow_run:
+    workflows: ['BOAT RACE intraday collection','X20 dependent G-source live monitor']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,7 +18,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 360
     env:
       TZ: Asia/Tokyo
       OPENBLAS_NUM_THREADS: '1'
@@ -72,7 +76,7 @@ jobs:
             git -C "$1" fetch -q --no-tags --filter=blob:none --shallow-since="${since}T00:00:00+09:00" origin "$2" &&
             git -C "$1" reset --hard -q FETCH_HEAD
           }
-          while [[ "$(date +%F)" == "$day" && $SECONDS -lt 5100 ]]; do
+          while [[ "$(date +%F)" == "$day" && $SECONDS -lt 19800 ]]; do
             sync_snapshot live-snapshot boatrace-live &
             pid=$!
             sync_snapshot ind-snapshot research-independent-live
@@ -88,5 +92,5 @@ jobs:
                 git -C published push origin HEAD:x20-production
               fi
             fi
-            sleep 40
+            sleep 25
           done
