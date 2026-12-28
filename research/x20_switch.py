@@ -15,51 +15,39 @@ def choices(pairs,third,k,q,od,old):
        'standard':[ab+c for ab in pairs for c in third if c not in ab],
        'first2':union(k,pool[:2]),'first3':union(k,pool[:3]),'first4':union(k,pool[:4]),
        'small':union(cross,pool[:2]),'middle':union(cross,pool[:3])}
-    # fixed overlap cap, never pad with weaker choices
-    d['cap4']=core[:4];d['cap5']=core[:5]
-    d['capTail']=union(core[:4],tail)
-    d['cap3']=core[:3]
-    d['shortGap']=union(cross,pool[:2],tail)
-    d['midGap']=union(cross,pool[:3],tail)
-    d['kGap']=union(k,pool[:1],tail)
-    for label,allow in {
-        'agree':lambda x:x[2] in old,
-        'fresh':lambda x:x[2] not in old,
-        'edge':lambda x:q[x]*od[x]>=1,
-        'bounded':lambda x:od[x]<100,
-        'big':lambda x:od[x]>=100,
-        'long':lambda x:q[x]>=.015,
-        'spread':lambda x:x[:2] not in [p[:2] for p in core],
-    }.items():
-        d['tail_'+label]=core+[x for x in tail if allow(x)]
-    # Raise or lower ticket count based on concentration, not realised odds.
-    for i,floor in enumerate((.04,.05,.06)):
-        n=max(1,sum(q[x]>=floor for x in pool[:5]))
-        d['prob'+str(i)]=union(cross,pool[:n])
-        d['probGap'+str(i)]=union(cross,pool[:n],tail)
-    for cap in [3,4,5]:
-        for i,gate in enumerate((.7,.9,1.1)):
-            add=[x for x in pool[1:cap] if not od or q[x]*od[x]>=gate]
-            head=union(k,pool[:1],add)
-            d['v%d%d'%(cap,i)]=head
-            d['s%d%d'%(cap,i)]=union(head,swaps,tail)
-    # Balanced market estimates; reverse rankings and weights use 15min lines only.
+    # Re-rank leading positions by agreement with the book, then admit
+    # the same pre-race longshot at most once. Do not replace missing prices.
     fav=sorted(pool,key=lambda x:od[x]) if od else pool
+    consensus=sorted(pool,key=lambda t:pool.index(t)+fav.index(t))
     weighted=sorted(pool,key=lambda x:-q[x]*od.get(x,1)**.25)
+    filtered=[x for x in tail if q[x]>=.015 and od[x]<100]
+    sparse=[x for x in filtered if x[2] not in old]
+    d['guard']=core+filtered
+    d['prior']=core+sparse
+    d['skipDup']=union(k,pool[:4],filtered)
+    d['valueSwaps']=union(k,[x for x in swaps if od.get(x,0)*q[x]>=.8],pool[:4],filtered)
+    for label,anchor in [('c',cross),('k',k)]:
+        for n in (3,4,5):
+            cap=label+str(n)
+            d['price'+cap]=union(union(anchor,pool[:1],weighted)[:n],filtered)
+            d['merge'+cap]=union(anchor,consensus[:n],filtered)
+            d['match'+cap]=union(anchor,pool[:1],[x for x in pool[:n] if x in fav[:n]],filtered)
+            d['min'+cap]=union(anchor,pool[:1],[x for x in pool[1:n] if not od or od[x]*q[x]>=.7],filtered)
+            d['protect'+cap]=union(anchor,pool[:n],filtered)
+            d['lead'+cap]=union(anchor,pool[:1],weighted[:n],filtered)
+    # No extra exposure when model and odds differ strongly on low-probability tickets.
+    for label,head in [('defend',k),('cover',cross)]:
+        d[label]=union(head or pool[:1],filtered)
+        d[label+'2']=union(head or pool[:2],sparse)
+        d[label+'new']=union(head or pool[:2],filtered if old else [])
+        d[label+'backup']=union(head or pool[:4],filtered)
+        d[label+'rare']=union(head or pool[:1],sparse)
+        d[label+'gate']=union(head or pool[:1],filtered if k and len(k)==1 else [])
+        d[label+'pair']=union(head or pool[:1],[x for x in filtered if x[:2] not in [p[:2] for p in head]])
+    # Change breadth by the probability of the marginal ticket.
     for n in (3,4,5):
-        d['price'+str(n)]=union(k,pool[:1],weighted)[:n]
-        d['joint'+str(n)]=union(k,[x for x in pool[:n] if x in fav[:n]]) or pool[:1]
-        d['jointGap'+str(n)]=union(cross,[x for x in pool[:n] if x in fav[:n]],tail) or pool[:1]
-        d['consensus'+str(n)]=union(k,sorted(pool,key=lambda t:pool.index(t)+fav.index(t))[:n])
-    # Conditional additions when forecasts overlap. No missing-data exclusions.
-    d['unique']=union(k,pool[:2] if set(k)&set(pool[:4]) else pool[:4])
-    d['noK']=k or pool[:4]
-    d['leaders']=union(k,pool[:1] if k else pool[:4])
-    d['rotate']=union(cross,pool[:1] if k else pool[:4],tail)
-    d['sparse']=union(k,pool[:2] if k else pool[:5])
-    d['hard']=union(k,pool[:4] if q[pool[0]]>=.1 else pool[:1])
-    d['hardGap']=union(d['hard'],swaps,tail)
-    d['soft']=union(k,pool[:1] if q[pool[0]]>=.1 else pool[:4])
+        for j,lower in enumerate((.03,.04,.05)):
+            d['conf%d%d'%(n,j)]=union(cross,pool[:1],[x for x in pool[1:n] if q[x]>=lower],filtered)
     return d
 
 def build(obs,kind,pred,e):
@@ -113,6 +101,12 @@ def check(out):
         emit('metrics_'+name,{t:score(a,t) for t in names} if a else {})
     daily={t:{d:score(list(r),t)[:8] for d,r in itertools.groupby(z,key=lambda e:e['day'])} for t in names}
     for t,stats in daily.items():emit('byday_'+t,stats)
+    for t in names:
+        if not t.startswith(('guard','protect','min','merge','defend','cover','compact','walk','price','match','prior','valueSwaps','skipDup')):continue
+        a=[e for e in z if e['day']<'2026-12-28']
+        groups=defaultdict(list)
+        for e in a:groups[e['v']].append(e)
+        emit('venue_'+t,{v:score(g,t)[:8] for v,g in groups.items()})
     emit('complete',True)
 def main():
     LIMIT=f.LIMIT
