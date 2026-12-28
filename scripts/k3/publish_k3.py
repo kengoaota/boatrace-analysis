@@ -120,7 +120,7 @@ w=f.w
 model=json.loads(Path('x20weights.json').read_text())
 weights=[w.np.array(v) for v in model['weights']]
 
-def compact_orders(pairs,third,k,probs,prices):
+def compact_orders(pairs,third,k,probs,prices,prior=()):
     """Rank legal triples within five exactas; no settlement inputs."""
     def unique(xs):
         return list(dict.fromkeys(xs))
@@ -135,7 +135,16 @@ def compact_orders(pairs,third,k,probs,prices):
         return core+tail[:1]
     by_value=sorted(pool,key=lambda x:-probs[x]*prices.get(x,1)**.25)
     five=unique(k+pool[:1]+by_value)[:5]
-    return {'xThirdBase':base,'xCompact':extend(4),'xWide':extend(5),'xFive':five}
+    compact=extend(4)
+    # Apply the gates only to the original compact order's first tail;
+    # never replace a rejected tail with a different longshot.
+    head=unique(k+swapped+pool[:4])
+    tail=[x for x in compact[len(head):] if probs[x]>=.015 and prices[x]<100]
+    lean=unique((k or pool[:1])+[x for x in tail if x[2] not in prior])
+    market=sorted(pool,key=lambda x:prices[x]) if prices else pool
+    joint=sorted(pool,key=lambda x:pool.index(x)+market.index(x))
+    balanced=unique(k+swapped+joint[:4]+tail)
+    return {'xLean':lean,'xConsensus':balanced,'xThirdBase':base,'xCompact':compact,'xWide':extend(5),'xFive':five}
 
 def decide(o,kind,v,counts):
     venue=[Counter(c) for c in model['venue'].get(v,[{}, {}, {}])]
@@ -184,7 +193,7 @@ def decide(o,kind,v,counts):
         tickets['firstAsTrio']=[d['extra'],[''.join(sorted(x)) for x in primary]]
         tickets['splitStrong']=tickets['firstAsTrio'] if d['agree'] else tickets['K3']
     if 'X20' in tickets:
-        compact=compact_orders(tickets['X20'][0],tickets['third'][0],d.get('K3',[]),fit[2],o['od3'] or {})
+        compact=compact_orders(tickets['X20'][0],tickets['third'][0],d.get('K3',[]),fit[2],o['od3'] or {},o['t'] or ())
         tickets.update({name:[p,[]] for name,p in compact.items()})
     return tickets
 
@@ -215,7 +224,7 @@ def publish(day):
                 logs[m,v].append((r['settled'],h))
             if row.get('done'):continue
             for name,(p,u) in decide(o,r['kind'],v,counts).items():
-                if name in ('pairThird','pairCover','K3cross','xThirdBase','xCompact','xWide','xFive') and time.time()>=cut-120:continue
+                if name in ('pairThird','pairCover','K3cross','xThirdBase','xCompact','xWide','xFive','xLean','xConsensus') and time.time()>=cut-120:continue
                 if p or u:
                     row['methods'].setdefault(name,dict(p=p,u=u,m=m,at=int(time.time()),live=time.time()<cut-120))
         if now>=cut-300:row['done']=True
