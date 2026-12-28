@@ -102,6 +102,45 @@ def stats(g,t):
         z=g[start:start+streak]
         emit('worst',[z[0]['day'],z[0]['k'],z[-1]['day'],z[-1]['k'],dict(Counter(e['v'] for e in z)),sum(bool(e.get('K3')) for e in z),sum(e['od3'] for e in z),sum(e['cash'][t][2]-e['cash'][t][3] for e in z)])
     return a+[streak,losing,dip,sum(x>0 for x in days.values()),min(days.values()),sum(x>0 for x in vs.values()),sum(r[4]>=3000 for r in records)]
+def compact_orders(pairs,third,k,probs,prices,prior=()):
+    """Rank legal triples within five exactas; no settlement inputs."""
+    def unique(xs):
+        return list(dict.fromkeys(xs))
+    pool=sorted([ab+c for ab in pairs for c in '123456' if c not in ab],
+                key=lambda x:(-probs[x],x))
+    assert len(set(pool))==20
+    base=[ab+c for ab in pairs for c in third if c not in ab]
+    swapped=[x[0]+x[2]+x[1] for x in k if x[1] in third]
+    def extend(n):
+        core=unique(k+swapped+pool[:n])
+        tail=[x for x in pool if x not in core and prices.get(x,0)>=50 and x[2] not in third]
+        return core+tail[:1]
+    by_value=sorted(pool,key=lambda x:-probs[x]*prices.get(x,1)**.25)
+    five=unique(k+pool[:1]+by_value)[:5]
+    compact=extend(4)
+    # Apply the gates only to the original compact order's first tail;
+    # never replace a rejected tail with a different longshot.
+    head=unique(k+swapped+pool[:4])
+    tail=[x for x in compact[len(head):] if probs[x]>=.015 and prices[x]<100]
+    lean=unique((k or pool[:1])+[x for x in tail if x[2] not in prior])
+    market=sorted(pool,key=lambda x:prices[x]) if prices else pool
+    joint=sorted(pool,key=lambda x:pool.index(x)+market.index(x))
+    balanced=unique(k+swapped+joint[:4]+tail)
+    # Use consensus support only when the combined probability is at least 30%.
+    # Keep K3 first. If absent, use the strongest model triple and test the
+    # next unrepresented choice only when it starts with boat 1.
+    backed=joint[:1] if sum(probs[x] for x in joint[:4])>=.30 else []
+    occupied=unique(lean+backed)[:3]
+    reserve=[]
+    if not k:
+        other=next(x for x in pool if x not in occupied)
+        if other[0]=='1':
+            reserve=[other]
+    guard=unique((k or pool[:1])+reserve+backed+lean)[:2]
+    assert 1<=len(guard)<=2
+    return {'xGuard':guard,'xLean':lean,'xConsensus':balanced,'xThirdBase':base,'xCompact':compact,'xWide':extend(5),'xFive':five}
+
+
 def check(out,rows):
     z=f.freeze(out,'args')
     lookup={(e['day'],e['k']) for e in z}
@@ -114,21 +153,31 @@ def check(out,rows):
             e['args']=e['fallback'];missing.append(e)
     extended=sorted(z+missing,key=lambda e:(e['day'],e['decision'],e['k']))
     for e in extended:
-        bets=options(e['args'])
-        e['cash']={t:paid(e,b) for t,b in bets.items()}
+        expected=options(e['args'])
+        bets=compact_orders(*e['args'])
+        assert bets['xGuard']==expected['trimpinner'] and bets['xLean']==expected['lean']
+        e['cash']={'guard':paid(e,bets['xGuard']),'lean':paid(e,bets['xLean'])}
         if e['day']=='2026-12-28':
             m=saved[e['k']]['methods']
             assert e['prod2']==m['X20']['p'] and e['marginal3']==m['third']['p'] and e['w']==saved[e['k']]['win']
             assert e.get('K3',[])==m.get('K3',{}).get('p',[])
     assert stats(z,'lean')[:6]==[4010,480,11.97,596900,669240,72340]
-    names=list(z[0]['cash'])
-    for label,a in [('early',[e for e in z if e['day']<='2026-12-20']),('late',[e for e in z if '2026-12-20'<e['day']<'2026-12-28']),('today',[e for e in z if e['day']=='2026-12-28']),('prior',[e for e in z if e['day']<'2026-12-28']),('all',z),('full',extended),('gap',missing),('K',[e for e in z if e.get('K3')]),('missingK',[e for e in z if not e.get('K3')])]:
-        table={t:stats(a,t) for t in names}
-        if label=='early':
-            base=table['lean']
-            usable=[t for t in names if table[t][6]>=100 and table[t][2]>base[2] and table[t][12]<=base[12] and table[t][10]<base[10] and table[t][5]>=.75*base[5]]
-            emit('fitPick',[(min([t for t in usable if t.startswith(('E','S'))==mix],key=lambda t:(table[t][10],-table[t][7]),default='none')) for mix in (False,True)])
-        for i in range(0,len(names),25):emit('scores_'+label+'_'+str(i),{t:table[t] for t in names[i:i+25]})
+    import numpy as np
+    import inspect
+    assert inspect.getsource(compact_orders).strip() in Path('source/scripts/k3/publish_k3.py').read_text()
+    rng=np.random.default_rng(1228)
+    for label,a in [('all',z),('early',[e for e in z if e['day']<='2026-12-20']),('later',[e for e in z if e['day']>'2026-12-20']),('live',[e for e in z if e['day']=='2026-12-28' and saved[e['k']]['methods']['third']['live']]),('full',extended),('day26',[e for e in z if e['day']=='2026-12-26'])]:
+        dates=sorted(set(e['day'] for e in a));idx=rng.integers(len(dates),size=(5000,len(dates)))
+        tops={}
+        for t in ('lean','guard'):
+            allstats=stats(a,t)
+            daily=[stats([e for e in a if e['day']==d],t) for d in dates]
+            sampled=np.array([v[:6] for v in daily])[idx].sum(axis=1)
+            rr=100*sampled[:,4]/sampled[:,3]
+            drop=[stats([e for e in a if e['v']!=v],t)[6] for v in set(e['v'] for e in a)]
+            byCut=stats(sorted(a,key=lambda e:(e['decision']+e['minute']*60,e['k'])),t)
+            tops[t]=[allstats,[round(float(q),2) for q in np.quantile(rr,[.025,.975])],min(drop),byCut[10],byCut[12]]
+        emit('audit_'+label,tops)
     emit('complete',True)
 def main():
     LIMIT=f.LIMIT

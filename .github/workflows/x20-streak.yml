@@ -118,6 +118,11 @@ jobs:
           path: ledger
           sparse-checkout-cone-mode: false
           sparse-checkout: /2026-12-28/x20.json
+      - uses: actions/checkout@v4
+        with:
+          ref: b38d0b2d8f96dd29b58bd13bf9e2b44097221a38
+          path: source
+          sparse-checkout: scripts/k3
       - name: Stage pinned days and compare frozen strategies
 
         run: |
