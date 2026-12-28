@@ -108,7 +108,7 @@ jobs:
           sparse-checkout: /README.md
       - name: Use audit snapshot inside this checkout only
         run: |
-          echo '{"2026-12-28":{"live":"354c6fdb9b180fc4ba9a003d67dc757ff68ce0c9","ind":"f2249c842ba60dd9f0f54ccfa5bbc18e8f30b582"}}' > research/x20_forward_request.json
+          echo '{"2026-12-28":{"live":"12ced5c5b1324e350e0dcb203edd3958e0ff45ab","ind":"cd2e5f3b59e0b35cb9a132081fd52c76eb979bf2"}}' > research/x20_forward_request.json
       - uses: actions/cache@v4
         with:
           path: forward-cache
@@ -129,7 +129,7 @@ jobs:
           sparse-checkout: /live/2026-12-27/results/
       - uses: actions/checkout@v4
         with:
-          ref: 354c6fdb9b180fc4ba9a003d67dc757ff68ce0c9
+          ref: 12ced5c5b1324e350e0dcb203edd3958e0ff45ab
           path: nowday
           sparse-checkout-cone-mode: false
           sparse-checkout: /live/2026-12-28/results/
