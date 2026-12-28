@@ -54,6 +54,16 @@ def run(part):
         for m in (10,8,7,5,2):
             dt=cut-timedelta(minutes=m);a=dt.timestamp()
             ax=next((ax for at,ax in r['axs'] if ax and at<=a),None)
+            if m in (8,5):
+                primary,backup=[z if at<=a else None for at,z in r['axs']]
+                key=f'axis_T{m}_'
+                c[key+('primary' if primary else 'backup' if backup else 'missing')]+=1
+                if primary and backup:
+                    c[key+'both']+=1
+                    c[key+'different_order_or_set']+=primary!=backup
+                    c[key+'fixed_set_diff']+=set(primary[0])!=set(backup[0])
+                    c[key+'exclude_set_diff']+=set(primary[1])!=set(backup[1])
+                    c[key+'any_set_diff']+=any(set(a1)!=set(a2) for a1,a2 in zip(primary,backup))
             pairs=item['pairs'] if t<=a else None
             third=item['t'] if r['gt']<=a else None
             mode=(x.get('g_source_mode') or 'unknown') if pairs else 'missing'

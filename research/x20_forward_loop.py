@@ -464,8 +464,8 @@ def main():
     pins=json.loads(Path('research/x20_forward_request.json').read_text())
     for day,x in pins.items():
         g=[e for e in future if e['day']==day]
-        rows=sorted([[e['k'],e['minute'],e['source'],e['bucket'],*[e[m] for m in WATCH],e['w'],e['pay']] for e in g])
-        digest=hashlib.sha256(json.dumps(rows,separators=(',',':')).encode()).hexdigest()
+        ledger_rows=sorted([[e['k'],e['minute'],e['source'],e['bucket'],*[e[m] for m in WATCH],e['w'],e['pay']] for e in g])
+        digest=hashlib.sha256(json.dumps(ledger_rows,separators=(',',':')).encode()).hexdigest()
         emit('ledgerHash_'+day,digest)
         assert not x.get('ledger') or x['ledger']==digest,(day,'changed ledger')
         emit('watch_'+day,sums(g,WATCH))

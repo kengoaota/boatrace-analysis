@@ -122,12 +122,12 @@ def check_day(day,x,rows,out,g,watch,emit):
         counts[reason]+=1
         plus,swap=test23(e['K3'],votes)
         assert len(swap)==len(e['K3']) and len(plus)-len(swap) in (0,1)
-        extras.append(dict(e,plus23=plus,swap23=swap,width=len(votes)))
+        extras.append(dict(e,KfirstOnly=e["K"][:1],plus23=plus,swap23=swap,width=len(votes)))
     emit('predOnly_'+day,digest(predictions))
     emit('missing_'+day,dict(venues=side['venues'],resultStatus=side['resultStatus'],ungraded=side['ungraded'],
         excluded=causes,at8_at5=states,absentAtDecision=missing,mode=sources,fiveAvailability=counts))
     emit('settleOnly_'+day,digest([[k,r['w'],r['pay'],r['pay2'],r['refund'],r.get('trio')] for k,r in sorted(data.items())]))
-    emit('variantHash_'+day,digest([[e['k'],e['minute'],e['width'],e['plus23'],e['swap23']] for e in extras]))
+    emit('variantHash_'+day,digest([[e['k'],e['minute'],e['width'],e['plus23'],e['swap23'],e['KfirstOnly']] for e in extras]))
     return extras
 
 def checks(z,exact,tag,watch,methods,emit):
@@ -139,6 +139,11 @@ def checks(z,exact,tag,watch,methods,emit):
                           for i in sorted({len(e[m]) for e in z})} for m in watch})
     emit('venue_'+tag,{v:allscores([e for e in z if e['v']==v]) for v in sorted({e['v'] for e in z})})
     emit('price_'+tag,{str(t):{m:sc([e for e in z if e['od3']==t],m) for m in ('K','K3')} for t in (True,False)})
+    # Sensitivity to the shared extra slot. Dec 28 was seen before this test.
+    emit('firstOnly_'+tag,dict(first=sc(z,'KfirstOnly'),fromK=change(z,'K','KfirstOnly'),
+         fromK3=change(z,'K3','KfirstOnly'),extra=sc(z,'extra')))
+    emit('thirdSource_'+tag,{kind:allscores([e for e in z if e['kind']==kind])
+                                for kind in sorted({e['kind'] for e in z})})
     two={m:sc(exact,m) for m in methods}
     passed=[m for m,s in two.items() if s[0] and s[1]*5>=4*s[0] and s[4]>=s[3]]
     emit('exact8_5_'+tag,dict(results=two,passBoth=passed))
