@@ -7,15 +7,21 @@ import json,hashlib
 from x20_replay_cash import settle,summary
 from x20_prefix_controls import second_options
 import x20_boundary_shadow as boundary
+import x20_anchor_rescue as rescue
 
 START='2026-12-30'
 START_TS=datetime.fromisoformat(START+'T00:00:00+09:00').timestamp()
+ARMS=('K3','agree','protect','reverse','wide')
 NAMES=('K3','prior','second','unchanged','disagree')
 
 def capture(obs,prob,ref):
     if obs.get('decision',0)<START_TS:return None
     book=obs.get('od3') or {}
-    return boundary.extract(book,prob,ref)
+    # Preserve lower-price comparisons at anchored 1/3. The independent
+    # control may rank any triple priced >=30, using only this snapshot.
+    scores=boundary.extract(book,prob,ref)
+    scores.update({p:prob[p] for p,v in book.items() if v>=30})
+    return scores
 
 def choices(core,prior,extra,prices,scores):
     bets=second_options(core,prior,extra,prices,scores)
@@ -49,11 +55,15 @@ def report(pool,rows,emit):
     windows={(r['day'],r['k']):r['windows'] for r in rows if r['day']>=START}
     groups=defaultdict(list)
     partitions=defaultdict(list)
+    controls=defaultdict(list)
     for e in items:
         obs=windows[e['day'],e['k']][str(e['minute'])]
         assert obs['decision']==e['decision'] and e['minute'] in (8,5)
         b=choices(e['K3'],e['ref'],e['extra'],obs.get('od3'),e['secondStudyScores'])
         groups[e['day']].append((e,b))
+        bets=rescue.plan(e['K3'],b['unchanged'],e['bucket']=='early',obs['pairs'],
+            obs['t'][0],obs.get('od3'),e['secondStudyScores'])
+        controls[e['day']].append((e,{k:bets[k] for k in ARMS}))
         p=boundary.partition(b,obs.get('od3') or {},e['secondStudyScores'])
         partitions[e['day']].append((e,p))
     for d,g in sorted(groups.items()):
@@ -64,3 +74,11 @@ def report(pool,rows,emit):
     emit('secondStudy_since_20261230',stats(z))
     emit('secondStudy_current_since_20261230',stats([x for x in z if x[0]['source']=='third_place_marginal_fallback']))
     boundary.report(partitions,emit)
+    all_controls=[]
+    for d,rows in sorted(controls.items()):
+        tickets=sorted([[e['k'],e['minute'],*[b[k] for k in ARMS]] for e,b in rows])
+        emit('anchorHash_'+d,hashlib.sha256(json.dumps(tickets,separators=(',',':')).encode()).hexdigest())
+        emit('anchor_'+d,rescue.metrics(rows))
+        all_controls.extend(rows)
+    emit('anchor_since_20261230',rescue.metrics(all_controls))
+    emit('anchor_current_since_20261230',rescue.metrics([x for x in all_controls if x[0]['source']=='third_place_marginal_fallback']))
