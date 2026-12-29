@@ -168,6 +168,8 @@ def verify(manifest,rows,out,future,freeze,watch,methods,emit):
     # This supplementary study is isolated from the seven original scores,
     # original ledger digests, supplemental baskets and review_signal.
     shadow_pairs(pool,rows,emit)
+    from x20_prefix_followup import report as second_study_report
+    second_study_report(pool,rows,emit)
 
 PAIR_START='2026-12-30'
 PAIR_METHODS=('K3','restore','restore30','pairedFlip','K','gate')

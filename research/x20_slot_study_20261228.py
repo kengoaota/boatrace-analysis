@@ -28,6 +28,10 @@ def enrich(obs, kind, pred, d):
     if not d.get('base'):return
     ref=d.get('conditional') or d['base']
     d['ref']=ref
+    # Store only the separate study's pre-decision inputs. Never feed them to selection.
+    from x20_prefix_followup import capture
+    second_scores=capture(obs,three,ref)
+    if second_scores is not None:d['secondStudyScores']=second_scores
     first,rest=ref[0],ref[1:]
     ranked=[p for p in order(three) if p not in rest]
     model=ranked[0]
