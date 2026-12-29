@@ -71,7 +71,8 @@ def bootstrap(rows,g,keys,axis):
     labs=sorted(set(e[axis] for e in rows));n=len(labs)
     rng=np.random.default_rng(291226)
     draws=((rng.integers(n,size=(20000,(n+2)//3,1))+np.arange(3))%n).reshape(20000,-1)[:,:n] if axis=='day' else rng.integers(n,size=(20000,n))
-    weights=np.array([(draws==i).sum(axis=1) for i in range(n)])
+    weights=np.column_stack([(draws==i).sum(axis=1) for i in range(n)])
+    assert weights.shape==(20000,n) and (weights.sum(axis=1)==n).all()
     cash=np.zeros((n,len(keys),4))
     for e in g:
         for j,k in enumerate(keys):
