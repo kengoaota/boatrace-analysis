@@ -65,7 +65,12 @@ def sidecar(day,file):
             continue
         cut=datetime.fromisoformat(day+'T'+r['deadline_jst']+':00+09:00')
         saved[k]=five(day,k,cut,records,ind)
-    return dict(venues=venues,resultStatus=status,ungraded=missing,five=saved)
+    payload=dict(venues=venues,resultStatus=status,ungraded=missing,five=saved)
+    from x20_skip_signal import START
+    if day>=START:
+        from x20_skip_weather import extract
+        payload['surface']=extract(Path('live-snapshot'),day,seen('settlements.txt'))
+    return payload
 
 def change(z,old,new):
     a=[e for e in z if set(e[old])!=set(e[new])]
@@ -169,7 +174,9 @@ def verify(manifest,rows,out,future,freeze,watch,methods,emit):
     # original ledger digests, supplemental baskets and review_signal.
     shadow_pairs(pool,rows,emit)
     from x20_prefix_followup import report as second_study_report
-    second_study_report(pool,rows,emit)
+    controls=second_study_report(pool,rows,emit)
+    from x20_skip_signal import forward
+    forward(controls or {},rows,manifest,emit)
 
 PAIR_START='2026-12-30'
 PAIR_METHODS=('K3','restore','restore30','pairedFlip','K','gate')

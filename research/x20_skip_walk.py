@@ -52,7 +52,7 @@ def run(z):
             if k!='rule' and valid:
                 a['brier']=round(sum((e['risk']['prob']-int(e['pay']>=3000))**2 for e in valid)/len(valid),6)
                 a['meanProb']=round(sum(e['risk']['prob'] for e in valid)/len(valid),5)
-            a.pop('control')
+            a.pop('control',None)
             emit(k+'_'+name,a)
         emit('stable_'+k,stability(group))
         emit('days_'+k,{d:compact([e for e in group if e['day']==d]) for d in sorted(seen)})

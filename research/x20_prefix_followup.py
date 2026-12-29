@@ -82,3 +82,4 @@ def report(pool,rows,emit):
         all_controls.extend(rows)
     emit('anchor_since_20261230',rescue.metrics(all_controls))
     emit('anchor_current_since_20261230',rescue.metrics([x for x in all_controls if x[0]['source']=='third_place_marginal_fallback']))
+    return controls

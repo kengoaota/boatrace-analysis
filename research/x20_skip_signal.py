@@ -2,7 +2,7 @@
 The decision function receives neither results nor prices nor candidate tickets.
 """
 from collections import Counter
-import hashlib, json, math
+import hashlib, json
 from x20_skip_weather import latest
 from x20_replay_cash import settle,summary
 START='2026-12-30'
@@ -65,6 +65,7 @@ def report(rows):
     scores['timeLabels']=dict(Counter('priorRace' if e['risk']['mark'].endswith('R') else 'clock' for e in known))
     scores['sourceVerified']=sum(e['risk']['verified'] for e in known)
     def count(e):return len(set(e['risk']['tags'])-{'water'})
+    if any('prob' in e['risk'] for e in rows):return scores
     scores['control']={k:incidence([e for e in known if pred(e)]) for k,pred in {
         'cardOnly':lambda e:count(e)>=2,'weatherOnly':lambda e:'water' in e['risk']['tags'],
         'addedByWeather':lambda e:count(e)==1 and 'water' in e['risk']['tags'],
@@ -75,7 +76,7 @@ def report(rows):
 def panel(e):
     a=e['risk']
     return [e['k'],e['minute'],a['status'],a['tags'],*[a.get(k) for k in
-            ('win','gap','motor','wind','wave','mark')]]
+            ('win','gap','motor','wind','wave','mark')]]+([a['prob']] if 'prob' in a else [])
 def digest(group):
     return hashlib.sha256(json.dumps(sorted(map(panel,group)),separators=(',',':')).encode()).hexdigest()
 
@@ -89,14 +90,27 @@ def display(rows):
     def show(p):return '未評価' if p is None else f'{p:.2f}%'
     return {'見送り推奨の的中率':f'{show(p)}（{h}/{n}R）' if n else '該当なし',
         '判定保留R':a['unknown']['rough'][0],
-        '推奨以外の3連単的中率':show(a['normal']['protect'][2]),
+        '警戒条件なしの3連単的中率':show(a['normal']['protect'][2]),
         '推奨時の3連単的中率':show(a['skip']['protect'][2]),
         '見送りによる収支差円':-a['skip']['protect'][5]}
 
+def models():
+    from pathlib import Path
+    return json.loads(Path(__file__).with_name('x20_skip_fit_20261229.json').read_bytes())
+
+def classify(entry,archive,cut,minute,frozen):
+    """No settlement fields. Call with only the observation at the chosen minute."""
+    from x20_skip_model import assign
+    base=assess(entry,archive,cut,minute)
+    return {'rule':base,**{k:assign(base,entry,frozen[k]) for k in ('card','weather')}}
+
 def forward(controls,rows,manifest,emit):
     from pathlib import Path
+    import os
+    if not any(d>=START for d in manifest):return
+    frozen=models()
     sources={(r['day'],r['k']):r for r in rows if r['day']>=START}
-    total=[]
+    total=[];base=[];card=[]
     for d in sorted(manifest):
         if d<START:continue
         side=json.loads(Path(manifest[d]['path']+'.audit.json').read_bytes())
@@ -106,14 +120,24 @@ def forward(controls,rows,manifest,emit):
             r=sources[d,e['k']]
             obs=r['windows'][str(e['minute'])]
             assert obs['decision']==r['cut']-60*e['minute']
-            a=assess(obs.get('entry'),weather.get(e['k'],[]),r['cut'],e['minute'])
-            group.append(dict(e,risk=a,protect=b['protect']))
+            a=classify(obs.get('entry'),weather.get(e['k'],[]),r['cut'],e['minute'],frozen)
+            for key,bucket in [('weather',group),('card',card),('rule',base)]:
+                bucket.append(dict(e,risk=a[key],protect=b['protect']))
         total+=group
         emit('skipHash_'+d,digest(group))
         emit('skipView_'+d,display(group))
         emit('skip_'+d,report(group))
         emit('skipByVenue_'+d,{v:compact([e for e in group if e['v']==v]) for v in sorted({e['v'] for e in group})})
-        emit('skipLabels_'+d,[[e['k'],e['minute'],STATUS[e['risk']['status']],e['risk']['tags']] for e in group])
-    if total:
-        emit('skip_since_20261230',report(total))
-        emit('skip_current_since_20261230',report([e for e in total if e['source']=='third_place_marginal_fallback']))
+        emit('skipLabels_'+d,[[e['k'],e['minute'],STATUS[e['risk']['status']],e['risk']['prob']] for e in group])
+        if d==max(manifest) and os.getenv('GITHUB_STEP_SUMMARY'):
+            from x20_skip_summary import make_summary,percent
+            with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as output:
+                past=report(total)
+                n,h,_=past['skip']['rough']
+                output.write('### '+START+'開催分以降の累積（研究専用）\n\n')
+                output.write('見送り推奨の的中率　'+percent(h,n)+'　｜　判定保留 '+str(past['unknown']['rough'][0])+'R\n\n')
+                output.write(make_summary(d,group,manifest[d]['stats']['scheduled']))
+    emit('skip_since_20261230',report(total))
+    emit('skip_current_since_20261230',report([e for e in total if e['source']=='third_place_marginal_fallback']))
+    emit('skip_card_since_20261230',report(card))
+    emit('skip_rule_since_20261230',report(base))
