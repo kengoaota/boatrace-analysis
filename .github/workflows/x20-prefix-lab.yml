@@ -2,7 +2,7 @@ name: X20 historical prefix lab
 on:
   push:
     branches: [research/x20-independent-replay-20261227]
-    paths: ['.github/workflows/x20-prefix-lab.yml','research/x20_prefix_lab.py','research/x20_prefix_methods.py']
+    paths: ['.github/workflows/x20-prefix-lab.yml','research/x20_prefix_lab.py','research/x20_prefix_methods.py','research/x20_prefix_controls.py','research/x20_prefix_check.py']
 permissions:
   contents: read
 jobs:
@@ -121,4 +121,4 @@ jobs:
           python research/x20_forward_stage.py
           python -m venv .solver
           .solver/bin/python -m pip install --quiet --only-binary=:all: numpy==2.3.3
-          OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .solver/bin/python research/x20_prefix_lab.py
+          OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .solver/bin/python research/x20_prefix_check.py
