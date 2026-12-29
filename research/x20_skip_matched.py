@@ -64,3 +64,5 @@ def report(total,sources,frozen,emit):
         emit('skipControl_'+d,analyze(g))
     emit('skipControl_since_20261230',analyze(rows))
     emit('skipControl_current_since_20261230',analyze([(e,f) for e,f in rows if e['source']=='third_place_marginal_fallback']))
+    from x20_rough_forward import report as rough_report
+    rough_report(total,sources,emit)

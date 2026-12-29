@@ -58,3 +58,5 @@ def report(total,sources,emit):
              for e,b in g if b['status']=='alert']))
     emit('rough15_since_20261230',evaluate(pool))
     emit('rough15_current_since_20261230',evaluate([(e,b) for e,b in pool if e['source']==CURRENT]))
+    from x20_rough_mix import report as paired_report
+    paired_report(days,emit)
