@@ -72,6 +72,16 @@ jobs:
           git -C published config user.name 'github-actions[bot]'
           export PYTHONPATH="$PWD/engine/research"
           day=${{ steps.clock.outputs.day }}
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            touch changes.txt settlements.txt side.txt
+            .solver/bin/python verify_rough.py
+            # Night-time code deployments may precede the first program.
+            # Leave collection to the normal schedule when no races are available.
+            if [[ "$(date +%H)" < 06 && ! -f live-snapshot/live/$day/schedule.json ]]; then
+              echo "No program yet for $day. Scheduled publishing remains enabled."
+              exit 0
+            fi
+          fi
           since=$(date -d yesterday +%F)
           sync_snapshot(){
             git -C "$1" fetch -q --no-tags --filter=blob:none --shallow-since="${since}T00:00:00+09:00" origin "$2" &&

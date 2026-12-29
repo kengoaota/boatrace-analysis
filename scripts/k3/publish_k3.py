@@ -114,6 +114,7 @@ def recent(target):
 
 
 import time
+import rough_three
 import x20_forward_loop as f
 from x20_replay_cash import settle,basket
 w=f.w
@@ -158,7 +159,7 @@ def compact_orders(pairs,third,k,probs,prices,prior=()):
     assert 1<=len(guard)<=2
     return {'xGuard':guard,'xLean':lean,'xConsensus':balanced,'xThirdBase':base,'xCompact':compact,'xWide':extend(5),'xFive':five}
 
-def decide(o,kind,v,counts):
+def decide(o,kind,v,counts,rough=None):
     venue=[Counter(c) for c in model['venue'].get(v,[{}, {}, {}])]
     X,C=w.make_features(o,venue)
     fit=w.distribution(X,C,weights)
@@ -197,6 +198,9 @@ def decide(o,kind,v,counts):
         for name in ['K3','K','A3','ref','A','C','D']:
             tickets[name]=[d[name],[]]
         k=d['K3']
+        if rough is not None:
+            proposal=rough_three.select(k,d['ref'],d['bucket']=='early',o['pairs'],o['t'],o['od3'],fit[2])
+            if proposal:rough.update(proposal)
         tickets['priceGate']=[d['K'] if o['od3'] else k,[]]
         tickets['trio']=[[],list(dict.fromkeys(''.join(sorted(x)) for x in k))]
         if 'third' in tickets:
@@ -235,10 +239,13 @@ def publish(day):
                 if o['t']:h['T']=win[2] in o['t']
                 logs[m,v].append((r['settled'],h))
             if row.get('done'):continue
-            for name,(p,u) in decide(o,r['kind'],v,counts).items():
+            rough={} if (day>=rough_three.START and time.time()<cut-120 and
+                         rough_three.KEY not in row['methods']) else None
+            for name,(p,u) in decide(o,r['kind'],v,counts,rough).items():
                 if name in ('pairThird','pairCover','K3cross','xThirdBase','xCompact','xWide','xFive','xLean','xConsensus','xGuard') and time.time()>=cut-120:continue
                 if p or u:
                     row['methods'].setdefault(name,dict(p=p,u=u,m=m,at=int(time.time()),live=time.time()<cut-120))
+            rough_three.freeze(day,row,m,rough,time.time())
         if now>=cut-300:row['done']=True
         if not r['w'] or not r['settled'] or r['settled']>now:continue
         row['win']=r['w']
@@ -251,6 +258,9 @@ def publish(day):
             if u and r['trio'] is None:continue
             t=basket(r,p,u) if u else settle(r,p)
             z['result']=[int(t[4]>0),t[2],t[3]]
+            if name==rough_three.KEY:
+                z['high']=r['pay']>=3000
+                z['refund']=t[5]
     from paired_monitor import track
     track(data,path.parent.parent)
     path.write_text(json.dumps(data,separators=(',',':'),sort_keys=True,allow_nan=False))
