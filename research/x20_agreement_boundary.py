@@ -1,13 +1,21 @@
 """Follow-up falsification, not used in any production or locked comparison."""
 from collections import defaultdict
 import x20_agreement_audit as a
+import x20_boundary_shadow as boundary
 from x20_prefix_lab import emit,summary,settle,robust
 from x20_agreement_audit import cash,score,stress,random_budgets,merged
 
 original=a.choose
 def collect(obs,kind,pred,e):
     original(obs,kind,pred,e)
-    if 'extraAudit' in e:e['extraAudit']['bookFlag']=bool(obs['od3'])
+    if 'extraAudit' in e:
+        book=obs['od3'] or {}
+        compact=boundary.extract(book,pred[2],e['ref'])
+        before={p:v for p,v in compact.items() if book[p]>=30}
+        def options(scores):return a.choices(e['K3'],e['ref'],e['extra'],book,scores)
+        b=options(compact)
+        assert b==options(before)
+        e['extraAudit'].update(ref=e['ref'],bookFlag=bool(book),aux=boundary.partition(b,book,compact))
     r=e.get('extraAudit')
     if not r or not r.get('old'):return
     price=obs['od3'];prob=pred[2]
@@ -66,6 +74,11 @@ def assess(group,tag):
         emit('vsRef_'+tag,robust(group,names,'ref'))
     if tag in ['all','current','early','late','28']:
         emit('cuts_'+tag,{t:C([e for e in eligible if t in e['cuts']]) for t in a.CUTS if t>=30})
+    diag=boundary.summarize([(e,e['aux']) for e in group])
+    assert diag['cut']==C(g)[:13] and diag['open']==C(g,'first')[:13] if g else not diag['cut'][0]
+    assert diag['matched'][0]==sum(e['options']>1 for e in z)
+    assert diag['free'][0]+diag['cut'][0]==len(z)
+    emit('shadow_'+tag,diag)
     if tag!='all':return
     assert len(g)==126 and len(matched)==len([e for e in g if e['other']])
     assert sum(e['old_row'][3]-100 for e in g)==14290
@@ -87,6 +100,9 @@ def assess(group,tag):
             data[val]=[len(pool),sum(e['book30'] for e in pool),len(usable),len(agree),len(extra),C(extra)[1],C(extra)[5],sum(e['old'][0]=='1' for e in usable)]
         emit('shift_'+key,data)
 def main():
+    from x20_prefix_followup import capture, START_TS
+    assert capture({'decision':START_TS-1},{},[]) is None
+    assert capture({'decision':START_TS},{},[])=={}
     data=ready()
     for tag,g in data.items():
         for e in g:

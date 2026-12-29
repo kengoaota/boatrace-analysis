@@ -6,6 +6,7 @@ from collections import defaultdict
 import json,hashlib
 from x20_replay_cash import settle,summary
 from x20_prefix_controls import second_options
+import x20_boundary_shadow as boundary
 
 START='2026-12-30'
 START_TS=datetime.fromisoformat(START+'T00:00:00+09:00').timestamp()
@@ -14,9 +15,7 @@ NAMES=('K3','prior','second','unchanged','disagree')
 def capture(obs,prob,ref):
     if obs.get('decision',0)<START_TS:return None
     book=obs.get('od3') or {}
-    # A revision may change position 2 only. No other scores are needed.
-    anchors={p[0]+p[2] for p in ref if book.get(p,0)>=30}
-    return {p:prob[p] for p,odds in book.items() if odds>=30 and p[0]+p[2] in anchors}
+    return boundary.extract(book,prob,ref)
 
 def choices(core,prior,extra,prices,scores):
     bets=second_options(core,prior,extra,prices,scores)
@@ -49,11 +48,14 @@ def report(pool,rows,emit):
     if not items:return
     windows={(r['day'],r['k']):r['windows'] for r in rows if r['day']>=START}
     groups=defaultdict(list)
+    partitions=defaultdict(list)
     for e in items:
         obs=windows[e['day'],e['k']][str(e['minute'])]
         assert obs['decision']==e['decision'] and e['minute'] in (8,5)
         b=choices(e['K3'],e['ref'],e['extra'],obs.get('od3'),e['secondStudyScores'])
         groups[e['day']].append((e,b))
+        p=boundary.partition(b,obs.get('od3') or {},e['secondStudyScores'])
+        partitions[e['day']].append((e,p))
     for d,g in sorted(groups.items()):
         pred=sorted([[e['k'],e['minute'],*[b[k] for k in NAMES]] for e,b in g])
         emit('secondStudyHash_'+d,hashlib.sha256(json.dumps(pred,separators=(',',':')).encode()).hexdigest())
@@ -61,3 +63,4 @@ def report(pool,rows,emit):
     z=[x for g in groups.values() for x in g]
     emit('secondStudy_since_20261230',stats(z))
     emit('secondStudy_current_since_20261230',stats([x for x in z if x[0]['source']=='third_place_marginal_fallback']))
+    boundary.report(partitions,emit)
