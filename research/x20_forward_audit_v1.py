@@ -173,6 +173,7 @@ def verify(manifest,rows,out,future,freeze,watch,methods,emit):
     # This supplementary study is isolated from the seven original scores,
     # original ledger digests, supplemental baskets and review_signal.
     shadow_pairs(pool,rows,emit)
+    lead_study(pool,emit)
     from x20_prefix_followup import report as second_study_report
     controls=second_study_report(pool,rows,emit)
     from x20_skip_signal import forward
@@ -215,3 +216,44 @@ def shadow_pairs(pool,rows,emit):
         emit('pairStudyHash_'+d,digest(sorted([[e['k'],e['minute'],*[e[m] for m in PAIR_METHODS]] for e in g])))
         emit('pairStudy_'+d,report(g))
     emit('pairStudy_since_20261230',report([e for g in by_day.values() for e in g]))
+
+# Dec 28/29 explored only. Independent matched-cost diagnostic from Dec 30.
+# Do not expose settlements, width from later snapshots or odds to the chooser.
+def lead_controls(base,a,c,d,width):
+    p=base[0]
+    agree=len(base)==1 and all(m[0][0]==p[0] for m in (a,c,d))
+    wide=agree and width>=9
+    return dict(K3=base,all13=[p[::-1]] if agree else base,
+                all12=[p[1]+p[0]+p[2]] if agree else base,
+                wide13=[p[::-1]] if wide else base,
+                wide12=[p[1]+p[0]+p[2]] if wide else base)
+
+def lead_study(pool,emit):
+    groups={}
+    for e in pool:
+        if e['day']<'2026-12-30':continue
+        choices=lead_controls(e['K3'],e['A'],e['C'],e['D'],e['width'])
+        assert all(len(ts)==len(e['K3']) for ts in choices.values())
+        groups.setdefault(e['day'],[]).append((e,choices))
+    if not groups:return
+    methods=('K3','all13','all12','wide13','wide12')
+    def describe(g):
+        report={}
+        for m in methods:
+            cash=[settle(e,b[m]) for e,b in g]
+            s=summary(cash)
+            win=sorted((t[4] for t in cash),reverse=True)
+            high=[(e,b) for e,b in g if e['pay']>=3000]
+            delta=[t[3]-settle(e,b['K3'])[3] for (e,b),t in zip(g,cash)]
+            report[m]=dict(score=s,changed=sum(b[m]!=b['K3'] for e,b in g),
+              high=[len(high)]+[sum(any(p[:i]==e['w'][:i] for p in b[m]) for e,b in high) for i in (1,2,3)],
+              zero=[round(100*(s[4]-sum(win[:n]))/s[3],2) if s[3] else None for n in (1,3,10)],
+              deltaNet=sum(delta),withoutBestGain=sum(delta)-max([0]+delta))
+        return report
+    total=[]
+    for day,g in sorted(groups.items()):
+        total.extend(g)
+        emit('leadHash_'+day,digest(sorted([[e['k'],e['minute'],e['width'],*[b[m] for m in methods]] for e,b in g])))
+        emit('lead_'+day,describe(g))
+    emit('lead_since_20261230',describe(total))
+    emit('lead_current_since_20261230',describe([(e,b) for e,b in total if e['source']=='third_place_marginal_fallback']))
