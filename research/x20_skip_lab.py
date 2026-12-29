@@ -35,5 +35,7 @@ def main():
     emit('skipHashes',{d:risk.digest([e for e in z if e['day']==d]) for d in sorted(data)})
     for v in sorted({e['v'] for e in groups['28']}):
         emit('panel_'+v,[risk.panel(e)+[e['pay'],e['w'] in e['protect'],e['w'][:2] in e['pairs']] for e in sorted(groups['28'],key=lambda x:x['k']) if e['v']==v])
+    from x20_skip_walk import run
+    run(z)
     emit('complete',True)
 if __name__=='__main__':main()
