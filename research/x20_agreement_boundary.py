@@ -1,7 +1,7 @@
 """Follow-up falsification, not used in any production or locked comparison."""
 from collections import defaultdict
 import x20_agreement_audit as a
-import x20_boundary_shadow as boundary
+import x20_boundary_shadow as shadow
 from x20_prefix_lab import emit,summary,settle,robust
 from x20_agreement_audit import cash,score,stress,random_budgets,merged
 
@@ -10,12 +10,12 @@ def collect(obs,kind,pred,e):
     original(obs,kind,pred,e)
     if 'extraAudit' in e:
         book=obs['od3'] or {}
-        compact=boundary.extract(book,pred[2],e['ref'])
+        compact=shadow.extract(book,pred[2],e['ref'])
         before={p:v for p,v in compact.items() if book[p]>=30}
         def options(scores):return a.choices(e['K3'],e['ref'],e['extra'],book,scores)
         b=options(compact)
         assert b==options(before)
-        e['extraAudit'].update(ref=e['ref'],bookFlag=bool(book),aux=boundary.partition(b,book,compact))
+        e['extraAudit'].update(ref=e['ref'],bookFlag=bool(book),aux=shadow.partition(b,book,compact))
     r=e.get('extraAudit')
     if not r or not r.get('old'):return
     price=obs['od3'];prob=pred[2]
@@ -74,7 +74,7 @@ def assess(group,tag):
         emit('vsRef_'+tag,robust(group,names,'ref'))
     if tag in ['all','current','early','late','28']:
         emit('cuts_'+tag,{t:C([e for e in eligible if t in e['cuts']]) for t in a.CUTS if t>=30})
-    diag=boundary.summarize([(e,e['aux']) for e in group])
+    diag=shadow.summarize([(e,e['aux']) for e in group])
     assert diag['cut']==C(g)[:13] and diag['open']==C(g,'first')[:13] if g else not diag['cut'][0]
     assert diag['matched'][0]==sum(e['options']>1 for e in z)
     assert diag['free'][0]+diag['cut'][0]==len(z)
