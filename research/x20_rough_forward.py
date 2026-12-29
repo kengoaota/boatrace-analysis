@@ -60,3 +60,5 @@ def report(total,sources,emit):
     emit('rough15_current_since_20261230',evaluate([(e,b) for e,b in pool if e['source']==CURRENT]))
     from x20_rough_mix import report as paired_report
     paired_report(days,emit)
+    from x20_rough_slot_watch import report as slot_report
+    slot_report(days,sources,emit)
