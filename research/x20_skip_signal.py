@@ -141,3 +141,6 @@ def forward(controls,rows,manifest,emit):
     emit('skip_current_since_20261230',report([e for e in total if e['source']=='third_place_marginal_fallback']))
     emit('skip_card_since_20261230',report(card))
     emit('skip_rule_since_20261230',report(base))
+    # Additional controls are diagnostic only. They cannot change a wager or an alert.
+    from x20_skip_matched import report as matched_report
+    matched_report(total,sources,frozen,emit)
