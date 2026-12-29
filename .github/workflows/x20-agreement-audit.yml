@@ -2,7 +2,7 @@ name: X20 agreement audit through Dec 28
 on:
   push:
     branches: [research/x20-independent-replay-20261227]
-    paths: ['.github/workflows/x20-agreement-audit.yml','research/x20_agreement_audit.py']
+    paths: ['.github/workflows/x20-agreement-audit.yml','research/x20_agreement_audit.py','research/x20_agreement_boundary.py']
 permissions:
   contents: read
 jobs:
@@ -121,4 +121,4 @@ jobs:
           python research/x20_forward_stage.py
           python -m venv .solver
           .solver/bin/python -m pip install --quiet --only-binary=:all: numpy==2.3.3
-          OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .solver/bin/python research/x20_agreement_audit.py
+          OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .solver/bin/python research/x20_agreement_boundary.py
