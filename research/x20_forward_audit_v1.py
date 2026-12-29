@@ -164,3 +164,45 @@ def verify(manifest,rows,out,future,freeze,watch,methods,emit):
         checks(z,[e for e in exact if e['day']==day],day,watch,methods,emit)
         if day>'2026-12-28':pool.extend(z)
     checks(pool,[e for e in exact if e['day']>'2026-12-28'],'prospective',watch,methods,emit)
+
+    # This supplementary study is isolated from the seven original scores,
+    # original ledger digests, supplemental baskets and review_signal.
+    shadow_pairs(pool,rows,emit)
+
+PAIR_START='2026-12-30'
+PAIR_METHODS=('K3','restore','restore30','pairedFlip','K','gate')
+def pair_options(core,ref,k,width,book):
+    have={p[:2] for p in core}
+    prior=[p for p in ref if p[:2] not in have][:1]
+    back=[p[1]+p[0]+p[2] for p in prior]
+    mirrored=prior if back and back[0] in core else back
+    return dict(K3=core,restore=core+prior,
+        restore30=core+[p for p in prior if (book or {}).get(p,0)>=30],
+        pairedFlip=core+mirrored,K=k,gate=k[:1] if 5<=width<=8 else k)
+
+def shadow_pairs(pool,rows,emit):
+    dates={e['day'] for e in pool if e['day']>=PAIR_START}
+    if not dates:return
+    windows={(r['day'],r['k']):r['windows'] for r in rows if r['day'] in dates}
+    by_day={d:[] for d in sorted(dates)}
+    for e in pool:
+        if e['day'] not in dates:continue
+        window=windows[e['day'],e['k']][str(e['minute'])]
+        assert window['decision']==e['decision']
+        picks=pair_options(e['K3'],e['ref'],e['K'],e['width'],window['od3'])
+        assert len(picks['restore'])==len(picks['pairedFlip'])
+        by_day[e['day']].append(dict(e,**picks))
+    def report(group):
+        def describe(m):
+            settled=[settle(e,e[m]) for e in group]
+            total=summary(settled)
+            high=[e for e in group if e['pay']>=3000]
+            top=sum(sorted((r[4] for r in settled),reverse=True)[:10])
+            return dict(score=total,zero10=round(100*(total[4]-top)/total[3],2),
+                high=[len(high),sum(any(p[:2]==e['w'][:2] for p in e[m]) for e in high),
+                      sum(e['w'] in e[m] for e in high)])
+        return {m:describe(m) for m in PAIR_METHODS}
+    for d,g in by_day.items():
+        emit('pairStudyHash_'+d,digest(sorted([[e['k'],e['minute'],*[e[m] for m in PAIR_METHODS]] for e in g])))
+        emit('pairStudy_'+d,report(g))
+    emit('pairStudy_since_20261230',report([e for g in by_day.values() for e in g]))
