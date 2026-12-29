@@ -12,6 +12,7 @@ def extract(book,prob,ref):
 def partition(b,book,scores):
     core=b['K3']
     picks=dict.fromkeys(LABELS)
+    picks['eligible']=b['prior'][-1] if b['prior']!=core else None
     if b['unchanged']==core:return picks
     old=b['unchanged'][-1]
     assert b['unchanged']==b['prior']==b['second']==core+[old]
@@ -44,6 +45,28 @@ def summarize(g):
     out['races']=len(g)
     out['bySource']={s:[len(z),sum(bool(p['cut']) for e,p in z),sum(p['cut']==e['w'] for e,p in z)] for s,z in
         ((v,[(e,p) for e,p in g if e['source']==v]) for v in sorted(set(e['source'] for e,p in g)))}
+    # The label and choice were fixed before settlement. Never filter WATCH by this split.
+    stages={}
+    for e,p in g:
+        group=e['source']+'/'+e.get('bucket','unspecified')
+        cell=stages.setdefault(group,[0]*10)
+        anchor=p['eligible']
+        choice=p['cut'] or p['free']
+        cell[0]+=1
+        cell[1]+=e['ref'][0][0]=='1'
+        if anchor:
+            cell[2]+=1
+            cell[3]+=anchor[0]=='1'
+        if choice:
+            assert choice==anchor
+            cell[4]+=1
+            cell[5]+=choice==e['w']
+            cell[6]+=settle(e,[choice])[3]-100
+        if p['cut']:
+            cell[7]+=1
+            cell[8]+=p['cut'][0]=='1'
+            cell[9]+=p['cut']==e['w']
+    out['byStage']=stages
     return out
 
 def report(groups,emit):
