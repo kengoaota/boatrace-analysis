@@ -73,9 +73,13 @@ def prepare():
     w.posterior=fit;w.distribution=predict
     try:parts=lab.prepare()
     finally:w.posterior=posterior;w.distribution=distribution
+    # Keep legacy 'old', 'model', 'band' and 'agree' names in the replay only.
+    # Do not interpret historical slot lists as tickets from this diagnostic.
+    keep=('day','v','k','K3','w','pay','pay2','source','refund','gateStudy','s_unchanged')
+    parts={tag:[dict({k:r[k] for k in keep},**r['extraAudit']) for r in values]
+           for tag,values in parts.items()}
     for tag,g in parts.items():
         for e in g:
-            e.update(e['extraAudit'])
             for p in ('old','model','plain','fav','other'):
                 e[p+'_row']=settle(e,[e[p]]) if e.get(p) else None
             for t in CUTS:e['pick'+str(t)]=e['K3']+([e['gateStudy'][t]] if t in e['gateStudy'] else [])
