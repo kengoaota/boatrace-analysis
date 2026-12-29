@@ -20,7 +20,7 @@ def decisions(obs,kind,pred,e):
     e['tail15']=tail(book)
     e['ticketRange']=('missing' if e['tail15'] is None else
         ('long' if max(book[t] for t in e['protect'])>=30 else 'short'))
-def prepare():
+def prepare(history=None):
     lab.candidate=decisions
     z=lab.prepare()['all']
     prior=json.loads(Path('research/results/x20_skip_study_20261229.json').read_bytes())
@@ -30,6 +30,7 @@ def prepare():
     for e in z:
         e['risk']=risk.assess(e['card'],data[e['day']].get(e['k'],[]),e['decision']+60*e['minute'],e['minute'])
         e['features']=fit.features(e['card'],e['risk'])
+    if history is not None:history.extend(z)
     rows=[]
     for day,n in sorted(prior['trainingSkip'].items()):
         midnight=datetime.fromisoformat(day+'T00:00:00+09:00').timestamp()
