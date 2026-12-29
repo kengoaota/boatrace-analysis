@@ -29,5 +29,39 @@ def check():
     assert out['rough15_since_20261230']['picks']['high']==1
     assert out['rough15Replay_2026-12-30'][0][3][0]=='514'
     assert 'rough15_2026-12-29' not in out
+    assert out['roughMix_since_20261230']['stack'][1]==1
+    from x20_rough_mix import display
+    assert '1/1R' in display(e['day'],[(e,f)],out['roughMix_since_20261230'])
+    assert '該当なし' in display(e['day'],[],out['roughMix_since_20261230'])
+    assert out['roughFull_since_20261230']==out['roughMix_since_20261230']
+    assert out['roughMix_since_20261230']['cap3'][3]==300
+    assert out['roughMix_since_20261230']['stack'][3]==400
+    from x20_rough_now import forecast,active,ranks,odds,JST,datetime,timedelta
+    from unittest.mock import patch
+    cut=datetime(2026,12,30,12,0,tzinfo=JST)
+    assert not active(cut,cut) and not active(cut,cut-timedelta(minutes=3))
+    assert active(cut,cut-timedelta(minutes=8)) and not active(cut,cut-timedelta(minutes=9))
+    assert forecast('01-01',cut,cut,'','') is None
+    at=cut-timedelta(minutes=8)
+    doc=dict(key='01-01',status='saved',retrospective=False,cutoff=cut.isoformat(),
+        calculated_at=at.isoformat(),model='X20_60d_venue_frozen',probabilities=[1/120]*120)
+    g=dict(doc,ranked_boats=[4,6])
+    assert ranks(doc,g,'01-01',cut,at.timestamp())[1]=='46'
+    qtime=(cut-timedelta(minutes=15)).isoformat()
+    page=dict(status='saved',deadline=cut.isoformat(),fetched_at=qtime,publisher_at=qtime,odds=prices)
+    raw=dict(deadline=cut.isoformat(),pages=dict(odds3t=page))
+    assert odds(raw,cut,at.timestamp())==prices
+    def inputs(head,path):
+        if 'schedule' in path:return {'races':{'01-01':{'deadline_jst':'12:00'}}}
+        if 'timed' in path:return raw if head>at.timestamp() else {}
+        if 'x20_predictions' in path:return doc
+        if '/predictions/' in path:return g
+        raise AssertionError('unexpected source')
+    with patch('x20_rough_now.revision',side_effect=lambda h,a:a),patch('x20_rough_now.load',side_effect=inputs):
+        result=forecast('01-01',cut,cut-timedelta(minutes=5),'','')
+        assert result['minute']==8 and result['forecast']['status']=='missing_odds'
+        g['calculated_at']=(at+timedelta(minutes=1)).isoformat()
+        late=forecast('01-01',cut,cut-timedelta(minutes=5),'','')
+        assert late['minute']==5 and late['forecast']['status']=='alert'
     print('OK. 15x floor, 30x eligibility, reverse keeps third, missing data, cash, dates, outcome-free digest')
 if __name__=='__main__':check()
