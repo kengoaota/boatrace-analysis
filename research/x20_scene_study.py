@@ -7,7 +7,7 @@ import gzip
 import json
 import os
 
-from x20_scene_rules import History, predict, VENUES
+from x20_scene_rules import History, predict
 from x20_scene_source import stage, pins, digest, encode, FIRST, LAST
 from x20_replay_cash import settle
 
@@ -37,6 +37,9 @@ def freeze(data):
                 p = predict(d, k[:2], a, h)
                 predictions[d][k] = p
                 c["T"+str(a["m"])] += 1
+                if a.get("provenance"):
+                    c["weather_"+a["provenance"][0]] += 1
+                    p["weather_source"] = a["provenance"]
                 for name in ("entry", "ex", "weather", "book"):
                     c["missing_"+name] += not a[name]
             audit[d] = c
@@ -200,9 +203,28 @@ def main():
         result["courses"], result["styles"], players = characteristics(outcomes, days)
         result["player_counts"] = [len(set(k[:4] for k in players)),len(players),
                                    sum(c["n"] >= 2 for c in players.values())]
+        result["profiles"] = {}
+        for course, style in [(1,"逃げ"),(2,"差し"),(2,"まくり"),(4,"まくり"),(6,"podium")]:
+            keys = [key for key in players if key.endswith("-"+str(course))]
+            if not keys:
+                continue
+            # Use the most frequently observed entry with at least one occurrence.
+            seen = [k for k in keys if players[k].get(style)]
+            if seen:
+                key = min(seen,key=lambda k:(-players[k]["n"],k))
+                c = players[key]
+                result["profiles"][str(course)+style] = [key,c["n"],round(c["rank"]/c["n"],2),
+                                                          c.get("win",0),c[style],c["podium"]]
         (out/(name+"-players.json.gz")).write_bytes(gzip.compress(encode(players), mtime=0))
         result["scheduled"] = {f"{i:02}":sum(k.startswith(f"{i:02}-") for d in days for k in data[d])
                                for i in range(1,25)}
+        assert sum(result["scheduled"].values()) == result["counts"]["scheduled"]
+        assert sum(a[0][0] for a in result["venue"].values()) == result["counts"]["matched"]
+        for j, m in enumerate(("E","T")):
+            for table in ("rule","day","venue"):
+                assert sum(a[j][6] for a in result[table].values()) == result["all"][m]["gain"]
+        result["weather_source"] = Counter(r.get("weather_source",["missing"])[0]
+                                           for d in days for r in predictions[d].values())
         summary[name] = result
         for k, v in result.items():
             emit(name+"_"+k, v)

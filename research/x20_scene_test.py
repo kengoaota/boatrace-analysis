@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime
-from x20_scene_source import forecast
+from x20_scene_source import forecast, weather_at
 from x20_scene_rules import xplus, predict, History, LANES
 from x20_scene_study import freeze, score, stats
 
@@ -16,6 +16,20 @@ def run(a, h=None, v="02"):
 
 
 class Test(unittest.TestCase):
+    def test_race_weather(self):
+        info = dict(weather_source_label="水面気象情報 5R時点", weather=dict(wind_m_s=2,wave_cm=5))
+        p = dict(fetched_at="2026-12-29T13:22:08+09:00", preview=info)
+        sched = {"03-05":dict(deadline_jst="12:43",deadline_observed_at="2026-12-29T12:25:50+09:00")}
+        def query(k):
+            return weather_at(p,"2026-12-29",k,sched)
+        self.assertEqual(query("03-07")[0],[2,5])
+        self.assertFalse(query("03-05"))
+        self.assertFalse(query("01-07"))
+        sched["03-05"]["deadline_jst"] = "12:10"
+        self.assertFalse(query("03-07"))
+        sched["03-05"]["deadline_jst"] = "13:30"
+        self.assertFalse(query("03-07"))
+
     def test_x(self):
         self.assertEqual(len(set(xplus("4"))), 16)
         self.assertEqual({x[:2] for x in xplus("4")}, {"14","15","41","45"})

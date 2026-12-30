@@ -109,7 +109,32 @@ def entries(page):
         return ans
 
 
-def exhibition(page):
+def weather_at(page, d, key, schedule):
+    info = page.get("preview") or {}
+    label = norm(info.get("weather_source_label"))
+    at = ts(page["fetched_at"])
+    stamp = re.search(r"(\d{1,2}):(\d{2})", label)
+    prior = re.search(r"(\d{1,2})\s*R時点", label)
+    if stamp:
+        when = at.replace(hour=int(stamp[1]), minute=int(stamp[2]), second=0, microsecond=0)
+        kind = "clock"
+    elif prior and 0 < int(prior[1]) < int(key[-2:]):
+        source = schedule.get(key[:3]+"%02d" % int(prior[1]), {})
+        observed = ts(source.get("deadline_observed_at"))
+        if not observed or observed > at or not source.get("deadline_jst"):
+            return
+        when = datetime.fromisoformat(d+"T"+source["deadline_jst"]+":00+09:00")
+        kind = "prior_race"
+    else:
+        return
+    # For a race label, time since that race's cutoff is a proxy for age.
+    wind, wave = float(info["weather"]["wind_m_s"]), float(info["weather"]["wave_cm"])
+    age = (at-when).total_seconds()
+    if 0 <= age <= 3600 and 0 <= wind < 60 and 0 <= wave < 200:
+        return [wind, wave], [kind, label, int(age)]
+
+
+def exhibition(page, d, key, schedule):
     info = page.get("preview") or {}
     data = ex_features(page)
     if not data or len(set(c for t, c in data.values())) != 6:
@@ -117,17 +142,13 @@ def exhibition(page):
     tilt = {str(b.get("boat")): norm(b.get("tilt_raw")).replace("−", "-") for b in info["boats"]}
     rows = {str(i): [round(t*100), c, tilt.get(str(i))] for i, (t, c) in data.items()}
     # A missing weather timestamp is never treated as calm.
-    label = re.search(r"(\d{1,2}):(\d{2})", norm(info.get("weather_source_label")))
     try:
-        at = ts(page["fetched_at"])
-        when = at.replace(hour=int(label[1]), minute=int(label[2]), second=0, microsecond=0)
-        w = info["weather"]
-        wind, wave = float(w["wind_m_s"]), float(w["wave_cm"])
-        if 0 <= (at-when).total_seconds() <= 3600 and 0 <= wind < 60 and 0 <= wave < 200:
-            return rows, [wind, wave]
+        pair = weather_at(page, d, key, schedule)
+        if pair:
+            return rows, *pair
     except (ValueError, KeyError, TypeError):
         pass
-    return rows, None
+    return rows, None, None
 
 
 def forecast(doc, key, cut, commit):
@@ -149,7 +170,7 @@ def forecast(doc, key, cut, commit):
             return minute, prob
 
 
-def observe(d, k, cut, lt, it):
+def observe(d, k, cut, lt, it, schedule):
     rev = cut.strftime("%H%M")
     xp = f"{d}/x20_predictions/{k}/{rev}/X20_60d_venue_frozen.json"
     result = forecast(read(IND/xp), k, cut, it.get(xp, 0))
@@ -173,7 +194,7 @@ def observe(d, k, cut, lt, it):
     card = latest([available(root/f/(k+".json")) for f in ("morning_entries", "recovery_entries")]
                   + [pages.get("racelist", {})], entries)
     ex = latest([available(p).get("pages", {}).get("beforeinfo", {}) for p in sorted((root/"exhibition_live"/k).glob("*.json"))]
-                + [pages.get("beforeinfo", {})], exhibition)
+                + [pages.get("beforeinfo", {})], lambda p:exhibition(p, d, k, schedule))
     page = pages.get("odds3t", {})
     book = {}
     if valid(page, cut, at):
@@ -186,7 +207,8 @@ def observe(d, k, cut, lt, it):
         except (KeyError, ValueError, TypeError, AttributeError):
             pass
     return dict(m=minute, prob=prob, entry=card, ex=ex[0] if ex else None,
-                weather=ex[1] if ex else None, book=book, at=at.timestamp(), x_commit=it[xp])
+                weather=ex[1] if ex else None, provenance=ex[2] if ex else None,
+                book=book, at=at.timestamp(), x_commit=it[xp])
 
 
 def starts(tables):
@@ -245,7 +267,7 @@ def stage():
     groups = {}
     targets = {}
     for d, refs in pins().items():
-        path = CACHE/(d+"-"+digest(refs)+".gz")
+        path = CACHE/(d+"-"+digest([refs,hashlib.sha256(Path(__file__).read_bytes()).hexdigest()])+".gz")
         targets[d] = path
         if not path.exists():
             groups.setdefault(refs, []).append(d)
@@ -262,7 +284,7 @@ def stage():
                     data[k] = [{"missing":"deadline"}, {"missing":"deadline"}]
                     continue
                 cut = datetime.fromisoformat(d+"T"+r["deadline_jst"]+":00+09:00")
-                inputs = observe(d, k, cut, lt, it) if d >= FIRST else {}
+                inputs = observe(d, k, cut, lt, it, sched) if d >= FIRST else {}
                 data[k] = [inputs, outcome(d, k, cut, lt)]
             targets[d].write_bytes(gzip.compress(encode(data), compresslevel=4, mtime=0))
             print("STAGED", d, len(data), sum("prob" in a for a,b in data.values()),
