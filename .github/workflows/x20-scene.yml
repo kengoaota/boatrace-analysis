@@ -1,0 +1,45 @@
+name: X20 situational rules (research only)
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths:
+      - .github/workflows/x20-scene.yml
+      - research/x20_scene_*.py
+      - research/x20_forward_request.json
+permissions:
+  contents: read
+jobs:
+  scenes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: scene-cache
+          key: scene-v1-${{ hashFiles('research/x20_scene_source.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          restore-keys: |
+            scene-v1-${{ hashFiles('research/x20_scene_source.py') }}-
+      - uses: actions/checkout@v4
+        with:
+          ref: a41f2ca542ba25f7401e26b26bfb1e080e5c1f74
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: 8080de463f65673bbafe22c47d45e170f3435f00
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - name: Verify pinned inputs
+        run: |
+          PYTHONPATH=research python -c 'from x20_scene_source import stage, FIRST, digest
+          data = stage()
+          rows = [(a,b) for d,day in data.items() if d >= FIRST for a,b in day.values()]
+          counts = {k:sum(bool(a.get(k)) for a,b in rows) for k in ("prob","entry","ex","weather","book")}
+          print("REP stage", len(rows), counts, sum(bool(b.get("racers")) for a,b in rows), digest(data))
+          assert all(counts.values())
+          print("REP complete true")'
