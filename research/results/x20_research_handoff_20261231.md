@@ -10,7 +10,7 @@
 
 - リポジトリは \`kengoaota/boatrace-analysis\`
 - 使用ブランチは \`research/x20-independent-replay-20261227\` のみ
-- 引き継ぎ時のブランチSHAは \`aeda6f9b2e76699ab0b824b833130fa38adf7ecd\`
+- 引き継ぎ書作成前のブランチSHAは \`aeda6f9b2e76699ab0b824b833130fa38adf7ecd\`
 - \`main\`、本番予想、サイト、既存履歴、投票には変更を加えていない
 - TinyFish、追加課金、外部の追加データ購入は使用していない
 - 計算はPythonとGitHub Actionsで実行する
