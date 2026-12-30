@@ -74,3 +74,6 @@ def report(days,sources,select,emit):
     if all_rows:
         emit('podium_since_20261231',stats(all_rows))
         emit('podium_current_since_20261231',stats([x for x in all_rows if x[0]['source']=='third_place_marginal_fallback']))
+        # Separate prospective diagnostic. Original plans, hashes and scores are already complete.
+        from x20_trio_gate import report as gate_report
+        gate_report(all_rows,sources,emit)

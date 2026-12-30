@@ -69,3 +69,35 @@ def report(rows,sources,emit):
     if allrows:
         emit('trioGate_since_20261231',score(allrows))
         emit('trioGate_current_since_20261231',score([x for x in allrows if x[0]['source']==CURRENT]))
+        for name,sub in [('all',allrows),('current',[x for x in allrows if x[0]['source']==CURRENT])]:
+            if len({e['day'] for e,p,a in sub})>=14 and len(sub)>=1000:
+                emit('trioGateRobust_'+name,robust(sub))
+
+def robust(rows):
+    """Supplemental 95% intervals only. Completeness remains an independent external check."""
+    import numpy as np
+    valid=[]
+    for e,p,a in rows:
+        if p and a=='fit0' and e.get('trio') is None:continue
+        new=basket(e,*p[a]) if p else settle(e,e['protect'])
+        base=basket(e,*p['paired']) if p else new
+        old=settle(e,e['ref'])
+        net=new[3]-new[2]
+        valid.append([e['day'],e['v'],new[2],new[3],net,net-base[3]+base[2],net-old[3]+old[2]])
+    days=sorted({e['day'] for e,p,a in rows})
+    out=dict(observed=len(days),graded=len(valid),missing=len(rows)-len(valid))
+    if not valid:return out
+    rng=np.random.default_rng(20261230)
+    def ci(x):
+        return np.percentile(x,[2.5,97.5]).round(2).tolist() if len(x) else []
+    for axis,lab in enumerate(['day','venue']):
+        keys=days if not axis else sorted({e['v'] for e,p,a in rows})
+        n=len(keys)
+        idx=rng.integers(n,size=(20000,n)) if axis else ((rng.integers(n,size=(20000,(n+2)//3,1))+np.arange(3))%n).reshape(20000,-1)[:,:n]
+        weights=np.column_stack([(idx==i).sum(1) for i in range(n)])
+        sums=np.array([[sum(v[j] for v in valid if v[axis]==key) for j in range(2,7)] for key in keys],dtype=np.int64)
+        stake,gross,net,dBase,dRef=(weights@sums).T
+        use=stake>0
+        out[lab]=dict(units=n,roi=ci(100*gross[use]/stake[use]),vsPaired=ci(dBase[use]),vsRef=ci(dRef[use]),
+          omitBestNet=int(sums[:,2].sum()-sums[:,2].max()),best=keys[int(np.argmax(sums[:,2]))])
+    return out
