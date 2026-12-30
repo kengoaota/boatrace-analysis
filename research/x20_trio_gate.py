@@ -73,6 +73,9 @@ def report(rows,sources,emit):
             if len({e['day'] for e,p,a in sub})>=14 and len(sub)>=1000:
                 emit('trioGateRobust_'+name,robust(sub))
 
+        from x20_stability_watch import spread_forward
+        spread_forward(allrows,emit)
+
 def robust(rows):
     """Supplemental 95% intervals only. Completeness remains an independent external check."""
     import numpy as np

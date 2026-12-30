@@ -178,6 +178,9 @@ def verify(manifest,rows,out,future,freeze,watch,methods,emit):
     controls=second_study_report(pool,rows,emit)
     from x20_skip_signal import forward
     forward(controls or {},rows,manifest,emit)
+    if any(day>='2026-12-31' for day in manifest):
+        from x20_stability_watch import pair_forward
+        pair_forward(rows,manifest,emit)
 
 PAIR_START='2026-12-30'
 PAIR_METHODS=('K3','restore','restore30','pairedFlip','K','gate')
