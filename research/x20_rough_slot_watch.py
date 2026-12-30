@@ -63,3 +63,5 @@ def report(days,sources,emit):
         pool.extend(daily)
     emit('roughSlot_since_20261230',evaluate(pool,True))
     emit('roughSlot_current_since_20261230',evaluate([r for r in pool if r[0]['source']==CURRENT],True))
+    from x20_podium_watch import report as podium_report
+    podium_report(days,sources,select,emit)

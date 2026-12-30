@@ -32,6 +32,9 @@ def enrich(obs, kind, pred, d):
     from x20_prefix_followup import capture
     second_scores=capture(obs,three,ref)
     if second_scores is not None:d['secondStudyScores']=second_scores
+    if second_scores is not None and o3 and len(o3)==120 and all(isinstance(v,(int,float)) and v>=15 for v in o3.values()):
+        if obs['decision']>=datetime.fromisoformat('2026-12-31T00:00:00+09:00').timestamp():
+            d['podiumProb']=dict(three)
     first,rest=ref[0],ref[1:]
     ranked=[p for p in order(three) if p not in rest]
     model=ranked[0]
