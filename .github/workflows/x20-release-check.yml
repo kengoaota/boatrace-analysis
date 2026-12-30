@@ -1,0 +1,39 @@
+name: X20 release parity before switching
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths: ['.github/workflows/x20-release-check.yml','research/release_20261230/**']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: forward-cache
+          key: fwd-v1-${{ hashFiles('research/x20_forward_inputs.py','research/x20_forward_stage.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          fail-on-cache-miss: true
+      - uses: actions/checkout@v4
+        with:
+          ref: 026f88008810b310313b2a3f1c09b129fb0f3419
+          persist-credentials: false
+          path: engine
+          sparse-checkout: research
+      - uses: actions/checkout@v4
+        with:
+          ref: f5d82dcff47f4ffff5181cc3f2a614a31722e8ec
+          path: previous
+          persist-credentials: false
+          sparse-checkout: scripts/k3
+      - name: Check ordered choices and grade both market types independently
+        run: |
+          touch changes.txt settlements.txt side.txt
+          python -m venv .solver
+          .solver/bin/python -m pip install --quiet --only-binary=:all: numpy==2.3.3
+          export PYTHONPATH="$PWD/engine/research:$PWD/previous/scripts/k3"
+          OPENBLAS_NUM_THREADS=1 .solver/bin/python research/release_20261230/check.py
