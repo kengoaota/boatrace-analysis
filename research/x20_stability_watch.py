@@ -90,7 +90,7 @@ def spread_forward(rows,emit):
         if stress:emit('spreadRobust_'+label,stress)
     emit('spreadMissingTrio_since_20261231',missing)
 
-def pair_day(prepared,rows,d):
+def pair_day(prepared,rows,d,shadow=None):
     from x20_pair_budget import fit
     from x20_pair_probability import distribution,arrange
     g=[p for p in prepared if p['day']==d]
@@ -98,7 +98,11 @@ def pair_day(prepared,rows,d):
     w,size=fit(prepared,rows,d,g[0]['X'].shape)
     ready=[]
     for e in g:
-        b=arrange(distribution(e['X'],w),e['market'],e['x'])
+        prob=distribution(e['X'],w)
+        b=arrange(prob,e['market'],e['x'])
+        if shadow is not None:
+            from x20_margin_watch import lock
+            shadow.append(lock(e,b['mass80'],prob))
         ready.append((e,{m:b[m] for m in ('fit10','mass80')}))
     h=digest([[p['key'],p['minute'],v] for p,v in ready])
     charged=[]
@@ -120,9 +124,10 @@ def pair_forward(data,manifest,emit):
     rows={(r['day'],r['k']):r for r in data}
     assert len(rows)==len(data)
     prepared=prepare(rows)
-    pool=[]
+    pool=[];shadow={}
     for d in dates:
-        size,h,charged=pair_day(prepared,rows,d)
+        shadow[d]=[]
+        size,h,charged=pair_day(prepared,rows,d,shadow[d])
         st=manifest[d]['stats']
         emit('mass80Hash_'+d,h)
         emit('mass80_'+d,dict(train=size,scheduled=st['scheduled'],settled=st['settled'],
@@ -132,3 +137,6 @@ def pair_forward(data,manifest,emit):
         emit('mass80_'+label+'_since_20261231',exact_summary(g))
         stress=robust(g,'fit10',[])
         if stress:emit('mass80Robust_'+label,stress)
+
+    from x20_margin_watch import report
+    report(shadow,rows,manifest,emit)
