@@ -50,6 +50,8 @@ jobs:
         run: |
           echo 'ecf78a85fbf62e3e40b97253cf88f7fe0238c488f58c5859c1db82e3747f78a8  old.gz' | sha256sum -c -
           echo '16750cc439fc60be585b8b04d2129396f209e993b49cc10ac5e442c492f43846  last.gz' | sha256sum -c -
+          # Only the pure payout parsers are used. Their modules also open these logs on import.
+          touch changes.txt settlements.txt
           python -m venv .solver
           .solver/bin/python -m pip install --quiet --only-binary=:all: numpy==2.3.3
           OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .solver/bin/python research/x20_trio_controls.py
