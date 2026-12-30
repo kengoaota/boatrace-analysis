@@ -1,0 +1,157 @@
+{
+  "JST": "2026-12-30",
+  "through": "2026-12-29",
+  "purpose": "Historical diagnostics only; marginal candidate shadow from 2026-12-31 JST; no production changes",
+  "branch": "research/x20-independent-replay-20261227",
+  "base": "e203c0776332f29c7616a4cc57055f33ca7612a9",
+  "baseline": "x20_stability_20261230.json",
+  "prospectiveDays": 0,
+  "originalInputs": {
+    "through26": {
+      "live": "ec95435581d0948ae434e4878534365cdf02ceef",
+      "ind": "6c86b5f19c4182653ba8b3d8bf7960c5dffbbd53",
+      "sha": "ecf78a85fbf62e3e40b97253cf88f7fe0238c488f58c5859c1db82e3747f78a8"
+    },
+    "day27": {
+      "live": "862f7c15c4e4d163a0e1df119d07f9c603f059cd",
+      "ind": "c2d25d7d57380363f0451f31dccb8f0380be7fa8",
+      "sha": "16750cc439fc60be585b8b04d2129396f209e993b49cc10ac5e442c492f43846"
+    }
+  },
+  "dailyPins": {
+    "2026-12-28": {
+      "live": "01619f27bfd1eb3301b073426980451ec136118e",
+      "ind": "92e40083c664a5fcdb45234b860694673428f9ab",
+      "sha": "38d00da1db9969884bed6c057d8d0c2bd7dc641670911b0d8de4a98c7c807aa5",
+      "ledger": "ef6779ce641255ea9453ef7d2c94282994a0c036b4381abb54837b6cceaa2f61",
+      "predOnly": "55d836ce6750ae1ce4f4b4c964e436dac7fd7bf21f7f333ff5a9cafead81c45d",
+      "settleOnly": "5275de123a940be6ac48b014590b435313cfbe010b0d0b15988bc55c038ba3e2",
+      "run": "https://github.com/kengoaota/boatrace-analysis/actions/runs/52354555172",
+      "code": "64f1592b086c1de0683980515c273723549302e6",
+      "coverage": [
+        180,
+        180,
+        180,
+        0,
+        180,
+        180
+      ]
+    },
+    "2026-12-29": {
+      "live": "b0ddfa5f409052d91fc510446859247500c5842e",
+      "ind": "a5b5e7bf2ddc5a5bf2ad7f883c4e41284cc54056",
+      "sha": "dbf531a31811961c889395bf932d2f369dd37621d3fb60b0b58993b8892f5ea7",
+      "ledger": "9b3368564df985be4483a40c4f514f48c69d46f4685d2ec05c6f155d73787c16",
+      "predOnly": "52a3d4877e89d22a541bbc8f4bab2863acbdb01e409d1cf2c77c9425e288400f",
+      "settleOnly": "a980fe98ff946d51e5795ac44bf89fb31fa618ecbf16b1a5d1f8b97cd8011160",
+      "run": "https://github.com/kengoaota/boatrace-analysis/actions/runs/52581481637",
+      "code": "96551fbbf6287e7f794c3997a47f9b9f335a88ce",
+      "coverage": [
+        216,
+        216,
+        216,
+        0,
+        216,
+        216
+      ]
+    }
+  },
+  "shaNotes": {
+    "sha": "compressed replay input SHA-256",
+    "ledger": "ledgerHash in original format, includes seven ordered ticket lists AND finish and trifecta prize",
+    "predOnly": "prediction-only, no settlement fields",
+    "settleOnly": "settlements only, including ordered pair, trio prize and returned lanes",
+    "variantHash": "exploration-only predictions, never substituted for ledger"
+  },
+  "coverage": {
+    "input": 3428,
+    "no_pair_or_third": 418,
+    "no_pair": 135,
+    "T8": 2844,
+    "scheduled": 3456,
+    "T5": 24,
+    "no_ref": 5,
+    "no_scored_input": 28,
+    "no_third": 2
+  },
+  "noPair": {
+    "2026-12-09": 31,
+    "2026-12-10": 9,
+    "2026-12-11": 10,
+    "2026-12-12": 17,
+    "2026-12-13": 15,
+    "2026-12-14": 7,
+    "2026-12-15": 2,
+    "2026-12-16": 43,
+    "2026-12-17": 78,
+    "2026-12-18": 42,
+    "2026-12-19": 12,
+    "2026-12-20": 8,
+    "2026-12-21": 19,
+    "2026-12-22": 1,
+    "2026-12-23": 32,
+    "2026-12-24": 50,
+    "2026-12-25": 133,
+    "2026-12-26": 44
+  },
+  "frozenTicketSHA": "84588a5101ed7c3d7f2517cac618dac00075e657cf3b2ddfa12c52f419bf026e",
+  "frozenSettlementSHA": "812afdc3cf96a541440f05846b38d846bf68a6b083d9c22c7cefd495150df961",
+  "columns": [
+    "races",
+    "hitR",
+    "hitPct",
+    "stake",
+    "grossRefundsIncluded",
+    "net",
+    "roi",
+    "zero3",
+    "days",
+    "refund",
+    "zero1",
+    "zero5",
+    "zero10"
+  ],
+  "delta": [
+    "addedHits",
+    "lostHits",
+    "netChange",
+    "noBestPositiveRDelta",
+    "noBestDayDelta",
+    "noBestVenueDelta",
+    "zeroTop10PositiveDeltas"
+  ],
+  "files": [
+    {
+      "src": "x20_coupling_20261230.json",
+      "commit": "fbd835f3995466559612c0186133176892076e6a",
+      "url": "https://github.com/kengoaota/boatrace-analysis/actions/runs/52709358981",
+      "event": "push",
+      "conclusion": "success",
+      "REP_complete": true
+    },
+    {
+      "src": "x20_uncertainty_20261230.json",
+      "commit": "83cf44c1c481ca6ff945f36457b94d253ecdd86d",
+      "url": "https://github.com/kengoaota/boatrace-analysis/actions/runs/52709550426",
+      "event": "push",
+      "conclusion": "success",
+      "REP_complete": true
+    },
+    {
+      "src": "x20_margin_20261230.json",
+      "commit": "72588f6b985d87a75224eb8b2c46f95062af4dbf",
+      "url": "https://github.com/kengoaota/boatrace-analysis/actions/runs/52709790357",
+      "event": "push",
+      "conclusion": "success",
+      "REP_complete": true
+    },
+    {
+      "src": "x20_margin_check_20261230.json",
+      "commit": "f8027dd82404a6bf7cc82ad546515828a55e9ad1",
+      "url": "https://github.com/kengoaota/boatrace-analysis/actions/runs/52709986381",
+      "event": "push",
+      "conclusion": "success",
+      "REP_complete": true
+    }
+  ]
+}
