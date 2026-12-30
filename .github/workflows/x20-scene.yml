@@ -34,12 +34,13 @@ jobs:
           path: ind-snapshot
           sparse-checkout-cone-mode: false
           sparse-checkout: /README.md
-      - name: Verify pinned inputs
+      - name: Check rules and score frozen slates
         run: |
-          PYTHONPATH=research python -c 'from x20_scene_source import stage, FIRST, digest
-          data = stage()
-          rows = [(a,b) for d,day in data.items() if d >= FIRST for a,b in day.values()]
-          counts = {k:sum(bool(a.get(k)) for a,b in rows) for k in ("prob","entry","ex","weather","book")}
-          print("REP stage", len(rows), counts, sum(bool(b.get("racers")) for a,b in rows), digest(data))
-          assert all(counts.values())
-          print("REP complete true")'
+          python research/x20_scene_test.py
+          python research/x20_scene_study.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x20-scene-${{ github.run_id }}
+          path: scene-results
+          retention-days: 14
+          if-no-files-found: error

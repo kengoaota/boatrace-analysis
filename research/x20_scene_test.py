@@ -1,0 +1,84 @@
+import unittest
+from datetime import datetime
+from x20_scene_source import forecast
+from x20_scene_rules import xplus, predict, History, LANES
+from x20_scene_study import freeze, score, stats
+
+
+def obs():
+    return dict(m=8, at=2000000000, x_commit=1999999999, prob=[1/120]*120, book={},
+                entry={s:[str(4000+int(s)), "A2", 0, .16, 5.8, 6, 34] for s in LANES},
+                ex={s:[680, int(s), "0.0"] for s in LANES}, weather=[2, 1])
+
+
+def run(a, h=None, v="02"):
+    return predict("2026-12-30", v, a, h or History())
+
+
+class Test(unittest.TestCase):
+    def test_x(self):
+        self.assertEqual(len(set(xplus("4"))), 16)
+        self.assertEqual({x[:2] for x in xplus("4")}, {"14","15","41","45"})
+        self.assertIn("451", xplus("4"))
+        with self.assertRaises(ValueError):
+            xplus("6")
+
+    def test_windows(self):
+        c = datetime.fromisoformat("2026-12-30T11:30:00+09:00")
+        x = dict(status="saved", cutoff=c.isoformat(), calculated_at="2026-12-30T11:15:00+09:00",
+                 probabilities=obs()["prob"], key="01-01")
+        def test(sec):
+            return forecast(x, x["key"], c, c.timestamp()-sec)
+        self.assertEqual(test(480)[0], 8)
+        self.assertEqual(test(479)[0], 5)
+        self.assertFalse(test(299))
+        x["retrospective"] = True
+        self.assertFalse(test(500))
+
+    def test_eligibility(self):
+        a = obs()
+        a["ex"]["6"][2] = "-0.5"
+        self.assertEqual(run(a)["rule"], "tilt6")
+        a["weather"] = None
+        p = run(a)
+        self.assertEqual((p["rule"],p["dry_rule"]), ("no_weather","tilt6"))
+        self.assertEqual(p["plans"]["E"][0], p["plans"]["E"][1])
+        a["weather"] = [5, 0]
+        self.assertEqual(run(a)["rule"], "rough_water")
+        a["ex"]["1"][1], a["ex"]["2"][1] = 2, 1
+        self.assertEqual(run(a)["rule"], "moved")
+
+    def test_profiles(self):
+        a, h = obs(), History()
+        a["ex"]["4"][0] = 665
+        a["entry"]["4"][3] = .14
+        for s in "34":
+            h.player["400"+s,int(s)].update(n=3, rank=6 if s=="4" else 12)
+        self.assertEqual(run(a,h)["rule"], "st_attack")
+        h.player["4004",4]["まくり"] = 1
+        p = run(a,h)
+        self.assertEqual(p["rule"],"sweep45")
+        self.assertEqual(len(p["plans"]["sweep45"][1]),8)
+        h.recent["4004","02"] = [("2026-12-25",2),("2026-12-26",3)]
+        self.assertEqual(run(a,h)["rule"], "xplus_short")
+
+    def test_venue(self):
+        a = obs()
+        a["entry"]["1"][4:7] = [6.5,6,35]
+        self.assertEqual(run(a,v="24")["rule"],"inside")
+        self.assertEqual(run(a,v="02")["rule"],"neutral")
+
+    def test_settlement_isolation(self):
+        y = dict(w="456", refund="1", pay=20000, pay2=5000, known=2000000000, racers={})
+        data = {"2026-12-30":{"01-01":[obs(),y],"01-02":[obs(),{"missing":"cancelled"}]}}
+        p, outcomes, _, _ = freeze(data)
+        rows = score(p,outcomes)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(stats(rows,"E")["ref"]["hits"],0)
+        self.assertEqual(stats(rows,"E")["ref"]["refunds"],500)
+        y["w"] = "234"
+        self.assertEqual(p,freeze(data)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
