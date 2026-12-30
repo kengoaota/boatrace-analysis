@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime
 from x20_scene_source import forecast, weather_at
 from x20_scene_rules import xplus, predict, History, LANES
-from x20_scene_study import freeze, score, stats
+from x20_scene_study import freeze, score, stats, diagnostics, Evidence
 
 
 def obs():
@@ -16,6 +16,19 @@ def run(a, h=None, v="02"):
 
 
 class Test(unittest.TestCase):
+    def test_evidence(self):
+        ev = Evidence()
+        plans = [["12"],["21"]]
+        for i in range(30):
+            ev.add(str(i%5),str(i%3),dict(w="214",pay2=200,refund=""),plans)
+        self.assertTrue(ev.decision()["use"])
+        ev.add("6","2",dict(w="124",pay2=6000,refund=""),plans)
+        self.assertFalse(ev.decision()["use"])
+        single = Evidence()
+        for i in range(30):
+            single.add(str(i%5),str(i%3),dict(w="214" if not i else "413",pay2=10000,refund=""),plans)
+        self.assertFalse(single.decision()["use"])
+
     def test_race_weather(self):
         info = dict(weather_source_label="水面気象情報 5R時点", weather=dict(wind_m_s=2,wave_cm=5))
         p = dict(fetched_at="2026-12-29T13:22:08+09:00", preview=info)
@@ -92,6 +105,11 @@ class Test(unittest.TestCase):
         self.assertEqual(stats(rows,"E")["ref"]["refunds"],500)
         y["w"] = "234"
         self.assertEqual(p,freeze(data)[0])
+
+    def test_event_is_not_ticket_hit(self):
+        base = dict(rule="sweep2", dry="sweep2", win="234", style="まくり")
+        g = [base,dict(base,style="差し"),dict(base,rule="neutral"),dict(base,style="")]
+        self.assertEqual(diagnostics(g)["sweep2"],dict(calls=2, hit=1, events=2, evaluated=3, head=2))
 
 
 if __name__ == "__main__":

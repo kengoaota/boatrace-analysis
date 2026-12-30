@@ -12,18 +12,51 @@ from x20_scene_source import stage, pins, digest, encode, FIRST, LAST
 from x20_replay_cash import settle
 
 
+class Evidence:
+    """Only score prior locked alternatives whose payouts were already available."""
+    def __init__(self):
+        self.total = Counter()
+        self.day = Counter()
+        self.venue = Counter()
+
+    def add(self, day, venue, y, plans):
+        ref, alt = plans
+        if set(ref) == set(alt):
+            return
+        e = dict(y, day=day, v=venue)
+        a, b = settle(e, ref), settle(e, alt)
+        gain = b[3]-a[3]
+        self.total.update(n=1, gain=gain, hits=int(b[4] > 0)-int(a[4] > 0))
+        self.day[day] += gain
+        self.venue[venue] += gain
+
+    def decision(self):
+        t = self.total
+        margin = t["gain"] - max([0, *self.day.values(), *self.venue.values()])
+        ok = (t["n"] >= 30 and len(self.day) >= 5 and len(self.venue) >= 3
+              and t["hits"] >= 0 and margin > 0)
+        return dict(use=ok, n=t["n"], days=len(self.day), venues=len(self.venue),
+                    hit_difference=t["hits"], gain=t["gain"], margin=margin)
+
+
 def freeze(data):
     h = History()
+    evidence = defaultdict(Evidence)
     predictions, outcomes, inputs, audit = {}, {}, {}, {}
     pending = []
     for d, rows in sorted(data.items()):
         dawn = datetime.fromisoformat(d+"T00:00:00+09:00").timestamp()
         remaining = []
-        for prev, v, y in pending:
+        for prev, k, y in pending:
+            v = k[:2]
             if y["known"] < dawn and prev < d:
                 h.learn(prev, v, y)
+                p = predictions.get(prev, {}).get(k)
+                if p:
+                    for m in ("E", "T"):
+                        evidence[p["rule"],m].add(prev, v, y, p["plans"][m])
             else:
-                remaining.append((prev, v, y))
+                remaining.append((prev, k, y))
         pending = remaining
         if d >= FIRST:
             c = Counter(scheduled=len(rows))
@@ -35,6 +68,12 @@ def freeze(data):
                     continue
                 assert a["m"] in (5, 8) and a["x_commit"] <= a["at"]
                 p = predict(d, k[:2], a, h)
+                p["evidence"] = {}
+                for m in ("E", "T"):
+                    check = evidence[p["rule"],m].decision()
+                    p["evidence"][m] = check
+                    ref, alt = p["plans"][m]
+                    p["plans"]["gate_"+m] = [ref, alt if check["use"] else ref]
                 predictions[d][k] = p
                 c["T"+str(a["m"])] += 1
                 if a.get("provenance"):
@@ -48,7 +87,7 @@ def freeze(data):
         for k, (_, y) in rows.items():
             outcomes[d][k] = y
             if y.get("known"):
-                pending.append((d, k[:2], y))
+                pending.append((d, k, y))
             if d >= FIRST:
                 if "missing" in y:
                     c["result_"+str(y["missing"])] += 1
@@ -75,6 +114,7 @@ def score(predictions, outcomes):
                 assert a[2] == b[2] and len(ref[0]) == len(alt[0])
                 plans[key] = (a[2], a[4], a[5], b[4], b[5], set(ref) != set(alt))
             settled.append(dict(day=day, venue=v, key=k, rule=p["rule"], dry=p["dry_rule"], plans=plans,
+                                axis=p["axis"], dry_axis=p["dry_axis"], style=y.get("style",""),
                                 win=y["w"], pay=y["pay"], six=p["six"], synthetic=p["synthetic"],
                                 weather=p["weather"], share=p["share"]))
     return settled
@@ -157,6 +197,26 @@ def characteristics(outcomes, days):
     return venues, tests, players
 
 
+def diagnostics(g):
+    """Identify the predicted event separately from ticket coverage or payout."""
+    out = {}
+    for prefix in ("", "dry_"):
+        for name, lane, style in (("sweep2","2","まくり"), ("sweep45","4","まくり"),
+                                  ("pass2","2","差し"), ("inside","1","逃げ")):
+            signal = lambda e: e["dry" if prefix else "rule"] == name
+            eligible = [e for e in g if e["style"]]
+            event = lambda e: e["win"][0] == lane and e["style"] == style
+            called = [e for e in eligible if signal(e)]
+            out[prefix+name] = dict(calls=len(called), hit=sum(map(event,called)),
+                                    events=sum(map(event,eligible)), evaluated=len(eligible),
+                                    head=sum(e["win"][0] == lane for e in called))
+        for name in ("xplus_short", "st_attack", "center"):
+            called = [e for e in g if e["style"] and e["dry" if prefix else "rule"] == name]
+            out[prefix+name] = dict(calls=len(called),
+                hit=sum(e["style"] == "まくり" and e["win"][0] == e[prefix+"axis"] for e in called))
+    return out
+
+
 def report(rows):
     methods = sorted(set().union(*(r["plans"] for r in rows)))
     def group(field, prefix=""):
@@ -167,10 +227,11 @@ def report(rows):
     def six(flag):
         g = [r for r in rows if r["six"] == flag]
         return [len(g), sum("6" in r["win"][:2] for r in g), sum("6"==r["win"][2] for r in g)]
-    common = ("E","T","dry_E","dry_T")
+    common = ("E","T","dry_E","dry_T","gate_E","gate_T")
     return dict(all={m:robustness(rows,m) for m in common},
                 side={m:stats(rows,m) for m in methods if m not in common},
                 dry=group(lambda r:r["dry"], "dry_"), dry_venue=group(lambda r:r["venue"], "dry_"),
+                gate=group(lambda r:r["rule"], "gate_"),
                 rule=group(lambda r:r["rule"]), venue=group(lambda r:r["venue"]), day=group(lambda r:r["day"]),
                 synthetic=group(lambda r:"missing" if not r["synthetic"] else
                                 "under3" if r["synthetic"] < 3 else "3to5" if r["synthetic"] < 5 else "5plus"),
@@ -199,6 +260,7 @@ def main():
         if not days:
             continue
         result = report(g)
+        result["event"] = diagnostics(g)
         result["counts"] = sum(days.values(), Counter())
         result["courses"], result["styles"], players = characteristics(outcomes, days)
         result["player_counts"] = [len(set(k[:4] for k in players)),len(players),
@@ -229,6 +291,7 @@ def main():
         for k, v in result.items():
             emit(name+"_"+k, v)
     emit("hash", {k:summary[k] for k in ("input_hash", "prediction", "settlement", "source", "run")})
+    emit("date_hashes", {d:[inputs[d],digest(predictions[d]),digest(outcomes[d])] for d in inputs})
     (out/"summary.json").write_bytes(encode(summary))
     (out/"settled.json.gz").write_bytes(gzip.compress(encode(rows), mtime=0))
     emit("complete", True)
