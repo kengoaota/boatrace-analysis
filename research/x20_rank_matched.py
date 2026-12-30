@@ -131,7 +131,11 @@ def main():
                    ('last2',[e for e in past if e['day']>='2026-12-28']),('current',[e for e in past if e['current']]),('today',today)]:
         a=[e for e in g if e['market']]
         emit('summary_'+name,summarize(g))
-        emit('match_'+name,comparison(a))
+        match=comparison(a)
+        monitor=summarize(g)['matchedAfterClose']
+        assert monitor['extra']==match['added'] and monitor['byMinimum']==match['matchedN']
+        assert monitor['both']==match['both'][0]
+        emit('match_'+name,match)
         if name=='past':
             emit('intervals',interval(a))
             emit('dateControl',{d:comparison([e for e in g if e['day']==d and e['market']]) for d in sorted(group(g,'day'))})

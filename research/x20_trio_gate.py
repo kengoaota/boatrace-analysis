@@ -79,6 +79,9 @@ def report(rows,sources,emit):
         rescue_forward(allrows,sources,emit)
         from x20_alert_audit import forward as audit_alerts
         audit_alerts(allrows,sources,emit)
+        # Separate warning diagnostic only, after all existing portfolios and alerts.
+        from x20_rank_watch import forward as popularity_forward
+        popularity_forward(allrows,sources,emit)
 
 def robust(rows):
     """Supplemental 95% intervals only. Completeness remains an independent external check."""
