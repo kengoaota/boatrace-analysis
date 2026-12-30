@@ -75,6 +75,8 @@ def report(rows,sources,emit):
 
         from x20_stability_watch import spread_forward
         spread_forward(allrows,emit)
+        from x20_rescue_watch import forward as rescue_forward
+        rescue_forward(allrows,sources,emit)
 
 def robust(rows):
     """Supplemental 95% intervals only. Completeness remains an independent external check."""

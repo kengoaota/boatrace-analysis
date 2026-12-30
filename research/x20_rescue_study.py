@@ -65,7 +65,7 @@ def replay():
                      cash={k:score(e,t) for k,t in mm.items()},changed={k:v!=mm['spread'] for k,v in mm.items()},
                      miss=not core[4] and any(t[:2]==e['w'][:2] for t in a),high=e['pay']>=3000)
             cash[-1].append(out['cash'])
-            out['overlap']=mm['repeat']!=q and mm['blocked']!=q
+            out['overlap']=mm['repeat']!=mm['spread'] and mm['blocked']!=mm['spread']
             assert all(not core[4] or t[4] for t in out['cash'].values())
             mixed.append(out)
         pins[d]=[n,digest(traces),digest(cash)]
@@ -102,5 +102,7 @@ def main():
             if m==base:continue
             batch=[dict(day=e['day'],v=e['v'],new=e['cash'][m],old=e['cash'][base]) for e in rows]
             emit(base+'_ci_'+m,robust(batch,'old',[]))
+    from x20_rescue_check import verify
+    verify(emit)
     emit('complete',True)
 if __name__=='__main__':main()
