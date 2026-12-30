@@ -115,6 +115,7 @@ def recent(target):
 
 import time
 import rough_three
+import x20_live_rules as live
 import x20_forward_loop as f
 from x20_replay_cash import settle,basket
 w=f.w
@@ -186,11 +187,6 @@ def decide(o,kind,v,counts,rough=None):
         assert len(set(conditional))==10
         tickets['pairThird']=[conditional,[]]
         tickets['pairCover']=[coverage,[]]
-        mass=[];total=0
-        for p in w.order(fit[1]):
-            mass.append(p);total+=fit[1][p]
-            if total>=.8:break
-        tickets['mass80']=[mass,[]]
     if d.get('pairs'):
         for name in ['pairs','flip','blend5','value5']:
             tickets[name]=[d[name],[]]
@@ -218,12 +214,23 @@ def publish(day):
     path=Path('published')/day/'x20.json'
     path.parent.mkdir(parents=True,exist_ok=True)
     data=json.loads(path.read_text()) if path.exists() else dict(day=day,version=1,races={})
+    active=None
+    if day>=live.START:
+        primary=data.get('primary',{})
+        if not any(m['all']['saved'] for m in primary.get('methods',{}).values()):
+            primary={}
+        active=live.load_daily(path.parent.parent,day,primary.get('modelDay'))
+        identifier=live.model_id(active)
+        if 'model' in primary:assert primary['model']==identifier
     logs=defaultdict(list)
     rows=json.loads(json.dumps(run(day),allow_nan=False))
     for r in rows:
         k,v,cut=r['k'],r['v'],r['cut']
         if now<cut-480:continue
-        row=data['races'].setdefault(k,dict(cut=cut,methods={}))
+        if k not in data['races']:
+            data['races'][k]=dict(cut=cut,methods={})
+            if active and time.time()<cut-120:data['races'][k]['release']=live.VERSION
+        row=data['races'][k]
         if row['cut']!=cut:continue
         for m,o in r['windows'].items():
             m=int(m)
@@ -238,7 +245,13 @@ def publish(day):
                     h.update(F=all(i in win for i in fixed),E=all(i not in win for i in excluded))
                 if o['t']:h['T']=win[2] in o['t']
                 logs[m,v].append((r['settled'],h))
-            if row.get('done'):continue
+            if row.get('done') or time.time()>=cut-120:continue
+            if active and row.get('release')==live.VERSION:
+                need=set(live.RULES)-row['methods'].keys()
+                if need:
+                    assert a==cut-m*60
+                    predictions=live.forecast(o,r['kind'],v,counts,active,need)
+                    live.freeze(row,m,predictions,time.time(),identifier)
             rough={} if (day>=rough_three.START and time.time()<cut-120 and
                          rough_three.KEY not in row['methods']) else None
             for name,(p,u) in decide(o,r['kind'],v,counts,rough).items():
@@ -248,9 +261,14 @@ def publish(day):
             rough_three.freeze(day,row,m,rough,time.time())
         if now>=cut-300:row['done']=True
         if not r['w'] or not r['settled'] or r['settled']>now:continue
+        if row.get('win') and row['win']!=r['w']:continue
         row['win']=r['w']
         r['void3']=r['trio']==0
         for name,z in row['methods'].items():
+            if 'result' in z:continue
+            if name in live.RULES and z.get('rule')==live.RULES[name]:
+                live.grade(r,name,z)
+                continue
             p,u=z['p'],z['u']
             if name=='third':
                 z['result']=[int(r['w'][2] in p),0,0]
@@ -261,6 +279,10 @@ def publish(day):
             if name==rough_three.KEY:
                 z['high']=r['pay']>=3000
                 z['refund']=t[5]
+    if active:
+        primary=live.summarize(data,active)
+        stats={k:v['all']['saved'] for k,v in primary['methods'].items()}
+        print('X20 primary',day,primary['modelDay'],stats)
     from paired_monitor import track
     track(data,path.parent.parent)
     path.write_text(json.dumps(data,separators=(',',':'),sort_keys=True,allow_nan=False))
