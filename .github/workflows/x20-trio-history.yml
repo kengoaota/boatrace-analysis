@@ -1,0 +1,63 @@
+name: X20 archived trio and fixed ticket audit
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths: ['.github/workflows/x20-trio-history.yml','research/x20_trio_history.py']
+permissions:
+  contents: read
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: prior
+        with:
+          path: |
+            old.gz
+            last.gz
+          key: all-methods-v1-109ed70f93f392ebaf2fd1fc0fe279b415060188bd792616a146188fec8ea7c0
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: forward-cache
+          key: fwd-v1-${{ hashFiles('research/x20_forward_inputs.py','research/x20_forward_stage.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          fail-on-cache-miss: true
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: through26
+          ref: ec95435581d0948ae434e4878534365cdf02ceef
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/2026-12-*/results/
+            /live/2026-12-*/schedule.json
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: dec27
+          ref: 862f7c15c4e4d163a0e1df119d07f9c603f059cd
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /live/2026-12-27/results/
+            /live/2026-12-27/schedule.json
+      - name: Match frozen tickets before reattaching confirmed settlements
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+        run: |
+          echo 'ecf78a85fbf62e3e40b97253cf88f7fe0238c488f58c5859c1db82e3747f78a8  old.gz' | sha256sum -c -
+          echo '16750cc439fc60be585b8b04d2129396f209e993b49cc10ac5e442c492f43846  last.gz' | sha256sum -c -
+          python -m venv .solver
+          .solver/bin/python -m pip install --quiet --only-binary=:all: numpy==2.3.3
+          test "$(git -C through26 rev-parse HEAD)" = ec95435581d0948ae434e4878534365cdf02ceef
+          test "$(git -C dec27 rev-parse HEAD)" = 862f7c15c4e4d163a0e1df119d07f9c603f059cd
+          touch changes.txt settlements.txt
+          .solver/bin/python research/x20_trio_history.py --build
+      - uses: actions/cache/save@v4
+        with:
+          path: podium-fixed
+          key: x20-trio-v1-${{ github.sha }}
+      - name: Paired stress, settlement and negative controls
+        run: OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .solver/bin/python research/x20_trio_history.py
