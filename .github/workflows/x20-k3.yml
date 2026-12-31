@@ -13,6 +13,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: read
 concurrency:
   group: x20-k3-publish
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -26,7 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts/k3
+          sparse-checkout: |
+            scripts/k3
+            scripts/wall8
       - uses: actions/checkout@v4
         with:
           ref: 026f88008810b310313b2a3f1c09b129fb0f3419
@@ -34,7 +37,9 @@ jobs:
           sparse-checkout: research
           persist-credentials: false
       - id: clock
-        run: echo "day=$(date +%F)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "day=$(date +%F)" >> "$GITHUB_OUTPUT"
+          echo "previous=$(date -d yesterday +%F)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           ref: boatrace-live
@@ -64,8 +69,27 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /${{ steps.clock.outputs.day }}/x20.json
+            /${{ steps.clock.outputs.day }}/wall8.json
+            /${{ steps.clock.outputs.previous }}/wall8.json
+            /wall8-state/
             /x20-paired.json
             /calibration/weights/
+      - uses: actions/checkout@v4
+        id: wallengine
+        continue-on-error: true
+        with:
+          ref: ee8efe732456f0026c1dffb5b8f661a630ebd918
+          path: wallengine
+          sparse-checkout: research
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: hashFiles('published/wall8-state/seed.json.gz') == ''
+        continue-on-error: true
+        with:
+          run-id: 52940449593
+          name: wall8-initial
+          github-token: ${{ github.token }}
+          path: wall-seed
       - id: refresh
         run: |
           day=${{ steps.clock.outputs.day }}
@@ -104,6 +128,26 @@ jobs:
           git -C published config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git -C published config user.name 'github-actions[bot]'
           day=${{ steps.clock.outputs.day }}
+          wall8(){
+            PYTHONPATH="$PWD/wallengine/research" .solver/bin/python scripts/wall8/live_wall8.py "$1" "$day"
+          }
+          wall_ready=false
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            PYTHONPATH="$PWD/wallengine/research" .solver/bin/python scripts/wall8/test_wall8.py
+          fi
+          if wall8 prepare; then
+            wall_ready=true
+            git -C published add --sparse --force -- wall8-state
+            if [[ -f "published/${{ steps.clock.outputs.previous }}/wall8.json" ]]; then
+              git -C published add --sparse -- "${{ steps.clock.outputs.previous }}/wall8.json"
+            fi
+            if ! git -C published diff --cached --quiet; then
+              git -C published commit -qm "Prepare wall8 from strictly prior results for $day"
+              git -C published push origin HEAD:x20-production
+            fi
+          else
+            echo "::error::Wall8 state unavailable; existing forecasts continue."
+          fi
           if [[ "$MODEL_REFRESH" == true ]]; then
             git -C published sparse-checkout add /calibration/batches/
             if (cd trainer && ../.solver/bin/python ../calibrate_live.py "$day" ../published); then
@@ -147,6 +191,13 @@ jobs:
               if [[ "$day" == 2026-12-28 && ! -e .checked-compact && -f published/$day/x20.json ]]; then
                 .solver/bin/python verify_compact.py
                 touch .checked-compact
+              fi
+              if [[ "$wall_ready" == true ]]; then
+                if wall8 publish; then
+                  git -C published add --sparse --force -- "$day/wall8.json"
+                else
+                  echo "::error::Wall8 forecast failed; keeping saved tickets."
+                fi
               fi
               .solver/bin/python publish_k3.py "$day"
               git -C published add --sparse "$day/x20.json"

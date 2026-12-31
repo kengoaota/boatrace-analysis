@@ -1,0 +1,169 @@
+"""Publish independently timed 8-ticket forecasts. Never create closed race forecasts."""
+import os,json,time,sys,subprocess
+from pathlib import Path
+from datetime import date,datetime,timedelta
+from hashlib import sha256
+from x20_wall8_engine import Engine,RULE,dawn
+from x20_scene_source import LIVE,read,outcome,encode
+from x20_turn_input import capture
+from x20_replay_cash import settle
+from x20_wall_model import racers
+
+START="2026-12-31"
+PUBLISH=Path("published")
+STATE=PUBLISH/"wall8-state"
+BASE=STATE/"seed.json.gz"
+CURRENT=STATE/"current.json.gz"
+SEED_HASH="be382ee2b65ad668fdd7640109febbb8516f488ef516fb190bfaf79e971790ff"
+def stamp_table(lines):
+    stamps={}
+    for row in lines:
+        if row.startswith("@"):
+            stamp=int(row[1:])
+        elif row.startswith("live/"):
+            stamps.setdefault(row,stamp)
+    return stamps
+
+def cut_for(d,r):
+    return datetime.fromisoformat(d+"T"+r["deadline_jst"]+":00+09:00")
+
+def calendar(d):
+    return read(LIVE/"live"/d/"schedule.json").get("races") or {}
+
+def lock(d,k,cut,sched,stamps,now,model,signature):
+    when=cut.timestamp()
+    remaining=when-now
+    if remaining>480 or remaining<=120:
+        return
+    x=capture(d,k,cut,sched,stamps)
+    if x.get("missing") or x.get("at",now+1)>now:
+        return
+    # Keep the 8-minute snapshot if complete. Otherwise wait for its verified 5-minute fallback.
+    if remaining>300 and (not x.get("entry") or not x.get("ex")):
+        return
+    decision,_=model.predict(d,k,x)
+    assert decision["rule"]==RULE and decision["m"]==x["m"]
+    assert len(decision["p"])==len(set(decision["p"]))==8
+    at=int(time.time())
+    if not x["at"]<=at<when-120:
+        return
+    return dict(decision,cut=when,at=at,live=True,model=signature)
+
+def valid(z):
+    return (z.get("live") is True and z.get("rule")==RULE and z.get("m") in (8,5)
+            and z["cut"]-z["m"]*60<=z["at"]<z["cut"]-120
+            and len(z["p"])==len(set(z["p"]))==8
+            and all(len(k)==3 and len(set(k))==3 and set(k)<=set("123456") for k in z["p"]))
+
+def grade(z,d,k,cut,stamps,now):
+    if "result" in z or not valid(z) or z["cut"]!=cut.timestamp() or z["cut"]>=now:
+        return
+    y=outcome(d,k,cut,stamps)
+    if not y.get("w") or not y.get("known") or y["known"]>now:
+        return
+    _,_,cost,gross,prize,refund=settle(dict(y,day=d,v=k[:2]),z["p"])
+    assert cost==800 and gross==prize+refund
+    z.update(win=y["w"],style=y["style"],result=[int(prize>0),cost,gross],
+             refund=refund,settled=y["known"])
+
+def metrics(items):
+    rows=[(k,z) for k,z in items if valid(z)]
+    scored=[(k,z["result"]) for k,z in rows if "result" in z]
+    hits=[k for k,r in scored if r[0]]
+    return dict(saved=len(rows),graded=len(scored),pending=len(rows)-len(scored),hits=len(hits),
+                hitR=hits,stake=800*len(scored),paid=sum(r[2] for k,r in scored))
+
+def sync(d,schedule,stamps,model=None,signature=None):
+    path=PUBLISH/d/"wall8.json"
+    data=json.loads(path.read_bytes()) if path.exists() else dict(day=d,rule=RULE,races={},
+            launched=int(time.time()),unit=100)
+    assert data["day"]==d and data["rule"]==RULE
+    races=data["races"]
+    now=time.time()
+    if model is not None:
+        assert model.day==d and signature
+        assert data.get("model",signature)==signature
+        data["model"]=signature
+        for k,r in sorted(schedule.items()):
+            if k in races or not r.get("deadline_jst"):
+                continue
+            cut=cut_for(d,r)
+            a=lock(d,k,cut,schedule,stamps,now,model,signature)
+            if a:
+                races[k]=a
+                print("WALL8 saved",d,k,a["m"],a["at"],"remaining",int(a["cut"]-a["at"]),flush=True)
+    for k,z in sorted(races.items()):
+        if k in schedule and schedule[k].get("deadline_jst"):
+            grade(z,d,k,cut_for(d,schedule[k]),stamps,now)
+    venues=sorted({k[:2] for k in schedule}|{k[:2] for k in races})
+    data.update(total=metrics(races.items()),venues={v:metrics((k,z) for k,z in races.items() if k[:2]==v)
+                                                for v in venues})
+    raw=encode(data)
+    if not path.exists() or raw!=path.read_bytes():
+        path.parent.mkdir(exist_ok=True,parents=True)
+        temporary=path.with_suffix(".tmp")
+        temporary.write_bytes(raw)
+        temporary.replace(path)
+        print("WALL8 total",d,data["total"],flush=True)
+
+def prepare(d):
+    if not BASE.exists():
+        blob=Path("wall-seed/2026-12-31.json.gz").read_bytes()
+        assert sha256(blob).hexdigest()==SEED_HASH
+        STATE.mkdir(exist_ok=True,parents=True)
+        BASE.write_bytes(blob)
+    assert sha256(BASE.read_bytes()).hexdigest()==SEED_HASH
+    model=Engine.read(CURRENT if CURRENT.exists() else BASE)
+    assert START<=model.day<=d
+    if model.day<d:
+        # Extend once per JST day; the first pre-race observation is as-of the same fixed windows.
+        def git(*args):
+            return subprocess.check_output(["git","-C",str(LIVE),*args],text=True)
+        begin=date.fromisoformat(model.day)
+        end=date.fromisoformat(d)
+        days=[(begin+timedelta(days=i)).isoformat() for i in range((end-begin).days)]
+        git("fetch","-q","--no-tags","--filter=blob:none",
+            "--shallow-since="+(begin-timedelta(days=2)).isoformat()+"T00:00:00+09:00","origin","boatrace-live")
+        git("reset","--hard","-q","FETCH_HEAD")
+        for day in days:
+            midnight=dawn((date.fromisoformat(day)+timedelta(days=1)).isoformat())
+            git("sparse-checkout","add",*["/live/"+day+"/"+k for k in ("schedule.json","morning_entries/",
+                 "recovery_entries/","exhibition_live/","timed/*/*-15.json","results/")])
+            stamps=stamp_table(git("log","--first-parent","--format=@%ct","--name-only","--no-renames","--","live/"+day+"/").splitlines())
+            schedule=calendar(day)
+            assert schedule,day
+            ready=[]
+            for k,r in sorted(schedule.items()):
+                if not r.get("deadline_jst"):
+                    continue
+                cut=cut_for(day,r)
+                y=outcome(day,k,cut,stamps)
+                if not racers(y) or not y.get("known") or y["known"]>=midnight:
+                    continue
+                x=capture(day,k,cut,schedule,stamps)
+                frames=None if x.get("missing") else model.predict(day,k,x,train=True)
+                ready.append((k,y,frames))
+            model.day=(date.fromisoformat(day)+timedelta(days=1)).isoformat()
+            for k,y,frames in ready:
+                model.fit(day,k,y,frames)
+            model.finish()
+            print("WALL8 updated",day,len(ready),flush=True)
+            if (PUBLISH/day/"wall8.json").exists():
+                sync(day,schedule,stamps)
+        model.save(CURRENT)
+    print("WALL8 ready",model.day,len(model.rows),flush=True)
+
+def publish(d):
+    path=CURRENT if CURRENT.exists() else BASE
+    model=Engine.read(path)
+    assert model.day==d
+    schedule=calendar(d)
+    if not schedule:
+        return
+    stamps=stamp_table(Path("settlements.txt").read_text().splitlines())
+    sync(d,schedule,stamps,model,sha256(path.read_bytes()).hexdigest())
+
+if __name__=="__main__":
+    command,d=sys.argv[1:]
+    assert d==datetime.now().date().isoformat() and d>=START
+    {"prepare":prepare,"publish":publish}[command](d)
