@@ -1,0 +1,52 @@
+name: X20 wall and attack (research only)
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths:
+      - .github/workflows/x20-wall.yml
+      - research/x20_wall_*.py
+      - research/x20_forward_request.json
+permissions:
+  contents: read
+jobs:
+  wall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: turn-archive
+          key: turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          restore-keys: |
+            turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-
+      - uses: actions/checkout@v4
+        with:
+          ref: a41f2ca542ba25f7401e26b26bfb1e080e5c1f74
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/cache@v4
+        with:
+          path: order-base
+          key: order-base-v1-${{ hashFiles('research/results/x20_turn_20261231.json') }}
+      - uses: actions/cache@v4
+        with:
+          path: runner-base
+          key: runners-v1-${{ hashFiles('research/x20_order_choice.py','research/x20_order_context.py','research/x20_order_rules.py','research/x20_order_ledger.py','research/x20_runner_source.py','research/results/x20_order_context_20261231.json') }}
+      - uses: actions/cache@v4
+        with:
+          path: article-base
+          key: article-v1-${{ hashFiles('research/results/x20_runner_replay_20261231.json') }}
+      - name: Validate starts and forecast winning moves
+        run: |
+          python research/x20_wall_test.py
+          python research/x20_wall_read.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x20-wall-${{ github.run_id }}
+          path: wall-report
+          retention-days: 14
+          if-no-files-found: error
