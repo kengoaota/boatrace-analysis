@@ -43,7 +43,7 @@ jobs:
       - name: Replay article scenarios at equal cost
         run: |
           python research/x20_article_test.py
-          python research/x20_article_study.py
+          python research/x20_article_select.py
       - uses: actions/upload-artifact@v4
         with:
           name: x20-article-${{ github.run_id }}

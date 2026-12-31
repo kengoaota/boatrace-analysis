@@ -4,6 +4,7 @@ from x20_runner_test import fixture
 from x20_article_rules import Past,signs,freeze,pick,tilt,splice,TRI,PAIR
 from x20_article_study import outcome,summary
 from x20_turn_model import M,S,Z
+from x20_article_select import choose
 
 def examples():
     inputs,y=fixture()
@@ -50,6 +51,16 @@ class Test(unittest.TestCase):
         self.assertTrue(t["four"] and t["two"])
         self.assertEqual(set(t["picks"]["four"]),{k for k in r["dist"] if k[0]=="4" and "5" in k[1:]})
         self.assertTrue(set(("23","24","25","26"))<=set(t["picks"]["two2"]))
+        choose(t,r)
+        z=t["picks"]
+        self.assertEqual(z["base2"][:3],z["keep2"][:3])
+        self.assertLessEqual(len(set(z["keep2"])-set(z["base2"])),2)
+        self.assertEqual(len(set(t["sixteen"][1])),16)
+        self.assertTrue(all(k[0] in ("1",t["x"]) and k[1] in ("1",t["x"],t["o"]) for k in t["sixteen"][1]))
+        t["weather"]=False
+        choose(t,r)
+        self.assertEqual(z["branch"],z["base"])
+        self.assertEqual(z["branch2"],z["base2"])
 
     def test_dates(self):
         inputs,y=examples()
@@ -59,6 +70,10 @@ class Test(unittest.TestCase):
         later=deepcopy(y)
         later[d]["01-01"].update(w="132",pay=23600,style=M)
         other,_=freeze(inputs,later)
+        for day in (d,e):
+            for k in base[day]:
+                choose(base[day][k],inputs[day][k])
+                choose(other[day][k],inputs[day][k])
         self.assertEqual([base[d],base[e]],[other[d],other[e]])
         for name in TRI+PAIR:
             ref="base" if name in TRI else "base2"
