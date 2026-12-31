@@ -28,5 +28,13 @@ jobs:
           path: live-snapshot
           sparse-checkout-cone-mode: false
           sparse-checkout: /README.md
-      - name: Verify pre-start availability and settlement hashes
-        run: python research/x20_turn_input.py
+      - name: Check chronology, replay and score turn hypotheses
+        run: |
+          python research/x20_turn_test.py
+          python research/x20_turn_study.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x20-turn-${{ github.run_id }}
+          path: turn-report
+          retention-days: 14
+          if-no-files-found: error
