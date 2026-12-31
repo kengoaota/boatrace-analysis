@@ -44,10 +44,10 @@ jobs:
         with:
           path: wall-cache
           key: wall-v1-${{ hashFiles('research/x20_wall_model.py','research/x20_article_select.py','research/x20_forward_request.json') }}
-      - name: Review overlapping scenarios and export predictions separately from outcomes
+      - name: Compare challenger inputs using the same formation and export the verified forecasts
         run: |
           python research/x20_wall_test.py
-          python research/x20_wall_review.py
+          python research/x20_wall_control.py
       - uses: actions/upload-artifact@v4
         with:
           name: x20-wall-${{ github.run_id }}

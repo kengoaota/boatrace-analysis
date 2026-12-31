@@ -7,6 +7,8 @@ from x20_wall_read import measure,score
 from x20_wall_rules import choose,match,seal,TRI,PAIR,Past
 from x20_wall_replay import collect,summary
 from x20_wall_review import merge,alternatives,review,attach,TAGS
+from x20_wall_control import propose,make_controls,compare
+from x20_scene_source import digest
 
 class WallTest(unittest.TestCase):
     def test_overlap(self):
@@ -18,6 +20,12 @@ class WallTest(unittest.TestCase):
         self.assertEqual(keep,base)
         self.assertEqual(both,["12","13","14","23","34"])
         self.assertEqual(merge(start,start,alt),(False,alt,alt))
+        p=dict(line="123456",picks={"base":["123","124","125","126","134","145","132","135"],
+                 "original":["123","124","125","126","134","145","132","213"]})
+        q=dict(boat="4",prob=.10)
+        self.assertEqual(propose(p,q,{"415":.10,"435":.03,"413":.11},.10)[-2:],["135","415"])
+        self.assertEqual(propose(p,q,{},.12),p["picks"]["base"])
+        self.assertEqual(propose(p,dict(boat="6",prob=.25),{},.10),p["picks"]["base"])
 
     def test_scenarios(self):
         inputs,y=examples()
@@ -57,6 +65,13 @@ class WallTest(unittest.TestCase):
         test=review(extra["archive"],rec)
         for tag in TAGS:
             self.assertEqual(test[tag]["cost"],2000 if tag.endswith("2") else 3200)
+        with patch("x20_wall_control.ROOT",digest(rec)),patch("x20_wall_control.write_gz"):
+            make_controls(rec,inputs,y,z,audit)
+        rows,_,_=collect(inputs,y,z,rec)
+        with patch("x20_wall_review.csv_write"):
+            attach(rows["archive"],rec,z,y)
+        check=compare(rows["archive"])
+        self.assertEqual(check["personal"]["alt"],test["both"]["alt"])
 
     def test_rank(self):
         inputs,y=examples()
