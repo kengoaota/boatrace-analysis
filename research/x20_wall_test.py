@@ -1,11 +1,12 @@
 import unittest
 from copy import deepcopy
+from unittest.mock import patch
 from x20_article_test import examples
 from x20_wall_model import freeze,flags,M,MODELS
 from x20_wall_read import measure,score
 from x20_wall_rules import choose,match,seal,TRI,PAIR,Past
 from x20_wall_replay import collect,summary
-from x20_wall_review import merge,alternatives,review
+from x20_wall_review import merge,alternatives,review,attach,TAGS
 
 class WallTest(unittest.TestCase):
     def test_overlap(self):
@@ -48,6 +49,14 @@ class WallTest(unittest.TestCase):
             for k,row in data.items():
                 alternatives(row,z[day][k])
                 self.assertEqual(len(row["reads"]),6)
+        extra,_,_=collect(inputs,y,z,rec)
+        with patch("x20_wall_review.csv_write") as writer:
+            attach(extra["archive"],rec,z,y)
+            _,header,lines=writer.call_args.args
+            self.assertTrue(all(len(line)==len(header) for line in lines))
+        test=review(extra["archive"],rec)
+        for tag in TAGS:
+            self.assertEqual(test[tag]["cost"],2000 if tag.endswith("2") else 3200)
 
     def test_rank(self):
         inputs,y=examples()

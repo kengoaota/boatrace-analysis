@@ -122,7 +122,10 @@ def collect(inputs,truth,f,choices):
             plans={}
             tabs=p["picks"]
             for m,t in tabs.items():
-                base=tabs["base" if m in TRI else "base2"]
+                # Later hypotheses may add names. Determine the product from the tickets.
+                size=len(t[0])
+                assert size in (2,3) and len(t)==(8 if size==3 else 5)
+                base=tabs["base" if size==3 else "base2"]
                 x0,x1=settle(e,base),settle(e,t)
                 assert x0[2]==x1[2] and x0[2] in (800,500)
                 plans[m]=(x0[2],x0[4],x0[5],x1[4],x1[5],set(t)!=set(base))
