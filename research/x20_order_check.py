@@ -9,6 +9,7 @@ from x20_scene_source import LAST,digest,encode
 from x20_scene_focus import details
 from x20_replay_cash import settle
 from x20_turn_model import method,E
+import x20_order_balance as balance
 
 ORIGINAL = "a45f0ccdacd8e110b37bb5aa960f967e822c70daa84dae0601b4a09d9100e6ba"
 ALTS = ("segment","calibrated","core","segment2")
@@ -122,6 +123,7 @@ def run():
     write_gz(OUT/"base-forecasts.json.gz",raw)
     write_gz(OUT/"context-forecasts.json.gz",ledger)
     write_gz(OUT/"fit.json.gz",weights)
+    guards,offers = balance.before(data,locked,ledger)
     for d,v in aux.items():
         assert set(ledger[d])==set(locked[d])
         v.update(before=base_audit[d]["before"],truth=base_audit[d]["truth"],parent=audit[d]["ledger"])
@@ -150,7 +152,14 @@ def run():
     assert out["archive"]["read"]["n"]==3540 and out["archive"]["segment"]["ref"]["hits"]==1652
     write_gz(OUT/"context-scores.json.gz",rows)
     (OUT/"context.json").write_bytes(encode(out))
-    publish(out)
+    graded = balance.after(rows,truth,guards)
+    extra = dict(revision=out["revision"],parent=out["ledger"],ledger=digest(guards),
+                 audit={d:digest(v) for d,v in guards.items()},offers=offers,graded=graded)
+    for name,g in rows.items():
+        assert offers[name]["rows"]==coverage[name]["scheduled"] and graded[name]["rows"]==coverage[name]["scored"]
+        extra[name] = balance.summary(g)
+    (OUT/"protection.json").write_bytes(encode(extra))
+    publish(extra)
     print("REP complete true")
 
 if __name__=="__main__":

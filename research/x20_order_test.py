@@ -13,6 +13,7 @@ from x20_order_study import score,summary
 from x20_order_ledger import pattern,faults
 from x20_order_context import adjust,distribute
 from x20_order_check import verify,report
+from x20_order_balance import retain,align
 
 class Check(TestCase):
     def test_solver(self):
@@ -84,6 +85,13 @@ class Check(TestCase):
         self.assertEqual(summary([r])["move"]["alt"]["refunds"],
                          100*sum("1" in t for t in r["sets"]["move"]))
 
+    def test_retain(self):
+        old = ["12","13","14","15","16"]
+        new = ["12","21","14","15","31"]
+        self.assertEqual(retain(old,new,"1",.49),new)
+        self.assertEqual(retain(old,new,"1",.50),["12","21","14","15","13"])
+        self.assertEqual(retain(old,old,"1",.6),old)
+
     def test_context_timing(self):
         x,y = example()
         d,e = "2026-12-09","2026-12-10"
@@ -100,6 +108,7 @@ class Check(TestCase):
         self.assertEqual(z[d]["01-02"]["picks"]["segment2"],raw[d]["01-02"]["picks"]["base2"])
         g = [verify(d,k,locked[d][k],raw[d][k],z[d][k],truth[d][k]) for k in z[d]]
         self.assertEqual(report(g)["read"]["n"],2)
+        self.assertEqual(align(g)["group"]["n"],sum(r["group"]=="open" for r in g))
         copied = deepcopy(truth)
         copied[d]["01-02"] = dict(y,style="逃げ",w="123")
         self.assertEqual(adjust(locked,raw,dist,copied)[0][d],z[d])
