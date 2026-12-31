@@ -44,10 +44,10 @@ jobs:
         with:
           path: wall-cache
           key: wall-v1-${{ hashFiles('research/x20_wall_model.py','research/x20_article_select.py','research/x20_forward_request.json') }}
-      - name: Measure paired starts and replay fixed-cost choices
+      - name: Review overlapping scenarios and export predictions separately from outcomes
         run: |
           python research/x20_wall_test.py
-          python research/x20_wall_replay.py
+          python research/x20_wall_review.py
       - uses: actions/upload-artifact@v4
         with:
           name: x20-wall-${{ github.run_id }}

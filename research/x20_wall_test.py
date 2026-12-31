@@ -5,8 +5,19 @@ from x20_wall_model import freeze,flags,M,MODELS
 from x20_wall_read import measure,score
 from x20_wall_rules import choose,match,seal,TRI,PAIR,Past
 from x20_wall_replay import collect,summary
+from x20_wall_review import merge,alternatives,review
 
 class WallTest(unittest.TestCase):
+    def test_overlap(self):
+        start=["12","13","14","15","21"]
+        base=start[:-1]+["23"]
+        alt=start[:-1]+["34"]
+        clash,keep,both=merge(base,start,alt)
+        self.assertTrue(clash)
+        self.assertEqual(keep,base)
+        self.assertEqual(both,["12","13","14","23","34"])
+        self.assertEqual(merge(start,start,alt),(False,alt,alt))
+
     def test_scenarios(self):
         inputs,y=examples()
         d,e,f=sorted(inputs)
@@ -33,6 +44,10 @@ class WallTest(unittest.TestCase):
         result=summary(rows["archive"])
         self.assertEqual(result["base"]["cost"],3200)
         self.assertEqual(result["route2"]["cost"],2000)
+        for day,data in rec.items():
+            for k,row in data.items():
+                alternatives(row,z[day][k])
+                self.assertEqual(len(row["reads"]),6)
 
     def test_rank(self):
         inputs,y=examples()
