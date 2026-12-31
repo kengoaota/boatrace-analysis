@@ -40,10 +40,14 @@ jobs:
         with:
           path: article-base
           key: article-v1-${{ hashFiles('research/results/x20_runner_replay_20261231.json') }}
-      - name: Validate starts and forecast winning moves
+      - uses: actions/cache@v4
+        with:
+          path: wall-cache
+          key: wall-v1-${{ hashFiles('research/x20_wall_model.py','research/x20_article_select.py','research/x20_forward_request.json') }}
+      - name: Measure paired starts and replay fixed-cost choices
         run: |
           python research/x20_wall_test.py
-          python research/x20_wall_read.py
+          python research/x20_wall_replay.py
       - uses: actions/upload-artifact@v4
         with:
           name: x20-wall-${{ github.run_id }}

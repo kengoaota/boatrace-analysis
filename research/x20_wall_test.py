@@ -3,8 +3,37 @@ from copy import deepcopy
 from x20_article_test import examples
 from x20_wall_model import freeze,flags,M,MODELS
 from x20_wall_read import measure,score
+from x20_wall_rules import choose,match,seal,TRI,PAIR,Past
+from x20_wall_replay import collect,summary
 
 class WallTest(unittest.TestCase):
+    def test_scenarios(self):
+        inputs,y=examples()
+        d,e,f=sorted(inputs)
+        z,a=freeze(inputs,y)
+        samples=z[d]["01-01"]
+        r=inputs[d]["01-01"]
+        prev=dict(base=r["base"],base2=["12","13","14","15","16"])
+        prev.update(only_i=prev["base"],one2=prev["base2"])
+        prior={date:{k:dict(picks=prev) for k in inputs[date]} for date in inputs}
+        for k,v in z[d].items():
+            for entry in list(v["rows"].values())[1:]:
+                entry.update(adj=.0,min_gap=.0)
+            v["rows"]["2"].update(adj=.02,min_gap=.02 if k=="01-01" else .012)
+        dy={d:z[d]}
+        ps=match(inputs,dy)["archive"]
+        self.assertEqual(ps,[[ (d,"01-01","2"),(d,"01-02","2") ]])
+        rec,audit=seal(inputs,y,z,prior,{t:{"n":a[t]["history"]} for t in a})
+        self.assertEqual([rec[d][k]["field"] for k in sorted(rec[d])],["clear","blocked"])
+        self.assertEqual(rec[e]["01-01"]["field"],"none")
+        self.assertEqual(rec[d]["01-02"]["picks"]["clear"],prev["only_i"])
+        for m in TRI+PAIR:
+            self.assertEqual(len(set(rec[d]["01-02"]["picks"][m])),8 if m in TRI else 5)
+        rows,focus,coverage=collect(inputs,y,z,rec)
+        result=summary(rows["archive"])
+        self.assertEqual(result["base"]["cost"],3200)
+        self.assertEqual(result["route2"]["cost"],2000)
+
     def test_rank(self):
         inputs,y=examples()
         item=y[min(y)]["01-01"]
