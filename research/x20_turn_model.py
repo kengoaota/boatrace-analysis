@@ -158,10 +158,13 @@ def forecast(h,v,x):
     hedge = ranked[0][:]
     if group!="strong" and alt[0]!=line[0]:
         hedge = list(dict.fromkeys(hedge[:6]+branch(alt)["follow"][:2]+hedge))[:8]
-    return dict(line=line,ex=bool(ex),card=bool(card),market=bool(book),sea=sea,m=x["m"],
+    out = dict(line=line,ex=bool(ex),card=bool(card),market=bool(book),sea=sea,m=x["m"],
                 group=group,escape=round(escape,6),leader=branch(ordered[0]),second=branch(ordered[1]),
                 counter=branch(alt),inside=branch((line[0],E)),
                 start=[round(st[a],4) for a in line],hist=[round(st_hist[a],3) for a in line],
                 trial=[test.get(a) for a in line],time=[times[a] if ex else None for a in line],
                 probabilities={a+s:round(joint[a,s],8) for a,s in ordered},
                 neutral=tickets(neutral),turn=ranked,hedge=hedge,quotes=tickets(odds) if odds else None)
+    from x20_turn_probe import trace
+    out["trace"] = trace(out,branch,odds)
+    return out

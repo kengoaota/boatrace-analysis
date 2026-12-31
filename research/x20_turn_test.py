@@ -3,6 +3,7 @@ from copy import deepcopy
 from x20_turn_model import E,S,M,Z,History,forecast
 from x20_turn_input import trial_start
 from x20_turn_study import freeze, score, report
+from x20_turn_probe import event,analyze,display,trace
 
 def example():
     lanes = "123456"
@@ -52,6 +53,21 @@ class Test(unittest.TestCase):
         self.assertEqual(r["plans"]["tri"][4],100*sum("1" in t for t in p["turn"][0]))
         self.assertEqual(report([r])["reading"]["n"],1)
         self.assertEqual(score(d,"01-02",p,dict(y,style=""))["lead"],False)
+
+    def test_wall(self):
+        x,y = example()
+        p = forecast(History(),"02",x)
+        self.assertIn("132456",display(p)["進入"])
+        probe = event("2026-12-09","02-01",p,y)
+        self.assertTrue(probe["rated"])
+        self.assertEqual(analyze([probe])["count"]["n"],1)
+        p["start"] = [.20,.12,.15,.15,.17,.17]
+        p["counter"].update(boat="2",course=3,inside="3",move=M,follow=["231","234"])
+        z = trace(p,lambda t:dict(boat=t[0],move=t[1],course=2,follow=["312","321"]),None)
+        self.assertEqual(z["case"],"inner")
+        self.assertEqual(z["alternative"]["boat"],"3")
+        self.assertEqual(z["target"][0][:2],"24")
+        self.assertEqual(len(set(z["guarded"])),8)
 
 if __name__=="__main__":
     unittest.main()

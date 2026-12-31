@@ -10,6 +10,7 @@ from x20_scene_source import FIRST,LAST,encode,digest,pins
 from x20_scene_focus import details,groups
 from x20_scene_study import brief,pct
 from x20_replay_cash import settle
+from x20_turn_probe import analyze,display,event
 
 def freeze(data):
     locked, audit, pending, truth = {}, {}, [], {}
@@ -152,6 +153,9 @@ def main():
     path.mkdir(exist_ok=True)
     picks = pick_examples(locked,data)
     (path/"forecasts.json.gz").write_bytes(gzip.compress(encode(locked),mtime=0))
+    (path/"commentary.json.gz").write_bytes(gzip.compress(encode({
+        d:{k:display(p) for k,p in day.items()} for d,day in locked.items()}),mtime=0))
+    probes = defaultdict(list)
     rows = defaultdict(list)
     missing = defaultdict(Counter)
     for d,day in sorted(locked.items()):
@@ -161,23 +165,32 @@ def main():
                 missing[label][("input" if k not in day else "available")+"_"+("paid" if "w" in y else "unsettled")] += 1
                 continue
             rows[label].append(score(d,k,day[k],y))
+            probes[label].append(event(d,k,day[k],y))
     assert len(rows["archive"])==c["matched"]
     examples = {}
     for group,k in picks.items():
         p,y = locked[LAST][k],truth[LAST][k]
         examples[group] = dict(key=k,at=data[LAST][k][0]["at"],observed=[y.get("w"),y.get("style")],
+                               note=display(p),trace=p["trace"],
                                **{f:p[f] for f in ("line","m","start","trial","time","sea","inside","leader","counter","turn")})
     out = dict(supply=c,missing=missing,source=digest(data),ledger=digest(locked),
                revision=os.environ.get("GITHUB_SHA"),examples=examples,audit=audit,pins=pins())
     for name,sub in rows.items():
         out[name] = report(sub)
+        out[name]["original_hash"] = digest({
+            d:{k:{f:v for f,v in p.items() if f!="trace"} for k,p in day.items()}
+            for d,day in locked.items() if (d<=LAST if name=="archive" else
+            d=="2026-12-31" if name=="transition" else d>="2027-01-01")})
+        for key,value in analyze(probes[name]).items():
+            out[name]["probe_"+key] = value
     (path/"results.json").write_bytes(encode(out))
     (path/"scored.json.gz").write_bytes(gzip.compress(encode(rows),mtime=0))
+    (path/"duels.json.gz").write_bytes(gzip.compress(encode(probes),mtime=0))
     for k,v in out.items():
         if k in rows:
             for key,value in v.items():
                 print("TURN",k+"."+key,encode(value).decode())
-        elif k in ("pins","audit"):
+        elif k in ("pins","audit","examples"):
             for d,q in v.items():
                 print("TURN",k+"."+d,encode(q).decode())
         else:
