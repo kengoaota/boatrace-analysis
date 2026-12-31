@@ -32,10 +32,10 @@ jobs:
         with:
           path: order-base
           key: order-base-v1-${{ hashFiles('research/results/x20_turn_20261231.json') }}
-      - name: Check chronology and run conditional finish comparisons
+      - name: Check chronology and compare availability and escape adjustments
         run: |
           python research/x20_order_test.py
-          python research/x20_order_study.py
+          python research/x20_order_check.py
       - uses: actions/upload-artifact@v4
         with:
           name: x20-order-${{ github.run_id }}

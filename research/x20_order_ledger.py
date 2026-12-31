@@ -43,6 +43,10 @@ def load():
         assert digest({k:x for k,(x,_) in data[d].items()})==audit[d]["before"]
     if not path.exists():
         write_gz(path,initial)
+    # Match the ordering of JSON cache hits on fresh runs, too.
+    for day in locked.values():
+        for p in day.values():
+            p["probabilities"] = dict(sorted(p["probabilities"].items()))
     return data,locked,truth,audit
 
 def pattern(w,tri,pairs):

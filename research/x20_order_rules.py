@@ -1,10 +1,9 @@
 """Rank equal-cost proposals from locked distributions. No ticket is settled here."""
 from collections import Counter,defaultdict
 from datetime import datetime
-from math import log,exp
-from x20_order_choice import History,initialize,features,joint,CORE,MOVE
+from x20_order_choice import History,initialize,features,joint
 from x20_scene_focus import ranks
-from x20_scene_rules import LANES,ORDERS
+from x20_scene_rules import LANES
 from x20_scene_source import FIRST,digest
 
 TRI = ("base","third","follow","plain","move","reverse","wide","price","switch")
@@ -99,7 +98,7 @@ def propose(p,x,plain,move):
 def weights(models):
     return {k:[[round(b,9) for b in z.beta] for z in slots] for k,slots in models.items()}
 
-def predict_days(data,locked,truth):
+def predict_days(data,locked,truth,distributions=None):
     """Stage each whole date before assembling settlement-dependent training rows."""
     h,models = History(),initialize()
     pending,forecasts,audit,coeff = [],{},{},{}
@@ -131,6 +130,8 @@ def predict_days(data,locked,truth):
                 saved[k] = frames
                 plain,move = [joint(models[t],frames) for t in ("plain","move")]
                 forecasts[d][k] = propose(p,x,plain,move)
+                if distributions is not None:
+                    distributions[d,k] = (plain,move)
             audit[d] = dict(training=n,history=h.n,weights=digest(coeff[d]),ledger=digest(forecasts[d]),
                             scheduled=len(day),available=len(forecasts[d]))
         # Do not reveal any outcome from d until all races on d are frozen.

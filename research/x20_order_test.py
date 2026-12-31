@@ -11,6 +11,8 @@ from x20_order_choice import History,initialize,features,joint,Choice,solve
 from x20_order_rules import predict_days,propose,keep_pairs,swap,expand
 from x20_order_study import score,summary
 from x20_order_ledger import pattern,faults
+from x20_order_context import adjust,distribute
+from x20_order_check import verify,report
 
 class Check(TestCase):
     def test_solver(self):
@@ -81,6 +83,28 @@ class Check(TestCase):
         r["sets"] = p[d]["01-02"]["picks"]
         self.assertEqual(summary([r])["move"]["alt"]["refunds"],
                          100*sum("1" in t for t in r["sets"]["move"]))
+
+    def test_context_timing(self):
+        x,y = example()
+        d,e = "2026-12-09","2026-12-10"
+        book = {z:4+j for j,z in enumerate(ORDERS)}
+        data = {d:{"01-01":[x,y],"01-02":[dict(x,book=book),y]},e:{"01-01":[x,y]}}
+        locked,truth,_ = freeze(data)
+        dist = {}
+        raw,_,_ = predict_days(data,locked,truth,dist)
+        z,a = adjust(locked,raw,dist,truth)
+        self.assertEqual(a[d]["escape_fit"],0)
+        self.assertEqual(a[e]["escape_fit"],2)
+        self.assertEqual(z[d]["01-01"]["picks"]["segment"],raw[d]["01-01"]["picks"]["plain"])
+        self.assertEqual(z[d]["01-02"]["picks"]["segment"],raw[d]["01-02"]["picks"]["switch"])
+        self.assertEqual(z[d]["01-02"]["picks"]["segment2"],raw[d]["01-02"]["picks"]["base2"])
+        g = [verify(d,k,locked[d][k],raw[d][k],z[d][k],truth[d][k]) for k in z[d]]
+        self.assertEqual(report(g)["read"]["n"],2)
+        copied = deepcopy(truth)
+        copied[d]["01-02"] = dict(y,style="逃げ",w="123")
+        self.assertEqual(adjust(locked,raw,dist,copied)[0][d],z[d])
+        self.assertEqual(distribute(dist[d,"01-02"][1],.4,"2差し",raw[d]["01-02"]["picks"]["base"])[1]
+                         in ("rank","reverse"),True)
 
 if __name__=="__main__":
     main()
