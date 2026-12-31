@@ -474,5 +474,8 @@ def main():
     emit('supplemental_prospective',supplemental([e for e in future if e['day']>'2026-12-28']))
     from x20_forward_audit_v1 import verify
     verify(manifest,rows,out,future,freeze,WATCH,EX2,emit)
+    # Separate diagnostic after the frozen outputs. Do not feed its choices back.
+    from x20_support_watch_20270101 import forward as support_report
+    support_report(future,rows,emit)
     emit('complete',True)
 if __name__=='__main__':main()
