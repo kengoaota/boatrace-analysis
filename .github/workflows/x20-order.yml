@@ -32,9 +32,10 @@ jobs:
         with:
           path: order-base
           key: order-base-v1-${{ hashFiles('research/results/x20_turn_20261231.json') }}
-      - name: Identify finish order misses on the locked ledger
+      - name: Check chronology and run conditional finish comparisons
         run: |
-          python research/x20_order_ledger.py
+          python research/x20_order_test.py
+          python research/x20_order_study.py
       - uses: actions/upload-artifact@v4
         with:
           name: x20-order-${{ github.run_id }}
