@@ -5,6 +5,7 @@ from x20_article_rules import Past,signs,freeze,pick,tilt,splice,TRI,PAIR
 from x20_article_study import outcome,summary
 from x20_turn_model import M,S,Z
 from x20_article_select import choose
+from x20_article_check import prepare,match
 
 def examples():
     inputs,y=fixture()
@@ -74,6 +75,8 @@ class Test(unittest.TestCase):
             for k in base[day]:
                 choose(base[day][k],inputs[day][k])
                 choose(other[day][k],inputs[day][k])
+                prepare(base[day][k],inputs[day][k])
+                prepare(other[day][k],inputs[day][k])
         self.assertEqual([base[d],base[e]],[other[d],other[e]])
         for name in TRI+PAIR:
             ref="base" if name in TRI else "base2"
@@ -82,6 +85,15 @@ class Test(unittest.TestCase):
         z=summary(g)
         for m in TRI+PAIR:
             self.assertEqual(z[m]["cost"],2*(800 if m in TRI else 500))
+
+    def test_matching(self):
+        a=dict(case=True,c=3,escape=.5)
+        b=dict(case=False,c=3,escape=.6)
+        p={("d","01-01"):a,("d","01-02"):b,("d","01-03"):dict(a,escape=.35),
+           ("d","01-04"):dict(b,c=4,escape=.5),("d","02-05"):dict(b,escape=.5)}
+        self.assertEqual(match(p),[[("d","01-01"),("d","01-02")]])
+        p["e","01-01"]=dict(a,escape=.56)
+        self.assertEqual(match(p),[[("e","01-01"),("d","01-02")]])
 
 if __name__=="__main__":
     unittest.main()
