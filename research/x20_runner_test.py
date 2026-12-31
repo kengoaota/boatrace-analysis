@@ -9,6 +9,8 @@ from x20_runner_source import flip,status
 from x20_runner_model import freeze,key,build,History,forecast,Choice,FEATURES,ORDERS
 from x20_runner_rules import choose,options,RULES,replace
 from x20_runner_study import event,diagnostics
+from x20_runner_gate import inside,choose_more,LABELS
+from x20_runner_replay import collect,compare,forecast_export,grade_export
 
 def fixture():
     x,y = example()
@@ -69,6 +71,22 @@ class RunnerTests(unittest.TestCase):
         g = [event(d,k,r[d][k],p[d][k],t[d][k]) for k in p[d]]
         for m in RULES:
             self.assertEqual(diagnostics(g,m)["alt"]["refunds"],100*sum("1" in z for z in p[d]["01-02"]["picks"][m]))
+
+    def test_guard(self):
+        self.assertIsNone(inside({"add":"132"},"213456"))
+        self.assertIsNotNone(inside({"add":"231"},"213456"))
+        r,t = fixture()
+        combined,_,_ = freeze(r,t,choose_more)
+        raw = {d:{k:v[0] for k,v in day.items()} for d,day in combined.items()}
+        locked = {d:{k:v[1] for k,v in day.items()} for d,day in combined.items()}
+        for d,day in locked.items():
+            for k,z in day.items():
+                self.assertEqual(set(z["picks"]),set(LABELS))
+                self.assertEqual(raw[d][k]["picks"]["within"],z["picks"]["within"])
+        g,c = collect(r,t,raw,locked)
+        out = compare(g["archive"])
+        self.assertEqual(out["inside"]["gain"]+out["outside"]["gain"],out["within"]["gain"])
+        self.assertEqual(out["inside"]["new_flips"],0)
 
 if __name__=="__main__":
     unittest.main()
