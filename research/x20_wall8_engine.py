@@ -66,9 +66,11 @@ class Engine:
         p["probabilities"]=dict(sorted(p["probabilities"].items()))
         frames=order.features(self.race,v,x,p)
         plain,move=[order.joint(self.order[z],frames) for z in ("plain","move")]
-        q=propose(p,x,plain,move)["picks"]
+        policy=propose(p,x,plain,move)
+        q=policy["picks"]
         base,base2=(q["switch"],q["base2"]) if x["book"] else (q["plain"],q["plain2"])
-        r=dict(x=x,p=p,base=base,plain=plain,move=move,s={"picks":{"segment2":base2}})
+        r=dict(x=x,p=p,base=base,plain=plain,move=move,
+               s={"picks":{"segment2":base2},"rule":policy["action"] if x["book"] else "no_book"})
         ordered=runner.build(r,self.pair,v)
         initial,guard=choose_more(r,*runner.forecast(ordered,self.runner))
         r.update(ref=guard["picks"]["inside"],dist=initial["total"])
