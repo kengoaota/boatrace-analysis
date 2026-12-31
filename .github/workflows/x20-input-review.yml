@@ -1,0 +1,52 @@
+name: X20 input mode review (research only)
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths:
+      - .github/workflows/x20-input-review.yml
+      - research/x20_input_*.py
+      - research/x20_forward_request.json
+permissions:
+  contents: read
+jobs:
+  scenes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: scene-cache
+          key: scene-v1-${{ hashFiles('research/x20_scene_source.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          restore-keys: |
+            scene-v1-${{ hashFiles('research/x20_scene_source.py') }}-
+      - uses: actions/checkout@v4
+        with:
+          ref: a41f2ca542ba25f7401e26b26bfb1e080e5c1f74
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: 8080de463f65673bbafe22c47d45e170f3435f00
+          path: ind-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/cache@v4
+        with:
+          path: source-cache
+          key: source-v1-${{ hashFiles('research/x20_input_audit.py','research/x20_scene_source.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          restore-keys: |
+            source-v1-${{ hashFiles('research/x20_input_audit.py','research/x20_scene_source.py') }}-
+      - name: Verify paired stakes and source modes
+        run: |
+          python research/x20_input_test.py
+          python research/x20_input_audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x20-source-${{ github.run_id }}
+          path: input-report
+          retention-days: 14
+          if-no-files-found: error
