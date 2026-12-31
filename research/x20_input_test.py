@@ -1,9 +1,35 @@
 import unittest
 from x20_scene_test import obs
 from x20_input_audit import FALLBACK, plans, ORDERS, racing_strength, evaluate, report
+from x20_input_calibration import lock, transport, Profile, audit
 
 
 class TestInputs(unittest.TestCase):
+    def test_marginal(self):
+        profile = Profile()
+        profile.learn("2026-12-10","24-12",dict(w="123",refund=""))
+        x = {p:(0. if p.startswith("16") else .01) for p in ORDERS}
+        prior = profile.prior("24")
+        out = transport(x,prior,2)
+        self.assertAlmostEqual(sum(out.values()),1)
+        self.assertAlmostEqual(sum(v for t,v in out.items() if t.startswith("16")),prior["16"])
+        self.assertNotEqual(prior["12"],profile.prior("01")["12"])
+
+    def test_delayed_outcome(self):
+        a = obs()
+        q = plans(a,dict(mode=FALLBACK))
+        y = dict(w="123",pay=400,pay2=200,refund="",known=2000000000)
+        test = {"2026-12-30":{"01-01":[a,y],"01-02":[a,dict(missing="cancelled")]}}
+        frozen = {"2026-12-30":{"01-01":q,"01-02":q}}
+        before = lock(test,frozen)
+        test["2026-12-29"] = {"01-01":[a,y]}
+        frozen["2026-12-29"] = {}
+        self.assertEqual(before["2026-12-30"],lock(test,frozen)["2026-12-30"])
+        y["known"] = 1
+        locked = lock(test,frozen)
+        self.assertNotEqual(before["2026-12-30"],locked["2026-12-30"])
+        self.assertEqual(audit(evaluate(locked,test))["n"],1)
+
     def test_only_explicit_fallback(self):
         a = obs()
         a["book"] = {p:100. for p in ORDERS}

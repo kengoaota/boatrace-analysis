@@ -44,6 +44,7 @@ jobs:
         run: |
           python research/x20_input_test.py
           python research/x20_input_audit.py
+          python research/x20_input_calibration.py
       - uses: actions/upload-artifact@v4
         with:
           name: x20-source-${{ github.run_id }}
