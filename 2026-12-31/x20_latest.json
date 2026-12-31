@@ -9,34 +9,40 @@
       "14-02",
       "23-02",
       "18-02",
+      "21-02",
       "14-03",
       "23-03",
-      "18-03"
+      "18-03",
+      "21-03",
+      "14-04",
+      "23-04",
+      "18-04",
+      "21-04"
     ],
     "metrics": {
       "I": {
         "hits": 2,
-        "profit": 740,
-        "roi": 174.0,
-        "trimmed": 63.333
+        "profit": 140,
+        "roi": 108.75,
+        "trimmed": 38.0
       },
       "X20": {
         "hits": 0,
-        "profit": -1000,
+        "profit": -1600,
         "roi": 0.0,
         "trimmed": 0.0
       }
     },
     "mode": "I",
-    "n": 10,
+    "n": 16,
     "paused": false,
     "policy": "adaptive-one-v1",
     "previous": "I",
     "reason": "fixed_mode",
     "resumed_at": null,
-    "reviewed_at": "2026-12-31T10:00:15.755539+09:00",
-    "slot": "1000",
-    "source_sha": "63218483430f50ba2477da32a8a89899b5aebed8",
+    "reviewed_at": "2026-12-31T10:30:06.755419+09:00",
+    "slot": "1030",
+    "source_sha": "6c98bb0f2c900d5989e7202bd34752fe863b0429",
     "virtual_only": true
   },
   "coverage": {
@@ -628,7 +634,7 @@
       },
       "policy": "X20-fixed-snapshot-research-v1",
       "production_axis8": {
-        "calculated_at": "2026-12-31T10:29:34.123216+09:00",
+        "calculated_at": "2026-12-31T10:30:06.771885+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -645,7 +651,7 @@
       },
       "production_eligible": false,
       "production_fixed_axis": {
-        "calculated_at": "2026-12-31T10:29:34.123216+09:00",
+        "calculated_at": "2026-12-31T10:30:06.771885+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -1016,80 +1022,98 @@
         "ticket": "125",
         "virtual_only": true
       },
-      "axis_saved_independently": true,
       "calculated_at": "2026-12-31T10:10:10.478545+09:00",
       "cutoff": "2026-12-31T10:30:00+09:00",
       "entry_fetched_at": "2026-12-31T05:50:36+09:00",
       "exclusion": {
+        "outside_top3": {
+          "lane": 3,
+          "probability": 0.6457032505487151
+        },
+        "positions": [
+          {
+            "lane": 5,
+            "probability": 0.8860948134881386
+          },
+          {
+            "lane": 5,
+            "probability": 0.8860121972177977
+          },
+          {
+            "lane": 3,
+            "probability": 0.9590666095803035
+          }
+        ]
+      },
+      "exclusion24": {
         "combinations": [
+          "124",
           "125",
-          "126",
-          "156",
-          "256"
+          "145",
+          "245"
         ],
         "excluded": [
           {
             "lane": 3,
-            "probability": 0.5666370000000001
+            "probability": 0.6457032505487151
           },
           {
-            "lane": 4,
-            "probability": 0.5474664000000001
+            "lane": 6,
+            "probability": 0.6212762906771759
           }
         ],
         "fixed_pairs": [
           {
             "lanes": [
-              2,
+              4,
               5
             ],
-            "probability": 0.2888977
-          },
-          {
-            "lanes": [
-              5,
-              6
-            ],
-            "probability": 0.25939629999999997
+            "probability": 0.3071809717394222
           },
           {
             "lanes": [
               1,
               5
             ],
-            "probability": 0.2553019
+            "probability": 0.29666884654590453
+          },
+          {
+            "lanes": [
+              1,
+              4
+            ],
+            "probability": 0.2813948180010135
           },
           {
             "lanes": [
               2,
-              6
+              5
             ],
-            "probability": 0.20174979999999998
+            "probability": 0.2499587322672171
+          },
+          {
+            "lanes": [
+              2,
+              4
+            ],
+            "probability": 0.24927217586020806
           },
           {
             "lanes": [
               1,
               2
             ],
-            "probability": 0.19765539999999998
-          },
-          {
-            "lanes": [
-              1,
-              6
-            ],
-            "probability": 0.16815399999999997
+            "probability": 0.24240075920650764
           }
         ],
-        "joint_probability": 0.2570517,
+        "joint_probability": 0.35989676239438206,
         "remaining": [
           1,
           2,
-          5,
-          6
+          4,
+          5
         ]
       },
-      "exclusion24": null,
       "exhibition_fetched_at": null,
       "exhibition_st_missing": 6,
       "g_calculated_at": "2026-12-31T10:10:05.497509+09:00",
@@ -1336,19 +1360,19 @@
       },
       "production_eligible": false,
       "production_fixed_axis": {
-        "calculated_at": "2026-12-31T10:29:34.114897+09:00",
+        "calculated_at": "2026-12-31T10:10:10.479091+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
-          "2": 0.5312512,
-          "5": 0.6465442000000001
+          "1": 0.5690930111143278,
+          "5": 0.6037982150141012
         },
         "lanes": [
-          2,
+          1,
           5
         ],
         "policy": "venue-2pp-fixed-axis-v1",
-        "probability": 0.2888977,
+        "probability": 0.29666884654590453,
         "venue_history_n": 218
       },
       "production_tail": {
@@ -2140,7 +2164,7 @@
       },
       "policy": "X20-fixed-snapshot-research-v1",
       "production_axis8": {
-        "calculated_at": "2026-12-31T10:29:34.116922+09:00",
+        "calculated_at": "2026-12-31T10:30:06.766232+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -2157,7 +2181,7 @@
       },
       "production_eligible": false,
       "production_fixed_axis": {
-        "calculated_at": "2026-12-31T10:29:34.116922+09:00",
+        "calculated_at": "2026-12-31T10:30:06.766232+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -3734,7 +3758,7 @@
       },
       "policy": "X20-fixed-snapshot-research-v1",
       "production_axis8": {
-        "calculated_at": "2026-12-31T10:29:34.122522+09:00",
+        "calculated_at": "2026-12-31T10:30:06.765487+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -3751,7 +3775,7 @@
       },
       "production_eligible": false,
       "production_fixed_axis": {
-        "calculated_at": "2026-12-31T10:29:34.122522+09:00",
+        "calculated_at": "2026-12-31T10:30:06.765487+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -4347,7 +4371,7 @@
       },
       "policy": "X20-fixed-snapshot-research-v1",
       "production_axis8": {
-        "calculated_at": "2026-12-31T10:29:34.120662+09:00",
+        "calculated_at": "2026-12-31T10:30:06.770030+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -4364,7 +4388,7 @@
       },
       "production_eligible": false,
       "production_fixed_axis": {
-        "calculated_at": "2026-12-31T10:29:34.120662+09:00",
+        "calculated_at": "2026-12-31T10:30:06.770030+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -9211,7 +9235,7 @@
       },
       "policy": "X20-fixed-snapshot-research-v1",
       "production_axis8": {
-        "calculated_at": "2026-12-31T10:29:34.123934+09:00",
+        "calculated_at": "2026-12-31T10:30:06.772615+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -9228,7 +9252,7 @@
       },
       "production_eligible": false,
       "production_fixed_axis": {
-        "calculated_at": "2026-12-31T10:29:34.123934+09:00",
+        "calculated_at": "2026-12-31T10:30:06.772615+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -13753,7 +13777,7 @@
       },
       "policy": "X20-fixed-snapshot-research-v1",
       "production_axis8": {
-        "calculated_at": "2026-12-31T10:29:34.118754+09:00",
+        "calculated_at": "2026-12-31T10:30:06.768054+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -13770,7 +13794,7 @@
       },
       "production_eligible": false,
       "production_fixed_axis": {
-        "calculated_at": "2026-12-31T10:29:34.118754+09:00",
+        "calculated_at": "2026-12-31T10:30:06.768054+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -17782,7 +17806,7 @@
       },
       "policy": "X20-fixed-snapshot-research-v1",
       "production_axis8": {
-        "calculated_at": "2026-12-31T10:29:34.107974+09:00",
+        "calculated_at": "2026-12-31T10:30:06.758784+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
@@ -17799,7 +17823,7 @@
       },
       "production_eligible": false,
       "production_fixed_axis": {
-        "calculated_at": "2026-12-31T10:29:34.107974+09:00",
+        "calculated_at": "2026-12-31T10:30:06.758784+09:00",
         "history_n": 4639,
         "history_through": "2026-12-30",
         "individual_top3": {
