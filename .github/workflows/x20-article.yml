@@ -40,8 +40,10 @@ jobs:
         with:
           path: article-base
           key: article-v1-${{ hashFiles('research/results/x20_runner_replay_20261231.json') }}
-      - name: Check official entries and followers
-        run: python research/x20_article_base.py
+      - name: Replay article scenarios at equal cost
+        run: |
+          python research/x20_article_test.py
+          python research/x20_article_study.py
       - uses: actions/upload-artifact@v4
         with:
           name: x20-article-${{ github.run_id }}
