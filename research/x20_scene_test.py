@@ -1,4 +1,7 @@
 import unittest
+from copy import deepcopy
+from x20_scene_focus import predict as alternatives, settle_all, matched, SIX
+from x20_scene_rules import ORDERS
 from datetime import datetime
 from x20_scene_source import forecast, weather_at
 from x20_scene_rules import xplus, predict, History, LANES
@@ -16,6 +19,53 @@ def run(a, h=None, v="02"):
 
 
 class Test(unittest.TestCase):
+    def test_ticket_identity(self):
+        a = obs()
+        a["ex"]["6"][2] = "-0.5"
+        p = run(a)
+        first = deepcopy(p)
+        row = alternatives(p,a)
+        self.assertEqual(row["ctrl"],"tilt_fast")
+        self.assertEqual(first,p)
+        self.assertEqual(set(row["cmp"]["full"][1]),set(SIX))
+        self.assertEqual(row["cmp"]["mix"][0],row["cmp"]["mix"][1])
+        self.assertEqual(row["cmp"]["market2"][0],row["cmp"]["market2"][1])
+        self.assertEqual(row["cmp"]["one"][0][:7],row["cmp"]["one"][1][:7])
+        self.assertEqual(set(row["cmp"]["head1"][1]+row["cmp"]["head2"][1]),set(SIX))
+        for m in ("one","two","split","market","mix","mix_plus"):
+            self.assertEqual(len(set(row["cmp"][m][1])),8)
+
+    def test_attack_partition_and_refunds(self):
+        a = obs()
+        a["book"] = {t:100. for t in ORDERS}
+        a["book"]["451"] = 10.
+        a["ex"]["4"][0] = 665
+        h = History()
+        for s in "34":
+            h.player["400"+s,int(s)].update(n=3, rank=6 if s=="4" else 12)
+        q = alternatives(run(a,h),a)
+        self.assertEqual(q["cmp"]["market"][1][0],"451")
+        self.assertEqual(q["cmp"]["mix"][1][0],"451")
+        self.assertEqual(q["cmp"]["mix2"][1][0],"45")
+        self.assertEqual(q["rule"],"st_attack")
+        locked = {"2026-12-30":{"02-01":q,"02-02":q}}
+        result = dict(w="451", pay=9100, pay2=2200, refund="6")
+        g = settle_all(locked,{"2026-12-30":{"02-01":result,"02-02":{"missing":"no_result"}}})
+        self.assertEqual(len(g),1)
+        z = g[0]["plans"]
+        self.assertEqual(z["escape"][3],0)
+        self.assertEqual(z["attack"][3],9100)
+        self.assertEqual(z["full"][4],400)
+
+    def test_matched_control(self):
+        r = dict(rule="tilt6",venue="04",rank6=1,mass=.12,ctrl="tilt_fast",
+                 day="2026-12-20",key="04-01")
+        donor = dict(r,key="04-02",ctrl="other_fast")
+        self.assertFalse(matched([r,dict(donor,venue="01")]))
+        self.assertFalse(matched([r,dict(donor,rank6=2)]))
+        self.assertFalse(matched([r,dict(donor,mass=.16)]))
+        self.assertEqual(len(matched([r,dict(r,key="04-03"),donor])),1)
+
     def test_evidence(self):
         ev = Evidence()
         plans = [["12"],["21"]]

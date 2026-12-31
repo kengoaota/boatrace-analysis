@@ -294,6 +294,8 @@ def main():
     emit("date_hashes", {d:[inputs[d],digest(predictions[d]),digest(outcomes[d])] for d in inputs})
     (out/"summary.json").write_bytes(encode(summary))
     (out/"settled.json.gz").write_bytes(gzip.compress(encode(rows), mtime=0))
+    from x20_scene_focus import run
+    run(data, predictions, outcomes, inputs, audit, out)
     emit("complete", True)
 
 
