@@ -12,6 +12,7 @@ from x20_wall_model import racers
 from x20_attack_one import rank_attack, VERSION as ATTACK
 from x20_attack_stream import observe
 from x20_card_restore import restore
+from x20_cover_head import heads,VERSION as HEAD
 from x20_cross_runner import runner,complete,VERSION as RUNNER
 from x20_prior_scenario import scenario,judge,VERSION as SCENARIO
 
@@ -51,14 +52,24 @@ def lock(d,k,cut,sched,stamps,now,model,signature):
                 return dict(five,rule=RULE,cut=when,at=at,live=True,model=signature)
             return
     x=capture(d,k,cut,sched,stamps)
-    if x.get("missing") or x.get("at",now+1)>now:
-        return
-    # Restore only the race card. The original, time-locked inputs still set the 8 tickets.
-    view=restore(x,d,k,cut,sched.get(k,{}),stamps,LIVE)
+    # Only the no-input state can fall back to a verified T-5 race card.
+    # Preserve an existing capture, including its odds, observation time and ticket hash.
+    fallback=x.get("missing")=="no_verified_input"
+    if fallback:
+        if remaining>300:return
+        x=restore(x,d,k,cut,sched.get(k,{}),stamps,LIVE)
+        if (x.get("missing") or not x.get("cardSource") or x.get("m")!=5
+                or x.get("at")!=when-300 or x.get("book") or x.get("ex")
+                or set(x.get("entry") or {})!=set("123456")):return
+    if x.get("missing") or x.get("at",now+1)>now:return
+    view=x if fallback else restore(x,d,k,cut,sched.get(k,{}),stamps,LIVE)
     if remaining>300 and (not view.get("entry") or not view.get("ex")):
         return
     decision,_,forecast,dist=observe(model,d,k,x)
-    if view is not x:
+    if fallback:
+        decision["cardSource"]=dict(x["cardSource"],scope="card-only",version=1,
+                                    recorded=x["provenance"]["entry"])
+    elif view is not x:
         revised,_,forecast,dist=observe(model,d,k,view)
         assert revised["line"]==decision["line"] and revised["card"]
         for name in ("card","insideProb","best","sweep","focal","lead","adj","field","hot"):
@@ -68,6 +79,7 @@ def lock(d,k,cut,sched,stamps,now,model,signature):
         decision["readingHash"]=revised["hash"]
     attack,_=rank_attack(forecast,dist,model.past,k[:2])
     decision["attack"]=attack
+    decision["headForecast"]=heads(forecast,"blend")
     decision["scenario"]=scenario(forecast,attack)
     decision["mainRunner"]=runner(decision["scenario"],attack,dist)
     assert decision["rule"]==RULE and decision["m"]==x["m"]
@@ -77,9 +89,20 @@ def lock(d,k,cut,sched,stamps,now,model,signature):
         return
     return dict(decision,cut=when,at=at,live=True,model=signature)
 
+def card_only(z):
+    return (z.get("cardSource") or {}).get("scope")=="card-only"
+
+def valid_card_only(z):
+    r=z["cardSource"].get("recorded")
+    return (z.get("card") is True and z.get("m")==5 and z.get("ex") is False
+            and z.get("book") is False and not z.get("route") and not z.get("odds")
+            and isinstance(r,list) and len(r)==2 and all(type(x) in (int,float) for x in r)
+            and 0<r[1]<=r[0]<=z["cut"]-300)
+
 def valid(z):
     return (z.get("live") is True and z.get("rule")==RULE and z.get("m") in (8,5)
             and z["cut"]-z["m"]*60<=z["at"]<z["cut"]-120
+            and (not card_only(z) or valid_card_only(z))
             and len(z["p"])==len(set(z["p"]))==8
             and all(len(k)==3 and len(set(k))==3 and set(k)<=set("123456") for k in z["p"])
             and ("route" not in z or (z["route"]==ROUTE and z.get("excluded") in list("123456")
@@ -95,10 +118,13 @@ def grade(z,d,k,cut,stamps,now):
     _,_,cost,gross,prize,refund=settle(dict(y,day=d,v=k[:2]),z["p"])
     assert cost==800 and gross==prize+refund
     z.update(win=y["w"],style=y["style"],result=[int(prize>0),cost,gross],
-             refund=refund,settled=y["known"])
+             refund=refund,settled=y["known"],gradedAt=now)
     a=z.get("attack")
     if a and a.get("version")==ATTACK and racers(y) and y.get("style"):
         z["attackMatch"]=a["boat"]==y["w"][0] and a["move"]==y["style"]
+        h=z.get("headForecast")
+        if h and h.get("version")==HEAD:
+            z["headRank"]=1+h["order"].index(y["w"][0])
         plan=z.get("scenario")
         if plan and plan.get("version")==SCENARIO:
             z["scenarioMatch"],z["attackRank"]=judge(plan,y["w"],y["style"])
@@ -125,11 +151,23 @@ def metrics(items,cancelled=(),unsaved=()):
     full=[k for k,z in runners if z["runnerMatch"]]
     primary=[k for k,z in plans if z["scenarioMatch"]]
     ranked=[k for k,z in plans if z["attackRank"]]
+    projected=[(k,z) for k,z in attacks if z.get("headForecast",{}).get("version")==HEAD
+               and type(z.get("headRank")) is int and sorted(z["headForecast"]["order"])==list("123456")
+               and z["headRank"]==1+z["headForecast"]["order"].index(z["win"][0])]
+    singles=[k for k,z in projected if z["headRank"]==1]
+    doubles=[k for k,z in projected if z["headRank"]<=2]
+    outside=[k for k,z in projected if z["win"][0]==z["headForecast"]["outside"]]
+    extra=[z for k,z in rows if card_only(z)]
+    paid=[z["result"] for z in extra if z.get("result")]
     regular=[z for k,z in rows if not z.get("route")]
     return dict(saved=len(rows),graded=len(scored),pending=len(rows)-len(scored),hits=len(hits),
                 regular=len(regular),cardMissing=sum(not z.get("card") for z in regular),
                 cardRecovered=sum(bool(z.get("cardSource")) for z in regular),
                 stEstimated=sum(bool(z.get("cardSource",{}).get("st")) for z in regular),
+                fallbackSaved=len(extra),fallbackGraded=len(paid),fallbackHits=sum(x[0] for x in paid),
+                fallbackPaid=sum(x[2] for x in paid),headGraded=len(projected),
+                headHits=len(singles),headHitR=singles,headTop2Hits=len(doubles),
+                outsideHits=len(outside),outsideHitR=outside,
                 runnerGraded=len(runners),runnerHits=len(full),runnerHitR=full,
                 scenarioGraded=len(plans),scenarioHits=len(primary),scenarioHitR=primary,
                 rankedHits=len(ranked),rankedHitR=ranked,
@@ -147,6 +185,7 @@ def sync(d,schedule,stamps,model=None,signature=None):
     # Keep frozen tickets intact. A cancelled event is neither pending nor a miss.
     cancelled=set(data.get("cancelled",[]))
     returns={}
+    collected={}
     for k,r in schedule.items():
         doc=read(LIVE/"live"/d/"results"/(k+".json"))
         status=doc.get("status")
@@ -154,6 +193,7 @@ def sync(d,schedule,stamps,model=None,signature=None):
         if status=="confirmed" and r.get("deadline_jst"):
             fetched=ts(doc.get("fetched_at"))
             if fetched and fetched.tzinfo and cut_for(d,r)<fetched and fetched.timestamp()<=now:
+                collected[k]=fetched.timestamp()
                 try:
                     lanes=refund_lanes(doc)
                 except ValueError:
@@ -178,7 +218,10 @@ def sync(d,schedule,stamps,model=None,signature=None):
                 print("WALL8 saved",d,k,a["m"],a["at"],"remaining",int(a["cut"]-a["at"]),flush=True)
     for k,z in sorted(races.items()):
         if k not in cancelled and k in schedule and schedule[k].get("deadline_jst"):
+            previously_settled="result" in z
             grade(z,d,k,cut_for(d,schedule[k]),stamps,now)
+            if not previously_settled and "result" in z and k in collected:
+                z["resultFetchedAt"]=collected[k]
     unsaved={k for k,r in schedule.items() if k not in races and k not in cancelled
              and r.get("deadline_jst") and data["launched"]<cut_for(d,r).timestamp()-120<=now}
     def summary(v):

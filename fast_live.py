@@ -8,6 +8,7 @@ from pathlib import Path
 from time import sleep,monotonic
 from scheduled_live import JST,clock_at,read,write_json,fetch_page,fetch_exhibition,schedule,save_result_detail,save_closing_page,closing_pages,WINDOW
 from collect_live import stamp
+from result_queue import is_posted,priority as result_priority,result_delay,unresolved
 from race_json import read_json,revision_entry
 from race_timetable import fetch_timetable,merge_missing
 from early_odds_policy import reference_due,reference_class,choose_reference,choose_timed_quote
@@ -258,14 +259,18 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
             return [],[]
         current=datetime.now(JST)
         def due(row):
-            if row.get('status')=='result_posted':return True
+            if is_posted(row):return True
             if row.get('status')!='scheduled' or not row.get('deadline_jst'):return False
             return current>=clock_at(day,row['deadline_jst'])+timedelta(minutes=5)
         posted=[(key,row) for key,row in active.items() if due(row) and (not venue or row['venue']==venue)]
         missing=[(key,row) for key,row in posted if not (root/'results'/f'{key}.json').is_file()]
-        return posted,sorted(missing,key=lambda x:(x[1].get('deadline_jst') or '99:99',x[0]))
+        return posted,sorted(missing,key=lambda x:result_priority(x,current,day,clock_at))
     def result_status():
         posted,missing=result_backlog()
+        # The detail might already be saved by another path.
+        current=unresolved(errors,missing)
+        for k in list(errors):
+            if k not in current:errors.pop(k,None)
         return {'posted':len(posted),'saved':len(posted)-len(missing),'missing':len(missing),
                 'missing_keys':[key for key,_ in missing],
                 'active':sum(i[0]=='result' for i in tasks),
@@ -417,7 +422,10 @@ def run(root,minutes,venue=None,recover_days=0,until=None):
             if ident[0]=='slot' and ident[3] in (8,9,15) and ident[4] in ('odds2tf','odds3t'):
                 retry_at[ident]=monotonic()+5
                 continue
-            retry_at[ident]=monotonic()+ (exhibition_retry_delay(ident[2],datetime.now(JST)) if ident[0]=='exhibition' else 2 if ident[0]=='slot' else 60 if ident[0] in ('timetable','result','closing') else 30)
+            if ident[0]=='result':
+                retry_at[ident]=monotonic()+result_delay(active.get(ident[1],{}),errors.get(str(ident)))
+                continue
+            retry_at[ident]=monotonic()+ (exhibition_retry_delay(ident[2],datetime.now(JST)) if ident[0]=='exhibition' else 2 if ident[0]=='slot' else 60 if ident[0] in ('timetable','closing') else 30)
     def recovery():
         started=datetime.now(JST)
         def permitted():

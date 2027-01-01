@@ -41,6 +41,70 @@ class Cards(unittest.TestCase):
             self.assertIsNone(w.lock(D,K,C,{K:R},{rel:T-455},T-455,model,'test'))
             self.assertIsNone(w.lock(D,K,C,{K:R},{rel:T-820},T-120,model,'test'))
 
+    def test_card_alone(self):
+        engine=w.Engine()
+        engine.day=D
+        rel=f'live/{D}/morning_entries/{K}.json'
+        with tempfile.TemporaryDirectory() as tmp,patch.object(w,'LIVE',Path(tmp)),patch.object(w.time,'time') as clock:
+            file=Path(tmp)/rel
+            file.parent.mkdir(parents=True)
+            file.write_bytes(encode(P))
+            def lock(rem,delay,info=R):
+                clock.return_value=T-rem
+                return w.lock(D,K,C,{K:info},{rel:T-delay},T-rem,engine,'id')
+            self.assertIsNone(lock(301,500))
+            self.assertIsNone(lock(120,500))
+            self.assertIsNone(lock(240,299))
+            self.assertIsNone(lock(240,500,dict(R,race=2)))
+            self.assertIsNone(lock(240,500,dict(R,deadline_observed_at=D+'T14:44:00+09:00')))
+            z=lock(300,300)
+            self.assertTrue(w.valid(z))
+            self.assertEqual(z['cardSource']['scope'],'card-only')
+            self.assertEqual(z['m'],5)
+            self.assertFalse(z['ex'] or z['book'] or z['odds'])
+            self.assertFalse(w.valid(dict(z,book=True)))
+            self.assertFalse(w.valid(dict(z,cardSource=dict(z['cardSource'],recorded=[T-50,T-350]))))
+            self.assertEqual(len(set(z['p'])),8)
+            self.assertEqual(w.metrics([(K,z)])['fallbackSaved'],1)
+            self.assertNotIn('headRank',z)
+            self.assertEqual(w.metrics([(K,z)])['headGraded'],0)
+            self.assertEqual(w.metrics([(K,z)],{K})['fallbackSaved'],0)
+            _,y=example()
+            h=z['headForecast']
+            self.assertEqual(h['outside'],next(i for i in h['order'] if i!=z['inside']))
+            self.assertAlmostEqual(sum(h['prob']),1,places=5)
+            cases=[]
+            for i in [0,1,4]:
+                b=h['order'][i]
+                win=b+''.join(a for a in '123456' if a!=b)[:2]
+                item=deepcopy(z)
+                with patch.object(w,'outcome',return_value=dict(y,w=win,known=T+100)):
+                    w.grade(item,D,K,C,{},T+110)
+                self.assertEqual(item['headRank'],i+1)
+                self.assertEqual(item['gradedAt'],T+110)
+                self.assertEqual(item['p'],z['p'])
+                cases.append(item)
+            old=deepcopy(cases[0])
+            del old['headForecast'],old['headRank']
+            stats=w.metrics(list(enumerate(cases+[old])))
+            self.assertEqual((stats['headGraded'],stats['headHits'],stats['headTop2Hits']),(3,1,2))
+            self.assertEqual(stats['fallbackGraded'],4)
+            self.assertEqual(stats['outsideHits'],1)
+            file.write_bytes(encode(dict(P,status='partial')))
+            self.assertIsNone(lock(240,500))
+
+    def test_original_and_cancelled(self):
+        model=w.Engine()
+        model.day=D
+        with tempfile.TemporaryDirectory() as temp,patch.object(w,'PUBLISH',Path(temp)),patch.object(w,'LIVE',Path(temp)),patch.object(w.time,'time',return_value=T-220):
+            rel=f'live/{D}/morning_entries/{K}.json'
+            f=Path(temp)/rel
+            f.parent.mkdir(parents=True)
+            f.write_bytes(encode(P))
+            for r in [dict(R,result_posted=True),dict(R,cancelled=True)]:
+                w.sync(D,{K:r},{rel:T-400},model,'test')
+                self.assertFalse(w.read(Path(temp)/D/'wall8.json')['races'])
+
     def test_one(self):
         _,_,a,info=candidate(P,T-600,D,K,C,R,T-480)
         self.assertTrue(info['revised'])
