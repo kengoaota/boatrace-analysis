@@ -134,6 +134,7 @@ jobs:
           wall_ready=false
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             PYTHONPATH="$PWD/wallengine/research" .solver/bin/python scripts/wall8/test_wall8.py
+            PYTHONPATH="$PWD/wallengine/research" .solver/bin/python scripts/wall8/test_cards.py
           fi
           if wall8 prepare; then
             wall_ready=true

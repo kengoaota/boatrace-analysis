@@ -11,6 +11,7 @@ from x20_five_starters import five_market,ROUTE
 from x20_wall_model import racers
 from x20_attack_one import rank_attack, VERSION as ATTACK
 from x20_attack_stream import observe
+from x20_card_restore import restore
 
 START="2026-12-31"
 PUBLISH=Path("published")
@@ -50,10 +51,19 @@ def lock(d,k,cut,sched,stamps,now,model,signature):
     x=capture(d,k,cut,sched,stamps)
     if x.get("missing") or x.get("at",now+1)>now:
         return
-    # Keep the 8-minute snapshot if complete. Otherwise wait for its verified 5-minute fallback.
-    if remaining>300 and (not x.get("entry") or not x.get("ex")):
+    # Restore only the race card. The original, time-locked inputs still set the 8 tickets.
+    view=restore(x,d,k,cut,sched.get(k,{}),stamps,LIVE)
+    if remaining>300 and (not view.get("entry") or not view.get("ex")):
         return
     decision,_,forecast,dist=observe(model,d,k,x)
+    if view is not x:
+        revised,_,forecast,dist=observe(model,d,k,view)
+        assert revised["line"]==decision["line"] and revised["card"]
+        for name in ("card","insideProb","best","sweep","focal","lead","adj","field","hot"):
+            decision[name]=revised[name]
+        decision["cardSource"]=dict(view["cardSource"],scope="reading",version=1,
+                                    recorded=view["provenance"]["entry"])
+        decision["readingHash"]=revised["hash"]
     attack,_=rank_attack(forecast,dist,model.past,k[:2])
     decision["attack"]=attack
     assert decision["rule"]==RULE and decision["m"]==x["m"]
@@ -93,7 +103,11 @@ def metrics(items,cancelled=(),unsaved=()):
     attacks=[(k,z) for k,z in rows if "result" in z and z.get("attack",{}).get("version")==ATTACK
              and isinstance(z.get("attackMatch"),bool)]
     matches=[k for k,z in attacks if z["attackMatch"]]
+    regular=[z for k,z in rows if not z.get("route")]
     return dict(saved=len(rows),graded=len(scored),pending=len(rows)-len(scored),hits=len(hits),
+                regular=len(regular),cardMissing=sum(not z.get("card") for z in regular),
+                cardRecovered=sum(bool(z.get("cardSource")) for z in regular),
+                stEstimated=sum(bool(z.get("cardSource",{}).get("st")) for z in regular),
                 attackGraded=len(attacks),attackHits=len(matches),attackHitR=matches,
                 cancelled=len(cancelled),unsaved=len(unsaved),
                 hitR=hits,stake=800*len(scored),paid=sum(r[2] for k,r in scored))
