@@ -1,0 +1,23 @@
+name: Audit five-starter markets from archived T-15 grids
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths: ['.github/workflows/x20-five-starters-audit.yml','research/x20_five_audit.py','research/x20_five_starters.py']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: research
+      - uses: actions/checkout@v4
+        with:
+          ref: eb26b181b462f2ae84cb77cd4eae0ba637df2cdf
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - run: python research/x20_five_audit.py
