@@ -1,0 +1,49 @@
+name: Verified roster replay
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths:
+      - .github/workflows/x20-card-replay.yml
+      - research/x20_card_*.py
+permissions:
+  contents: read
+jobs:
+  wall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: turn-archive
+          key: turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          restore-keys: |
+            turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-
+      - uses: actions/checkout@v4
+        with:
+          ref: a41f2ca542ba25f7401e26b26bfb1e080e5c1f74
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: b2290cb51bbc68c6d43a4ce3e9e7a671116261ea
+          path: rosters
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: 9d5c805badecaa01bdf32f5ce80317fc3ca4888f
+          path: published
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2027-01-01/wall8.json
+            /wall8-state/current.json.gz
+      - uses: actions/cache@v4
+        with:
+          path: replay-store
+          key: card-slate-v1-${{ hashFiles('research/x20_card_restore.py','research/x20_forward_request.json','.github/workflows/x20-card-replay.yml') }}
+      - run: python research/x20_card_replay.py
