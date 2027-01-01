@@ -1,0 +1,78 @@
+name: Conditional follower validation
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths:
+      - .github/workflows/x20-flow.yml
+      - research/x20_flow_*.py
+permissions:
+  contents: read
+jobs:
+  wall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: turn-archive
+          key: turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          restore-keys: |
+            turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-
+      - uses: actions/checkout@v4
+        with:
+          ref: a41f2ca542ba25f7401e26b26bfb1e080e5c1f74
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: 1e3f128a322fd062d2035c1eccf5de8d1d273e12
+          path: rosters
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: cb449d6bf6b794081c64471435e23a26b74a08df
+          path: published
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2027-01-01/wall8.json
+            /wall8-state/current.json.gz
+      - uses: actions/cache@v4
+        with:
+          path: replay-prior
+          key: prior-slate-v1-${{ hashFiles('research/x20_prior_slate.py','research/x20_card_restore.py','research/x20_forward_request.json') }}
+      - run: test -s replay-prior/rows.gz || python research/x20_prior_slate.py
+      - uses: actions/checkout@v4
+        with:
+          ref: 248aeb6c1b3c4d8e7beedfc028dce738a6d546d1
+          path: closing
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: cb5bb3abd83ff1296357cc017b0eb439ae740cc2
+          path: decisions
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /2027-01-01/wall8.json
+      - uses: actions/cache@v4
+        with:
+          path: flow-inputs
+          key: flow-v1-${{ hashFiles('research/x20_flow_inputs.py','research/x20_prior_archive.py','research/x20_card_restore.py','research/x20_forward_request.json') }}
+      - uses: actions/checkout@v4
+        if: hashFiles('flow-inputs/history.gz') == ''
+        with:
+          path: history
+          ref: 74458dca36c0fff1826d47fb874f8c8f68ea31b1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /raw/2026-*/K*.lzh
+            /raw/2026-*/manifest.json
+      - run: python research/x20_flow_inputs.py
+      - run: if test -f research/x20_flow_eval.py; then python research/x20_flow_eval.py; fi
