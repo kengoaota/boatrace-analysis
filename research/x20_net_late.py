@@ -38,7 +38,7 @@ def load():
     for k,z in live["races"].items():
         if not z.get("result") or k in live["cancelled"]:continue
         y=dict(w=z["win"],pay=z["result"][2]-z.get("refund",0),refund=live["refundLanes"].get(k,""))
-        ref={} if z.get("route") or not z.get("book") else get(z,DAY,k)
+        ref={} if z.get("route") or z.get("cardSource",{}).get("scope")=="card-only" else get(z,DAY,k)
         yield DAY,k,z["p"],None,z["odds"],ref,y
 
 
@@ -93,6 +93,7 @@ def main():
                 if r[4]:
                     quote=shown.get(e["w"],0)
                     lost=r[3]<800
+                    out.update(tight=8<=quote<10,tightLoss=lost and 8<=quote<10,below10=lost and 0<quote<10)
                     out.update(hits=1,missing=not quote,loss=lost,flag=0<quote<8,
                                detected=lost and 0<quote<8,false=not lost and 0<quote<8,
                                missed=lost and not 0<quote<8)
