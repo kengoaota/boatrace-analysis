@@ -12,6 +12,7 @@ from x20_wall_model import racers
 from x20_attack_one import rank_attack, VERSION as ATTACK
 from x20_attack_stream import observe
 from x20_card_restore import restore
+from x20_cross_runner import runner,complete,VERSION as RUNNER
 from x20_prior_scenario import scenario,judge,VERSION as SCENARIO
 
 START="2026-12-31"
@@ -68,6 +69,7 @@ def lock(d,k,cut,sched,stamps,now,model,signature):
     attack,_=rank_attack(forecast,dist,model.past,k[:2])
     decision["attack"]=attack
     decision["scenario"]=scenario(forecast,attack)
+    decision["mainRunner"]=runner(decision["scenario"],attack,dist)
     assert decision["rule"]==RULE and decision["m"]==x["m"]
     assert len(decision["p"])==len(set(decision["p"]))==8
     at=int(time.time())
@@ -101,6 +103,9 @@ def grade(z,d,k,cut,stamps,now):
         if plan and plan.get("version")==SCENARIO:
             z["scenarioMatch"],z["attackRank"]=judge(plan,y["w"],y["style"])
             assert (z["attackRank"]==1)==z["attackMatch"]
+            second=z.get("mainRunner")
+            if second and second.get("version")==RUNNER:
+                z["runnerMatch"]=complete(plan,second,y["w"],y["style"])
 
 def metrics(items,cancelled=(),unsaved=()):
     rows=[(k,z) for k,z in items if k not in cancelled and valid(z)]
@@ -113,6 +118,11 @@ def metrics(items,cancelled=(),unsaved=()):
            and isinstance(z.get("scenarioMatch"),bool) and type(z.get("attackRank")) is int
            and 0<=z["attackRank"]<=3 and (z["attackRank"]==1)==z["attackMatch"]
            and judge(z["scenario"],z["win"],z["style"])==(z["scenarioMatch"],z["attackRank"])]
+    runners=[(k,z) for k,z in plans if z.get("mainRunner",{}).get("version")==RUNNER
+             and z["mainRunner"].get("boat") in list("123456") and z["mainRunner"]["boat"]!=z["scenario"]["boat"]
+             and isinstance(z.get("runnerMatch"),bool)
+             and complete(z["scenario"],z["mainRunner"],z["win"],z["style"])==z["runnerMatch"]]
+    full=[k for k,z in runners if z["runnerMatch"]]
     primary=[k for k,z in plans if z["scenarioMatch"]]
     ranked=[k for k,z in plans if z["attackRank"]]
     regular=[z for k,z in rows if not z.get("route")]
@@ -120,6 +130,7 @@ def metrics(items,cancelled=(),unsaved=()):
                 regular=len(regular),cardMissing=sum(not z.get("card") for z in regular),
                 cardRecovered=sum(bool(z.get("cardSource")) for z in regular),
                 stEstimated=sum(bool(z.get("cardSource",{}).get("st")) for z in regular),
+                runnerGraded=len(runners),runnerHits=len(full),runnerHitR=full,
                 scenarioGraded=len(plans),scenarioHits=len(primary),scenarioHitR=primary,
                 rankedHits=len(ranked),rankedHitR=ranked,
                 attackGraded=len(attacks),attackHits=len(matches),attackHitR=matches,

@@ -93,6 +93,40 @@ class TestWall(unittest.TestCase):
         self.assertEqual([trial["boat"],trial["move"],trial["prob"]],a["paths"][0])
         self.assertEqual(w.judge(trial,'312',a['move']),(True,1))
 
+    def test_main_runner(self):
+        d,k=w.START,"05-01"
+        cut=w.cut_for(d,{"deadline_jst":"10:00"})
+        t=cut.timestamp()
+        model=w.Engine()
+        model.day=d
+        x,y=example()
+        x.update(cut=t,at=t-480,provenance={"entry":[t-800,t-805]})
+        with patch.object(w,"capture",return_value=x),patch.object(w.time,"time",return_value=t-320):
+            record=w.lock(d,k,cut,{}, {},t-320,model,"id")
+        self.assertNotIn("runnerMatch",record)
+        self.assertEqual(w.runner({"boat":"1","move":"逃げ"},{},{"123":.36,"132":.29,"134":.26})["boat"],"3")
+        a=record["attack"]
+        self.assertEqual(w.runner(a,a,{})["boat"],a["follow"])
+        s=record["scenario"]
+        pair=s["boat"]+record["mainRunner"]["boat"]
+        win=pair+next(b for b in "123456" if b not in pair)
+        group=[]
+        for actual,style,refund in [(win,s["move"],""),(win,"抜き",""),(win[0]+win[2]+win[1],s["move"],""),(win,s["move"],"6")]:
+            z=deepcopy(record)
+            with patch.object(w,"outcome",return_value=dict(y,w=actual,style=style,known=t+5,refund=refund)):
+                w.grade(z,d,k,cut,{},t+20)
+            group.append(z)
+        self.assertEqual([z.get("runnerMatch") for z in group],[True,False,False,None])
+        self.assertEqual([z.get("scenarioMatch") for z in group],[True,False,True,None])
+        older=deepcopy(group[0])
+        older.pop("mainRunner")
+        older.pop("runnerMatch")
+        wrong=dict(group[0],runnerMatch=False)
+        m=w.metrics(list(enumerate(group+[record,older,wrong])))
+        self.assertEqual((m["runnerHits"],m["runnerGraded"],m["runnerHitR"]),(1,3,[0]))
+        self.assertEqual(m["scenarioGraded"],5)
+        self.assertEqual(w.metrics(list(enumerate(group)),{0})["runnerHits"],0)
+
     def test_five(self):
         d=w.START
         k="01-01"
