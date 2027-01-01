@@ -18,13 +18,15 @@ def wind_codes(batch):
         return subprocess.check_output(['git','-C',str(root),*args],text=True)
     git('fetch','--no-tags','-q','--filter=blob:none','--shallow-since=2026-12-07T00:00:00+09:00','origin',LIVE_REF)
     assert git('rev-parse','HEAD').strip()==LIVE_REF
-    paths=[f'live/{d}/{part}' for d in ('2026-12-*',DAY) for part in ('exhibition_live/','schedule.json')]
+    paths=[f'live/{d}/{part}' for d in ('2026-12-*',DAY) for part in ('exhibition_live/*/*.json','schedule.json')]
     git('sparse-checkout','set','--no-cone',*['/'+p for p in paths])
     stamps={}
     for line in git('log','--first-parent','--format=@%ct','--name-only','--no-renames','--',*paths).splitlines():
         if line.startswith('@'):stamp=int(line[1:])
         elif line:stamps.setdefault(line,stamp)
+    print('INPUTS',len(stamps),len(list(root.glob('live/2026-12-*/exhibition_live/*/*.json'))),flush=True)
     dec=turn.inputs()
+    checks=Counter()
     live=src.read(Path('decisions')/DAY/'wall8.json')['races']
     codes={}
     status=Counter()
@@ -41,22 +43,28 @@ def wind_codes(batch):
             for path in sorted((root/'live'/d/'exhibition_live'/k).glob('*.json')):
                 stamp=stamps.get(str(path.relative_to(root)))
                 if not stamp or stamp>at.timestamp():continue
+                checks[tag,'stamp']+=1
                 doc=src.read(path)
                 page=doc.get('pages',{}).get('beforeinfo',{})
                 if src.ts(doc.get('deadline'))!=cut or not turn.valid(page,cut,at):continue
                 url=f'https://www.boatrace.jp/owpc/pc/race/beforeinfo?hd={cut:%Y%m%d}&jcd={k[:2]}&rno={int(k[-2:])}'
                 if page.get('source')!=url or page.get('page')!='beforeinfo':continue
+                checks[tag,'url']+=1
                 when=src.ts(page['fetched_at']).timestamp()
                 if when>stamp:continue
                 if d<DAY and [stamp,when]!=x['provenance']['ex']:continue
+                checks[tag,'time']+=1
                 ex=src.exhibition(page,d,k,sch)
                 if not ex or ex[0]!=q['x']['ex'] or ex[1]!=q['x']['weather']:continue
+                checks[tag,'ex']+=1
                 code=page['preview']['weather'].get('wind_direction_css','')
                 if re.fullmatch(r'is-wind(?:[1-9]|1[0-6])',str(code)) and ex[1][0]>0:
                     codes[d,k]=code
                     break
             status[tag,'matched' if (d,k) in codes else 'unverified_or_calm']+=1
     print('WIND_INPUT',dict(status),len(set(k[:2] for d,k in codes)),flush=True)
+    print('CHECK',dict(checks),flush=True)
+    assert sum(d<DAY for d,k in codes)>0,'No December observation matched'
     return codes
 
 def frame(q,wind,history):
