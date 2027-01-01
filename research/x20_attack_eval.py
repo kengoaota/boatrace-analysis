@@ -27,7 +27,7 @@ def load():
             assert max(max(v) for v in x['provenance'].values())<=x['at']
             x={a:x.get(a) for a in ['book','weather','ex']}
             rows.append([d,k,forecast,x,p['picks']['both'],r['dist'],y])
-    assert len(rows)==3556
+    assert sum(d<="2026-12-30" for d,*_ in rows)==3556
     path.write_bytes(gzip.compress(encode(rows),compresslevel=2,mtime=0))
     return rows
 
