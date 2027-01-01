@@ -53,3 +53,4 @@ jobs:
           key: cross-1-${{ hashFiles('research/x20_cross_input.py','research/x20_prior_slate.py','research/x20_forward_request.json') }}
       - run: python research/x20_cross_input.py
       - run: if test -f research/x20_cross_trial.py; then python research/x20_cross_trial.py; fi
+      - run: python research/x20_cross_follow.py
