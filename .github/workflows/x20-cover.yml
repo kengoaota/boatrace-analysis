@@ -49,13 +49,23 @@ jobs:
       - run: test -s replay-prior/rows.gz || python research/x20_prior_slate.py
       - uses: actions/checkout@v4
         with:
-          ref: 040e6c33bd586c477a439fddd74eaaf32d43187c
+          ref: 869753afe1b8a425bfa137635eee172415692b20
           path: current
           persist-credentials: false
           sparse-checkout-cone-mode: false
-          sparse-checkout: /README.md
-      - name: Identify result collector
-        run: git -C current ls-tree -r --name-only HEAD | grep -E '^.github/workflows/|^scripts/[^/]*(intraday|result|live|collect).*py$' | head -90
+          sparse-checkout: |
+            /scripts/wall8/
+            /result_queue.py
+            /fast_live.py
+            /scripts/test_result_queue.py
+      - name: Verify pinned production code without fetching live pages
+        run: |
+          export PYTHONPATH="$PWD/research"
+          python -m py_compile current/fast_live.py
+          python current/scripts/test_result_queue.py
+          python current/scripts/wall8/test_wall8.py
+          python current/scripts/wall8/test_cards.py
+          cmp current/scripts/wall8/x20_cover_head.py research/x20_cover_head.py
       - run: if test -f research/x20_cover_trial.py; then python research/x20_cover_trial.py; fi
       - uses: actions/cache@v4
         with:

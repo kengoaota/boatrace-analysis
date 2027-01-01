@@ -77,5 +77,5 @@ def main():
         z=summary(b)
         print('COST',tag,name,switch[tag,name],z[0],z[1],z[2],z[6],z[7],z[5])
     for (k,m),z in sorted(stats.items()):
-        if len(k)==2 and m=='win':print('VENUES',k,*(z[x] for x in 'n scenario first oldboth both alert outside'.split()))
+        if len(k)==2 and m=='blend':print('VENUES',k,*(z[x] for x in 'n scenario first oldboth both alert outside'.split()))
 if __name__=='__main__':main()
