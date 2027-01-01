@@ -12,6 +12,7 @@ from x20_wall_model import racers
 from x20_attack_one import rank_attack, VERSION as ATTACK
 from x20_attack_stream import observe
 from x20_card_restore import restore
+from x20_prior_scenario import scenario,judge,VERSION as SCENARIO
 
 START="2026-12-31"
 PUBLISH=Path("published")
@@ -66,6 +67,7 @@ def lock(d,k,cut,sched,stamps,now,model,signature):
         decision["readingHash"]=revised["hash"]
     attack,_=rank_attack(forecast,dist,model.past,k[:2])
     decision["attack"]=attack
+    decision["scenario"]=scenario(forecast,attack)
     assert decision["rule"]==RULE and decision["m"]==x["m"]
     assert len(decision["p"])==len(set(decision["p"]))==8
     at=int(time.time())
@@ -95,6 +97,10 @@ def grade(z,d,k,cut,stamps,now):
     a=z.get("attack")
     if a and a.get("version")==ATTACK and racers(y) and y.get("style"):
         z["attackMatch"]=a["boat"]==y["w"][0] and a["move"]==y["style"]
+        plan=z.get("scenario")
+        if plan and plan.get("version")==SCENARIO:
+            z["scenarioMatch"],z["attackRank"]=judge(plan,y["w"],y["style"])
+            assert (z["attackRank"]==1)==z["attackMatch"]
 
 def metrics(items,cancelled=(),unsaved=()):
     rows=[(k,z) for k,z in items if k not in cancelled and valid(z)]
@@ -103,11 +109,19 @@ def metrics(items,cancelled=(),unsaved=()):
     attacks=[(k,z) for k,z in rows if "result" in z and z.get("attack",{}).get("version")==ATTACK
              and isinstance(z.get("attackMatch"),bool)]
     matches=[k for k,z in attacks if z["attackMatch"]]
+    plans=[(k,z) for k,z in attacks if z.get("scenario",{}).get("version")==SCENARIO
+           and isinstance(z.get("scenarioMatch"),bool) and type(z.get("attackRank")) is int
+           and 0<=z["attackRank"]<=3 and (z["attackRank"]==1)==z["attackMatch"]
+           and judge(z["scenario"],z["win"],z["style"])==(z["scenarioMatch"],z["attackRank"])]
+    primary=[k for k,z in plans if z["scenarioMatch"]]
+    ranked=[k for k,z in plans if z["attackRank"]]
     regular=[z for k,z in rows if not z.get("route")]
     return dict(saved=len(rows),graded=len(scored),pending=len(rows)-len(scored),hits=len(hits),
                 regular=len(regular),cardMissing=sum(not z.get("card") for z in regular),
                 cardRecovered=sum(bool(z.get("cardSource")) for z in regular),
                 stEstimated=sum(bool(z.get("cardSource",{}).get("st")) for z in regular),
+                scenarioGraded=len(plans),scenarioHits=len(primary),scenarioHitR=primary,
+                rankedHits=len(ranked),rankedHitR=ranked,
                 attackGraded=len(attacks),attackHits=len(matches),attackHitR=matches,
                 cancelled=len(cancelled),unsaved=len(unsaved),
                 hitR=hits,stake=800*len(scored),paid=sum(r[2] for k,r in scored))

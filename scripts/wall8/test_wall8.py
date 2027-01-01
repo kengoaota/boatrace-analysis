@@ -56,6 +56,43 @@ class TestWall(unittest.TestCase):
             m=w.metrics([(str(i),q) for i,q in enumerate(samples+[z])])
             self.assertEqual([m["attackHits"],m["attackGraded"],m["graded"]],[1,3,5])
 
+    def test_scenario(self):
+        d,k=w.START,"05-01"
+        cut=w.cut_for(d,{"deadline_jst":"10:00"})
+        t=cut.timestamp()
+        model=w.Engine()
+        model.day=d
+        x,y=example()
+        x.update(cut=t,at=t-480,provenance={"entry":[t-800,t-805]})
+        with patch.object(w,"capture",return_value=x),patch.object(w.time,"time",return_value=t-320):
+            record=w.lock(d,k,cut,{}, {},t-320,model,"id")
+        plan=record["scenario"]
+        self.assertEqual(plan["ranked"][0],record["attack"]["paths"][0])
+        self.assertEqual(len({(a,m) for a,m,p in plan["ranked"]}),3)
+        self.assertEqual(plan["move"],"逃げ")
+        self.assertNotIn("scenarioMatch",record)
+        def settle(boat,move,legacy=False):
+            copy=deepcopy(record)
+            if legacy:copy.pop("scenario")
+            win=boat+"".join(b for b in "123456" if b!=boat)[:2]
+            with patch.object(w,"outcome",return_value=dict(y,w=win,known=t+5,style=move)):
+                w.grade(copy,d,k,cut,{},t+10)
+            return copy
+        rows=[settle(record["inside"],"逃げ"),settle(record["inside"],"抜き")]
+        rows.extend(settle(a,m) for a,m,p in plan["ranked"])
+        rows.append(settle(record["inside"],"逃げ",True))
+        self.assertEqual([z.get("scenarioMatch") for z in rows],[True,False,False,False,False,None])
+        self.assertEqual([z.get("attackRank") for z in rows],[0,0,1,2,3,None])
+        totals=w.metrics(list(enumerate(rows+[record])),cancelled=[3])
+        self.assertEqual([totals[h] for h in ("scenarioGraded","scenarioHits","rankedHits","attackGraded","attackHits")],[4,1,2,5,1])
+        self.assertEqual(totals["rankedHitR"],[2,4])
+        _,_,f,dist=w.observe(model,d,k,x)
+        for a,r in f['rows'].items():r['win']=.95 if a=='3' else .01
+        a,_=w.rank_attack(f,dist,model.past,"05")
+        trial=w.scenario(f,a)
+        self.assertEqual([trial["boat"],trial["move"],trial["prob"]],a["paths"][0])
+        self.assertEqual(w.judge(trial,'312',a['move']),(True,1))
+
     def test_five(self):
         d=w.START
         k="01-01"
