@@ -43,6 +43,15 @@ def observe():
             n=doc.get('pages',{}).get('odds3t',{}).get('valid_quotes')
             if n==60:c['with60']+=1
             rec=five_market(doc,k,cut,stamps[path],cut.timestamp()-300)
+            if n==60 and not rec:
+                sig=[]
+                for market in ['odds3t','odds3f','odds2tf']:
+                    p=doc['pages'].get(market) or {}
+                    def lead(f):
+                        return int((cut-datetime.fromisoformat(p[f])).total_seconds()) if p.get(f) else None
+                    absent=set('123456')-set(''.join(t for t,v in (p.get('odds') or {}).items() if v!=None))
+                    sig.append([p.get('status'),p.get('valid_quotes'),lead('fetched_at'),lead('publisher_at'),''.join(sorted(absent))])
+                print('GAP',day,k,int(cut.timestamp()-stamps[path]),sig)
             if rec:
                 assert len(set(rec['p']))==8 and all(rec['excluded'] not in t for t in rec['p'])
                 cases.append((day,k,cut,rec))
