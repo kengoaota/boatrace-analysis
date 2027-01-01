@@ -15,7 +15,7 @@ ROUTE = 'five-market-8-v1'
 
 
 def five_market(raw, key, cut, saved, now):
-    """Require three independent ticket grids to omit exactly the same lane."""
+    """Require complete ordered and unordered triple grids for the same five lanes."""
     try:
         sec = cut.timestamp()
         if not saved or not 0 < saved <= min(now, sec-300):
@@ -26,7 +26,8 @@ def five_market(raw, key, cut, saved, now):
         venue, race = key.split('-')
         absent = None
         proof = {}
-        for market, space in SPACES.items():
+        for market in ('odds3t','odds3f'):
+            space = SPACES[market]
             p = raw['pages'][market]
             expected = (f'https://www.boatrace.jp/owpc/pc/race/{market}?hd={cut:%Y%m%d}'
                         f'&jcd={venue}&rno={int(race)}')
@@ -52,6 +53,12 @@ def five_market(raw, key, cut, saved, now):
                 return
             absent = lane
             proof[market] = [fetched, pub, odds]
+        # Pair prices are optional. An active quote for the excluded lane vetoes this route.
+        pairs = raw['pages'].get('odds2tf') or {}
+        if pairs:
+            if pairs.get('closing') or any(absent in t and v is not None for t,v in pairs['odds'].items()):
+                return
+            proof['odds2tf'] = pairs['odds']
         book = {k.replace('-', ''): v for k,v in proof['odds3t'][2].items() if v is not None}
         picks = sorted(book, key=lambda t: (book[t],t))[:8]
         if len(book) != 60 or len(picks) != 8:
