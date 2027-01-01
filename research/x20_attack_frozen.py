@@ -68,3 +68,18 @@ def compare(rows,tag,models,header):
         print('CHECK','tickets',n,summary(bag))
     print('CHECK','daily',[(d,q['after','lead']-q['before','lead'],round(q['after','bs']-q['before','bs'],4)) for d,q in sorted(daily.items())])
     report(book)
+
+if __name__=='__main__':
+    from x20_attack_recent import get
+    from x20_scene_source import encode
+    rows=load()
+    # Chosen by minimum prospective joint Brier and log loss among eight specifications
+    # on 2026-12-19..24. Stop before the first untouched race in the next interval.
+    tag='blend+'
+    coefs=fit(rows,'2026-12-25')
+    print('WEIGHTS',encode(dict(tag=tag,until="2026-12-24",move=coefs["blend"],head=coefs["head"])).decode())
+    print('CHECK','training',digest(coefs))
+    compare([r for r in rows if "2026-12-25"<=r[0]<="2026-12-30"],tag,coefs,'test')
+    compare([r for r in rows if r[0]=="2026-12-31"],tag,coefs,'new-day')
+    recent=get()
+    if recent:compare(recent,tag,coefs,'January')

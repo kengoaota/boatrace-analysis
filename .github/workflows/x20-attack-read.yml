@@ -49,3 +49,19 @@ jobs:
           path: attack-archive
           key: attack-read-v1-${{ hashFiles('research/x20_wall_model.py','research/x20_article_select.py','research/x20_forward_request.json') }}
       - run: python research/x20_attack_eval.py
+      - uses: actions/checkout@v4
+        with:
+          ref: c693c5d95b136a68961368d9ebfd110200b81452
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: 6b9ed857de4099de47e6e7bc9b3fa5a1141dac8e
+          path: published
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2027-01-01/wall8.json
+            /wall8-state/current.json.gz
+      - run: python research/x20_attack_frozen.py
