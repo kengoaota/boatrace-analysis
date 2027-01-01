@@ -66,11 +66,12 @@ def grade(z,d,k,cut,stamps,now):
     z.update(win=y["w"],style=y["style"],result=[int(prize>0),cost,gross],
              refund=refund,settled=y["known"])
 
-def metrics(items):
-    rows=[(k,z) for k,z in items if valid(z)]
+def metrics(items,cancelled=(),unsaved=()):
+    rows=[(k,z) for k,z in items if k not in cancelled and valid(z)]
     scored=[(k,z["result"]) for k,z in rows if "result" in z]
     hits=[k for k,r in scored if r[0]]
     return dict(saved=len(rows),graded=len(scored),pending=len(rows)-len(scored),hits=len(hits),
+                cancelled=len(cancelled),unsaved=len(unsaved),
                 hitR=hits,stake=800*len(scored),paid=sum(r[2] for k,r in scored))
 
 def sync(d,schedule,stamps,model=None,signature=None):
@@ -80,12 +81,20 @@ def sync(d,schedule,stamps,model=None,signature=None):
     assert data["day"]==d and data["rule"]==RULE
     races=data["races"]
     now=time.time()
+    # Keep frozen tickets intact. A cancelled event is neither pending nor a miss.
+    cancelled=set(data.get("cancelled",[]))
+    for k,r in schedule.items():
+        status=read(LIVE/"live"/d/"results"/(k+".json")).get("status")
+        if status=="confirmed" or "result" in races.get(k,{}):
+            cancelled.discard(k)
+        elif r.get("cancelled") or status=="cancelled":
+            cancelled.add(k)
     if model is not None:
         assert model.day==d and signature
         assert data.get("model",signature)==signature
         data["model"]=signature
         for k,r in sorted(schedule.items()):
-            if k in races or not r.get("deadline_jst"):
+            if k in races or k in cancelled or r.get("result_posted") or not r.get("deadline_jst"):
                 continue
             cut=cut_for(d,r)
             a=lock(d,k,cut,schedule,stamps,now,model,signature)
@@ -93,11 +102,17 @@ def sync(d,schedule,stamps,model=None,signature=None):
                 races[k]=a
                 print("WALL8 saved",d,k,a["m"],a["at"],"remaining",int(a["cut"]-a["at"]),flush=True)
     for k,z in sorted(races.items()):
-        if k in schedule and schedule[k].get("deadline_jst"):
+        if k not in cancelled and k in schedule and schedule[k].get("deadline_jst"):
             grade(z,d,k,cut_for(d,schedule[k]),stamps,now)
-    venues=sorted({k[:2] for k in schedule}|{k[:2] for k in races})
-    data.update(total=metrics(races.items()),venues={v:metrics((k,z) for k,z in races.items() if k[:2]==v)
-                                                for v in venues})
+    unsaved={k for k,r in schedule.items() if k not in races and k not in cancelled
+             and r.get("deadline_jst") and data["launched"]<cut_for(d,r).timestamp()-120<=now}
+    def summary(v):
+        return metrics(((k,z) for k,z in races.items() if k.startswith(v)),
+                       {k for k in cancelled if k.startswith(v)},
+                       {k for k in unsaved if k.startswith(v)})
+    venues=sorted({k[:2] for k in set(schedule)|set(races)|cancelled})
+    data.update(cancelled=sorted(cancelled),unsaved=sorted(unsaved),total=summary(""),
+                venues={v:summary(v) for v in venues})
     raw=encode(data)
     if not path.exists() or raw!=path.read_bytes():
         path.parent.mkdir(exist_ok=True,parents=True)
