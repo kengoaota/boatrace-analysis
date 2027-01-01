@@ -1,0 +1,70 @@
+name: Coverage and challenger validation
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths:
+      - .github/workflows/x20-cover.yml
+      - research/x20_cover_*.py
+permissions:
+  contents: read
+jobs:
+  wall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: turn-archive
+          key: turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          restore-keys: |
+            turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-
+      - uses: actions/checkout@v4
+        with:
+          ref: a41f2ca542ba25f7401e26b26bfb1e080e5c1f74
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: 1e3f128a322fd062d2035c1eccf5de8d1d273e12
+          path: rosters
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: cb449d6bf6b794081c64471435e23a26b74a08df
+          path: published
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2027-01-01/wall8.json
+            /wall8-state/current.json.gz
+      - uses: actions/cache@v4
+        with:
+          path: replay-prior
+          key: prior-slate-v1-${{ hashFiles('research/x20_prior_slate.py','research/x20_card_restore.py','research/x20_forward_request.json') }}
+      - run: test -s replay-prior/rows.gz || python research/x20_prior_slate.py
+      - uses: actions/checkout@v4
+        with:
+          ref: 040e6c33bd586c477a439fddd74eaaf32d43187c
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - name: Identify result collector
+        run: git -C current ls-tree -r --name-only HEAD | grep -E '^.github/workflows/|^scripts/[^/]*(intraday|result|live|collect).*py$' | head -90
+      - run: if test -f research/x20_cover_trial.py; then python research/x20_cover_trial.py; fi
+      - uses: actions/cache@v4
+        with:
+          path: coverage-cache
+          key: coverage-1-${{ hashFiles('research/x20_cover_recovery.py','research/x20_prior_slate.py','research/x20_forward_request.json','research/x20_card_restore.py') }}
+      - run: |
+          if ! test -s coverage-cache/ok; then
+            mkdir -p coverage-cache
+            python research/x20_cover_recovery.py > coverage-cache/out || { tail -4 coverage-cache/out; exit 1; }
+            tail -1 coverage-cache/out > coverage-cache/ok
+          fi
+          cat coverage-cache/ok
