@@ -9,6 +9,8 @@ from x20_turn_input import capture
 from x20_replay_cash import settle,refund_lanes
 from x20_five_starters import five_market,ROUTE
 from x20_wall_model import racers
+from x20_attack_one import rank_attack, VERSION as ATTACK
+from x20_attack_stream import observe
 
 START="2026-12-31"
 PUBLISH=Path("published")
@@ -51,7 +53,9 @@ def lock(d,k,cut,sched,stamps,now,model,signature):
     # Keep the 8-minute snapshot if complete. Otherwise wait for its verified 5-minute fallback.
     if remaining>300 and (not x.get("entry") or not x.get("ex")):
         return
-    decision,_=model.predict(d,k,x)
+    decision,_,forecast,dist=observe(model,d,k,x)
+    attack,_=rank_attack(forecast,dist,model.past,k[:2])
+    decision["attack"]=attack
     assert decision["rule"]==RULE and decision["m"]==x["m"]
     assert len(decision["p"])==len(set(decision["p"]))==8
     at=int(time.time())
@@ -78,12 +82,19 @@ def grade(z,d,k,cut,stamps,now):
     assert cost==800 and gross==prize+refund
     z.update(win=y["w"],style=y["style"],result=[int(prize>0),cost,gross],
              refund=refund,settled=y["known"])
+    a=z.get("attack")
+    if a and a.get("version")==ATTACK and racers(y) and y.get("style"):
+        z["attackMatch"]=a["boat"]==y["w"][0] and a["move"]==y["style"]
 
 def metrics(items,cancelled=(),unsaved=()):
     rows=[(k,z) for k,z in items if k not in cancelled and valid(z)]
     scored=[(k,z["result"]) for k,z in rows if "result" in z]
     hits=[k for k,r in scored if r[0]]
+    attacks=[(k,z) for k,z in rows if "result" in z and z.get("attack",{}).get("version")==ATTACK
+             and isinstance(z.get("attackMatch"),bool)]
+    matches=[k for k,z in attacks if z["attackMatch"]]
     return dict(saved=len(rows),graded=len(scored),pending=len(rows)-len(scored),hits=len(hits),
+                attackGraded=len(attacks),attackHits=len(matches),attackHitR=matches,
                 cancelled=len(cancelled),unsaved=len(unsaved),
                 hitR=hits,stake=800*len(scored),paid=sum(r[2] for k,r in scored))
 

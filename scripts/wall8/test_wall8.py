@@ -19,6 +19,43 @@ def example_grid(cut,excluded):
     return dict(slot=15,deadline=cut.isoformat(),pages=pages)
 
 class TestWall(unittest.TestCase):
+    def test_attack(self):
+        d=w.START
+        engine=w.Engine()
+        engine.day=d
+        k="01-01"
+        cut=w.cut_for(d,{"deadline_jst":"10:00"})
+        t=cut.timestamp()
+        for no_info in [False,True]:
+            x,y=example()
+            if no_info:
+                x.update(ex=None,entry=None,st={})
+            x.update(cut=t,at=t-480,provenance={"book":[t-910,t-912]})
+            expected,_=engine.predict(d,k,x)
+            original=engine.wall
+            with patch.object(w,"capture",return_value=x),patch.object(w.time,"time",return_value=t-280):
+                z=w.lock(d,k,cut,{}, {},t-280,engine,"id")
+            self.assertIs(engine.wall,original)
+            self.assertEqual({key:z[key] for key in expected},expected)
+            a=z["attack"]
+            self.assertEqual(a["paths"][0],[a["boat"],a["move"],a["prob"]])
+            self.assertEqual({r[1] for r in a["paths"]},{"差し","まくり","まくり差し"})
+            self.assertEqual(next(r for r in a["paths"] if r[1]=="まくり"),[z["best"],"まくり",z["sweep"]])
+            self.assertNotEqual(a["boat"],z["inside"])
+            self.assertNotEqual(a["boat"],a["follow"])
+            self.assertNotIn("attackMatch",z)
+            win=a["boat"]+"".join(i for i in "123456" if i!=a["boat"])[:2]
+            samples=[]
+            for style,actual,refund in [(a["move"],win,""),("抜き",win,""),
+                                        (a["move"],win[::-1],""),(a["move"],win,"6"),("",win,"")]:
+                copy=deepcopy(z)
+                with patch.object(w,"outcome",return_value=dict(y,w=actual,known=t+55,style=style,refund=refund)):
+                    w.grade(copy,d,k,cut,{},t+88)
+                samples.append(copy)
+            self.assertEqual([q.get("attackMatch") for q in samples],[True,False,False,None,None])
+            m=w.metrics([(str(i),q) for i,q in enumerate(samples+[z])])
+            self.assertEqual([m["attackHits"],m["attackGraded"],m["graded"]],[1,3,5])
+
     def test_five(self):
         d=w.START
         k="01-01"
