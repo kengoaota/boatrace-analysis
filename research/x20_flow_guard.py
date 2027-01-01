@@ -91,6 +91,7 @@ def second_pass():
         alternatives,mode=make(b,q,ip,pools,styles)
         return dict(old,**alternatives),dict(meta,newmode=mode)
     ev.make=both
+    ev.NAMES=list(dict.fromkeys(ev.NAMES+NAMES))  # identical fallback for five-starter rows in both passes
     decisions=ev.replay()
     # Verify the entire initial run reproduced before reporting the second pass.
     from x20_flow_rules import NAMES as initial
