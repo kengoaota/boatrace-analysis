@@ -19,6 +19,56 @@ P=dict(page='racelist',source='https://www.boatrace.jp/owpc/pc/race/racelist?hd=
        tables=[[[str(i),'',f'{4200+i} / A2','F0 L0 '+st,'5.6 40 50','4.1 33 42','22 46.0 53.0']
                for i,st in enumerate(['0.18','0.21','0.14','0.16','0.17','-'],1)]])
 class Cards(unittest.TestCase):
+    def test_price_check(self):
+        from x20_net_quotes import reference,TRIPLES
+        model=w.Engine()
+        model.day=D
+        x,_=example()
+        x.update(at=T-480,cut=T,provenance={'ex':[T-550,T-590]})
+        def page(slot):
+            plan=C-w.timedelta(minutes=slot)
+            planned=plan.isoformat()
+            odds={"-".join(t):7.9 for t in TRIPLES}
+            data=dict(page='odds3t',source='https://www.boatrace.jp/owpc/pc/race/odds3t?hd=20270101&jcd=16&rno=9',
+                      status='saved',deadline=C.isoformat(),planned_at=planned,expected_quotes=120,
+                      matrix_complete=True,valid_quotes=120,odds=odds,publisher_at=planned,
+                      fetched_at=(plan+w.timedelta(seconds=10)).isoformat())
+            return dict(slot=slot,deadline=C.isoformat(),planned_at=planned,pages={'odds3t':data})
+        a=page(9)
+        at=C-w.timedelta(minutes=8)
+        test=lambda doc,stamp=T-480:reference(doc,K,C,at,stamp,9)
+        self.assertTrue(test(a))
+        self.assertFalse(test(a,T-479))
+        self.assertFalse(test(a,T-531))
+        bad=[dict(source='wrong'),dict(closing=True),dict(publisher_at=C.isoformat()),
+             dict(status='partial'),dict(odds={}),dict(valid_quotes=119),dict(matrix_complete=False),
+             dict(deadline=''),dict(odds={**a['pages']['odds3t']['odds'],'1-2-3':-10})]
+        for change in bad:
+            b=deepcopy(a)
+            b['pages']['odds3t'].update(change)
+            self.assertFalse(test(b))
+        for bad_value in (0,.9,True,'7.9',float('nan'),float('inf')):
+            b=deepcopy(a)
+            b['pages']['odds3t']['odds']['1-2-3']=bad_value
+            self.assertFalse(test(b))
+        with tempfile.TemporaryDirectory() as tmp,patch.object(w,'LIVE',Path(tmp)),patch.object(w,'capture',return_value=x),patch.object(w.time,'time',return_value=T-455):
+            stamps={}
+            before=w.lock(D,K,C,{},stamps,T-455,model,'id')
+            for slot in (9,8):
+                rel=f'live/{D}/timed/{K}/1446-{slot:02d}.json'
+                path=Path(tmp)/rel
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_bytes(encode(page(slot)))
+                stamps[rel]=T-slot*60+30
+            label=w.lock(D,K,C,{},stamps,T-455,model,'id')
+            price=label.pop('priceCheck')
+            self.assertEqual(label,before)
+            self.assertEqual(price['slot'],9)
+            self.assertEqual(price['odds'],{t:7.9 for t in label['p']})
+            self.assertEqual(w.latest(Path(tmp),w.read,stamps,D,K,C,5)['slot'],8)
+            self.assertEqual(w.lock(D,K,C,{},dict.fromkeys(stamps,T-479),T-455,model,'id'),before)
+            self.assertFalse(w.lock(D,K,C,{},stamps,T-120,model,'id'))
+
     def test_live(self):
         model=w.Engine()
         model.day=D

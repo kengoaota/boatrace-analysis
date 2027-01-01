@@ -12,6 +12,7 @@ from x20_wall_model import racers
 from x20_attack_one import rank_attack, VERSION as ATTACK
 from x20_attack_stream import observe
 from x20_card_restore import restore
+from x20_net_quotes import latest
 from x20_cover_head import heads,VERSION as HEAD
 from x20_cross_runner import runner,complete,VERSION as RUNNER
 from x20_prior_scenario import scenario,judge,VERSION as SCENARIO
@@ -82,6 +83,12 @@ def lock(d,k,cut,sched,stamps,now,model,signature):
     decision["headForecast"]=heads(forecast,"blend")
     decision["scenario"]=scenario(forecast,attack)
     decision["mainRunner"]=runner(decision["scenario"],attack,dist)
+    # Display only. No extra requests, re-ranking, or changes to the frozen T-15 values.
+    if not fallback:
+        ref=latest(LIVE,read,stamps,d,k,cut,x["m"])
+        if ref:
+            decision["priceCheck"]=dict(ref,version="net-8-v1",
+                                        odds={t:ref["odds"][t] for t in decision["p"]})
     assert decision["rule"]==RULE and decision["m"]==x["m"]
     assert len(decision["p"])==len(set(decision["p"]))==8
     at=int(time.time())
