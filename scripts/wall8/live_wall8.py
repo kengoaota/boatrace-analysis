@@ -4,9 +4,10 @@ from pathlib import Path
 from datetime import date,datetime,timedelta
 from hashlib import sha256
 from x20_wall8_engine import Engine,RULE,dawn
-from x20_scene_source import LIVE,read,outcome,encode
+from x20_scene_source import LIVE,read,outcome,encode,ts
 from x20_turn_input import capture
-from x20_replay_cash import settle
+from x20_replay_cash import settle,refund_lanes
+from x20_five_starters import five_market,ROUTE
 from x20_wall_model import racers
 
 START="2026-12-31"
@@ -35,6 +36,15 @@ def lock(d,k,cut,sched,stamps,now,model,signature):
     remaining=when-now
     if remaining>480 or remaining<=120:
         return
+    rel=f"live/{d}/timed/{k}/{cut:%H%M}-15.json"
+    saved=stamps.get(rel)
+    if saved and saved<=now:
+        five=five_market(read(LIVE/rel),k,cut,saved,now)
+        if five:
+            at=int(time.time())
+            if when-five["m"]*60<=now and when-five["m"]*60<=at<when-120:
+                return dict(five,rule=RULE,cut=when,at=at,live=True,model=signature)
+            return
     x=capture(d,k,cut,sched,stamps)
     if x.get("missing") or x.get("at",now+1)>now:
         return
@@ -53,7 +63,10 @@ def valid(z):
     return (z.get("live") is True and z.get("rule")==RULE and z.get("m") in (8,5)
             and z["cut"]-z["m"]*60<=z["at"]<z["cut"]-120
             and len(z["p"])==len(set(z["p"]))==8
-            and all(len(k)==3 and len(set(k))==3 and set(k)<=set("123456") for k in z["p"]))
+            and all(len(k)==3 and len(set(k))==3 and set(k)<=set("123456") for k in z["p"])
+            and ("route" not in z or (z["route"]==ROUTE and z.get("excluded") in list("123456")
+                 and 0<z.get("observed",0)<=z["cut"]-z["m"]*60
+                 and all(z["excluded"] not in t for t in z["p"]))))
 
 def grade(z,d,k,cut,stamps,now):
     if "result" in z or not valid(z) or z["cut"]!=cut.timestamp() or z["cut"]>=now:
@@ -83,8 +96,20 @@ def sync(d,schedule,stamps,model=None,signature=None):
     now=time.time()
     # Keep frozen tickets intact. A cancelled event is neither pending nor a miss.
     cancelled=set(data.get("cancelled",[]))
+    returns={}
     for k,r in schedule.items():
-        status=read(LIVE/"live"/d/"results"/(k+".json")).get("status")
+        doc=read(LIVE/"live"/d/"results"/(k+".json"))
+        status=doc.get("status")
+        # Results are display metadata only. Never feed them to the forecast.
+        if status=="confirmed" and r.get("deadline_jst"):
+            fetched=ts(doc.get("fetched_at"))
+            if fetched and fetched.tzinfo and cut_for(d,r)<fetched and fetched.timestamp()<=now:
+                try:
+                    lanes=refund_lanes(doc)
+                except ValueError:
+                    lanes=""
+                if lanes:
+                    returns[k]=lanes
         if status=="confirmed" or "result" in races.get(k,{}):
             cancelled.discard(k)
         elif r.get("cancelled") or status=="cancelled":
@@ -111,7 +136,7 @@ def sync(d,schedule,stamps,model=None,signature=None):
                        {k for k in cancelled if k.startswith(v)},
                        {k for k in unsaved if k.startswith(v)})
     venues=sorted({k[:2] for k in set(schedule)|set(races)|cancelled})
-    data.update(cancelled=sorted(cancelled),unsaved=sorted(unsaved),total=summary(""),
+    data.update(cancelled=sorted(cancelled),unsaved=sorted(unsaved),refundLanes=returns,total=summary(""),
                 venues={v:summary(v) for v in venues})
     raw=encode(data)
     if not path.exists() or raw!=path.read_bytes():

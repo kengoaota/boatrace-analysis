@@ -1,12 +1,65 @@
 import unittest
+from copy import deepcopy
 from datetime import datetime
 from unittest.mock import patch
 from tempfile import TemporaryDirectory
 from pathlib import Path
 import live_wall8 as w
 from x20_turn_test import example
+from x20_five_starters import SPACES
+
+def example_grid(cut,excluded):
+    pages={}
+    for market,space in SPACES.items():
+        odds={t:None if excluded in t else 1+(i%13) for i,t in enumerate(sorted(space))}
+        pages[market]=dict(page=market,source=f"https://www.boatrace.jp/owpc/pc/race/{market}?hd={cut:%Y%m%d}&jcd=01&rno=1",
+            status="partial",deadline=cut.isoformat(),fetched_at=(cut-w.timedelta(minutes=15)).isoformat(),
+            publisher_at=(cut-w.timedelta(minutes=16)).isoformat(),expected_quotes=len(odds),
+            valid_quotes=sum(v is not None for v in odds.values()),odds=odds)
+    return dict(slot=15,deadline=cut.isoformat(),pages=pages)
 
 class TestWall(unittest.TestCase):
+    def test_five(self):
+        d=w.START
+        k="01-01"
+        r={"deadline_jst":"10:00"}
+        cut=w.cut_for(d,r)
+        t=cut.timestamp()
+        rel=f"live/{d}/timed/{k}/1000-15.json"
+        for lane in "123456":
+            grid=example_grid(cut,lane)
+            with patch.object(w,"read",return_value=grid),patch.object(w.time,"time",return_value=t-480),patch.object(w,"capture",side_effect=AssertionError("wrong route")):
+                z=w.lock(d,k,cut,{k:r},{rel:t-810},t-480,None,"signature")
+                self.assertTrue(w.valid(z))
+                self.assertEqual(z["excluded"],lane)
+                self.assertEqual(z["m"],8)
+                self.assertEqual(z["p"],sorted(z["p"],key=lambda key:(z["odds"][key],key)))
+                self.assertTrue(all(lane not in key for key in z["p"]))
+                self.assertFalse(w.valid(dict(z,excluded=z["p"][0][0])))
+                self.assertIsNone(w.lock(d,k,cut,{k:r},{rel:t-810},t-120,None,"signature"))
+        self.assertEqual(w.five_market(grid,k,cut,t-315,t-300)["m"],5)
+        for saved in (0,t-299,t-950):
+            self.assertIsNone(w.five_market(grid,k,cut,saved,t-300))
+        for market,field,val in (("odds3f","closing",True),("odds3t","valid_quotes",59),
+                                 ("odds3t","source","other"),("odds3t","publisher_at",cut.isoformat())):
+            bad=deepcopy(grid)
+            bad["pages"][market][field]=val
+            self.assertIsNone(w.five_market(bad,k,cut,t-810,t-480))
+        bad=deepcopy(grid)
+        bad["pages"]["odds3f"]=example_grid(cut,"3")["pages"]["odds3f"]
+        self.assertIsNone(w.five_market(bad,k,cut,t-810,t-480))
+        pair=deepcopy(grid)
+        pair["pages"]["odds2tf"]["odds"]["1-6"]=1.2
+        self.assertIsNone(w.five_market(pair,k,cut,t-810,t-480))
+        del pair["pages"]["odds2tf"]
+        self.assertEqual(w.five_market(pair,k,cut,t-810,t-480)["excluded"],"6")
+        del pair["pages"]["odds3f"]
+        self.assertIsNone(w.five_market(pair,k,cut,t-810,t-480))
+        bad=deepcopy(grid)
+        book=bad["pages"]["odds3t"]["odds"]
+        book["1-2-6"],book["1-2-3"]=book["1-2-3"],None
+        self.assertIsNone(w.five_market(bad,k,cut,t-810,t-480))
+
     def test_cancellations(self):
         d=w.START
         t=w.dawn(d)+600*60
