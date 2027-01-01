@@ -477,5 +477,8 @@ def main():
     # Separate diagnostic after the frozen outputs. Do not feed its choices back.
     from x20_support_watch_20270101 import forward as support_report
     support_report(future,rows,emit)
+    # Separate head disagreement diagnostic. Fixed methods have already been scored.
+    from x20_head_gap_20270102 import forward as head_gap_report
+    head_gap_report(future,rows,emit)
     emit('complete',True)
 if __name__=='__main__':main()
