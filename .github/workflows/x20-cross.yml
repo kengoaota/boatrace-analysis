@@ -1,0 +1,55 @@
+name: Cross pool order trial
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths:
+      - .github/workflows/x20-cross.yml
+      - research/x20_cross_*.py
+permissions:
+  contents: read
+jobs:
+  wall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: turn-archive
+          key: turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          restore-keys: |
+            turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-
+      - uses: actions/checkout@v4
+        with:
+          ref: a41f2ca542ba25f7401e26b26bfb1e080e5c1f74
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: 1e3f128a322fd062d2035c1eccf5de8d1d273e12
+          path: rosters
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: cb449d6bf6b794081c64471435e23a26b74a08df
+          path: published
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2027-01-01/wall8.json
+            /wall8-state/current.json.gz
+      - uses: actions/cache@v4
+        with:
+          path: replay-prior
+          key: prior-slate-v1-${{ hashFiles('research/x20_prior_slate.py','research/x20_card_restore.py','research/x20_forward_request.json') }}
+      - run: test -s replay-prior/rows.gz || python research/x20_prior_slate.py
+      - uses: actions/cache@v4
+        with:
+          path: cross-books
+          key: cross-1-${{ hashFiles('research/x20_cross_input.py','research/x20_prior_slate.py','research/x20_forward_request.json') }}
+      - run: python research/x20_cross_input.py
+      - run: if test -f research/x20_cross_trial.py; then python research/x20_cross_trial.py; fi
