@@ -168,3 +168,63 @@ if __name__=='__main__':
     analyze([r for r in dec if r[4] and r[4]['st']],'st')
     analyze([r for r in dec if r[4] and not r[4]['st']],'time')
     analyze([r for r in rows if r[0]=='2027-01-01'],'jan')
+
+def variants(p,q):
+    before,after=p['p'],q['p']
+    common=set(before)&set(after)
+    orders=[t for t in before if t not in common]
+    new=[t for t in after if t not in common]
+    exchange=before[:]
+    if orders:exchange[before.index(orders[-1])]=new[0]
+    rank={t:sum(1/(3+v.index(t)) for v in (before,after) if t in v) for t in set(before+after)}
+    balanced=sorted(rank,key=lambda t:(-rank[t],t not in before,t))[:8]
+    fav=q['a']['boat']
+    return dict(base=before,full=after,one=exchange,overlap=balanced,
+                protect=exchange if len(orders)>=2 else before,
+                byhead=exchange if new and new[0][0]==fav else before,
+                insider=exchange if new and new[0][0]==q['line'][0] else before)
+
+def extra_tests(g,tag):
+    spends=defaultdict(list)
+    bins=defaultdict(Counter)
+    c=Counter()
+    for d,k,p,q,info,y in g:
+        if not y.get('w'): continue
+        c['all']+=1
+        if racers(y) and y.get('style'):
+            c['regular']+=1
+            if info:
+                c['with_card']+=1
+                for n,z in [('old',p),('new',q)]:
+                    hit=z['a']['boat']==y['w'][0] and z['a']['move']==y['style']
+                    c[n+'first']+=int(hit)
+                    c[n+'two']+=int(hit and z['a']['follow']==y['w'][1])
+                    c[n+'in']+=int((z['ip']>=.5)==(y['w'][0]==z['line'][0]))
+        if not info:continue
+        for name,t in variants(p,q).items():
+            assert len(t)==len(set(t))==8
+            spends[name].append(settle(dict(y,day=d,v=k[:2]),t))
+        if tag=='overall':
+            sea=q['weather']
+            key='unknown' if not sea else 'rough' if max(sea)>=5 else 'mild'
+            for scope in (key,k[:2]):
+                a=bins[scope]
+                a['n']+=1
+                a['hit']+=int(spends['full'][-1][4]>0)-int(spends['base'][-1][4]>0)
+                a['diff']+=spends['full'][-1][3]-spends['base'][-1][3]
+    print('ROSTER',tag,dict(c))
+    for name,b in spends.items():
+        s=summary(b)
+        print('TRIAL',tag,name,s[0],s[1],s[6],s[7])
+    if bins:
+        print('WATER',[(k,dict(v)) for k,v in bins.items() if not k.isdigit()])
+        print('VENUE',Counter('up' if v['diff']>0 else 'down' if v['diff']<0 else 'same' for k,v in bins.items() if k.isdigit()))
+
+if __name__=='__main__':
+    extra_tests(dec,'overall')
+    extra_tests([r for r in dec if r[0]<'2026-12-25'],'development')
+    extra_tests([r for r in dec if r[0]>='2026-12-25'],'end')
+    extra_tests([r for r in rows if r[0]=='2027-01-01'],'january')
+    raw=inputs()
+    print('NO_DATA',Counter(('no_result' if not y.get('w') else 'refund' if y.get('refund') else 'normal')
+          for d,day in raw.items() if d>=FIRST for x,y in day.values() if x.get('missing')))
