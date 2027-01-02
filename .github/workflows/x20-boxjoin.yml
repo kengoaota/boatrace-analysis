@@ -1,0 +1,123 @@
+name: Main pair third and style study
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths:
+      - .github/workflows/x20-boxjoin.yml
+      - research/x20_boxjoin*.py
+permissions:
+  contents: read
+jobs:
+  wall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: edbba72e3fef2db2548a1ef8c622d0de94f5505c
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: trial
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /research/x20_box_input.py
+            /research/x20_boxcut.py
+            /research/x20_boxjoin*.py
+      - run: echo "PYTHONPATH=$PWD/research" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: turn-archive
+          key: turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          restore-keys: |
+            turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-
+      - uses: actions/checkout@v4
+        with:
+          ref: a41f2ca542ba25f7401e26b26bfb1e080e5c1f74
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: 1e3f128a322fd062d2035c1eccf5de8d1d273e12
+          path: rosters
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: cb449d6bf6b794081c64471435e23a26b74a08df
+          path: published
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2027-01-01/wall8.json
+            /wall8-state/current.json.gz
+      - uses: actions/cache@v4
+        with:
+          path: replay-prior
+          key: prior-slate-v1-${{ hashFiles('research/x20_prior_slate.py','research/x20_card_restore.py','research/x20_forward_request.json') }}
+      - run: test -s replay-prior/rows.gz || python research/x20_prior_slate.py
+      - uses: actions/checkout@v4
+        with:
+          ref: 248aeb6c1b3c4d8e7beedfc028dce738a6d546d1
+          path: closing
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: cb5bb3abd83ff1296357cc017b0eb439ae740cc2
+          path: decisions
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /2027-01-01/wall8.json
+      - uses: actions/cache@v4
+        with:
+          path: flow-inputs
+          key: flow-v1-${{ hashFiles('research/x20_flow_inputs.py','research/x20_prior_archive.py','research/x20_card_restore.py','research/x20_forward_request.json') }}
+      - uses: actions/checkout@v4
+        if: hashFiles('flow-inputs/history.gz') == ''
+        with:
+          path: history
+          ref: 74458dca36c0fff1826d47fb874f8c8f68ea31b1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /raw/2026-*/K*.lzh
+            /raw/2026-*/manifest.json
+      - run: python research/x20_flow_inputs.py
+      - uses: actions/checkout@v4
+        with:
+          path: boxes
+          persist-credentials: false
+          ref: 4f34bb164f404c0ad0421fdcb2194403ecfe17ba
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /wall8-state/current.json.gz
+            /2027-01-0*/wall8.json
+            /2027-01-0*/x20.json
+            /2026-12-*/x20.json
+      - uses: actions/checkout@v4
+        with:
+          path: today
+          ref: fbb27d9fd5ae3740e6e8e4cf3c0ddbc25c04ef8f
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/cache@v4
+        with:
+          path: pair-data
+          key: box-1-${{ hashFiles('trial/research/x20_box_input.py') }}
+      - run: python trial/research/x20_box_input.py
+      - uses: actions/cache@v4
+        with:
+          path: joined
+          key: join-v1-${{ hashFiles('trial/research/x20_boxjoin.py') }}
+      - uses: actions/checkout@v4
+        if: hashFiles('joined/locked.gz') == ''
+        with:
+          path: old-third
+          ref: 4e16ca12679dc7005e2bab3b979e32e638f174b3
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - run: python trial/research/x20_boxjoin.py
+      - run: if test -f trial/research/x20_boxjoin_eval.py; then python trial/research/x20_boxjoin_eval.py; fi
