@@ -88,4 +88,19 @@ jobs:
           path: podium-prior
           key: podium-dec-jan1-v1-${{ hashFiles('trial/research/x20_podium_prior.py') }}
       - run: python trial/research/x20_podium_prior.py
-      - run: python trial/research/x20_podium_replay.py
+      - uses: actions/checkout@v4
+        with:
+          path: forward-data
+          ref: 71e03d89d9c98a76e28f521c3c5283f8979a3577
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          path: forward-cards
+          ref: 21b8ec1acb8d76640ccb16f17a3ad24608e96a88
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /wall8-state/current.json.gz
+            /2027-01-02/wall8.json
+      - run: python trial/research/x20_podium_forward.py 71e03d89d9c98a76e28f521c3c5283f8979a3577
