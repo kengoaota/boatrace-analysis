@@ -164,6 +164,8 @@ def candidates(obs,kind,pred,e):
     # Protected A tickets. This study sees no outcomes at selection time.
     from x20_high_payout_20270102 import choices as tail_choices
     e['tailPlan']=tail_choices(e['A'], pred[2], obs.get('od3'), e['trained2'])
+    from x20_long_check_20270102 import capture as long_capture
+    e['longAudit']=long_capture(e['A'],e['tailPlan'][1],pred[2],obs.get('od3'))
     for name in EXP:
         assert len(e[name])==len(set(e[name]))>0,name
 
@@ -485,5 +487,7 @@ def main():
     head_gap_report(future,rows,emit)
     from x20_high_payout_20270102 import forward as tail_report
     tail_report(z,rows,emit)
+    from x20_long_check_20270102 import forward as long_audit
+    long_audit(z,emit)
     emit('complete',True)
 if __name__=='__main__':main()
