@@ -139,6 +139,9 @@ def study():
 if __name__=='__main__':
     import sys
     if '--primary' in sys.argv:study()
+    elif "--overlap" not in sys.argv:
+        from x20_boxjoin_tail import run
+        run(select)
     else:
         from x20_boxjoin_check import inspect_choices
         inspect_choices(select)
