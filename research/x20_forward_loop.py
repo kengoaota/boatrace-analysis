@@ -489,5 +489,7 @@ def main():
     tail_report(z,rows,emit)
     from x20_long_check_20270102 import forward as long_audit
     long_audit(z,emit)
+    from x20_rank_tail_20270102 import forward as rank_tail
+    rank_tail(z,emit)
     emit('complete',True)
 if __name__=='__main__':main()
