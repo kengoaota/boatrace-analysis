@@ -52,57 +52,32 @@ def propose(select,p,b,old,x,z,g,alert):
     win=rank(outside,strength)
     long=[t for t in win if odds[t]>=50]
     newwin=[t for t in win if t[2] in new]
-    attack=[t for t in win if t[0]==alert[:1]] if alert else []
-    chase=[t for t in win if t[0] in ''.join(b[:3])[1:] and t[2] in prior]
-    rev=rank([t for t in other if t[:2]==p[::-1]],strength)
-    # Preserve the original order, including its existing high payouts.
-    # Cap 1-2 extra tickets by trimming from the end of that order.
-    def budget(xs,cap=6,n=1,keep=common):
-        extras=[t for t in xs if t not in base][:n]
-        target=min(len(base),cap)
-        return unique(keep[:target-len(extras)],extras,keep,safe)[:target]
     def loss_guard(xs):
         # Only exchange one ticket priced at/below cost. Preserve all other orders.
         low=[t for t in base if 0<odds[t]<=len(base)]
         more=[t for t in xs if t not in base]
         if not low or not more:return base
         return [t for t in base if t!=low[-1]]+[more[0]]
-    def protect(xs,cap):
-        # Keep the first tickets until the cap. Use a spare slot or replace one short price.
-        kept=base[:cap]
-        drop=[t for t in kept if 0<odds[t]<=len(kept)]
-        if xs and drop:kept=[t for t in kept if t!=drop[-1]]
-        return unique(kept,xs[:1],base)[:cap]
-    def pair_slots(r1,r2):return unique(r1[:1],r2[:1])
-    guided=unique(newwin,long,win)
-    two=pair_slots(guided,rev)
-    candidates={'outside':win,'guided':guided,'long':long,'two':two,'thirdwin':newwin,
-                'attack':attack,'chase':chase,'reverse':rev,'banded':split}
-    picks={k:picks[k] for k in ('full','common','eight','third','core','add_split','swap_third')}
-    for key,r in candidates.items():
-        picks[key+'_cap']=budget(r,6,2 if key=='two' else 1)
-        picks[key+'_same']=budget(r,8,2 if key=='two' else 1)
-        picks[key+'_guard']=loss_guard(r)
-        picks[key+'_spare']=protect(r,6)
-    # In races where the two predictions disagree, give a slot to a reversal.
-    # Otherwise retain the common core. Always play at least three tickets.
-    for cap in (5,6,8):
-        picks['guided'+str(cap)]=budget(guided,cap,1,core)
-        picks['dual'+str(cap)]=budget(two if old and old!=p[1] else guided,cap,2 if old and old!=p[1] else 1)
-        picks['spare'+str(cap)]=unique(base[:cap],guided[:1],rev[:1])[:cap]
-    picks['isolated']=budget(newwin if new else chase,6)
-    picks['outside_plus']=add(win,1)
-    picks['guided_plus']=add(guided,1)
+    picks['long_guard']=loss_guard(long)
     picks['third_plus']=add(newwin,1)
-    picks['two_plus']=add(two,2)
-    picks['ordered']=budget(unique(newwin,attack,chase),6)
-    picks['on_signal']=budget(unique(newwin,attack,chase),8)
-    picks['signal_plus']=add(unique(newwin,attack,chase),1)
-    picks['prioritize']=budget(guided,6,1,rank(common,signal))
-    picks['balance5']=budget(guided,5)
-    picks['standby']=budget(pair_slots(newwin,rev) if newwin else rev,6)
-    picks['cap6']=base[:6]
-    picks['cap5']=base[:5]
+    # Combined candidate. Replace a low price first. Otherwise add only when
+    # the saved third pick supports an outsider and no quoted winner would
+    # move from a profit to break-even or a loss at the new cost.
+    def hybrid(allow,replace):
+        n=len(base)
+        drop=[t for t in base if 0<odds[t]<=n]
+        extras=[t for t in long if t not in base]
+        if drop and extras and replace:
+            return [t for t in base if t!=drop[-1]]+[extras[0]]
+        if not all(odds.values()) or any(n<odds[t]<=n+1 for t in base):return base
+        addable=[t for t in newwin if t not in base and odds[t]>=50]
+        return add(addable,1) if allow else base
+    picks['hybrid']=hybrid(True,True)
+    picks['support_only']=hybrid(True,False)
+    picks['fixed_only']=hybrid(False,True)
+    assert picks['fixed_only']==picks['long_guard']
+    assert len(base)<=len(picks['hybrid'])<=len(base)+1
+    picks={m:picks[m] for m in ('common','core','full','third','eight','add_split','third_plus','long_guard','support_only','hybrid')}
     for m,v in picks.items():
         assert len(set(v))==len(v)
         if m not in ('full','eight','common','third'):
@@ -191,5 +166,39 @@ def evaluate(data,tickets):
         if m in ('full','common','third'):continue
         vs=[(summary(v[m])[6],summary(v['common'])[6],sum(x[4]>=5000 for x in v[m]),sum(x[4]>=5000 for x in v['common'])) for t,v in groups.items() if t.startswith('V')]
         print('CHECK',m,len(vs),sum(a>b for a,b,c,d in vs),sum(c>d for a,b,c,d in vs),compare(rs,allrows['common']))
+    # Diagnostics only. Outcomes are not passed to propose().
+    for label in ('all','live','replay','early','late','jan'):
+        ref=groups[label]['common']
+        for m in ('hybrid','long_guard','third_plus','support_only','common','core'):
+            rs=groups[label][m]
+            days=defaultdict(int)
+            for r,b in zip(rs,ref):days[r[0]]+=r[3]-r[2]-b[3]+b[2]
+            high=[r for r in rs if r[4]>=5000]
+            progressive=sum(r[4] for r in high)
+            print('ROBUST',label,m,len(days),sum(v>0 for v in days.values()),sum(v<0 for v in days.values()),
+                  sum(days.values())-max(days.values()),progressive,
+                  sum(r[4] for r in rs if r[4]>=10000),
+                  round(100*(sum(r[3] for r in rs)-progressive)/sum(r[2] for r in rs),2))
+    for m in ('long_guard','third_plus','support_only','hybrid'):
+        changed=Counter()
+        for d,k,picks,odds in tickets:
+            e=data[d,k]
+            base=set(picks['core'])
+            now=set(picks[m])
+            assert len(now)<=9
+            if now==base:continue
+            key='swap' if base-now else 'add'
+            changed[key]+=1
+            w=e['y']['w']
+            if w in now-base:changed['won_'+key]+=1
+            if w in base-now:changed['lost_'+key]+=1
+        print('ALTER',m,sorted(changed.items()))
+    for t,v in sorted(groups.items()):
+        if t.startswith('V'):
+            print('SITE',t,*(i for m in ['common','long_guard','hybrid'] for i in metrics(v[m])))
+    for m in ('long_guard','hybrid','third_plus'):
+        for threshold in (5000,10000):
+            print('EXTRA',m,threshold,[(d,k,data[d,k]['y']['w'],data[d,k]['y']['pay']) for d,k,picks,_ in tickets
+                         if data[d,k]['y']['pay']>=threshold and data[d,k]['y']['w'] in set(picks[m])-set(picks['common'])])
     print('DONE',len(tickets),len(allrows))
     return groups
