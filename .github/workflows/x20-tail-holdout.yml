@@ -77,4 +77,12 @@ jobs:
           path: old-third
           sparse-checkout-cone-mode: false
           sparse-checkout: /README.md
+      - uses: actions/cache/restore@v4
+        with:
+          path: pair-data
+          key: box-1-${{ hashFiles('trial/research/x20_box_input.py') }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: joined
+          key: join-v1-${{ hashFiles('trial/research/x20_boxjoin.py') }}
       - run: python audit/research/x20_tail_holdout.py
