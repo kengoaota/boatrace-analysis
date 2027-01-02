@@ -1,0 +1,80 @@
+name: Frozen high payout holdout
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths:
+      - .github/workflows/x20-tail-holdout.yml
+      - research/x20_tail_holdout.py
+permissions:
+  contents: read
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: edbba72e3fef2db2548a1ef8c622d0de94f5505c
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: trial
+          ref: 6eed3bbd27af378b466d2f3937539fa2d90ed737
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /research/x20_box_input.py
+            /research/x20_boxcut.py
+            /research/x20_boxjoin*.py
+      - run: echo "PYTHONPATH=$PWD/research" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          path: audit
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /research/x20_tail_holdout.py
+      - run: echo "PYTHONPATH=$PWD/trial/research:$PWD/research" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        with:
+          path: flow-inputs
+          key: flow-v1-${{ hashFiles('research/x20_flow_inputs.py','research/x20_prior_archive.py','research/x20_card_restore.py','research/x20_forward_request.json') }}
+      - uses: actions/checkout@v4
+        if: hashFiles('flow-inputs/history.gz') == ''
+        with:
+          path: history
+          ref: 74458dca36c0fff1826d47fb874f8c8f68ea31b1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /raw/2026-*/K*.lzh
+            /raw/2026-*/manifest.json
+      - uses: actions/checkout@v4
+        with:
+          ref: 4f34bb164f404c0ad0421fdcb2194403ecfe17ba
+          path: reference
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /2027-01-02/wall8.json
+      - uses: actions/checkout@v4
+        with:
+          ref: 10c9baf1222012751883c10dd4b4ed642ea9f8f2
+          path: boxes
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /wall8-state/current.json.gz
+            /2027-01-02/wall8.json
+            /2027-01-02/x20.json
+      - uses: actions/checkout@v4
+        with:
+          ref: 375d23460d3d3fcd1a1992d194d6953461e52824
+          path: today
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: ca8fea1d757f00c5f658266bc418a547c48f45fd
+          path: old-third
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - run: python audit/research/x20_tail_holdout.py
