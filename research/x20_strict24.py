@@ -16,6 +16,8 @@ box.PIN='a49ce57e79303f0167fe2e2eb346266db34f9237'
 SPLIT='2026-12-25'
 REF={'full','common','uncapped'}
 CANDIDATES='floor third12 old12 joint12 either12 trusted flex reverse long protected mix'.split()
+SIDE=[s+t for s in ('new','old','either') for t in ('One','Out','Big','Two','All','Swap','R')]+['splitThird','consensus','shelter','shelter5','corePlus','outsideAll','tailRev','newCap','priceCore']
+CANDIDATES=['floor','third12','old12','mix']+SIDE
 def proposals(p,b,z,new,old):
     pool=sorted(z)
     assert len(set(p))==2
@@ -78,6 +80,38 @@ def proposals(p,b,z,new,old):
         medium=[t for t in ordered if t not in core and 50<=price[t]<100][:1]
         tail=[t for t in high if t not in core][:1]
         out['reserve'+str(n)]=unique(core,medium,tail,likely)[:n]
+    # Second exploration: keep the common core; use third picks for additional long odds only.
+    extras=[t for t in ordered if t not in floor]
+    fresh=[t for t in extras if t[2] in new]
+    prior=[t for t in extras if t[2] in old]
+    anythird=[t for t in extras if votes(t)]
+    def add(seq,n,core=floor):
+        return unique(core,seq)[:min(12,len(core)+n)]
+    for label,seq in [('new',fresh),('old',prior),('either',anythird)]:
+        outside=[t for t in seq if t[0] not in p]
+        tail=[t for t in seq if price[t]>=100]
+        medium=[t for t in seq if 50<=price[t]<100]
+        out[label+'One']=add(seq,1)
+        out[label+'Out']=add(outside,1)
+        out[label+'Big']=add(tail,1)
+        out[label+'Two']=add(unique(medium[:1],tail[:1]),2)
+        out[label+'All']=add(tail,12)
+        out[label+'Swap']=insert(floor,tail)
+        out[label+'R']=add([t for t in seq if t[:2]==rev],1)
+    out['splitThird']=add(unique([t for t in fresh if price[t]>=100][:1],
+                                 [t for t in prior if price[t]>=100][:1]),2)
+    out['consensus']=add([t for t in extras if votes(t)==2 and price[t]>=50],2)
+    out['shelter']=add(fresh,12,floor[:3]) if new else floor
+    out['shelter5']=add(fresh,12,floor[:5]) if new else floor
+    out['corePlus']=add([t for t in fresh if price[t]>=50],12)
+    out['outsideAll']=add([t for t in fresh if t[0] not in p],12)
+    out['tailRev']=add(unique([t for t in fresh if price[t]>=100][:1],
+                              [t for t in inverted if t not in floor][:1]),2)
+    out['newCap']=add(fresh,3)
+    out['priceCore']=add([t for t in fresh if not price[t] or price[t]>=15],12,
+                         [t for t in floor if not price[t] or price[t]>=len(floor)] or floor)
+    if len(out['priceCore'])<3:out['priceCore']=floor
+    out={k:ts for k,ts in out.items() if k in ('full','common','floor','uncapped','third12','old12','mix') or k in SIDE}
     for m,v in out.items():
         assert len(v)==len(set(v)) and set(v)<=set(pool)
         assert m in REF or 3<=len(v)<=12,(m,v)
@@ -166,7 +200,7 @@ def audit():
                 continue
             print('TEST',tag,m,*robust(rs))
     for m in sizes:print('SIZE',m,rev[m],dict(sizes[m]))
-    for m in CANDIDATES+['reserve8','uncapped']:
+    for m in CANDIDATES+['uncapped']:
         days=defaultdict(lambda:[0]*4)
         for a,b in zip(groups['all'][m],groups['all']['floor']):
             z=days[a[0]];z[0]+=a[2];z[1]+=a[3];z[2]+=b[2];z[3]+=b[3]
@@ -176,5 +210,15 @@ def audit():
             draws.append(round(100*(b/a-d/c),2))
         draws.sort()
         print('CI',m,draws[49],draws[1949])
+    for m in CANDIDATES:
+        a=groups['all'][m];b=groups['all']['floor']
+        periods=Counter()
+        for x,y in zip(a,b):periods[x[0]]+=x[3]-x[2]-y[3]+y[2]
+        print('DELTA',m,sum(bool(x[4]) and not y[4] for x,y in zip(a,b)),
+              sum(bool(y[4]) and not x[4] for x,y in zip(a,b)),
+              sum(x[4]>=10000 and not y[4] for x,y in zip(a,b)),
+              sum(y[4]>=10000 and not x[4] for x,y in zip(a,b)),
+              sum(n>0 for n in periods.values()),sum(n<0 for n in periods.values()),
+              sum(periods.values())-max(periods.values()))
     print('PASS',len(frozen),len([t for t in groups if t.startswith('V')]),len(sizes),rev['possible'])
 if __name__=='__main__':audit()
