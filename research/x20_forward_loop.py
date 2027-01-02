@@ -161,6 +161,9 @@ def candidates(obs,kind,pred,e):
     e['simple']=e['model'][:1] if not hist else e['C'][-1:]
     e['cf']=head['C']==head['D']
     e['regime']='hist' if hist else ('cold3' if len(a)==3 else 'cold2' if len(a)==2 else 'cold1')
+    # Protected A tickets. This study sees no outcomes at selection time.
+    from x20_high_payout_20270102 import choices as tail_choices
+    e['tailPlan']=tail_choices(e['A'], pred[2], obs.get('od3'), e['trained2'])
     for name in EXP:
         assert len(e[name])==len(set(e[name]))>0,name
 
@@ -480,5 +483,7 @@ def main():
     # Separate head disagreement diagnostic. Fixed methods have already been scored.
     from x20_head_gap_20270102 import forward as head_gap_report
     head_gap_report(future,rows,emit)
+    from x20_high_payout_20270102 import forward as tail_report
+    tail_report(z,rows,emit)
     emit('complete',True)
 if __name__=='__main__':main()
