@@ -139,3 +139,60 @@ delta('full',groups['x'],lambda e:'botheq' in e['t'])
 assert len(groups['all'])==sum(len(groups['v%02d'%j]) for j in range(1,25))
 assert sum(len(groups[s]) for s in ('xboth','xnew','xorig','xnone'))==len(groups['x'])
 print('VERIFIED',len(rows))
+
+# Exploratory follow-up. Count agreement with the main second. Use the first
+# pair as displayed in each saved X20 list, without re-ranking.
+def paired(z):
+    return [sum(e['pair'][1]==e['y']['w'][1] for e in z),sum(e['old']==e['y']['w'][1] for e in z)]
+def diagnostics(g,z):
+    print('SUB',g,len(z),*paired(z))
+    if not z:return
+    for m in ('box','trio','base','ab','ABx','new','orig','inter','lead','top','before'):
+        rs=[e['c'][m] for e in z if m in e['c']]
+        if rs:print('RES',g,m,*stats(rs))
+    for m in ('box','trio','new'):
+        dd=defaultdict(list)
+        for e in z:
+            if m in e['c']:dd[e['d']].append(e['c'][m])
+        print('SUBDAY',g,m,*(str(k[5:])+'='+','.join(map(str,summary(v)[:2]+[summary(v)[6]])) for k,v in sorted(dd.items())))
+sub=defaultdict(list)
+for e in groups['x']:
+    u,v=e['x']['X20'][0],e['x']['pairs'][0]
+    h=e['pair'][1]
+    n=sum(s==h for s in (e['old'],u[1],v[1]))
+    sub['vote'+str(n+1)].append(e)
+    sub['bits'+''.join(str(int(s==h)) for s in (e['old'],u[1],v[1]))].append(e)
+    if n==3:
+        sub['dec4' if e['d']<'2027' else 'jan4'].append(e)
+        if e['live']:sub['live4'].append(e)
+    else:sub['other4'].append(e)
+    if 'botheq' not in e['t']:sub['otherfull'].append(e)
+    if 'xboth' in e['t']:sub['both4' if n==3 else 'bothRest'].append(e)
+for g in ['vote1','vote2','vote3','vote4','dec4','jan4','live4','other4','otherfull','both4','bothRest']+sorted(k for k in sub if k.startswith('bits')):
+    diagnostics(g,sub[g])
+for g in ('botheq','strict','x','bothdiff','xboth'):diagnostics(g,groups[g])
+delta('second4',groups['x'],lambda e:'secAll' in e['t'])
+def effect(g,z,fn):
+    q=defaultdict(lambda:[0,0])
+    for e in z:
+        a=q[e['d']]
+        a[0]+=fn(e)
+        a[1]+=1
+    rng=Random(944)
+    def mean(t):
+        a,n=map(sum,zip(*t))
+        return 100*a/n
+    r=list(q.values())
+    b=sorted(mean(rng.choices(r,k=len(r))) for _ in range(4000))
+    print('EFFECT',g,len(z),round(mean(r),3),round(b[100],3),round(b[-101],3))
+dis=groups['diff']
+effect('second',dis,lambda e:(e['pair'][1]==e['y']['w'][1])-(e['old']==e['y']['w'][1]))
+effect('placed',dis,lambda e:(e['c']['box'][4]>0)-(e['c']['old'][4]>0))
+effect('paid',dis,lambda e:(e['c']['box'][3]-e['c']['old'][3])/2400)
+for g in ['all','saved','eq','diff','secAll','botheq','x']:
+    z=groups[g]
+    totals=Counter((int(e['c']['box'][4]>0),int(e['c']['base'][4]>0)) for e in z)
+    print('NET',g,*[totals[i] for i in ((1,1),(1,0),(0,1),(0,0))],sum(e['c']['box'][4]>0 and e['c']['box'][3]==2400 for e in z),
+          sum(e['c']['box'][4]>0 and e['c']['box'][3]<2400 for e in z),sum(e['c']['box'][3]==2400 for e in z))
+from x20_box_extra import extra
+extra(rows,tickets)
