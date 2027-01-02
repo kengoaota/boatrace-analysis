@@ -491,5 +491,7 @@ def main():
     long_audit(z,emit)
     from x20_rank_tail_20270102 import forward as rank_tail
     rank_tail(z,emit)
+    from x20_rank_check_20270102 import forward as rank_check
+    rank_check(z,rows,emit)
     emit('complete',True)
 if __name__=='__main__':main()
