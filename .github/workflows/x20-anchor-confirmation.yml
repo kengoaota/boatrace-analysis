@@ -1,0 +1,135 @@
+name: Confirm single anchor exchanges against independent pre-close evidence
+on:
+  push:
+    branches: [research/x20-independent-replay-20261227]
+    paths:
+      - .github/workflows/x20-anchor-confirmation.yml
+      - research/x20_anchor_confirmation.py
+permissions:
+  contents: read
+jobs:
+  wall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: edbba72e3fef2db2548a1ef8c622d0de94f5505c
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: trial
+          ref: 357cd1627cfccace8f2f0c331bd3443da581022c
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /research/x20_box_input.py
+            /research/x20_boxcut.py
+            /research/x20_boxjoin*.py
+            /research/x20_tail_holdout.py
+      - run: echo "PYTHONPATH=$PWD/frozen/research:$PWD/previous/research:$PWD/baseline/research:$PWD/trial/research:$PWD/research" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        with:
+          path: turn-archive
+          key: turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-${{ hashFiles('research/x20_forward_request.json') }}
+          restore-keys: |
+            turn-v1-${{ hashFiles('research/x20_turn_input.py','research/x20_scene_source.py') }}-
+      - uses: actions/checkout@v4
+        with:
+          ref: a41f2ca542ba25f7401e26b26bfb1e080e5c1f74
+          path: live-snapshot
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: 1e3f128a322fd062d2035c1eccf5de8d1d273e12
+          path: rosters
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: cb449d6bf6b794081c64471435e23a26b74a08df
+          path: published
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /2027-01-01/wall8.json
+            /wall8-state/current.json.gz
+      - uses: actions/cache/restore@v4
+        with:
+          path: replay-prior
+          key: prior-slate-v1-${{ hashFiles('research/x20_prior_slate.py','research/x20_card_restore.py','research/x20_forward_request.json') }}
+      - run: test -s replay-prior/rows.gz || python research/x20_prior_slate.py
+      - uses: actions/checkout@v4
+        with:
+          ref: 248aeb6c1b3c4d8e7beedfc028dce738a6d546d1
+          path: closing
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: cb5bb3abd83ff1296357cc017b0eb439ae740cc2
+          path: decisions
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /2027-01-01/wall8.json
+      - uses: actions/cache/restore@v4
+        with:
+          path: flow-inputs
+          key: flow-v1-${{ hashFiles('research/x20_flow_inputs.py','research/x20_prior_archive.py','research/x20_card_restore.py','research/x20_forward_request.json') }}
+      - uses: actions/checkout@v4
+        if: hashFiles('flow-inputs/history.gz') == ''
+        with:
+          path: history
+          ref: 74458dca36c0fff1826d47fb874f8c8f68ea31b1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /raw/2026-*/K*.lzh
+            /raw/2026-*/manifest.json
+      - run: python research/x20_flow_inputs.py
+      - uses: actions/checkout@v4
+        with:
+          path: boxes
+          persist-credentials: false
+          ref: c57105422baff8b22aed5c6bc823ee4abd2e86f3
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /wall8-state/current.json.gz
+            /2027-01-0*/wall8.json
+            /2027-01-0*/x20.json
+            /2026-12-*/x20.json
+      - uses: actions/checkout@v4
+        with:
+          path: today
+          ref: cf179bc6cc4c45ebe492325baeb7e873210709c3
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /README.md
+      - uses: actions/checkout@v4
+        with:
+          ref: 10fa8218610c7f158c297b9c0cf25a5bc27f5806
+          path: baseline
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /research/x20_single_anchor.py
+      - uses: actions/checkout@v4
+        with:
+          ref: 62f66726047d17f5df34e875f74c6c2dd0d244d6
+          path: previous
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /research/x20_anchor_protect.py
+      - uses: actions/checkout@v4
+        with:
+          ref: c178444a32f87154d7803a8542ee24b6696358c9
+          path: frozen
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /research/x20_anchor_conditions.py
+      - uses: actions/checkout@v4
+        with:
+          path: study
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /research/x20_anchor_confirmation.py
+      - run: python study/research/x20_anchor_confirmation.py
