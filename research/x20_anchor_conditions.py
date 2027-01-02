@@ -16,7 +16,7 @@ from x20_turn_model import E
 # The first multi-signal rule is fixed before inspecting conditional outcomes.
 # Retain the old order when both player & exhibition favor it, or when
 # a supporting forecast move and calm conditions corroborate either one.
-METHODS='common p15 combined ability exhibition start calm wind wave rough escape move two both seaMove strict'.split()
+METHODS='common p15 combined ability exhibition start calm wind wave rough escape move two both seaMove strict nonEscape join stableJoin lowA highA lowEx highEx avoid'.split()
 def signals(old,new,x,plan):
     entry=x.get('entry') or {}
     ex=x.get('ex') or {}
@@ -43,6 +43,13 @@ def signals(old,new,x,plan):
                move=move,escape=esc and move,two=votes>=2,both=player and fast,
                seaMove=calm and move,strict=player and fast and move,
                combined=(player and fast) or (calm and move and (player or fast)))
+    # Exploratory extensions. Keep the original two-factor rule unchanged.
+    def joint(a,t):
+        return ability is not None and speed is not None and ability>=a-1e-9 and speed<=-t
+    flags.update(nonEscape=not esc,join=(player and fast) or not esc,
+                 stableJoin=(player and fast) or (not esc and calm),
+                 lowA=joint(.8,5),highA=joint(1.2,5),lowEx=joint(1,4),highEx=joint(1,6),
+                 avoid=player and fast and calm)
     tags=['entry' if ability!=None else 'noEntry','ex' if speed!=None else 'noEx',
           'sea' if sea else 'noSea','move_'+plan['move'],'all']
     return flags,tags
@@ -96,6 +103,9 @@ def audit():
         y=answers[d,k]
         rows={m:settle(y,ts) for m,ts in plans.items()}
         b,c=rows['p15'],rows['common']
+        for m in ('both','join','stableJoin'):
+            if bool(b[4])!=bool(rows[m][4]):
+                print('CHANGED',m,d,k,live,p,y['w'],y['pay'],int(rows[m][4]>0))
         for t in tags:
             diag[t].update(n=1,lost=int(c[4]>0 and not b[4]),gain=int(b[4]>0 and not c[4]),
                            big=int(b[4]>=10000 and not c[4]),saved=c[3]-b[3])
@@ -141,5 +151,12 @@ def audit():
     big,h,net=quality('p15')
     choices=[m for m in METHODS if quality(m)[0]>=big and quality(m)[2]>=net]
     print('PICK',max(choices,key=quality),choices)
+    for m in ('both','join','stableJoin'):
+        paired=Counter()
+        for key,g in groups.items():
+            if not key.startswith('V'):continue
+            delta=sum(x[3]-y[3] for x,y in zip(g[m],g['p15']))
+            paired['up' if delta>0 else 'down' if delta<0 else 'flat']+=1
+        print('SITES',m,dict(paired))
     print('PASS',len(frozen),len([k for k in groups if k.startswith('V')]))
 if __name__=='__main__':audit()
