@@ -497,6 +497,8 @@ def main():
     rank_check(z,rows,emit)
     from x20_prefix_watch_20270103 import forward as prefix_watch
     prefix_watch(future,emit)
+    from x20_partial_market import forward as partial_cash
+    partial_cash(manifest,rows,out,w,candidates,WATCH,EX2,emit)
     from x20_sheet_check import verify as verify_sheets
     verify_sheets(rows,max(manifest),emit)
     emit('complete',True)

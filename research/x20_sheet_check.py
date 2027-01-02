@@ -16,7 +16,7 @@ def verify(rows, day, emit):
         return
     expected={r['k']:[r['k'],r['w'],r['pay'],r['pay2'],r['refund'],r.get('trio')] for r in rows if r['day']==day}
     schedule=json.loads((base/'schedule.json').read_bytes())['races']
-    decoded=[]; errors={};status=Counter()
+    decoded=[]; errors={};partial={};status=Counter()
     for k,r in sorted(schedule.items()):
         path=base/'results'/(k+'.json')
         if not path.is_file():
@@ -26,7 +26,10 @@ def verify(rows, day, emit):
         status[raw.get('status','unknown')]+=1
         if raw.get('status')!='confirmed':continue
         if k not in expected:
-            errors[k]='not_scored'
+            from x20_partial_market import decode
+            value=decode(day,k,datetime.fromisoformat(day+'T'+r['deadline_jst']+':00+09:00'))
+            if value:partial[k]=value
+            else:errors[k]='not_scored'
             continue
         try:
             if (int(raw['venue']),int(raw['race']))!=tuple(map(int,k.split('-'))):
@@ -54,5 +57,5 @@ def verify(rows, day, emit):
         except (KeyError,ValueError,IndexError,TypeError) as exc:
             errors[k]=str(exc)[:70]
     emit('rawCheck_'+day,dict(source=sha,scheduled=len(schedule),status=dict(status),
-         confirmedChecked=len(decoded),errors=errors,digest=digest(decoded)))
+         confirmedChecked=len(decoded),errors=errors,voidWithExacta=partial,digest=digest(decoded)))
     emit('receiptRows_'+day,decoded)
