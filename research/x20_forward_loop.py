@@ -166,6 +166,8 @@ def candidates(obs,kind,pred,e):
     e['tailPlan']=tail_choices(e['A'], pred[2], obs.get('od3'), e['trained2'])
     from x20_long_check_20270102 import capture as long_capture
     e['longAudit']=long_capture(e['A'],e['tailPlan'][1],pred[2],obs.get('od3'))
+    from x20_prefix_watch_20270103 import capture as prefix_capture
+    e['prefixTest']=prefix_capture(e['A'],pred[2],obs.get('od2'),obs.get('od3'),e['longAudit'][1].get('model'))
     for name in EXP:
         assert len(e[name])==len(set(e[name]))>0,name
 
@@ -493,5 +495,9 @@ def main():
     rank_tail(z,emit)
     from x20_rank_check_20270102 import forward as rank_check
     rank_check(z,rows,emit)
+    from x20_prefix_watch_20270103 import forward as prefix_watch
+    prefix_watch(future,emit)
+    from x20_sheet_check import verify as verify_sheets
+    verify_sheets(rows,max(manifest),emit)
     emit('complete',True)
 if __name__=='__main__':main()
