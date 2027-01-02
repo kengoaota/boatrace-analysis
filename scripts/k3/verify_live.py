@@ -82,4 +82,7 @@ def run():
             assert test(cut+90)==c
         finally:os.chdir(here)
     print('REP mixed_exacta_live true')
-if __name__=='__main__':run()
+if __name__=='__main__':
+    run()
+    import verify_rank31
+    verify_rank31.run()

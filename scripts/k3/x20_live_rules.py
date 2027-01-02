@@ -8,6 +8,7 @@ from hashlib import sha256
 import json,math
 import numpy as np
 import rough_three
+import x20_rank_live as rank31
 import x20_forward_loop as loop
 from x20_replay_cash import basket,settle
 from x20_shadow_direction import clean,P2,P3
@@ -19,7 +20,8 @@ PAIR='mass80'
 MIX_RULE='spreadOverlap-v1'
 PAIR_RULE='pairCalibrated-v1'
 RULES={MIX:MIX_RULE,PAIR:PAIR_RULE}
-LABELS={MIX:'荒れ対応 3連単・3連複・2連単',PAIR:'2連単 累積予測80%'}
+ALL_RULES={**RULES,rank31.KEY:rank31.RULE}
+LABELS={rank31.KEY:'X20 高配当 3連単 A＋最大1点',MIX:'荒れ対応 3連単・3連複・2連単',PAIR:'2連単 累積予測80%'}
 # Same 48 features, parameterization and tie order as x20_pair_probability.
 S=sorted(P2)
 CURRENT='third_place_marginal_fallback'
@@ -121,13 +123,15 @@ def forecast(o,kind,v,counts,model,need):
     out={}
     if not o.get('pairs'):return out
     if PAIR in need:out[PAIR]=exacta(o,model)
-    if MIX in need and o.get('t'):
+    if (MIX in need or rank31.KEY in need) and o.get('t'):
         venue=[Counter(x) for x in model['venue'].get(v,[{}, {}, {}])]
         X,C=loop.w.make_features(o,venue)
         fit=loop.w.distribution(X,C,[np.asarray(t) for t in model['weights']])
         d=loop.w.choose(o,kind,fit,counts)
         loop.candidates(o,kind,fit,d)
-        if d.get('ref'):
+        if d.get('ref') and rank31.KEY in need:
+            out[rank31.KEY]=rank31.proposal(d['A'],fit[2],o.get('od3'))
+        if d.get('ref') and MIX in need:
             base=rough_three.select(d['K3'],d['ref'],d['bucket']=='early',o['pairs'],o['t'],o['od3'],fit[2])
             if base:out[MIX]=mix(base,o['od3'],fit[2])
     return out
@@ -136,11 +140,15 @@ def freeze(row,minute,proposals,now,identifier):
     if row.get('done') or minute not in (8,5) or row.get('release')!=VERSION:return
     if not row['cut']-minute*60<=now<row['cut']-120:return
     for k,p in proposals.items():
-        if k not in RULES or not p or p['rule']!=RULES[k]:continue
+        if k not in ALL_RULES or not p or p['rule']!=ALL_RULES[k]:continue
+        if k==rank31.KEY and row.get('rankRelease')!=rank31.RULE:continue
         row['methods'].setdefault(k,dict(p,at=int(now),m=minute,live=True,model=identifier))
 
 def grade(r,k,z):
     if 'result' in z or not z.get('live') or not r.get('w'):return
+    if k==rank31.KEY:
+        rank31.grade(r,z)
+        return
     if k==PAIR:
         if r.get('pay2') is None:return
         a=settle(r,z['p'])
@@ -167,14 +175,19 @@ def metrics(items):
 def summarize(data,model):
     primary=dict(version=VERSION,model=model_id(model),modelDay=model['day'],trained=model['train'],
                  stakePerTicket=100,mixed=MIX,exacta=PAIR,labels=LABELS,methods={})
-    for name,rule in RULES.items():
+    rules=ALL_RULES if data['day']>=rank31.START else RULES
+    for name,rule in rules.items():
         batch=[]
         for k,r in data['races'].items():
             z=r['methods'].get(name)
             if (z and z.get('rule')==rule and z.get('live') and z.get('model')==primary['model']
                 and z['m'] in (8,5) and r['cut']-60*z['m']<=z['at']<r['cut']-120):
                 batch.append((k[:2],z))
-        section=dict(rule=rule,all=metrics([z for v,z in batch]),
+        extra={}
+        if name==rank31.KEY:
+            extra=rank31.breakdown([z for _,z in batch],metrics)
+            batch=[(v,z) for v,z in batch if not z.get('cancelled')]
+        section=dict(rule=rule,**extra,all=metrics([z for v,z in batch]),
            venues={v:metrics([z for w,z in batch if w==v]) for v in sorted({w for w,z in batch})})
         if name==MIX:
             section['alert']=metrics([z for v,z in batch if z['mode']=='alert'])

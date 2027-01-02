@@ -49,6 +49,7 @@ def run(part):
             else:flags['mismatch']+=1
         settle=r['available']
         row=dict(day=day,v=v,k=k,w=item['w'],pay=item['pay'],pay2=item['pay2'],cut=cut.timestamp(),settled=settle if math.isfinite(settle) else None,kind=item['kind'],windows={})
+        row['cancelled']=item.get('cancelled',False)
         row['refund']=item['refund']
         row['trio']=item['trio']
         for m in (8,5):
@@ -106,7 +107,7 @@ def recent(target):
    if t:counts['third_'+kind]+=1
    counts['strict_x']+=bool(pairs)
    counts['joint']+=bool(pairs and ax and t)
-   events.append(dict(day=day,v=k[:2],k=k,cut=cut,at=at,ax=ax,t=t,kind=kind,pairs=pairs,w=w,pay=wins.get(w),pay2=(two or {}).get(pair),refund=refund,trio=trio_cash(raw,w) if w else None))
+   events.append(dict(day=day,v=k[:2],k=k,cut=cut,at=at,ax=ax,t=t,kind=kind,pairs=pairs,cancelled=raw.get('status')=='cancelled',w=w,pay=wins.get(w),pay2=(two or {}).get(pair),refund=refund,trio=trio_cash(raw,w) if w else None))
  return events,counts
 
 
@@ -116,6 +117,7 @@ def recent(target):
 import time
 import rough_three
 import x20_live_rules as live
+import x20_rank_live as rank31
 import x20_forward_loop as f
 from x20_replay_cash import settle,basket
 w=f.w
@@ -229,9 +231,15 @@ def publish(day):
         if now<cut-480:continue
         if k not in data['races']:
             data['races'][k]=dict(cut=cut,methods={})
-            if active and time.time()<cut-120:data['races'][k]['release']=live.VERSION
+            if active and time.time()<cut-120:
+                data['races'][k]['release']=live.VERSION
+                if day>=rank31.START and not r.get('cancelled'):
+                    data['races'][k]['rankRelease']=rank31.RULE
         row=data['races'][k]
         if row['cut']!=cut:continue
+        if r.get('cancelled') and row.get('rankRelease')==rank31.RULE:
+            saved=row['methods'].get(rank31.KEY)
+            if saved and 'result' not in saved:saved['cancelled']=True
         for m,o in r['windows'].items():
             m=int(m)
             a=o['decision']
@@ -247,7 +255,9 @@ def publish(day):
                 logs[m,v].append((r['settled'],h))
             if row.get('done') or time.time()>=cut-120:continue
             if active and row.get('release')==live.VERSION:
-                need=set(live.RULES)-row['methods'].keys()
+                rules=live.ALL_RULES if (row.get('rankRelease')==rank31.RULE and
+                        not r.get('cancelled') and not r.get('w')) else live.RULES
+                need=set(rules)-row['methods'].keys()
                 if need:
                     assert a==cut-m*60
                     predictions=live.forecast(o,r['kind'],v,counts,active,need)
@@ -266,7 +276,7 @@ def publish(day):
         r['void3']=r['trio']==0
         for name,z in row['methods'].items():
             if 'result' in z:continue
-            if name in live.RULES and z.get('rule')==live.RULES[name]:
+            if name in live.ALL_RULES and z.get('rule')==live.ALL_RULES[name]:
                 live.grade(r,name,z)
                 continue
             p,u=z['p'],z['u']
