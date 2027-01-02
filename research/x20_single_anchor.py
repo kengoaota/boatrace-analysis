@@ -14,7 +14,7 @@ data.PIN='0451b590b0055a8171436e949fbddbfd994622e6'
 ADDED=set(["01-01","01-02","01-03","01-04","01-05","01-06","01-07","01-08","01-09","01-10","01-11","03-11","03-12","06-10","06-11","06-12","07-01","07-02","07-03","07-04","07-05","07-06","07-07","07-08","07-09","07-10","07-11","12-09","12-10","12-11","12-12","15-01","15-02","15-03","15-04","15-05","15-06","15-07","15-08","15-09","15-10","15-11","16-10","16-11","16-12","17-12","19-01","19-02","19-03","19-04","19-05","19-06","19-07","19-08","19-09","19-10","19-11","24-01","24-02","24-03","24-04","24-05","24-06"])
 LAST=set(["01-12","15-12","19-12","24-07","24-08","24-09","24-10","24-11"])
 SPACE=[''.join(p) for p in permutations('123456',3)]
-METHODS='common outside24 first second one hundred pressure switch'.split()
+METHODS='common outside24 first second one hundred pressure switch exactSecond limit risk crossover'.split()
 
 def options(pair,b,dist,book,styles,attack):
     both=[t for t in SPACE if pair[0] in t and pair[1] in t]
@@ -44,6 +44,15 @@ def options(pair,b,dist,book,styles,attack):
     set_one('pressure',[t for t in market if triggered(t)],dist.get)
     weak=sum(dist[t] for t in one)>sum(dist[t] for t in both)
     plans['switch']=plans['one' if weak else 'outside24'][:]
+    # Further exploration after the first comparison. Keep missing prices and short cores unchanged.
+    set_one('exactSecond',[t for t in market if pair[1] in t and book[t]>=100],dist.get)
+    plans['limit']=c[:] if weak else plans['hundred'][:]
+    plans['risk']=plans['second' if weak else 'hundred'][:]
+    # Only exchange if the new order beats the removed order on price-adjusted model probability.
+    candidate=next(iter(set(plans['risk'])-set(c)),None)
+    expected=lambda t:dist[t]*min(book[t],150)
+    if candidate and expected(candidate)>expected(old):
+        plans['crossover']=plans['risk'][:]
     for m,ts in plans.items():
         assert len(c)==len(ts)==len(set(ts)) and c[:5]==ts[:5]
         if m not in ('common','outside24','switch'):
@@ -90,6 +99,8 @@ def evaluate():
         w=y['w']
         count=sum(t in w for t in p)
         scores={m:settle(y,ts) for m,ts in plans.items()}
+        if live and y['pay']>=5000 and any(r[4] for r in scores.values()):
+            print('LIVEHIGH',d,k,p,w,y['pay'],[m for m in METHODS if scores[m][4]])
         tags=['all',block,'saved' if live else 'replay','V'+k[:2],reason,'jan' if d>='2027' else 'dec']
         if block=='original' and live:tags+=['origSaved']
         if block=='last':print('LAST',k,p,w,y['pay'],[m for m in METHODS if scores[m][4]],reason)
@@ -128,5 +139,26 @@ def evaluate():
             ci.append(round(100*diff/stake,2))
         ci.sort()
         print('CI',m,ci[49],ci[1949])
+    # Freeze the available rule set and use strictly earlier dates for each day's choice.
+    # Price-clipped scoring reduces the impact of one large prize. All races are retained.
+    pool=('common','outside24','second','hundred','exactSecond','risk')
+    byday=defaultdict(list)
+    for i,a in enumerate(groups['all']['common']):byday[a[0]].append(i)
+    totals=Counter({m:0 for m in pool})
+    seq=[];counts=Counter()
+    for day,indices in sorted(byday.items()):
+        chosen=max(pool,key=lambda m:totals[m])
+        counts[chosen]+=1
+        seq.extend(groups['all'][chosen][i] for i in indices)
+        for m in pool:
+            totals[m]+=sum(min(groups['all'][m][i][4],10000)+groups['all'][m][i][5] for i in indices)
+    print('WALK',*metrics(seq),dict(counts))
+    for m in ('common','hundred','second','exactSecond','risk','limit','crossover'):
+        base=groups['all']['common']
+        rs=groups['all'][m]
+        x=Counter(a[0] for a,b in zip(rs,base) if a[4]>=10000 and not b[4])
+        s=sum(a[2] for a in rs)
+        print('STRESS',m,len(x),max(x.values(),default=0),round(sum(min(a[4],10000)+a[5] for a in rs)*100/s,2),
+              sum(a[4] for a,b in zip(rs,base) if not b[4]),sum(b[4] for a,b in zip(rs,base) if not a[4]))
     print('PASS',len(frozen),len([v for v in groups if v.startswith('V')]))
 if __name__=='__main__':evaluate()
