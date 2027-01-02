@@ -47,7 +47,7 @@ def order(p,dist,book):
     third={c:sum(mix[t] for t in blend if c in t) for c in '123456' if c not in p}
     top=sorted(third,key=lambda c:(-third[c],c))
     for n in (1,2):out['box'+str(6*n)]=[t for t in blend if any(c in t for c in top[:n])]
-    # Live-ready manual approximation using only the existing eight in display order.
+    # Reconstruct the same ranking without looking at any result.
     return out
 
 def lock(data):
@@ -64,6 +64,13 @@ def lock(data):
         out['overlap']=common or out['M1']
         pref=common+[t for t in out['M24'] if t not in common]
         for n in (4,5,6,8):out['prior'+str(n)]=pref[:n]
+        # Direct manual screen. If nothing overlaps keep ABX (all four)
+        # and apply the same cap. No ranking by realised popularity.
+        for n in (3,4,5,6,7,8):
+            pool=common or out['straight']
+            out['manual'+str(n)]=(common or sorted(pool))[:n]
+            out['cheap'+str(n)]=(sorted(pool,key=lambda t:(book[t],t)) if book else common or sorted(pool))[:n]
+            out['fair'+str(n)]=(sorted(pool,key=lambda t:out['V8'].index(t) if t in out['V8'] else 8) if common else sorted(pool))[:n]
         out['base']=b
         fixed[d,k]=(out,bool(book),len(common))
     assert set(fixed)==set(data)
@@ -83,13 +90,14 @@ def evaluate(data,fixed):
         for m,a in r.items():
             if m!='base':assert not a[4] or target
         tags=['all','early' if d<'2026-12-25' else 'late' if d<'2027' else 'jan','quotes' if hasbook else 'noquotes']
+        tags.append('count'+str(cnt))
         if e['live']:tags.append('live')
         if e['old']:tags.append('same' if e['pair'][1]==e['old'] else 'diff')
         x=e['x']
         if 'X20' in x and 'pairs' in x:
             tags.append('x')
             if e['pair'][1]==e['old']==x['X20'][0][1]==x['pairs'][0][1]:
-                tags+=['same4','jan4' if d>='2027' else 'dec4']
+                tags+=['same4','jan4' if d>='2027' else 'dec4','saved4' if e['live'] else 'replay4','fourcount'+str(cnt)]
             if e['pair'][1]==e['old'] and e['pair'] in set(x['X20'])&set(x['pairs']):tags.append('both')
         for g in tags:groups[g].append(r)
         if e['live'] and e['pair']=='12' and hasbook and not example:
@@ -100,7 +108,7 @@ def evaluate(data,fixed):
         full=summary([a['M24'] for a in z])
         if g=='all':assert full[:6]==[4001,2265,56.61,9602400,6735500,-2866900]
         for m in z[0]:
-            if g!='all' and m not in 'base P4 P5 P6 P8 M3 M4 M5 M6 M7 M8 M10 M12 M24 O5 O6 O8 V5 V6 S5 S6 G5 G6 G8 C50 C60 C70 C80 overlap reverse front straight prior5 prior6 prior8'.split():continue
+            if m not in 'M24 overlap base'.split() and not m.startswith(('manual','cheap','fair')):continue
             v=[a[m] for a in z]
             b=summary(v)
             profit=sum(i[3]>i[2] for i in v)
@@ -109,9 +117,9 @@ def evaluate(data,fixed):
             pct=lambda n,d:round(100*n/d,2) if d else None
             print('CUT',g,m,*b,profit,pct(profit,len(z)),pct(b[1],full[1]) if m!='base' else '-',
                 round(b[3]/100/len(z),2),sum(t>0 for t in net.values()),pct(b[4]-max(a[4] for a in v),b[3]))
-    for m in ['M5','M6','M8','C60','C70','overlap','G6','P6']:
+    for m in ['manual5','manual6','manual8','cheap5','fair5']:
         print('BUDGET',m,sorted(Counter(a[m][2]//100 for a in groups['all']).items()))
-        for c in (['M24','base'] if m!='M6' else ['P6','O6','S6','M24','base']):
+        for c in (['M24','base','manual8']):
             days=defaultdict(lambda:[0]*7)
             for a in groups['all']:
                 s,h=a[m],a[c]
