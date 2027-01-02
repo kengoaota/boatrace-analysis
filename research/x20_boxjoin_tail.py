@@ -78,9 +78,29 @@ def propose(select,p,b,old,x,z,g,alert):
     assert picks['fixed_only']==picks['long_guard']
     assert len(base)<=len(picks['hybrid'])<=len(base)+1
     picks={m:picks[m] for m in ('common','core','full','third','eight','add_split','third_plus','long_guard','support_only','hybrid')}
+    # Strictly match common's per-race budget, including the 55 small tickets.
+    # Preserve at least three core orders, no padding on the 1/2 order exceptions.
+    def equal_budget(n,protected):
+        size=len(common)
+        if size<=3 or not all(odds.values()):return common
+        targets=unique(mid[:1],big[:1])[:min(n,size-3)]
+        if not targets:return common
+        keep=list(common)
+        for t in targets:
+            choices=[a for a in keep if a in common and odds[a]<50]
+            if protected:
+                choices=[a for a in choices if odds[a]<=size]
+            if not choices:break
+            keep.remove(choices[-1])
+            keep.append(t)
+        return keep
+    picks['equal_two']=equal_budget(2,False)
+    picks['equal_guard']=equal_budget(2,True)
+    for m in ('equal_two','equal_guard'):
+        assert len(picks[m])==len(common)
     for m,v in picks.items():
         assert len(set(v))==len(v)
-        if m not in ('full','eight','common','third'):
+        if m not in ('full','eight','common','third','equal_two','equal_guard'):
             assert 3<=len(v)<=12 and set(v)<=set(pool),(m,p,v)
     return picks,odds
 
@@ -169,7 +189,7 @@ def evaluate(data,tickets):
     # Diagnostics only. Outcomes are not passed to propose().
     for label in ('all','live','replay','early','late','jan'):
         ref=groups[label]['common']
-        for m in ('hybrid','long_guard','third_plus','support_only','common','core'):
+        for m in ('hybrid','long_guard','third_plus','support_only','common','core','add_split','equal_two','equal_guard'):
             rs=groups[label][m]
             days=defaultdict(int)
             for r,b in zip(rs,ref):days[r[0]]+=r[3]-r[2]-b[3]+b[2]
@@ -195,10 +215,15 @@ def evaluate(data,tickets):
         print('ALTER',m,sorted(changed.items()))
     for t,v in sorted(groups.items()):
         if t.startswith('V'):
-            print('SITE',t,*(i for m in ['common','long_guard','hybrid'] for i in metrics(v[m])))
-    for m in ('long_guard','hybrid','third_plus'):
+            print('SITE',t,*(i for m in ['common','long_guard','hybrid','equal_two','equal_guard'] for i in metrics(v[m])))
+    for m in ('long_guard','hybrid','third_plus','equal_two','equal_guard','add_split'):
         for threshold in (5000,10000):
             print('EXTRA',m,threshold,[(d,k,data[d,k]['y']['w'],data[d,k]['y']['pay']) for d,k,picks,_ in tickets
                          if data[d,k]['y']['pay']>=threshold and data[d,k]['y']['w'] in set(picks[m])-set(picks['common'])])
+    for m in ('common','equal_two','equal_guard','add_split','long_guard','hybrid','third_plus','third'):
+        for level in (5000,10000):
+            hist=Counter(r[0] for r in allrows[m] if r[4]>=level)
+            increases=Counter(a[0] for a,b in zip(allrows[m],allrows['common']) if a[4]>=level and not b[4])
+            print('DAYS',m,level,len(hist),len(increases),sum(increases.values()),max(increases.values(),default=0))
     print('DONE',len(tickets),len(allrows))
     return groups
