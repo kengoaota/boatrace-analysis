@@ -48,6 +48,8 @@ def previous(verbose=True):
                 names.append('weak' if out['ip']<.4 else 'mid' if out['ip']<.6 else 'strong')
             for name in names:result[name].append((d,k,out,y))
     print('DAWN',src.digest(fingerprints),[z.n for z in trainer.fits],flush=True)
+    from x20_podium_scope import diagnose
+    for name in ('dec','early','middle','late','jan1'):diagnose(name,result[name])
     if verbose:
         for name in ['dec','early','middle','late','weak','mid','strong','jan1']:
             report(name,result[name],name in ('dec','jan1'))

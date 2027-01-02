@@ -88,6 +88,8 @@ def forward(ref):
         scored.append((d,k,out,y))
     assert len(scored)==live['total']['graded']
     print('FINISHED',len(scored),len(pending)-len(scored),live['total']['paid'],live['total']['stake'])
+    from x20_podium_scope import diagnose
+    diagnose('jan2',scored)
     report('jan2',scored,True)
     for tag,fn in [('weak2',lambda z:z['ip']<.4),('middle2',lambda z:.4<=z['ip']<.6)]:
         report(tag,[r for r in scored if 'ip' in r[2] and fn(r[2])])

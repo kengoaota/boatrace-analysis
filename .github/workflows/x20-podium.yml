@@ -91,16 +91,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: forward-data
-          ref: 71e03d89d9c98a76e28f521c3c5283f8979a3577
+          ref: bf051c35866e57d85df0204b50452451c06a30b9
           sparse-checkout-cone-mode: false
           sparse-checkout: /README.md
       - uses: actions/checkout@v4
         with:
           path: forward-cards
-          ref: 21b8ec1acb8d76640ccb16f17a3ad24608e96a88
+          ref: dabc6de74a8676282aa78e78281b0477942fbc73
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /wall8-state/current.json.gz
             /2027-01-02/wall8.json
-      - run: python trial/research/x20_podium_forward.py 71e03d89d9c98a76e28f521c3c5283f8979a3577
+      - run: python trial/research/x20_podium_forward.py bf051c35866e57d85df0204b50452451c06a30b9
