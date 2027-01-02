@@ -33,8 +33,6 @@ def propose(select,p,b,old,x,z,g,alert):
     high=[t for t in value if odds[t]>=50]
     mid=[t for t in high if odds[t]<100]
     big=[t for t in high if odds[t]>=100]
-    flip=[t for t in high if t[:2]==p[::-1]]
-    alt=[t for t in high if t[0]!=p[0]]
     third=[t for t in high if t[2] in new]
     # Avoid adding a duplicate when a minimum of three orders required padding.
     def add(ts,n):
@@ -43,29 +41,68 @@ def propose(select,p,b,old,x,z,g,alert):
         extra=[t for t in ts if t not in base][:n]
         return unique(extra,head(base))[:len(base)]
     split=unique(mid[:1],big[:1],high)
-    for name,r in [('split',split),('strong',high),('reverse',flip),('attack',alt),('third',third),('price',head(high))]:
-        picks['add_'+name]=add(r,2)
-        picks['swap_'+name]=swap(r,1)
-    # Fixed eight: six likely orders, reserve a mid-price and a long-price order.
-    # Prioritize alternatives outside the first six, then fill vacancies by probability.
-    def reserve(first,n,markets):
-        fixed=first[:n]
-        remaining=[t for t in rank(pool,signal) if t not in fixed]
-        extras=[[t for t in remaining if lo<=odds[t]<hi][:1] for lo,hi in markets]
-        return unique(fixed,*extras,first,safe)[:n+len(markets)]
-    markets=[(50,100),(100,float('inf'))]
-    for name,first in [('all',safe),('main',unique(core,safe)),('blend',unique(core[:4],safe))]:
-        picks['mix8_'+name]=reserve(first,6,markets)
-        picks['mix6_'+name]=reserve(first,5,[(50,float('inf'))])
-        picks['mix10_'+name]=reserve(first,8,markets)
-    picks['mix8_model']=reserve(rank(pool,prob.get),6,markets)
-    trusted=[t for t in high if t in safe[:12] and
-             (t in flip or t in third or t[:2]==alert or t[2] in prior)]
-    picks['confirm']=add(trusted,1)
-    picks['spread']=add(split,1 if old==p[1] else 2)
-    hi_base=[t for t in high if t in safe[:12]]
-    picks['double']=add(hi_base,2)
-    picks['balanced']=unique(core[:5],hi_base[:1],safe)[:6]
+    picks['add_split']=add(split,2)
+    picks['swap_third']=swap(third,1)
+    # Separate the outsider-win order from the more common reversal of the two anchors.
+    # All ranking uses pre-close fields. With no odds, only structural rules can nominate.
+    outside=[t for t in other if t[0] not in p]
+    def strength(t):
+        a,h,c=t
+        return sqrt(prob[t]/(odds[t] or 1))*z[t][2]*z[t][3]*(1+.45*(c in new)+.18*(c in prior)+.2*(a==alert[0])) if alert else prob[t]
+    win=rank(outside,strength)
+    long=[t for t in win if odds[t]>=50]
+    newwin=[t for t in win if t[2] in new]
+    attack=[t for t in win if t[0]==alert[:1]] if alert else []
+    chase=[t for t in win if t[0] in ''.join(b[:3])[1:] and t[2] in prior]
+    rev=rank([t for t in other if t[:2]==p[::-1]],strength)
+    # Preserve the original order, including its existing high payouts.
+    # Cap 1-2 extra tickets by trimming from the end of that order.
+    def budget(xs,cap=6,n=1,keep=common):
+        extras=[t for t in xs if t not in base][:n]
+        target=min(len(base),cap)
+        return unique(keep[:target-len(extras)],extras,keep,safe)[:target]
+    def loss_guard(xs):
+        # Only exchange one ticket priced at/below cost. Preserve all other orders.
+        low=[t for t in base if 0<odds[t]<=len(base)]
+        more=[t for t in xs if t not in base]
+        if not low or not more:return base
+        return [t for t in base if t!=low[-1]]+[more[0]]
+    def protect(xs,cap):
+        # Keep the first tickets until the cap. Use a spare slot or replace one short price.
+        kept=base[:cap]
+        drop=[t for t in kept if 0<odds[t]<=len(kept)]
+        if xs and drop:kept=[t for t in kept if t!=drop[-1]]
+        return unique(kept,xs[:1],base)[:cap]
+    def pair_slots(r1,r2):return unique(r1[:1],r2[:1])
+    guided=unique(newwin,long,win)
+    two=pair_slots(guided,rev)
+    candidates={'outside':win,'guided':guided,'long':long,'two':two,'thirdwin':newwin,
+                'attack':attack,'chase':chase,'reverse':rev,'banded':split}
+    picks={k:picks[k] for k in ('full','common','eight','third','core','add_split','swap_third')}
+    for key,r in candidates.items():
+        picks[key+'_cap']=budget(r,6,2 if key=='two' else 1)
+        picks[key+'_same']=budget(r,8,2 if key=='two' else 1)
+        picks[key+'_guard']=loss_guard(r)
+        picks[key+'_spare']=protect(r,6)
+    # In races where the two predictions disagree, give a slot to a reversal.
+    # Otherwise retain the common core. Always play at least three tickets.
+    for cap in (5,6,8):
+        picks['guided'+str(cap)]=budget(guided,cap,1,core)
+        picks['dual'+str(cap)]=budget(two if old and old!=p[1] else guided,cap,2 if old and old!=p[1] else 1)
+        picks['spare'+str(cap)]=unique(base[:cap],guided[:1],rev[:1])[:cap]
+    picks['isolated']=budget(newwin if new else chase,6)
+    picks['outside_plus']=add(win,1)
+    picks['guided_plus']=add(guided,1)
+    picks['third_plus']=add(newwin,1)
+    picks['two_plus']=add(two,2)
+    picks['ordered']=budget(unique(newwin,attack,chase),6)
+    picks['on_signal']=budget(unique(newwin,attack,chase),8)
+    picks['signal_plus']=add(unique(newwin,attack,chase),1)
+    picks['prioritize']=budget(guided,6,1,rank(common,signal))
+    picks['balance5']=budget(guided,5)
+    picks['standby']=budget(pair_slots(newwin,rev) if newwin else rev,6)
+    picks['cap6']=base[:6]
+    picks['cap5']=base[:5]
     for m,v in picks.items():
         assert len(set(v))==len(v)
         if m not in ('full','eight','common','third'):
@@ -147,6 +184,10 @@ def evaluate(data,tickets):
                               sum(b[4]>=threshold and not a[4] for a,b in zip(rs,methods['common']))])
             print('RESULT',tag,m,*metrics(rs),*diffs)
     for m,rs in allrows.items():
+        if m not in ('common','eight','full','third'):
+            for name in ('early','late','jan','live','replay'):
+                a=groups[name][m]
+                assert len(a)==len(groups[name]['common'])
         if m in ('full','common','third'):continue
         vs=[(summary(v[m])[6],summary(v['common'])[6],sum(x[4]>=5000 for x in v[m]),sum(x[4]>=5000 for x in v['common'])) for t,v in groups.items() if t.startswith('V')]
         print('CHECK',m,len(vs),sum(a>b for a,b,c,d in vs),sum(c>d for a,b,c,d in vs),compare(rs,allrows['common']))
