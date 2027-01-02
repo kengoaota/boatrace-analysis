@@ -136,4 +136,9 @@ def study():
         for m,c in [('style5','p5'),('rider5','value5'),('joined5','rider5'),('step','common')]:bootstrap(g,bags[g],m,c)
     for m in ('agree','new','old','either','guide','score5','band'):bootstrap('dual',bags['dual'],m,'common')
     print('PASS',len(fixed))
-if __name__=='__main__':study()
+if __name__=='__main__':
+    import sys
+    if '--primary' in sys.argv:study()
+    else:
+        from x20_boxjoin_check import inspect_choices
+        inspect_choices(select)
