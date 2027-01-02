@@ -72,10 +72,63 @@ def choose(g):
             candidates.append(m)
     return max(candidates,key=lambda m:(compare(g,m)[2],compare(g,m)[22]))
 
+EXTRAS=['xpair','consensus','third','exact','lead','rescue']
+def augment(frozen):
+    # Forecast history only. No outcomes are passed to the decision rules.
+    xs={p.parent.name:ref.src.read(p)['races'] for p in ref.ROOT.glob('*/x20.json')}
+    wall={d:ref.src.read(ref.ROOT/d/'wall8.json')['races'] for d in (ref.DAY,ref.D2)}
+    archive=ref.data.turn.inputs()
+    tally=Counter()
+    extra=[]
+    for d,k,_,live,p,plans,_ in frozen:
+        z=wall.get(d,{}).get(k,{})
+        cut=z['cut'] if z else archive[d][k][0]['cut']
+        row=xs.get(d,{}).get(k,{})
+        choices={}
+        if row.get('cut')==cut:
+            for key in ('X20','pairs','third'):
+                src=row.get('methods',{}).get(key,{})
+                if src.get('live') and 0<src.get('at',0)<cut-120 and src.get('p'):
+                    t=list(map(str,src['p']))
+                    length=1 if key=='third' else 2
+                    if all(len(set(s))==len(s)==length and set(s)<=set('123456') for s in t):
+                        choices[key]=t
+        core=plans['union']
+        base=plans['common']
+        for label in EXTRAS:plans[label]=core
+        keys=[v for v in ('X20','pairs') if v in choices]
+        for group in ('all','saved' if live else 'replay'):
+            tally[group,'n']+=1
+            tally[group,'both']+=int(len(keys)==2 and 'third' in choices)
+            tally[group,'matchable']+=int(len(keys)==2 and 'third' in choices and core!=base)
+        if core!=base:
+            keep,=set(base)-set(core)
+            add,=set(core)-set(base)
+            votes=lambda t:sum(t[:2] in choices[key] for key in keys)
+            third=lambda t:t[2] in choices.get('third',[])
+            diff=votes(keep)-votes(add)
+            flags=dict(xpair=diff>0,consensus=diff==2,third=third(keep) and not third(add),
+                       exact=diff>0 and third(keep) and not third(add),
+                       lead=diff==2 and third(keep) and not third(add))
+            for label,flag in flags.items():
+                if flag:plans[label]=base
+        elif plans['p15']!=base and len(keys)==2:
+            # Reinstate an otherwise suppressed exchange only with support for all positions.
+            alt,=set(plans['p15'])-set(base)
+            old,=set(base)-set(plans['p15'])
+            if alt[2] in choices.get('third',[]) and all(alt[:2] in choices[key] and old[:2] not in choices[key] for key in keys):
+                plans['rescue']=plans['p15']
+        for label in EXTRAS:
+            ts=plans[label]
+            assert len(set(ts))==len(base)==len(ts) and ts[:5]==base[:5]
+        extra.append((d,k,{m:plans[m] for m in EXTRAS}))
+    print('PRECHECK',ref.src.digest(extra),dict(tally))
+
 def audit():
     ref.decide=decide
     frozen,answers=ref.prepare()
     assert len(frozen)==4071
+    augment(frozen)
     daily=defaultdict(list)
     for row in frozen:daily[row[0]].append(row)
     groups=defaultdict(lambda:defaultdict(list))
@@ -98,7 +151,7 @@ def audit():
                 if m=='locked':
                     groups['hold'][m].append(z)
                     continue
-                if m in POOL and bool(z[4])!=bool(scores['join'][4]):
+                if m in EXTRAS and bool(z[4])!=bool(scores['union'][4]):
                     print('CHANGE',m,d,k,int(live),y['w'],y['pay'],int(z[4]>0))
                 for tag in tags:
                     groups[tag][m].append(z)
@@ -113,9 +166,9 @@ def audit():
             row=compare(g,m)
             print('VENUE' if tag.startswith('V') else 'TEST',tag,m,*row,stopped[tag,m])
     g=groups['all']
-    for m in [*POOL,'walk']:
+    for m in EXTRAS:
         dates=defaultdict(lambda:[0,0,0])
-        for x,y in zip(g[m],g['join']):
+        for x,y in zip(g[m],g['union']):
             a=dates[x[0]];a[0]+=x[2];a[1]+=x[3]-y[3];a[2]+=bool(x[4])-bool(y[4])
         rng=Random(270103)
         val=list(dates.values())
