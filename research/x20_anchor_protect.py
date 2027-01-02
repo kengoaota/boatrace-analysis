@@ -8,7 +8,7 @@ from x20_boxjoin_tail import metrics
 
 base.data.PIN='cf179bc6cc4c45ebe492325baeb7e873210709c3'
 ORIGINAL=base.options
-NAMES='common risk crossover market model blend value price15 price20 relative within7 edge guarded'.split()
+NAMES='common risk crossover market model blend value price15 price20 relative within7 edge guarded p15 p150 p200 r10 r20 half twoThird blendHalf marketHalf crossFit dual'.split()
 def protect(pair,b,dist,book,styles,attack):
     plans,reason=ORIGINAL(pair,b,dist,book,styles,attack)
     c=plans['common']
@@ -37,6 +37,18 @@ def protect(pair,b,dist,book,styles,attack):
     if len(c)>=7:put('within7',blend)
     if value(cheap)<value(new):put('edge',cheap)
     if value(blend)<value(new):put('guarded',blend)
+    # These variants only change whether the preselected replacement is worth the risk.
+    if book[old]>=15:put('p15',old)
+    if book[new]<=150:put('p150',old)
+    if book[new]<=200:put('p200',old)
+    if prob(new)*10>=prob(old):put('r10',old)
+    if prob(new)*5>=prob(old):put('r20',old)
+    if value(new)*2>=value(old):put('half',old)
+    if value(new)*3>=value(old)*2:put('twoThird',old)
+    if value(new)*2>=value(blend):put('blendHalf',blend)
+    if book[old]>=15 and value(new)*2>=value(old):put('marketHalf',old)
+    if reason=='weak' or value(new)*2>=value(old):put('crossFit',old)
+    if book[new]<=150 or prob(new)*5>=prob(old):put('dual',old)
     for m,v in out.items():
         assert c[:5]==v[:5] and len(c)==len(v)==len(set(v))
         assert set(v)-set(c)<={new}
@@ -124,6 +136,15 @@ def analyze():
     candidates=[m for m in NAMES if m!='common' and 5*big(m)>=4*big('risk') and fit(m)[1]>=fit('risk')[1]]
     selected=max(candidates,key=fit)
     print('SPLIT',selected,candidates)
+    for m in NAMES:
+        later=[r for r in g[m] if r[0]>='2026-12-25']
+        print('AFTER',m,*metrics(later))
+        kept=[a for a,b in zip(g['risk'],g[m]) if a[4]>0 and not b[4]]
+        print('GIVENUP',m,len(kept),sum(a[4] for a in kept))
+    for m in NAMES:
+        if m=='common':continue
+        vs=[(sum(r[3] for r in rows[m])-sum(r[3] for r in rows['risk']),sum(bool(r[4]) for r in rows[m])-sum(bool(r[4]) for r in rows['risk'])) for tag,rows in groups.items() if tag.startswith('V')]
+        print('PAIRED',m,sum(p>0 for p,h in vs),sum(p<0 for p,h in vs),sum(h>0 for p,h in vs),sum(h<0 for p,h in vs))
     for m in dict.fromkeys(['common','risk',selected]):
         test=[r for r in g[m] if r[0]>='2026-12-25']
         print('LATER',m,*metrics(test))
