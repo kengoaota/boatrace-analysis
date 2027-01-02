@@ -44,13 +44,19 @@ def protect(pair,b,dist,book,styles,attack):
     return out,(reason,[len(c),c.index(old)+1,book[old],book[new],round(dist[old],8),round(dist[new],8)])
 
 def analyze():
-    base.options=protect
+    extra=[]
+    def preclose(*args):
+        bets,(reason,info)=protect(*args)
+        extra.append(info)
+        return bets,reason
+    base.options=preclose
     frozen,answers=base.prepare()
+    assert len(extra)==len(frozen)
     groups=defaultdict(lambda:defaultdict(list))
     changes=Counter()
     breakdown=defaultdict(Counter)
     dates=defaultdict(Counter)
-    for d,k,block,live,p,plans,(why,info) in frozen:
+    for (d,k,block,live,p,plans,why),info in zip(frozen,extra):
         y=answers[d,k]
         tags=['all','saved' if live else 'replay','train' if d<'2026-12-25' else 'late' if d<'2027' else 'jan','V'+k[:2]]
         if d==base.D2 and k=='24-12':tags.append('new')
